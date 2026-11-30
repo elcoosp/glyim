@@ -10,7 +10,10 @@ use crate::*;
 #[test]
 fn freeze_preserves_sentinels() {
     let ctx = test_frozen_ty_ctx();
-    assert!(matches!(ctx.ty_kind(Ty::UNKNOWN), TyKind::Error(_) | TyKind::Unknown));
+    assert!(matches!(
+        ctx.ty_kind(Ty::UNKNOWN),
+        TyKind::Error(_) | TyKind::Unknown
+    ));
     assert!(matches!(ctx.ty_kind(Ty::NEVER), TyKind::Never));
     assert!(matches!(ctx.ty_kind(Ty::UNIT), TyKind::Unit));
     assert!(matches!(ctx.ty_kind(Ty::BOOL), TyKind::Bool));
