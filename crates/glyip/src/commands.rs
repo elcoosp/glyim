@@ -6,7 +6,8 @@
 use glyim_core::def_id::DefId;
 use glyim_db::{CrateConfig, Database};
 use glyim_pipeline::MirCompilation;
-use std::collections::{BTreeMap, HashMap};
+use rustc_hash::{FxHashMap};
+use std::collections::{BTreeMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
@@ -294,7 +295,7 @@ pub fn cmd_test(project_dir: &Path, opts: &TestOptions) -> GlyipResult<TestResul
     // every discovered test function via the in-process MIR interpreter. The
     // bytecode backend emits glyim's own opcode format (not a native object),
     // so runtime execution goes through the interpreter rather than a linker.
-    let mut mir_cache: HashMap<PathBuf, Option<MirCompilation>> = HashMap::new();
+    let mut mir_cache: FxHashMap<PathBuf, Option<MirCompilation>> = FxHashMap::default();
 
     for discovered_test in &all_discovered {
         // Apply name filter: non-matching tests are reported as ignored.
@@ -625,7 +626,7 @@ pub fn cmd_run(project_dir: &Path, opts: &RunOptions) -> GlyipResult<RunResult> 
     // runtime search path. Today there is no separate runtime library, so
     // `env` is empty; the placeholder is wired (plan §21.4) so runtime vars
     // can be injected here without touching the call sites later.
-    let run_env: HashMap<String, String> = HashMap::new();
+    let run_env: FxHashMap<String, String> = FxHashMap::default();
     let exit_code = run_binary(&build_result.output, &opts.args, &run_env)?;
 
     Ok(RunResult {
@@ -819,7 +820,7 @@ fn compile_source(
 /// runtime library, the runtime search path and any runtime configuration
 /// vars are injected here (de-stubbing plan §21.4) rather than relying on
 /// ambient shell state.
-fn run_binary(binary: &Path, args: &[String], env: &HashMap<String, String>) -> GlyipResult<i32> {
+fn run_binary(binary: &Path, args: &[String], env: &FxHashMap<String, String>) -> GlyipResult<i32> {
     if !binary.exists() {
         return Err(GlyipError::Other(format!(
             "binary not found: {}",
