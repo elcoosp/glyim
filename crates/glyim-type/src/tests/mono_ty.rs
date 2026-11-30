@@ -14,11 +14,11 @@
 //! except through the validating constructors, so an unnormalized type
 //! cannot be wrapped and then silently passed downstream.
 
+use crate::TyVar;
 use crate::mono::{MonoError, MonoTy, NormalizedTy};
 use crate::substitution::Substitution;
 use crate::tests::test_helpers::test_ty_ctx;
-use crate::{ParamTy, TyCtx, TyCtxMut, TyKind, Ty};
-use crate::TyVar;
+use crate::{ParamTy, Ty, TyCtx, TyCtxMut, TyKind};
 
 /// Allocate `kind` in a fresh context and return the frozen context with
 /// the allocated handle.
@@ -34,13 +34,15 @@ where
 #[test]
 fn normalized_accepts_fully_zonked_types() {
     let (frozen, unit_ty) = frozen_with(|c| c.mk_ty(TyKind::Unit));
-    let normalized = NormalizedTy::new(&frozen, unit_ty).expect("a primitive is already normalized");
+    let normalized =
+        NormalizedTy::new(&frozen, unit_ty).expect("a primitive is already normalized");
     assert_eq!(normalized.ty(), unit_ty);
 }
 
 #[test]
 fn normalized_rejects_inference_variables() {
-    let (frozen, infer_ty) = frozen_with(|c| c.mk_ty(TyKind::Infer(crate::InferVar::Ty(TyVar::from_usize(0)))));
+    let (frozen, infer_ty) =
+        frozen_with(|c| c.mk_ty(TyKind::Infer(crate::InferVar::Ty(TyVar::from_usize(0)))));
     assert!(
         NormalizedTy::new(&frozen, infer_ty).is_none(),
         "an unresolved inference variable is not normalized"
