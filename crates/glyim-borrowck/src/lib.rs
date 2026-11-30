@@ -515,7 +515,7 @@ mod terminator_conflict_tests {
         let mut locals: IndexVec<LocalIdx, LocalDecl> = IndexVec::new();
         let local_0 = locals.push(LocalDecl {
             // return place
-            ty: Ty::ERROR,
+            ty: Ty::UNKNOWN,
             mutability: Mutability::Not,
             source_info: SourceInfo::new(Span::DUMMY),
         });
@@ -527,7 +527,7 @@ mod terminator_conflict_tests {
         });
         let local_2 = locals.push(LocalDecl {
             // reference
-            ty: Ty::ERROR,
+            ty: Ty::UNKNOWN,
             mutability: Mutability::Not,
             source_info: SourceInfo::new(Span::DUMMY),
         });
@@ -583,7 +583,7 @@ mod terminator_conflict_tests {
             basic_blocks: IndexVec::new(),
             locals,
             arg_count: 0,
-            return_ty: Ty::ERROR,
+            return_ty: Ty::UNKNOWN,
             span: Span::DUMMY,
             var_debug_info: Vec::new(),
         };
