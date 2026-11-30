@@ -19,7 +19,7 @@ fn binary_op_zero_values() {
     let mut body = dummy_body();
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -33,12 +33,12 @@ fn binary_op_zero_values() {
                     [
                         Operand::Constant(MirConst {
                             kind: MirConstKind::Int(0),
-                            ty: Ty::ERROR,
+                            ty: Ty::UNKNOWN,
                             span: Span::DUMMY,
                         }),
                         Operand::Constant(MirConst {
                             kind: MirConstKind::Int(0),
-                            ty: Ty::ERROR,
+                            ty: Ty::UNKNOWN,
                             span: Span::DUMMY,
                         }),
                     ],
@@ -61,7 +61,7 @@ fn binary_op_negative_values() {
     let mut body = dummy_body();
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -75,12 +75,12 @@ fn binary_op_negative_values() {
                     [
                         Operand::Constant(MirConst {
                             kind: MirConstKind::Int(-1),
-                            ty: Ty::ERROR,
+                            ty: Ty::UNKNOWN,
                             span: Span::DUMMY,
                         }),
                         Operand::Constant(MirConst {
                             kind: MirConstKind::Int(-42),
-                            ty: Ty::ERROR,
+                            ty: Ty::UNKNOWN,
                             span: Span::DUMMY,
                         }),
                     ],
@@ -102,7 +102,7 @@ fn binary_op_large_values() {
     let mut body = dummy_body();
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -116,12 +116,12 @@ fn binary_op_large_values() {
                     [
                         Operand::Constant(MirConst {
                             kind: MirConstKind::Int(i128::from(i64::MAX)),
-                            ty: Ty::ERROR,
+                            ty: Ty::UNKNOWN,
                             span: Span::DUMMY,
                         }),
                         Operand::Constant(MirConst {
                             kind: MirConstKind::Int(i128::from(i64::MIN)),
-                            ty: Ty::ERROR,
+                            ty: Ty::UNKNOWN,
                             span: Span::DUMMY,
                         }),
                     ],
@@ -145,7 +145,7 @@ fn uint_constant_emission() {
     let mut body = dummy_body();
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -156,7 +156,7 @@ fn uint_constant_emission() {
                 Place::new(dest),
                 Rvalue::Use(Operand::Constant(MirConst {
                     kind: MirConstKind::Uint(42),
-                    ty: Ty::ERROR,
+                    ty: Ty::UNKNOWN,
                     span: Span::DUMMY,
                 })),
             ),
@@ -178,7 +178,7 @@ fn float_constant_emission() {
     let mut body = dummy_body();
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -190,7 +190,7 @@ fn float_constant_emission() {
                 Place::new(dest),
                 Rvalue::Use(Operand::Constant(MirConst {
                     kind: MirConstKind::FloatBits(pi_bits),
-                    ty: Ty::ERROR,
+                    ty: Ty::UNKNOWN,
                     span: Span::DUMMY,
                 })),
             ),
@@ -209,7 +209,7 @@ fn char_constant_emission() {
     let mut body = dummy_body();
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -220,7 +220,7 @@ fn char_constant_emission() {
                 Place::new(dest),
                 Rvalue::Use(Operand::Constant(MirConst {
                     kind: MirConstKind::Char('A'),
-                    ty: Ty::ERROR,
+                    ty: Ty::UNKNOWN,
                     span: Span::DUMMY,
                 })),
             ),
@@ -241,24 +241,24 @@ fn aggregate_array() {
     let mut body = dummy_body();
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
     let operands = vec![
         Operand::Constant(MirConst {
             kind: MirConstKind::Int(10),
-            ty: Ty::ERROR,
+            ty: Ty::UNKNOWN,
             span: Span::DUMMY,
         }),
         Operand::Constant(MirConst {
             kind: MirConstKind::Int(20),
-            ty: Ty::ERROR,
+            ty: Ty::UNKNOWN,
             span: Span::DUMMY,
         }),
         Operand::Constant(MirConst {
             kind: MirConstKind::Int(30),
-            ty: Ty::ERROR,
+            ty: Ty::UNKNOWN,
             span: Span::DUMMY,
         }),
     ];
@@ -267,7 +267,7 @@ fn aggregate_array() {
         .push(Statement {
             kind: StatementKind::Assign(
                 Place::new(dest),
-                Rvalue::Aggregate(AggregateKind::Array(Ty::ERROR), operands),
+                Rvalue::Aggregate(AggregateKind::Array(Ty::UNKNOWN), operands),
             ),
             source_info: SourceInfo::new(Span::DUMMY),
         });
@@ -289,13 +289,13 @@ fn aggregate_adt() {
     let mut body = dummy_body();
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
     let operands = vec![Operand::Constant(MirConst {
         kind: MirConstKind::Int(1),
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         span: Span::DUMMY,
     })];
     // Create an empty Substitution via TyCtxMut
@@ -341,7 +341,7 @@ fn cast_kind_bytes() {
         let mut body = dummy_body();
         let dest = LocalIdx::from_usize(1);
         body.locals.push(LocalDecl {
-            ty: Ty::ERROR,
+            ty: Ty::UNKNOWN,
             mutability: Mutability::Not,
             source_info: SourceInfo::new(Span::DUMMY),
         });
@@ -354,10 +354,10 @@ fn cast_kind_bytes() {
                         kind,
                         Operand::Constant(MirConst {
                             kind: MirConstKind::Int(1),
-                            ty: Ty::ERROR,
+                            ty: Ty::UNKNOWN,
                             span: Span::DUMMY,
                         }),
-                        Ty::ERROR,
+                        Ty::UNKNOWN,
                     ),
                 ),
                 source_info: SourceInfo::new(Span::DUMMY),
@@ -390,7 +390,7 @@ fn emit_repeat() {
     let mut body = dummy_body();
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -402,12 +402,12 @@ fn emit_repeat() {
                 Rvalue::Repeat(
                     Operand::Constant(MirConst {
                         kind: MirConstKind::Int(7),
-                        ty: Ty::ERROR,
+                        ty: Ty::UNKNOWN,
                         span: Span::DUMMY,
                     }),
                     MirConst {
                         kind: MirConstKind::Uint(3),
-                        ty: Ty::ERROR,
+                        ty: Ty::UNKNOWN,
                         span: Span::DUMMY,
                     },
                 ),
@@ -431,17 +431,17 @@ fn multiple_statements_in_block() {
     let b = LocalIdx::from_usize(2);
     let c = LocalIdx::from_usize(3);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -451,7 +451,7 @@ fn multiple_statements_in_block() {
             Place::new(a),
             Rvalue::Use(Operand::Constant(MirConst {
                 kind: MirConstKind::Int(1),
-                ty: Ty::ERROR,
+                ty: Ty::UNKNOWN,
                 span: Span::DUMMY,
             })),
         ),
@@ -462,7 +462,7 @@ fn multiple_statements_in_block() {
             Place::new(b),
             Rvalue::Use(Operand::Constant(MirConst {
                 kind: MirConstKind::Int(2),
-                ty: Ty::ERROR,
+                ty: Ty::UNKNOWN,
                 span: Span::DUMMY,
             })),
         ),
@@ -530,7 +530,7 @@ fn multiple_basic_blocks_with_goto() {
     let mut body = dummy_body();
     let a = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -542,7 +542,7 @@ fn multiple_basic_blocks_with_goto() {
                 Place::new(a),
                 Rvalue::Use(Operand::Constant(MirConst {
                     kind: MirConstKind::Int(1),
-                    ty: Ty::ERROR,
+                    ty: Ty::UNKNOWN,
                     span: Span::DUMMY,
                 })),
             ),
@@ -577,7 +577,7 @@ fn call_with_cleanup() {
     let mut body = dummy_body();
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -585,7 +585,7 @@ fn call_with_cleanup() {
         kind: TerminatorKind::Call {
             func: Operand::Constant(MirConst {
                 kind: MirConstKind::Int(0),
-                ty: Ty::ERROR,
+                ty: Ty::UNKNOWN,
                 span: Span::DUMMY,
             }),
             args: vec![],
@@ -644,7 +644,7 @@ fn unary_deref_succeeds() {
     let mut body = dummy_body();
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -732,7 +732,7 @@ fn unit_constant_stub() {
     let mut body = dummy_body();
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -743,7 +743,7 @@ fn unit_constant_stub() {
                 Place::new(dest),
                 Rvalue::Use(Operand::Constant(MirConst {
                     kind: MirConstKind::Unit,
-                    ty: Ty::ERROR,
+                    ty: Ty::UNKNOWN,
                     span: Span::DUMMY,
                 })),
             ),
