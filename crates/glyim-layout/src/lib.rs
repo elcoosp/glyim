@@ -7,6 +7,13 @@ use glyim_core::primitives::{Abi, TargetInfo};
 use glyim_type::adt_def::{AdtDef, AdtKind};
 use glyim_type::*;
 
+/// The brute-force layout reference core (plan §6 M4.11 / §5.3 CO-10):
+/// minimal valid layouts derived by exhaustive search over byte offsets,
+/// for differential testing against [`SimpleLayoutComputer`]. Public so
+/// benches, examples and cross-crate oracles can consume it; the
+/// differential tests live in `src/tests`.
+pub mod brute_force;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 /// `Size` — a byte count that never lies about overflow (plan §6 M3.2 /
 /// §5.2 CT-3: layout newtypes with checked arithmetic).
