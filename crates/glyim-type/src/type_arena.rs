@@ -42,8 +42,8 @@
 use crate::flags::TypeFlags;
 use crate::substitution::*;
 use crate::ty::*;
-use smallvec::SmallVec;
 use rustc_hash::FxHashMap;
+use smallvec::SmallVec;
 use std::sync::{Mutex, RwLock};
 
 /// A single compilation's canonical type table.
