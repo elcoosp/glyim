@@ -3,7 +3,7 @@ use crate::substitution::GenericArg;
 use crate::ty::*;
 use glyim_core::def_id::AdtId;
 use glyim_core::primitives::Mutability;
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 bitflags::bitflags! {
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -86,8 +86,8 @@ impl AdtRepr {
 ///      `ctx.register_manual_impl(self_adt, auto_trait)` (or
 ///      `register_negative_impl` for `!Trait`).
 pub struct AutoTraitRegistry {
-    negative_impls: HashSet<(AdtId, AutoTrait)>,
-    manual_impls: HashSet<(AdtId, AutoTrait)>,
+    negative_impls: FxHashSet<(AdtId, AutoTrait)>,
+    manual_impls: FxHashSet<(AdtId, AutoTrait)>,
 }
 
 impl AutoTraitRegistry {
@@ -128,10 +128,10 @@ pub fn compute_auto_traits(
     ty: Ty,
     lookup: &dyn TypeLookup,
     registry: &AutoTraitRegistry,
-    adt_reprs: &HashMap<AdtId, AdtRepr>,
+    adt_reprs: &FxHashMap<AdtId, AdtRepr>,
 ) -> AutoTraitFlags {
-    let mut cache = HashMap::new();
-    let mut evaluating = HashSet::new();
+    let mut cache = FxHashMap::default();
+    let mut evaluating = FxHashSet::default();
     compute_auto_traits_recursive(ty, lookup, registry, adt_reprs, &mut cache, &mut evaluating)
 }
 
@@ -139,9 +139,9 @@ fn compute_auto_traits_recursive(
     ty: Ty,
     lookup: &dyn TypeLookup,
     registry: &AutoTraitRegistry,
-    adt_reprs: &HashMap<AdtId, AdtRepr>,
-    cache: &mut HashMap<Ty, AutoTraitFlags>,
-    evaluating: &mut HashSet<Ty>,
+    adt_reprs: &FxHashMap<AdtId, AdtRepr>,
+    cache: &mut FxHashMap<Ty, AutoTraitFlags>,
+    evaluating: &mut FxHashSet<Ty>,
 ) -> AutoTraitFlags {
     if let Some(&flags) = cache.get(&ty) {
         return flags;
@@ -164,9 +164,9 @@ fn compute_auto_traits_for_kind(
     ty: Ty,
     lookup: &dyn TypeLookup,
     registry: &AutoTraitRegistry,
-    adt_reprs: &HashMap<AdtId, AdtRepr>,
-    cache: &mut HashMap<Ty, AutoTraitFlags>,
-    evaluating: &mut HashSet<Ty>,
+    adt_reprs: &FxHashMap<AdtId, AdtRepr>,
+    cache: &mut FxHashMap<Ty, AutoTraitFlags>,
+    evaluating: &mut FxHashSet<Ty>,
 ) -> AutoTraitFlags {
     match lookup.ty_kind(ty) {
         TyKind::Bool
