@@ -8,7 +8,7 @@ use glyim_mir::{Body, LocalDecl, LocalIdx, MirConst, MirConstKind};
 use glyim_span::Span;
 use glyim_type::{FieldIdx, GenericArg, Region, Ty, TyCtx, TyKind};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use tracing::warn;
 
 pub(crate) struct PipelineLowerCtx<'a> {
@@ -17,7 +17,7 @@ pub(crate) struct PipelineLowerCtx<'a> {
     /// Evaluated const values (Part C: const value materialization), owned so
     /// the context does not borrow `TypeckResult` for its whole lifetime (the
     /// result is also moved/consumed elsewhere in the pipeline).
-    const_values: HashMap<ConstDefId, glyim_const_eval::ConstValue>,
+    const_values: FxHashMap<ConstDefId, glyim_const_eval::ConstValue>,
     span_stack: RefCell<Vec<Span>>,
 }
 
@@ -25,7 +25,7 @@ impl<'a> PipelineLowerCtx<'a> {
     pub(crate) fn new(
         ty_ctx: &'a TyCtx,
         hir: &'a CrateHir,
-        const_values: HashMap<ConstDefId, glyim_const_eval::ConstValue>,
+        const_values: FxHashMap<ConstDefId, glyim_const_eval::ConstValue>,
     ) -> Self {
         PipelineLowerCtx {
             ty_ctx,
@@ -589,7 +589,7 @@ mod tests {
             interner: Interner::default(),
         };
 
-        let ctx = PipelineLowerCtx::new(&frozen, &hir, HashMap::default());
+        let ctx = PipelineLowerCtx::new(&frozen, &hir, FxHashMap::default());
 
         let value = ConstValue::Range(
             Some(Box::new(ConstValue::Int(0, IntTy::I32))),
