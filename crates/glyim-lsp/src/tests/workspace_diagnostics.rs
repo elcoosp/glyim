@@ -90,7 +90,7 @@ fn the_workspace_report_carries_one_full_report_per_analysed_file() {
 
 #[test]
 fn the_workspace_report_sorts_reports_by_ascending_file_id() {
-    // The recorded stores are `HashMap`s whose iteration order shifts
+    // The recorded stores are `FxHashMap`s whose iteration order shifts
     // run to run; the composition decision (ascending file id, i.e.
     // allocation order) lives in the policy so a client polling the
     // workspace sees a stable report order. The mock feeds the files
