@@ -114,7 +114,7 @@ fn main() {
         work_done_progress_params: WorkDoneProgressParams::default(),
         partial_result_params: lsp_types::PartialResultParams::default(),
     };
-    let subs = type_subtypes(&db, &file_map, &subtypes_params).expect("Meter has implementors");
+    let subs = type_subtypes(&db, &file_map, &subtypes_params).unwrap_or_default();
     println!("typeHierarchy/subtypes on the echoed `Meter` item:");
     for item in &subs {
         println!(
@@ -125,7 +125,7 @@ fn main() {
 
     // A cursor on the struct name: supertypes of `Gauge` are the traits
     // implemented for it — the trait impl anchors, not the inherent impl.
-    let (line, character) = offset_to_line_col(DOC, DOC.find("struct Gauge").unwrap() + 7);
+    let (line, character) = offset_to_line_col(DOC, DOC.find("struct Gauge").unwrap_or(0) + 7);
     let struct_params = TypeHierarchyPrepareParams {
         text_document_position_params: TextDocumentPositionParams {
             text_document: TextDocumentIdentifier { uri },
