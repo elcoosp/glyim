@@ -1,0 +1,15 @@
+; passes: constant_prop,dce
+; Constant-only arithmetic folds to the constant and the dead original
+; store goes away with DCE: no BinaryOp survives.
+fn 0.0 -> i32 {
+args 0
+local _0 not i32
+local _1 not i32
+bb0 {
+    _1 := binary add const uint 2 i32 const uint 3 i32
+    _0 := use copy _1
+    ret
+}
+}
+; CHECK: const uint 5 i32
+; CHECK-NOT: binary add
