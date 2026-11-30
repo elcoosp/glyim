@@ -29,8 +29,18 @@ fn test_ty_assert_is_never() {
 
 #[test]
 fn test_ty_assert_is_error() {
-    let ctx = test_frozen_ty_ctx();
-    let _ = assert_ty(&ctx, Ty::ERROR).is_error();
+    // CT-2 M3.4: an error type exists only behind a minted token — emit
+    // the diagnostic, intern the error type, then assert the face.
+    let mut ctx_mut = test_ty_ctx();
+    let mut sink = Vec::new();
+    let token = glyim_diag::emit_diag(
+        &mut sink,
+        glyim_diag::GlyimDiagnostic::type_error(glyim_span::Span::DUMMY, "test: synthetic error"),
+    )
+    .expect("an error-severity diagnostic must mint a token");
+    let error_ty = ctx_mut.alloc_error_ty(token);
+    let ctx = ctx_mut.freeze();
+    let _ = assert_ty(&ctx, error_ty).is_error();
 }
 
 #[test]
@@ -65,8 +75,11 @@ fn test_ty_assert_float() {
 
 #[test]
 fn test_sentinel_constants() {
+    // CT-2 M3.4: the `Ty::ERROR` sentinel became the tokenless
+    // `Ty::UNKNOWN` fill (the token-carrying kind is minted, not a
+    // constant), so the constant surface is unknown/never/unit/bool.
     let ctx = test_frozen_ty_ctx();
-    assert!(matches!(ctx.ty_kind(Ty::ERROR), TyKind::Error));
+    assert!(matches!(ctx.ty_kind(Ty::UNKNOWN), TyKind::Unknown));
     assert!(matches!(ctx.ty_kind(Ty::NEVER), TyKind::Never));
     assert!(matches!(ctx.ty_kind(Ty::UNIT), TyKind::Unit));
     assert!(matches!(ctx.ty_kind(Ty::BOOL), TyKind::Bool));
