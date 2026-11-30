@@ -11,6 +11,7 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
+rustc-hash = { workspace = true }
 inkwell = { workspace = true, features = ["llvm23-1"] }
 # Raw FFI bindings for the LLVM-C funclet (exception-handling) API, which
 # inkwell does not wrap. Version must match the llvm-sys instance inkwell
