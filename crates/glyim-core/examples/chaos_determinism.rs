@@ -17,8 +17,8 @@
 
 use std::hash::{BuildHasher, Hasher};
 
-use glyim_core::chaos::{chaos_seed, interner_build_hasher};
 use glyim_core::Interner;
+use glyim_core::chaos::{chaos_seed, interner_build_hasher};
 
 const IDENTIFIERS: [&str; 5] = [
     "main",
@@ -41,7 +41,10 @@ fn fingerprint(seed_desc: &str) {
     let interner = Interner::new();
     for id in IDENTIFIERS {
         let name = interner.intern(id);
-        println!("intern({id:?}) -> spur {:>3}, resolve == {id}", name.as_symbol().into_inner());
+        println!(
+            "intern({id:?}) -> spur {:>3}, resolve == {id}",
+            name.as_symbol().into_inner()
+        );
     }
     assert!(IDENTIFIERS.iter().all(|id| interner.lookup(id).is_some()));
 }
