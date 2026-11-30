@@ -20,11 +20,17 @@ fn test_infinite_type_cycle_diagnostic() {
     let var_ty2 = ctx2.mk_ty(TyKind::Infer(InferVar::Ty(var2)));
     // Manually create a self‑loop: ?T = ?T
     infer2.set_ty_var_value(var2, var_ty2);
-    let resolved = infer2.resolve_ty_shallow(&ctx2, var_ty2);
-    assert_eq!(
-        resolved,
-        Ty::ERROR,
-        "Self‑referential variable should resolve to ERROR"
+    // CT-2 M3.4: the cycle resolves to a *token-carrying* error type —
+    // the removed `Ty::ERROR` sentinel became `TyKind::Error(guar)`. The
+    // error type is interned through the lookup face, so the assertion
+    // uses the frozen `TyCtx` (the production face whose `intern_ty` is
+    // the real interner; a bare `TyCtxMut` degrades to the tokenless
+    // unknown fill by the trait default).
+    let frozen2 = ctx2.freeze();
+    let resolved = infer2.resolve_ty_shallow(&frozen2, var_ty2);
+    assert!(
+        frozen2.is_error(resolved),
+        "Self‑referential variable should resolve to a token-carrying error type"
     );
     let diags = infer2.take_diagnostics();
     assert!(
