@@ -98,7 +98,7 @@ mod tests {
         MonoItemData {
             item: MonoItem::Static { def_id: static_id },
             body: Arc::new(Body::dummy(def_id)),
-            symbol: format!("sym_{idx}"),
+            symbol: glyim_type::Symbol::static_item(static_id),
             source_module,
         }
     }
