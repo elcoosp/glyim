@@ -67,9 +67,9 @@ fn def_map_with_module_fn() -> CrateDefMap {
         modules,
         krate: CrateId::from_usize(0),
         interner: global_interner(),
-        variant_map: std::collections::HashMap::new(),
+        variant_map: rustc_hash::FxHashMap::default(),
         max_local_def_id: 0,
-        def_to_module: std::collections::HashMap::new(),
+        def_to_module: rustc_hash::FxHashMap::default(),
     }
 }
 
