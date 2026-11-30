@@ -10,7 +10,7 @@ use glyim_core::primitives::*;
 // the partially-lowered struct as well-formed.
 use glyim_diag::{GlyimDiagnostic, emit_diag};
 use glyim_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// Checks if a syntax node kind represents a pattern.
 /// This is an exhaustive match to ensure new pattern kinds are added here explicitly.
@@ -43,7 +43,7 @@ pub(crate) fn lower_block_to_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> ExprId {
     let mut stmts = Vec::new();
     let mut pending: Option<ExprId> = None;
@@ -241,7 +241,7 @@ fn lower_field_or_method_with_receiver(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let mut found_dot = false;
     let mut name = None;
@@ -308,7 +308,7 @@ pub(crate) fn lower_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     match node.kind() {
         SyntaxKind::Block => Some(lower_block_to_expr(
@@ -417,7 +417,7 @@ fn lower_closure_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let mut params = Vec::new();
     let mut param_tys: Vec<Option<TypeRef>> = Vec::new();
@@ -493,7 +493,7 @@ fn lower_struct_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let mut path = None;
     let mut fields = Vec::new();
@@ -586,7 +586,7 @@ fn lower_struct_expr(
         interner: &mut Interner,
         body: &mut Body,
         diags: &mut Vec<GlyimDiagnostic>,
-        struct_field_map: &HashMap<Name, Vec<Name>>,
+        struct_field_map: &FxHashMap<Name, Vec<Name>>,
         fields: &mut Vec<(Name, ExprId)>,
         spread: &mut Option<ExprId>,
         skip_name: Option<Name>,
@@ -676,7 +676,7 @@ fn lower_struct_expr(
         interner: &mut Interner,
         body: &mut Body,
         diags: &mut Vec<GlyimDiagnostic>,
-        struct_field_map: &HashMap<Name, Vec<Name>>,
+        struct_field_map: &FxHashMap<Name, Vec<Name>>,
         fields: &mut Vec<(Name, ExprId)>,
         spread: &mut Option<ExprId>,
         skip_name: Option<Name>,
@@ -773,7 +773,7 @@ fn lower_struct_expr(
         && let Some(name) = struct_name
         && let Some(def_order) = struct_field_map.get(&name)
     {
-        let provided: std::collections::HashSet<Name> =
+        let provided: rustc_hash::FxHashSet<Name> =
             ordered_fields.iter().map(|(f, _)| *f).collect();
         let missing: Vec<&Name> = def_order
             .iter()
@@ -820,7 +820,7 @@ fn lower_binary_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let op_token = node
         .children_with_tokens()
@@ -946,7 +946,7 @@ fn lower_if_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     // IF-LET: `if let PAT = RHS { THEN } else { ELSE }` is desugared into
     //     match RHS { PAT => THEN, _ => ELSE }
@@ -1456,7 +1456,7 @@ fn lower_call_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let children: Vec<SyntaxNode> = node
         .children()
@@ -1498,7 +1498,7 @@ fn lower_macro_call_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     // The macro name is the first child (a `PathExpr` holding the macro
     // identifier, e.g. `println` in `println!(..)`). The identifier is nested
@@ -1590,7 +1590,7 @@ fn lower_method_call_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     // Find the receiver: any expression node, not just PathExpr.
     // This supports tuple field access like `(1, 2).0` where the
@@ -1676,7 +1676,7 @@ fn lower_unary_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let op_token = node
         .children_with_tokens()
@@ -1726,7 +1726,7 @@ fn lower_ref_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let inner = node
         .children()
@@ -1751,7 +1751,7 @@ fn lower_match_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let scrutinee = node
         .children()
@@ -1852,7 +1852,7 @@ fn lower_while_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     // Script 118: distinguish `while let PAT = EXPR { BODY }` from plain
     // `while COND { BODY }`. The parser emits `KwLet` as a token child of
@@ -1973,7 +1973,7 @@ fn lower_loop_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let body_node = node.children().find(|c| c.kind() == SyntaxKind::Block)?;
     let body_id = lower_expr(&body_node, interner, body, diags, struct_field_map)?;
@@ -1987,7 +1987,7 @@ fn lower_for_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let mut children = node.children();
     let pat_node = children.find(|c| {
@@ -2027,7 +2027,7 @@ fn lower_assign_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let mut children: Vec<SyntaxNode> = node
         .children()
@@ -2104,7 +2104,7 @@ fn lower_return_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let value = node
         .children()
@@ -2120,7 +2120,7 @@ fn lower_break_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let value = node
         .children()
@@ -2136,7 +2136,7 @@ fn lower_cast_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let mut expr_node = None;
     let mut type_node = None;
@@ -2159,7 +2159,7 @@ fn lower_field_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     // Find the receiver: any expression node, not just PathExpr.
     // This supports tuple field access like `(1, 2).0` where the
@@ -2209,7 +2209,7 @@ fn lower_index_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let mut children: Vec<SyntaxNode> = node
         .children()
@@ -2235,7 +2235,7 @@ fn lower_array_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     // Repeat form: `[elem; N]` (e.g. `[0u8; 4096]`). The parser records the
     // `;` as a direct token child of `ArrayExpr`; without this branch the
@@ -2306,7 +2306,7 @@ fn lower_tuple_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let mut elems = Vec::new();
     for child in node.children().filter(is_expr_node) {
@@ -2324,7 +2324,7 @@ fn lower_range_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let children: Vec<SyntaxNode> = node
         .children()
@@ -2377,7 +2377,7 @@ fn lower_gsx_expr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<ExprId> {
     let open = node
         .children()
@@ -2498,7 +2498,7 @@ fn lower_gsx_attr(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
     directive: bool,
 ) -> Option<GsxAttrHIR> {
     // Name tokens: leading Ident (`-`-joined idents merged, aria-label).
@@ -2588,7 +2588,7 @@ fn collect_gsx_children(
     interner: &mut Interner,
     body: &mut Body,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
     out: &mut Vec<GsxChildHIR>,
 ) {
     for c in node.children() {
