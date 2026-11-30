@@ -2,7 +2,7 @@ use glyim_core::Interner;
 use glyim_core::primitives::Mutability;
 use glyim_hir::{Body, CrateHir, Expr, ExprId, ItemKind, Pat};
 use glyim_span::{FileId, Span};
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 #[derive(Debug, Clone)]
 /// `Reference`.
@@ -66,8 +66,8 @@ pub enum ReferenceKind {
 
 /// `ReferenceGraph`.
 pub struct ReferenceGraph {
-    references: HashMap<String, Vec<Reference>>,
-    function_names: HashSet<String>,
+    references: FxHashMap<String, Vec<Reference>>,
+    function_names: FxHashSet<String>,
 }
 
 impl Default for ReferenceGraph {
@@ -81,8 +81,8 @@ impl ReferenceGraph {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            references: HashMap::new(),
-            function_names: HashSet::new(),
+            references: FxHashMap::default(),
+            function_names: FxHashSet::default(),
         }
     }
 
@@ -105,7 +105,7 @@ impl ReferenceGraph {
             }
         }
 
-        let mut seen = HashSet::new();
+        let mut seen = FxHashSet::default();
         let function_names = &self.function_names;
 
         // T129-PATCHED [LSP-5]: the reference graph records which HIR
@@ -244,7 +244,7 @@ impl ReferenceGraph {
             interner: &Interner,
             _file_id: FileId,
             add_ref: &mut impl FnMut(&str, Span, bool, ReferenceKind, AccessKind),
-            function_names: &HashSet<String>,
+            function_names: &FxHashSet<String>,
             in_call_func: bool,
             access: AccessKind,
         ) {
@@ -826,7 +826,7 @@ impl ReferenceGraph {
         // more than one item, and the call-hierarchy caller join resolved
         // every caller to the last function in the file. Fn items, trait
         // default methods, and impl methods all carry bodies.
-        let mut body_owners: HashMap<u32, u32> = HashMap::new();
+        let mut body_owners: FxHashMap<u32, u32> = FxHashMap::default();
         for item in hir.items.iter() {
             let owner = item.id.to_raw();
             match &item.kind {
@@ -937,7 +937,7 @@ impl ReferenceGraph {
     /// heuristic, which false-positived on shadowed names and false-negatived
     /// on names that appear only inside strings/comments.
     #[must_use]
-    pub fn used_symbols(&self) -> HashSet<String> {
+    pub fn used_symbols(&self) -> FxHashSet<String> {
         self.references.keys().cloned().collect()
     }
 
