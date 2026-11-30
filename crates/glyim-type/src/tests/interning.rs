@@ -29,7 +29,10 @@ fn sentinel_bool_at_index_3() {
 #[test]
 fn sentinels_roundtrip_via_ty_kind() {
     let ctx = test_frozen_ty_ctx();
-    assert!(matches!(ctx.ty_kind(Ty::UNKNOWN), TyKind::Error(_) | TyKind::Unknown));
+    assert!(matches!(
+        ctx.ty_kind(Ty::UNKNOWN),
+        TyKind::Error(_) | TyKind::Unknown
+    ));
     assert!(matches!(ctx.ty_kind(Ty::NEVER), TyKind::Never));
     assert!(matches!(ctx.ty_kind(Ty::UNIT), TyKind::Unit));
     assert!(matches!(ctx.ty_kind(Ty::BOOL), TyKind::Bool));
