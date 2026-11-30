@@ -1,10 +1,10 @@
 //! CT-9 chaos/determinism mode tests (plan §6 M3.9).
 //!
-//! Plan acceptance line (M3.9 DoD): *"FxHashMap in compiler crates = 0;
+//! Plan acceptance line (M3.9 DoD): *"`FxHashMap` in compiler crates = 0;
 //! `GLYIM_CHAOS` mode implemented (no randomisation sources yet beyond
 //! hash seeds)"*. The one randomisation source at this scope is the
 //! interner's hash seed: `lasso::ThreadedRodeo::new()` built with
-//! `std::collections::hash_map::RandomState` (SipHash, per-instance
+//! `std::collections::hash_map::RandomState` (`SipHash`, per-instance
 //! random keys). The chaos module replaces it with a seed-controlled
 //! hasher — zero-key SipHash-1-3 by default (deterministic by
 //! construction, constitution C6), seed-derived under `GLYIM_CHAOS=<n>`
