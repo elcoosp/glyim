@@ -9,7 +9,7 @@
 //! end-to-end in `code_lens_tests.rs`.
 
 use crate::code_lens::{ItemLens, LensItem, LensSource, compute_code_lenses};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// In-memory lens store: the policy-side test double. Items are listed in
 /// source order; use counts are keyed by item name exactly like the
@@ -17,7 +17,7 @@ use std::collections::HashMap;
 #[derive(Default)]
 struct MockSource {
     items: Vec<LensItem>,
-    uses: HashMap<String, usize>,
+    uses: FxHashMap<String, usize>,
 }
 
 impl MockSource {
