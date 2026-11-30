@@ -50,9 +50,9 @@ impl CodegenBackend for MockCodegen {
     fn name(&self) -> &'static str {
         "mock"
     }
-    fn generate(&self, bodies: &[(String, Arc<Body>)], output: &Path) -> CompResult<()> {
+    fn generate(&self, items: &[glyim_codegen::CodegenItem], output: &Path) -> CompResult<()> {
         self.calls.lock().push(CodegenCall {
-            body_count: bodies.len(),
+            body_count: items.len(),
             output_path: output.to_path_buf(),
         });
         Ok(())
