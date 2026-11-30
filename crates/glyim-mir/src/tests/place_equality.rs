@@ -1,5 +1,5 @@
 use crate::*;
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 #[test]
 fn place_equality_same_local_empty_projection() {
@@ -45,7 +45,7 @@ fn place_inequality_different_projection() {
 fn place_hash_consistency() {
     let p1 = Place::new(LocalIdx::from_usize(0));
     let p2 = Place::new(LocalIdx::from_usize(0));
-    let mut set = HashSet::new();
+    let mut set = FxHashSet::default();
     set.insert(p1.clone());
     assert!(set.contains(&p2));
 }
