@@ -64,7 +64,7 @@ fn main() {
     let start = Instant::now();
     let mut sink = 0u64;
     for i in 0..ITERATIONS {
-        let mut h = SeedBuildHasher::from_seed((i % 8) as u64).build_hasher();
+        let mut h = SeedBuildHasher::from_seed(u64::from(i % 8)).build_hasher();
         h.write(SAMPLES[(i as usize) % SAMPLES.len()].as_bytes());
         sink = sink.wrapping_add(h.finish());
     }
