@@ -1,7 +1,7 @@
 use super::token_tree::TokenTree;
 use glyim_syntax::SyntaxKind;
-use smol_str::SmolStr;
 use rustc_hash::FxHashMap;
+use smol_str::SmolStr;
 
 /// Substitute metavariables (`$x`) in `template` using `bindings`.
 ///
