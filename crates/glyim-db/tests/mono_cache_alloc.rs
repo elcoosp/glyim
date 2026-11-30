@@ -34,8 +34,8 @@ const ITEMS: usize = 8_000;
 #[test]
 fn set_mono_cache_dedups_without_per_item_clones() {
     let db = Database::default();
-    let items: Vec<String> = (0..ITEMS)
-        .map(|i| format!("__glyim_fn_{i}_instantiation"))
+    let items: Vec<glyim_type::Symbol> = (0..ITEMS)
+        .map(|i| glyim_type::Symbol::extern_fn(&format!("__glyim_fn_{i}_instantiation")))
         .collect();
 
     // Every item distinct: the old implementation clones all of them into
