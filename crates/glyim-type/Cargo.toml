@@ -11,6 +11,7 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
+rustc-hash = { workspace = true }
 glyim-core = { workspace = true }
 glyim-span = { workspace = true }
 # M3.4 CT-2: `TyKind::Error(ErrorGuaranteed)` carries the proof token
