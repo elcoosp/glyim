@@ -22,7 +22,7 @@ pub fn partition(items: &[MonoItemData], max_cgus: usize) -> Vec<Vec<usize>> {
     }
 
     // Group items by source module. `BTreeMap` keeps groups ordered by module id
-    // so the partition is reproducible across calls (a plain `HashMap` would yield
+    // so the partition is reproducible across calls (a plain `FxHashMap` would yield
     // a non-deterministic outer ordering).
     let mut module_groups: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
     for (idx, item) in items.iter().enumerate() {
@@ -113,7 +113,7 @@ mod tests {
         let total: usize = cgus.iter().map(|g| g.len()).sum();
         assert_eq!(total, items.len(), "every item must be placed exactly once");
 
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = rustc_hash::FxHashSet::default();
         for g in &cgus {
             for &idx in g {
                 assert!(seen.insert(idx), "item {idx} duplicated across CGUs");
