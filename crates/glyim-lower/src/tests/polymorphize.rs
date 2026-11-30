@@ -242,7 +242,7 @@ fn t01_unused_type_param_not_monomorphized() {
             substs: substs_i32,
         },
         body: Arc::new(body.clone()),
-        symbol: "foo::<i32>".to_string(),
+        symbol: glyim_type::Symbol::extern_fn("foo::<i32>"),
         source_module: 0,
     };
     let item_bool = MonoItemData {
@@ -251,7 +251,7 @@ fn t01_unused_type_param_not_monomorphized() {
             substs: substs_bool,
         },
         body: Arc::new(body.clone()),
-        symbol: "foo::<bool>".to_string(),
+        symbol: glyim_type::Symbol::extern_fn("foo::<bool>"),
         source_module: 0,
     };
 
@@ -329,7 +329,7 @@ fn t02_used_type_param_is_monomorphized() {
             substs: substs_i32,
         },
         body: Arc::new(body.clone()),
-        symbol: "bar::<i32>".to_string(),
+        symbol: glyim_type::Symbol::extern_fn("bar::<i32>"),
         source_module: 0,
     };
     let item_bool = MonoItemData {
@@ -338,7 +338,7 @@ fn t02_used_type_param_is_monomorphized() {
             substs: substs_bool,
         },
         body: Arc::new(body.clone()),
-        symbol: "bar::<bool>".to_string(),
+        symbol: glyim_type::Symbol::extern_fn("bar::<bool>"),
         source_module: 0,
     };
 
@@ -382,7 +382,7 @@ fn t03_multiple_calls_consistent_deduplication() {
                 substs: substs_i32,
             },
             body: Arc::new(body.clone()),
-            symbol: "baz::<i32>".to_string(),
+            symbol: glyim_type::Symbol::extern_fn("baz::<i32>"),
             source_module: 0,
         },
         MonoItemData {
@@ -391,7 +391,7 @@ fn t03_multiple_calls_consistent_deduplication() {
                 substs: substs_bool,
             },
             body: Arc::new(body.clone()),
-            symbol: "baz::<bool>".to_string(),
+            symbol: glyim_type::Symbol::extern_fn("baz::<bool>"),
             source_module: 0,
         },
         MonoItemData {
@@ -400,7 +400,7 @@ fn t03_multiple_calls_consistent_deduplication() {
                 substs: substs_u32,
             },
             body: Arc::new(body.clone()),
-            symbol: "baz::<u32>".to_string(),
+            symbol: glyim_type::Symbol::extern_fn("baz::<u32>"),
             source_module: 0,
         },
     ];
@@ -468,7 +468,7 @@ fn t04_drop_glue_unused_param_still_deduplicates() {
             substs: substs_string,
         },
         body: Arc::new(body.clone()),
-        symbol: "qux::<String>".to_string(),
+        symbol: glyim_type::Symbol::extern_fn("qux::<String>"),
         source_module: 0,
     };
     let item_i32 = MonoItemData {
@@ -477,7 +477,7 @@ fn t04_drop_glue_unused_param_still_deduplicates() {
             substs: substs_i32,
         },
         body: Arc::new(body.clone()),
-        symbol: "qux::<i32>".to_string(),
+        symbol: glyim_type::Symbol::extern_fn("qux::<i32>"),
         source_module: 0,
     };
 
@@ -652,7 +652,7 @@ fn deduplicate_preserves_order() {
                 substs: substs_i32,
             },
             body: Arc::new(body_used.clone()),
-            symbol: "used_fn::<i32>".to_string(),
+            symbol: glyim_type::Symbol::extern_fn("used_fn::<i32>"),
             source_module: 0,
         },
         MonoItemData {
@@ -661,7 +661,7 @@ fn deduplicate_preserves_order() {
                 substs: substs_i32,
             },
             body: Arc::new(body_unused.clone()),
-            symbol: "unused_fn::<i32>".to_string(),
+            symbol: glyim_type::Symbol::extern_fn("unused_fn::<i32>"),
             source_module: 0,
         },
         MonoItemData {
@@ -670,7 +670,7 @@ fn deduplicate_preserves_order() {
                 substs: substs_bool,
             },
             body: Arc::new(body_unused.clone()),
-            symbol: "unused_fn::<bool>".to_string(),
+            symbol: glyim_type::Symbol::extern_fn("unused_fn::<bool>"),
             source_module: 0,
         },
     ];
@@ -997,7 +997,7 @@ fn const_item_deduplication() {
             substs: substs_i32,
         },
         body: Arc::new(body.clone()),
-        symbol: "MY_CONST::<i32>".to_string(),
+        symbol: glyim_type::Symbol::extern_fn("MY_CONST::<i32>"),
         source_module: 0,
     };
     let item_bool = MonoItemData {
@@ -1006,7 +1006,7 @@ fn const_item_deduplication() {
             substs: substs_bool,
         },
         body: Arc::new(body.clone()),
-        symbol: "MY_CONST::<bool>".to_string(),
+        symbol: glyim_type::Symbol::extern_fn("MY_CONST::<bool>"),
         source_module: 0,
     };
 
@@ -1040,7 +1040,7 @@ fn different_def_ids_never_deduplicate() {
             substs,
         },
         body: Arc::new(body.clone()),
-        symbol: "a::<i32>".to_string(),
+        symbol: glyim_type::Symbol::extern_fn("a::<i32>"),
         source_module: 0,
     };
     let item_b = MonoItemData {
@@ -1049,7 +1049,7 @@ fn different_def_ids_never_deduplicate() {
             substs,
         },
         body: Arc::new(body.clone()),
-        symbol: "b::<i32>".to_string(),
+        symbol: glyim_type::Symbol::extern_fn("b::<i32>"),
         source_module: 0,
     };
 
@@ -1244,7 +1244,7 @@ fn dedup_reduces_item_count() {
                 substs,
             },
             body: Arc::new(body_unused.clone()),
-            symbol: format!("unused_fn::<{i}>"),
+            symbol: glyim_type::Symbol::extern_fn(&format!("unused_fn::<{i}>")),
             source_module: 0,
         });
     }
@@ -1258,7 +1258,7 @@ fn dedup_reduces_item_count() {
                 substs,
             },
             body: Arc::new(body_used.clone()),
-            symbol: format!("used_fn::<{i}>"),
+            symbol: glyim_type::Symbol::extern_fn(&format!("used_fn::<{i}>")),
             source_module: 0,
         });
     }
