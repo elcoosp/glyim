@@ -52,8 +52,8 @@
 //! nothing), and a decoded image watches and reads exactly like an
 //! in-memory module.
 
-use std::any::Any;
 use rustc_hash::FxHashMap;
+use std::any::Any;
 use std::fmt::Write as _;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
