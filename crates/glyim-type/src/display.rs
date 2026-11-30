@@ -20,8 +20,12 @@ pub trait TypeLookup {
     fn substitution_args(&self, sub: Substitution) -> &[GenericArg];
     /// `name_str`.
     fn name_str(&self, name: Name) -> &str;
-    /// `error_ty`.
-    fn error_ty(&self) -> Ty;
+    /// `unknown_ty`.
+    ///
+    /// Plan §6 M3.4 / §5.2 CT-2: the tokenless fill face (formerly
+    /// `error_ty`). Used for missing lookups — it asserts nothing about
+    /// diagnostics, unlike the token-carrying `TyKind::Error`.
+    fn unknown_ty(&self) -> Ty;
     /// Returns `true` if the given ADT has interior mutability (contains `UnsafeCell`).
     fn is_interior_mutable_adt(&self, _adt_id: AdtId) -> bool {
         false
@@ -40,7 +44,9 @@ pub trait TypeLookup {
         None
     }
     /// Returns the type of the field at the given index in the ADT.
-    /// Default implementation uses `adt_def`; returns `error_ty()` if not found.
+    /// Default implementation uses `adt_def`; returns `unknown_ty()` if
+    /// not found (CT-2 M3.4: a missing lookup is a fill, not a reported
+    /// error).
     fn field_ty(&self, adt_id: AdtId, field_idx: usize) -> Ty {
         self.adt_def(adt_id)
             .and_then(|def| {
@@ -48,19 +54,19 @@ pub trait TypeLookup {
                 // which panics on out-of-bounds even though the method returns Option.
                 def.fields.as_slice().get(field_idx).map(|f| f.ty)
             })
-            .unwrap_or_else(|| self.error_ty())
+            .unwrap_or_else(|| self.unknown_ty())
     }
 
     /// Build (intern) a fresh `Ty` from `kind`.
     ///
-    /// The default returns `error_ty()` — safe for `TyCtxMut`, whose
+    /// The default returns `unknown_ty()` — safe for `TyCtxMut`, whose
     /// real `mk_ty` requires `&mut self`. `TyCtx` (frozen, `mk_ty(&self)`)
     /// overrides with the real implementation.
     ///
     /// Used by [`subst_ty_in`](Self::subst_ty_in) and by the recursive
     /// `Deref`-on-`Vec<T>` arm in `Place::ty` / `Place::ty_mut`.
     fn intern_ty(&self, _kind: TyKind) -> Ty {
-        self.error_ty()
+        self.unknown_ty()
     }
 
     /// Substitute a type's `Param(i)` leaves with `subst[i]`.
@@ -130,7 +136,8 @@ impl<L: TypeLookup> fmt::Display for PrintTy<'_, L> {
             TyKind::Float(fl) => write!(f, "{}", fl.name()),
             TyKind::Char => write!(f, "char"),
             TyKind::String => write!(f, "str"),
-            TyKind::Error => write!(f, "<error>"),
+            TyKind::Unknown => write!(f, "<unknown>"),
+            TyKind::Error(_) => write!(f, "<error>"),
             TyKind::Infer(InferVar::Ty(v)) => write!(f, "?ty{}", v.to_raw()),
             TyKind::Infer(InferVar::Int(v)) => write!(f, "?int{}", v.to_raw()),
             TyKind::Infer(InferVar::Float(v)) => write!(f, "?float{}", v.to_raw()),
