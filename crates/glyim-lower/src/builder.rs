@@ -43,7 +43,7 @@ pub struct MirBuilder<'a> {
     /// enclosing frame (`ByRef`/`ByRef(Mut)`). A closure-body `VarRef` to one
     /// of these must be auto-deref'd: the capture local is typed `&T`/`&mut T`
     /// while the body's THIR types the variable as `T`.
-    pub(crate) byref_capture_vars: std::collections::HashSet<thir::LocalVarId>,
+    pub(crate) byref_capture_vars: rustc_hash::FxHashSet<thir::LocalVarId>,
     pub(crate) param_map: rustc_hash::FxHashMap<thir::LocalVarId, LocalIdx>,
     /// Maps a type-checker `LocalVarId` (carried by `VarRef` and by
     /// `PatternKind::Binding::var_id`) to the MIR `LocalIdx` this builder
@@ -89,7 +89,7 @@ pub struct MirBuilder<'a> {
     pub(crate) block_scopes: Vec<Vec<LocalIdx>>,
     /// Locals already dropped by a block-scope exit. `elaborate_scope_drops`
     /// skips these at function return so a block-local is not dropped twice.
-    pub(crate) dropped_at_block_scope: std::collections::HashSet<LocalIdx>,
+    pub(crate) dropped_at_block_scope: rustc_hash::FxHashSet<LocalIdx>,
 }
 
 impl<'a> MirBuilder<'a> {
@@ -115,7 +115,7 @@ impl<'a> MirBuilder<'a> {
             closure_bodies: Vec::new(),
             var_map: rustc_hash::FxHashMap::default(),
             capture_map: rustc_hash::FxHashMap::default(),
-            byref_capture_vars: std::collections::HashSet::new(),
+            byref_capture_vars: rustc_hash::FxHashSet::default(),
             param_map: rustc_hash::FxHashMap::default(),
             local_var_map: rustc_hash::FxHashMap::default(),
             lowering_call_arg: false,
@@ -123,7 +123,7 @@ impl<'a> MirBuilder<'a> {
             loop_stack: Vec::new(),
             drop_flags: rustc_hash::FxHashMap::default(),
             block_scopes: Vec::new(),
-            dropped_at_block_scope: std::collections::HashSet::new(),
+            dropped_at_block_scope: rustc_hash::FxHashSet::default(),
         }
     }
 
