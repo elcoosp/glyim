@@ -19,3 +19,17 @@ where
     let result = f(&mut ctx_mut);
     (ctx_mut.freeze(), result)
 }
+
+/// CT-2 M3.4: mint a real `ErrorGuaranteed` for tests that construct
+/// token-carrying error types. The diagnostic goes into a scratch sink,
+/// exactly like a phase emitter would.
+pub fn test_token() -> glyim_diag::ErrorGuaranteed {
+    glyim_diag::emit_diag(
+        &mut Vec::new(),
+        glyim_diag::GlyimDiagnostic::type_error(
+            glyim_span::Span::DUMMY,
+            "test: synthetic error diagnostic",
+        ),
+    )
+    .expect("an error-severity diagnostic mints a token")
+}
