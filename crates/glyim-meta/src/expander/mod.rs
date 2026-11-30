@@ -12,7 +12,7 @@ use glyim_syntax::{GlyimLang, GreenNode, SyntaxKind, SyntaxNode};
 use glyim_vfs::Vfs;
 use rowan::Language;
 use smol_str::SmolStr;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use glyim_proc_macro::Registry;
 use matcher::{MatchResult, Pattern, match_pattern};
@@ -72,7 +72,7 @@ pub(crate) fn expand_macro_invocation(
     depth: u32,
     proc_registry: Option<&Registry>,
 ) -> (Option<GreenNode>, Vec<GlyimDiagnostic>) {
-    let mut registered_builtins: HashMap<Name, BuiltinMacro> = HashMap::new();
+    let mut registered_builtins: FxHashMap<Name, BuiltinMacro> = FxHashMap::default();
     for def in registered {
         if let crate::MacroKind::Builtin { handler, .. } = &def.kind {
             registered_builtins.insert(def.name, *handler);
@@ -83,7 +83,7 @@ pub(crate) fn expand_macro_invocation(
     if let Some(handler) = registered_builtins.get(&name).copied() {
         let mut expander = ExpanderImpl {
             hygiene,
-            macros: HashMap::new(),
+            macros: FxHashMap::default(),
             registered_builtins,
             diagnostics: Vec::new(),
             interner: interner.clone(),
@@ -96,7 +96,7 @@ pub(crate) fn expand_macro_invocation(
 
     let mut expander = ExpanderImpl {
         hygiene,
-        macros: HashMap::new(),
+        macros: FxHashMap::default(),
         registered_builtins,
         diagnostics: Vec::new(),
         interner: interner.clone(),
@@ -111,8 +111,8 @@ pub(crate) fn expand_macro_invocation(
 
 pub(crate) struct ExpanderImpl<'a> {
     hygiene: &'a mut HygieneCtx,
-    macros: HashMap<Name, MacroDef>,
-    registered_builtins: HashMap<Name, BuiltinMacro>,
+    macros: FxHashMap<Name, MacroDef>,
+    registered_builtins: FxHashMap<Name, BuiltinMacro>,
     diagnostics: Vec<GlyimDiagnostic>,
     interner: Interner,
     /// File id of the source currently being expanded (anchors line!/column!/
@@ -135,7 +135,7 @@ impl<'a> ExpanderImpl<'a> {
         vfs: Option<&'a Vfs>,
         proc_registry: Option<&'a Registry>,
     ) -> Self {
-        let mut registered_builtins: HashMap<Name, BuiltinMacro> = HashMap::new();
+        let mut registered_builtins: FxHashMap<Name, BuiltinMacro> = FxHashMap::default();
         // Default builtin macro set. Only macros the stdlib does not itself
         // define are registered here — the stdlib defines its own
         // `println!`/`print!`/`eprintln!`/`eprint!`/`panic!` as declarative
@@ -169,7 +169,7 @@ impl<'a> ExpanderImpl<'a> {
         }
         Self {
             hygiene,
-            macros: HashMap::new(),
+            macros: FxHashMap::default(),
             registered_builtins,
             diagnostics: Vec::new(),
             interner,
