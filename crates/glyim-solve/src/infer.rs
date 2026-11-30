@@ -1,5 +1,5 @@
 use glyim_core::arena::IndexVec;
-use glyim_diag::{emit_diag, GlyimDiagnostic};
+use glyim_diag::{GlyimDiagnostic, emit_error_diag};
 use glyim_span::Span;
 use glyim_type::*;
 
@@ -956,7 +956,7 @@ impl InferenceTable {
                 // Without this substitution, `let g: fn(i32)->i32 =
                 // id::<i32>;` fails with "T vs i32" because the raw
                 // `Param(0)` is unified directly against `i32`.
-                let subst_map: std::collections::HashMap<u32, GenericArg> = ctx
+                let subst_map: rustc_hash::FxHashMap<u32, GenericArg> = ctx
                     .substitution_args(substs)
                     .iter()
                     .enumerate()
@@ -1292,7 +1292,7 @@ impl InferenceTable {
 
     /// `resolve_ty_shallow`.
     pub fn resolve_ty_shallow(&self, ctx: &dyn TypeLookup, ty: Ty) -> Ty {
-        self.resolve_ty_shallow_depth(ctx, ty, 0, &mut std::collections::HashSet::new())
+        self.resolve_ty_shallow_depth(ctx, ty, 0, &mut rustc_hash::FxHashSet::default())
     }
 
     /// Like `resolve_ty_shallow`, but leaves an unresolved integer-literal
@@ -1309,7 +1309,7 @@ impl InferenceTable {
         // on either, degrade to `Ty::UNKNOWN` (a tokenless fill, which
         // `unify_tys` treats as a no-op) instead of spinning. Nothing was
         // diagnosed here, so CT-2 (M3.4) forbids an error-typed answer.
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = rustc_hash::FxHashSet::default();
         self.resolve_preserve_int_inner(ctx, ty, &mut seen, 0)
     }
 
@@ -1317,7 +1317,7 @@ impl InferenceTable {
         &self,
         ctx: &dyn TypeLookup,
         ty: Ty,
-        seen: &mut std::collections::HashSet<Ty>,
+        seen: &mut rustc_hash::FxHashSet<Ty>,
         depth: u32,
     ) -> Ty {
         if depth > MAX_RESOLVE_DEPTH {
@@ -1358,7 +1358,7 @@ impl InferenceTable {
         ctx: &dyn TypeLookup,
         ty: Ty,
         depth: u32,
-        visited: &mut std::collections::HashSet<TyVar>,
+        visited: &mut rustc_hash::FxHashSet<TyVar>,
     ) -> Ty {
         if depth > MAX_RESOLVE_DEPTH {
             let diag = GlyimDiagnostic::type_error(
@@ -1367,8 +1367,7 @@ impl InferenceTable {
             );
             // CT-2 M3.4: the returned error type carries the proof that
             // this diagnostic was emitted.
-            let token = emit_diag(&mut self.diagnostics.borrow_mut(), diag)
-                .expect("an error-severity diagnostic mints a token");
+            let token = emit_error_diag(&mut self.diagnostics.borrow_mut(), diag);
             // Interned through the lookup face so the handle is a real
             // arena entry; production callers pass a frozen `TyCtx`,
             // whose `intern_ty` is the real interner (CT-2 M3.4).
@@ -1384,8 +1383,7 @@ impl InferenceTable {
                     );
                     // CT-2 M3.4: the returned error type carries the proof
                     // that this diagnostic was emitted.
-                    let token = emit_diag(&mut self.diagnostics.borrow_mut(), diag)
-                        .expect("an error-severity diagnostic mints a token");
+                    let token = emit_error_diag(&mut self.diagnostics.borrow_mut(), diag);
                     return ctx.intern_ty(TyKind::Error(token));
                 }
                 visited.insert(*var);
