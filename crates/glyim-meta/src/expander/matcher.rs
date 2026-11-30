@@ -2,8 +2,8 @@
 
 use super::token_tree::TokenTree;
 use glyim_syntax::SyntaxKind;
-use smol_str::SmolStr;
 use rustc_hash::FxHashMap;
+use smol_str::SmolStr;
 
 #[derive(Clone, Debug)]
 pub(crate) enum PatternPiece {
@@ -491,7 +491,8 @@ fn match_pieces(
             } => {
                 let mut repetitions: Vec<FxHashMap<SmolStr, Vec<Vec<TokenTree>>>> = Vec::new();
                 loop {
-                    let mut rep_bindings: FxHashMap<SmolStr, Vec<Vec<TokenTree>>> = FxHashMap::default();
+                    let mut rep_bindings: FxHashMap<SmolStr, Vec<Vec<TokenTree>>> =
+                        FxHashMap::default();
                     match match_pieces(inner, input, i, &mut rep_bindings) {
                         Ok((new_i, _matched_count)) => {
                             // Stop when no progress was made — including the
