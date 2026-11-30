@@ -27,8 +27,8 @@ impl TypeLookup for TestLookup<'_> {
     fn name_str(&self, name: glyim_core::interner::Name) -> &str {
         self.ctx.name_str(name)
     }
-    fn error_ty(&self) -> crate::Ty {
-        self.ctx.error_ty()
+    fn unknown_ty(&self) -> crate::Ty {
+        self.ctx.unknown_ty()
     }
 }
 
