@@ -76,7 +76,7 @@ fn main() {
         NormalizedTy::new(&frozen, err_ty).expect("a diagnosed error type is normalized");
     match MonoTy::from_normalized(&frozen, err_normalized) {
         Err(MonoError::ErrorTy) => {
-            println!("MonoTy rejected the error type: the pipeline must stop on the token first")
+            println!("MonoTy rejected the error type: the pipeline must stop on the token first");
         }
         Err(e) => unreachable!("expected MonoError::ErrorTy, got {e:?}"),
         Ok(_) => unreachable!("an error type must not reach codegen"),
@@ -84,7 +84,7 @@ fn main() {
     let unknown_normalized = NormalizedTy::new(&frozen, unknown).expect("unknown is normalized");
     match MonoTy::from_normalized(&frozen, unknown_normalized) {
         Err(MonoError::UnknownTy) => {
-            println!("MonoTy rejected the unknown fill: nothing was ever known")
+            println!("MonoTy rejected the unknown fill: nothing was ever known");
         }
         Err(e) => unreachable!("expected MonoError::UnknownTy, got {e:?}"),
         Ok(_) => unreachable!("an unknown fill must not reach codegen"),
