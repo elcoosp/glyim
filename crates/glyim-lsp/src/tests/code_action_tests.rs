@@ -6,7 +6,7 @@ use lsp_types::{
 
 #[test]
 fn test_code_action_removes_unused_import() {
-    let source = r"use std::collections::HashMap;
+    let source = r"use rustc_hash::FxHashMap;
 
 fn main() {
     let x = 5;
