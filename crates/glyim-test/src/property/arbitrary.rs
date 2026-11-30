@@ -150,7 +150,9 @@ impl Generator {
 
 /// `sentinel_invariant`.
 pub fn sentinel_invariant(ctx: &TyCtx) {
-    assert!(matches!(ctx.ty_kind(Ty::ERROR), TyKind::Error));
+    // CT-2 M3.4: slot 0 is reserved for the tokenless unknown fill; the
+    // token-carrying error kind interns on demand through minted tokens.
+    assert!(matches!(ctx.ty_kind(Ty::UNKNOWN), TyKind::Unknown));
     assert!(matches!(ctx.ty_kind(Ty::NEVER), TyKind::Never));
     assert!(matches!(ctx.ty_kind(Ty::UNIT), TyKind::Unit));
     assert!(matches!(ctx.ty_kind(Ty::BOOL), TyKind::Bool));
