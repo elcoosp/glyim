@@ -3,8 +3,8 @@
 use crate::config::*;
 use crate::dep::*;
 use crate::lockfile::{CrateSource, LockedCrate, Lockfile};
-use rustc_hash::{FxHashMap};
-use std::collections::{BTreeMap};
+use rustc_hash::FxHashMap;
+use std::collections::BTreeMap;
 use tempfile::TempDir;
 
 fn make_config_with_deps(
