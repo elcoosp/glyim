@@ -51,14 +51,14 @@ fn field_ty_from_adt_repr_fallback() {
 fn field_ty_out_of_bounds_returns_error() {
     let ctx = test_ty_ctx();
     let adt_id = AdtId::from_usize(102);
-    assert_eq!(ctx.field_ty(adt_id, 0), Ty::ERROR);
+    assert_eq!(ctx.field_ty(adt_id, 0), Ty::UNKNOWN);
 }
 
 #[test]
 fn field_ty_unknown_adt_returns_error() {
     let ctx = test_ty_ctx();
     let adt_id = AdtId::from_usize(103);
-    assert_eq!(ctx.field_ty(adt_id, 5), Ty::ERROR);
+    assert_eq!(ctx.field_ty(adt_id, 5), Ty::UNKNOWN);
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn frozen_field_ty_from_adt_repr_fallback() {
 fn frozen_field_ty_unknown_adt_returns_error() {
     let frozen = test_frozen_ty_ctx();
     let adt_id = AdtId::from_usize(202);
-    assert_eq!(frozen.field_ty(adt_id, 0), Ty::ERROR);
+    assert_eq!(frozen.field_ty(adt_id, 0), Ty::UNKNOWN);
 }
 
 // ---- TypeLookup::field_ty default impl ----
@@ -140,7 +140,7 @@ struct MinimalTypeLookup {
 impl TypeLookup for MinimalTypeLookup {
     fn ty_kind(&self, ty: Ty) -> &TyKind {
         if ty == self.error {
-            static ERROR_KIND: TyKind = TyKind::Error;
+            static ERROR_KIND: TyKind = TyKind::Unknown;
             &ERROR_KIND
         } else {
             static BOOL_KIND: TyKind = TyKind::Bool;
@@ -156,14 +156,14 @@ impl TypeLookup for MinimalTypeLookup {
     fn name_str(&self, _name: glyim_core::interner::Name) -> &'static str {
         ""
     }
-    fn error_ty(&self) -> Ty {
+    fn unknown_ty(&self) -> Ty {
         self.error
     }
 }
 
 #[test]
 fn type_lookup_field_ty_default_returns_error_when_no_adt_def() {
-    let error_ty = Ty::ERROR;
+    let error_ty = Ty::UNKNOWN;
     let lookup = MinimalTypeLookup { error: error_ty };
     let adt_id = AdtId::from_usize(999);
     let result = lookup.field_ty(adt_id, 0);
@@ -175,7 +175,7 @@ fn type_lookup_field_ty_default_returns_error_when_no_adt_def() {
 
 #[test]
 fn type_lookup_adt_def_default_returns_none() {
-    let lookup = MinimalTypeLookup { error: Ty::ERROR };
+    let lookup = MinimalTypeLookup { error: Ty::UNKNOWN };
     let adt_id = AdtId::from_usize(999);
     assert!(
         lookup.adt_def(adt_id).is_none(),
