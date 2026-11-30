@@ -25,8 +25,8 @@
 //!    The `HAS_ERROR` flag and the display faces agree.
 
 use crate::tests::test_helpers::{test_ty_ctx, with_fresh_ty_ctx};
-use crate::{TypeFlags, TyKind};
-use glyim_diag::{emit_diag, ErrorGuaranteed, GlyimDiagnostic};
+use crate::{TyKind, TypeFlags};
+use glyim_diag::{ErrorGuaranteed, GlyimDiagnostic, emit_diag};
 use glyim_span::Span;
 
 /// Mint a real token the way production code does: emit an error-severity
@@ -76,7 +76,11 @@ fn error_guar_extracts_the_carried_token() {
         "the token flows back out for propagation"
     );
     let int_ty = crate::Ty::I32;
-    assert_eq!(frozen.error_guar(int_ty), None, "non-error types carry none");
+    assert_eq!(
+        frozen.error_guar(int_ty),
+        None,
+        "non-error types carry none"
+    );
 }
 
 #[test]
