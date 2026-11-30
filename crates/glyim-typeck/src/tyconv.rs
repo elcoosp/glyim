@@ -5,7 +5,7 @@ use rustc_hash::FxHashMap;
 use glyim_core::def_id::{AdtId, DefId, LocalDefId, TraitDefId};
 use glyim_core::interner::Name;
 use glyim_core::primitives::*;
-use glyim_diag::GlyimDiagnostic;
+use glyim_diag::{emit_diag, GlyimDiagnostic};
 use glyim_solve::InferenceTable;
 use glyim_span::Span;
 use glyim_type::*;
@@ -34,8 +34,10 @@ pub fn resolve_type_ref<S: std::hash::BuildHasher>(
         glyim_hir::TypeRef::Ref { inner, mutability } => {
             let inner_ty =
                 resolve_type_ref(ctx, infer, def_map, diagnostics, inner, param_map, span);
-            if inner_ty == Ty::ERROR {
-                return Ty::ERROR;
+            // CT-2 M3.4: propagate the child's failure type as-is (its
+            // token, if any, rides along).
+            if ctx.is_unresolved(inner_ty) {
+                return inner_ty;
             }
             ctx.mk_ref(Region::Erased, inner_ty, *mutability)
         }
@@ -46,8 +48,8 @@ pub fn resolve_type_ref<S: std::hash::BuildHasher>(
             // smart-pointer internals (`Arc<T>.ptr: *const ArcInner<T>`).
             let inner_ty =
                 resolve_type_ref(ctx, infer, def_map, diagnostics, inner, param_map, span);
-            if inner_ty == Ty::ERROR {
-                return Ty::ERROR;
+            if ctx.is_unresolved(inner_ty) {
+                return inner_ty;
             }
             ctx.mk_ty(TyKind::RawPtr(inner_ty, *mutability))
         }
@@ -68,8 +70,8 @@ pub fn resolve_type_ref<S: std::hash::BuildHasher>(
             if tys.is_empty() {
                 return Ty::UNIT;
             }
-            if tys.contains(&Ty::ERROR) {
-                return Ty::ERROR;
+            if let Some(bad) = tys.iter().find(|t| ctx.is_unresolved(**t)) {
+                return *bad;
             }
             let substs = ctx.intern_substitution(tys.into_iter().map(GenericArg::Ty).collect());
             ctx.mk_ty(TyKind::Tuple(substs))
@@ -82,7 +84,9 @@ pub fn resolve_type_ref<S: std::hash::BuildHasher>(
             ctx.mk_ty(TyKind::Infer(InferVar::Ty(var)))
         }
 
-        glyim_hir::TypeRef::Error => Ty::ERROR,
+                    // CT-2 M3.4: a parse-error type ref mints nothing here —
+            // tokenless unknown fill.
+            glyim_hir::TypeRef::Error => Ty::UNKNOWN,
 
         // Function pointer types: fn(T, U) -> R
         glyim_hir::TypeRef::Fn { params, ret } => {
@@ -97,8 +101,8 @@ pub fn resolve_type_ref<S: std::hash::BuildHasher>(
                     param_map,
                     span,
                 );
-                if ty == Ty::ERROR {
-                    return Ty::ERROR;
+                if ctx.is_unresolved(ty) {
+                    return ty;
                 }
                 param_tys.push(GenericArg::Ty(ty));
             }
@@ -108,8 +112,8 @@ pub fn resolve_type_ref<S: std::hash::BuildHasher>(
                 }
                 None => Ty::UNIT,
             };
-            if return_ty == Ty::ERROR {
-                return Ty::ERROR;
+            if ctx.is_unresolved(return_ty) {
+                return return_ty;
             }
             let fn_sig = glyim_type::FnSig {
                 inputs: ctx.intern_substitution(param_tys),
@@ -125,8 +129,8 @@ pub fn resolve_type_ref<S: std::hash::BuildHasher>(
         glyim_hir::TypeRef::Slice(inner) => {
             let elem_ty =
                 resolve_type_ref(ctx, infer, def_map, diagnostics, inner, param_map, span);
-            if elem_ty == Ty::ERROR {
-                Ty::ERROR
+            if ctx.is_unresolved(elem_ty) {
+                elem_ty
             } else {
                 ctx.mk_ty(TyKind::Slice(elem_ty))
             }
@@ -136,8 +140,8 @@ pub fn resolve_type_ref<S: std::hash::BuildHasher>(
         glyim_hir::TypeRef::Array { inner, len } => {
             let elem_ty =
                 resolve_type_ref(ctx, infer, def_map, diagnostics, inner, param_map, span);
-            if elem_ty == Ty::ERROR {
-                return Ty::ERROR;
+            if ctx.is_unresolved(elem_ty) {
+                return elem_ty;
             }
             let const_val = resolve_const_ref(ctx, def_map, diagnostics, len, param_map, span);
             ctx.mk_ty(TyKind::Array(elem_ty, const_val))
@@ -149,11 +153,12 @@ pub fn resolve_type_ref<S: std::hash::BuildHasher>(
             let trait_path = if let glyim_hir::TypeRef::Path(p) = &**inner {
                 p
             } else {
-                diagnostics.push(GlyimDiagnostic::type_error(
+                return emit_type_error(
+                    ctx,
+                    diagnostics,
                     span,
-                    "the inner type of a `dyn` trait object must be a trait path".to_string(),
-                ));
-                return Ty::ERROR;
+                    "the inner type of a `dyn` trait object must be a trait path",
+                );
             };
             let trait_def_id = resolve_path_to_trait_def_id(def_map, ctx, trait_path, span);
             let trait_def_id = if let Some(id) = trait_def_id {
@@ -165,11 +170,12 @@ pub fn resolve_type_ref<S: std::hash::BuildHasher>(
                     .map(|seg| ctx.name_str(seg.name))
                     .collect::<Vec<_>>()
                     .join("::");
-                diagnostics.push(GlyimDiagnostic::type_error(
+                return emit_type_error(
+                    ctx,
+                    diagnostics,
                     span,
                     format!("cannot find trait `{path_str}` in this scope"),
-                ));
-                return Ty::ERROR;
+                );
             };
 
             // Enforce object safety for the resolved trait when its definition
@@ -309,7 +315,7 @@ fn resolve_const_ref(
                 ));
                 Const {
                     kind: ConstKind::Error,
-                    ty: ctx.error_ty(),
+                    ty: ctx.unknown_ty(),
                 }
             }
         },
@@ -320,12 +326,12 @@ fn resolve_const_ref(
             ));
             Const {
                 kind: ConstKind::Error,
-                ty: ctx.error_ty(),
+                ty: ctx.unknown_ty(),
             }
         }
         glyim_hir::ConstRef::Error => Const {
             kind: ConstKind::Error,
-            ty: ctx.error_ty(),
+            ty: ctx.unknown_ty(),
         },
     }
 }
@@ -421,7 +427,8 @@ pub fn resolve_fn_sig(
                 &param_map,
                 param.span,
             );
-            if resolved == Ty::ERROR {
+            // CT-2 M3.4: unresolved written type -> fresh infer var.
+            if ctx.is_unresolved(resolved) {
                 let var = infer.new_ty_var(ctx);
                 ctx.mk_ty(TyKind::Infer(InferVar::Ty(var)))
             } else {
@@ -463,7 +470,8 @@ pub fn resolve_fn_sig(
         Some(ty_ref) => {
             let resolved =
                 resolve_type_ref(ctx, infer, def_map, diagnostics, ty_ref, &param_map, span);
-            if resolved == Ty::ERROR {
+            // CT-2 M3.4: unresolved written type -> fresh infer var.
+            if ctx.is_unresolved(resolved) {
                 let var = infer.new_ty_var(ctx);
                 ctx.mk_ty(TyKind::Infer(InferVar::Ty(var)))
             } else {
@@ -735,7 +743,7 @@ pub fn resolve_path_type(
             let mut q_diags = Vec::new();
             let qual_ty =
                 resolve_path_type(ctx, infer, def_map, &mut q_diags, &qpath, param_map, span);
-            if !matches!(ctx.ty_kind(qual_ty), TyKind::Error) {
+            if !matches!(ctx.ty_kind(qual_ty), TyKind::Error(_) | TyKind::Unknown) {
                 if let Some(ty) = ctx.resolve_associated_type_by_self_ty(qual_ty, aname) {
                     return ty;
                 }
@@ -802,7 +810,7 @@ pub fn resolve_path_type(
             param_map,
             span,
         );
-        if !matches!(ctx.ty_kind(self_ty), TyKind::Error) {
+        if !matches!(ctx.ty_kind(self_ty), TyKind::Error(_) | TyKind::Unknown) {
             if let Some(ty) = ctx.resolve_associated_type_by_self_ty(self_ty, assoc_name) {
                 return ty;
             }
@@ -856,11 +864,27 @@ pub fn resolve_path_type(
         .collect::<Vec<_>>()
         .join("::");
 
-    diagnostics.push(GlyimDiagnostic::type_error(
+    emit_type_error(
+        ctx,
+        diagnostics,
         span,
         format!("unresolved type `{path_str}`"),
-    ));
-    Ty::ERROR
+    )
+}
+
+
+/// Plan §6 M3.4 / §5.2 CT-2: emit a type error and return its
+/// token-carrying error type, so a failed type-resolution leaf can never
+/// hand back a tokenless error type.
+fn emit_type_error(
+    ctx: &mut TyCtxMut,
+    diagnostics: &mut Vec<GlyimDiagnostic>,
+    span: Span,
+    msg: impl Into<String>,
+) -> Ty {
+    let token = emit_diag(diagnostics, GlyimDiagnostic::type_error(span, msg))
+        .expect("an error-severity diagnostic mints a token");
+    ctx.alloc_error_ty(token)
 }
 
 /// Resolve qualified paths like `std::vec::Vec`<T>
@@ -913,7 +937,7 @@ fn resolve_qualified_path(
                 &FxHashMap::default(),
                 span,
             );
-            if matches!(ctx.ty_kind(resolved), TyKind::Error) {
+            if matches!(ctx.ty_kind(resolved), TyKind::Error(_) | TyKind::Unknown) {
                 return None;
             }
             arg_tys.push(GenericArg::Ty(resolved));
