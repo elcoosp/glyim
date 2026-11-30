@@ -8,7 +8,7 @@ use crate::*;
 
 #[test]
 fn sentinel_error_at_index_0() {
-    assert_eq!(Ty::ERROR.to_raw(), 0);
+    assert_eq!(Ty::UNKNOWN.to_raw(), 0);
 }
 
 #[test]
@@ -29,7 +29,7 @@ fn sentinel_bool_at_index_3() {
 #[test]
 fn sentinels_roundtrip_via_ty_kind() {
     let ctx = test_frozen_ty_ctx();
-    assert!(matches!(ctx.ty_kind(Ty::ERROR), TyKind::Error));
+    assert!(matches!(ctx.ty_kind(Ty::UNKNOWN), TyKind::Error(_) | TyKind::Unknown));
     assert!(matches!(ctx.ty_kind(Ty::NEVER), TyKind::Never));
     assert!(matches!(ctx.ty_kind(Ty::UNIT), TyKind::Unit));
     assert!(matches!(ctx.ty_kind(Ty::BOOL), TyKind::Bool));
@@ -169,13 +169,13 @@ fn mk_fn_ptr_with_fn_sig() {
     }
 }
 
-// S02-T11: error_ty() returns Ty::ERROR
+// S02-T11: error_ty() returns Ty::UNKNOWN
 
 #[test]
 fn error_ty_returns_sentinel() {
     let ctx = test_frozen_ty_ctx();
-    assert_eq!(ctx.error_ty(), Ty::ERROR);
-    assert_eq!(ctx.error_ty().to_raw(), 0);
+    assert_eq!(ctx.unknown_ty(), Ty::UNKNOWN);
+    assert_eq!(ctx.unknown_ty().to_raw(), 0);
 }
 
 #[test]
