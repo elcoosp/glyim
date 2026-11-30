@@ -253,7 +253,7 @@ fn range_inclusive_dot_dot_eq() {
 
 #[test]
 fn use_path() {
-    let kinds = lex_kinds("std::collections::HashMap");
+    let kinds = lex_kinds("rustc_hash::FxHashMap");
     assert_eq!(
         kinds,
         vec![
