@@ -26,7 +26,7 @@ fn owner(n: u32) -> DefId {
 /// reads layouts only through projections these bodies never touch).
 fn local_decl() -> LocalDecl {
     LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     }
@@ -56,7 +56,7 @@ fn call_body(owner_id: DefId, callee: FnDefId, dest: u32, target: u32) -> Arc<Bo
         kind: TerminatorKind::Call {
             func: Operand::Constant(MirConst {
                 kind: MirConstKind::Fn(callee, Substitution::empty()),
-                ty: Ty::ERROR,
+                ty: Ty::UNKNOWN,
                 span: Span::DUMMY,
             }),
             args: vec![],
@@ -152,7 +152,7 @@ fn module_image_carries_per_function_block_tables() {
         kind: TerminatorKind::Call {
             func: Operand::Constant(MirConst {
                 kind: MirConstKind::Fn(FnDefId::from_usize(1), Substitution::empty()),
-                ty: Ty::ERROR,
+                ty: Ty::UNKNOWN,
                 span: Span::DUMMY,
             }),
             args: vec![],
