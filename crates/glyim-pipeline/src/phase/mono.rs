@@ -41,7 +41,8 @@ use glyim_lower::post_mono_checks::{
 };
 use glyim_mir::Body;
 use glyim_syntax::SyntaxNode;
-use std::collections::{BTreeMap, HashMap};
+use rustc_hash::{FxHashMap};
+use std::collections::{BTreeMap};
 use std::sync::Arc;
 
 /// Output of [`MonoPhase`]: the monomorphized + deduplicated item set, ready
@@ -98,7 +99,7 @@ impl CompilerPhase for MonoPhase<'_> {
             // T124-PATCHED [PIPE-4]: supply the def-id-to-module map so
             // each MonoItemData::source_module reflects its declaring
             // module. Converts ModuleId → u32 for the MonoCtx API.
-            let def_to_module_u32: HashMap<glyim_core::def_id::LocalDefId, u32> = self
+            let def_to_module_u32: FxHashMap<glyim_core::def_id::LocalDefId, u32> = self
                 .def_map
                 .def_to_module
                 .iter()
