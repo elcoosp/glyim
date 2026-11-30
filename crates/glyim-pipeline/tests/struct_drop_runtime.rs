@@ -58,7 +58,7 @@ fn compile_and_run_struct_with_drop(src: &str) -> Result<(), String> {
     let ty_ctx = mir.ty_ctx;
     let bodies: Vec<Arc<glyim_mir::Body>> = mir.bodies.values().cloned().collect();
 
-    // Pick the `main` body deterministically rather than relying on HashMap
+    // Pick the `main` body deterministically rather than relying on FxHashMap
     // iteration order.
     let main_local = glyim_pipeline::Pipeline::entry_main_local_id(&mut db, &path)
         .ok_or_else(|| "could not resolve main entry".to_string())?;
