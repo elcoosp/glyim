@@ -746,7 +746,7 @@ impl FnCtxt<'_> {
                     _ => {
                         // CT-2 M3.4: emit + carry the minted token.
                         let token = emit_error_diag(
-                            &mut self.diagnostics,
+                            self.diagnostics,
                             GlyimDiagnostic::type_error(
                                 span,
                                 "slice pattern requires array or slice type",
