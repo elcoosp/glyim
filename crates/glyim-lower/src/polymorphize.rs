@@ -12,7 +12,7 @@ use glyim_mir::{
     StatementKind, TerminatorKind,
 };
 use glyim_type::*;
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 use crate::mono::{MonoItem, MonoItemData};
 
@@ -180,7 +180,7 @@ pub fn deduplicate_with_pre_subst(
         &std::collections::BTreeMap<glyim_core::def_id::DefId, std::sync::Arc<glyim_mir::Body>>,
     >,
 ) -> Vec<MonoItemData> {
-    let mut seen: HashSet<MonoItem> = HashSet::new();
+    let mut seen: FxHashSet<MonoItem> = FxHashSet::default();
     let mut result = Vec::new();
 
     for data in items {
