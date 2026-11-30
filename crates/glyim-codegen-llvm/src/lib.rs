@@ -2,7 +2,7 @@
 // Stylistic clippy lints suppressed crate-wide (test-noise lints).
 
 use crate::passes::LtoKind;
-use glyim_codegen::CodegenBackend;
+use glyim_codegen::{CodegenBackend, CodegenItem};
 use glyim_core::TargetInfo;
 use glyim_diag::{CompResult, GlyimDiagnostic};
 use glyim_mir::Body;
@@ -109,7 +109,7 @@ impl LlvmBackend {
     pub fn lower_bodies_to_module<'ctx>(
         &self,
         context: &'ctx Context,
-        bodies: &[(String, Arc<Body>)],
+        items: &[CodegenItem],
     ) -> CompResult<inkwell::module::Module<'ctx>> {
         let module = context.create_module("glyim_module");
         let triple = inkwell::targets::TargetTriple::create(&self.target_triple);
@@ -120,7 +120,9 @@ impl LlvmBackend {
             .and_then(|h| h.read().unwrap().clone())
             .ok_or_else(|| vec![GlyimDiagnostic::internal_error("no TyCtx available")])?;
         let ty_ctx = ty_ctx.as_ref();
-        for (symbol, body) in bodies {
+        for item in items {
+            let symbol = item.symbol();
+            let body = item.body();
             crate::lower::lower_body(
                 context,
                 &module,
@@ -241,7 +243,7 @@ impl LlvmBackend {
     /// (`.s`) to `output`, honoring the configured target triple and opt level.
     /// Mirrors [`CodegenBackend::generate`] but uses `FileType::Assembly` instead
     /// of `FileType::Object` (plan §18.3: `--emit=asm`).
-    pub fn emit_assembly(&self, bodies: &[(String, Arc<Body>)], output: &Path) -> CompResult<()> {
+    pub fn emit_assembly(&self, items: &[CodegenItem], output: &Path) -> CompResult<()> {
         let context = Context::create();
         let module = context.create_module("glyim_module");
         let triple = TargetTriple::create(&self.target_triple);
@@ -252,7 +254,9 @@ impl LlvmBackend {
             .and_then(|h| h.read().unwrap().clone())
             .ok_or_else(|| vec![GlyimDiagnostic::internal_error("no TyCtx available")])?;
         let ty_ctx = ty_ctx.as_ref();
-        for (symbol, body) in bodies {
+        for item in items {
+            let symbol = item.symbol();
+            let body = item.body();
             crate::lower::lower_body(
                 &context,
                 &module,
@@ -418,7 +422,7 @@ impl LlvmBackend {
     /// for the per-module writer and `KNOWN_GAPS.md` Phase 10.2 for the design.
     pub fn emit_thinlto_bitcode_files(
         &self,
-        bodies: &[(String, Arc<Body>)],
+        items: &[CodegenItem],
         out_dir: &Path,
     ) -> CompResult<Vec<PathBuf>> {
         let context = &self.context;
@@ -430,7 +434,7 @@ impl LlvmBackend {
             .ok_or_else(|| vec![GlyimDiagnostic::internal_error("no TyCtx available")])?;
         let ty_ctx = ty_ctx.as_ref();
 
-        let mut paths = Vec::with_capacity(bodies.len());
+        let mut paths = Vec::with_capacity(items.len());
         // The bitcode writer needs a data layout on the module; LLVM 23 emits an
         // empty (0-byte) bitcode file for a content-bearing module that has no
         // layout string set. Derive it from the target so the per-module summary
@@ -456,7 +460,9 @@ impl LlvmBackend {
                 )]
             })?;
         let data_layout = target_machine.get_target_data().get_data_layout();
-        for (i, (symbol, body)) in bodies.iter().enumerate() {
+        for (i, item) in items.iter().enumerate() {
+            let symbol = item.symbol();
+            let body = item.body();
             let module = context.create_module(&format!("glyim_cgu_{i}"));
             module.set_triple(&triple);
             module.set_data_layout(&data_layout);
@@ -488,7 +494,7 @@ impl CodegenBackend for LlvmBackend {
         "llvm"
     }
 
-    fn generate(&self, bodies: &[(String, Arc<Body>)], output: &Path) -> CompResult<()> {
+    fn generate(&self, items: &[CodegenItem], output: &Path) -> CompResult<()> {
         // ThinLTO does not produce a single merged object here: per-CGU bitcode
         // emission + the thin-link are driven by `glyim-cli` via
         // `emit_thinlto_bitcode_files` + the `thin_lto_link` driver. Bailing out
@@ -507,7 +513,9 @@ impl CodegenBackend for LlvmBackend {
             .and_then(|h| h.read().unwrap().clone())
             .ok_or_else(|| vec![GlyimDiagnostic::internal_error("no TyCtx available")])?;
         let ty_ctx = ty_ctx.as_ref();
-        for (symbol, body) in bodies {
+        for item in items {
+            let symbol = item.symbol();
+            let body = item.body();
             crate::lower::lower_body(
                 context,
                 &module,
