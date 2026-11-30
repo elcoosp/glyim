@@ -200,18 +200,20 @@ fn run_dual_multi(src: &str) -> (i64, i64) {
     };
 
     // --- bytecode VM (assembled module image, all bodies) ---
-    let bodies: Vec<(String, std::sync::Arc<Body>)> = mir
+    let bodies: Vec<glyim_codegen::CodegenItem> = mir
         .bodies
         .iter()
         .map(|(id, body)| {
+            // Names only matter for entry resolution; `main` carries the
+            // ABI name, every other body gets a unique-but-arbitrary
+            // extern-style label (plan M5.3: symbols travel as
+            // `glyim_type::Symbol`s).
             let name = if *id == main_id {
                 "main".to_string()
             } else {
-                // Names only matter for entry resolution; every other body
-                // gets a unique-but-arbitrary label.
                 format!("fn_{}", id.local_id.to_raw())
             };
-            (name, body.clone())
+            glyim_codegen::CodegenItem::new(glyim_type::Symbol::extern_fn(&name), body.clone())
         })
         .collect();
     let backend =
@@ -451,7 +453,7 @@ fn multi_function_float_call_agrees() {
         other => panic!("interpreter returned a non-float: {other:?}"),
     };
 
-    let bodies: Vec<(String, std::sync::Arc<Body>)> = mir
+    let bodies: Vec<glyim_codegen::CodegenItem> = mir
         .bodies
         .iter()
         .map(|(id, body)| {
@@ -460,7 +462,7 @@ fn multi_function_float_call_agrees() {
             } else {
                 format!("fn_{}", id.local_id.to_raw())
             };
-            (name, body.clone())
+            glyim_codegen::CodegenItem::new(glyim_type::Symbol::extern_fn(&name), body.clone())
         })
         .collect();
     let backend =
