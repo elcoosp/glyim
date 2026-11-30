@@ -1,7 +1,7 @@
 use glyim_core::{Interner, LocalDefId};
 use glyim_hir::{Body, CrateHir, ItemKind, Pat, PatId};
 use glyim_span::{FileId, Span};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 #[derive(Debug, Clone)]
 /// `SymbolInfo`.
@@ -86,13 +86,13 @@ fn type_param_names(params: &[glyim_hir::GenericParam], interner: &Interner) -> 
 
 /// `SymbolIndex`.
 pub struct SymbolIndex {
-    by_name: HashMap<String, Vec<SymbolInfo>>,
-    by_file: HashMap<FileId, Vec<SymbolInfo>>,
-    by_location: HashMap<(u32, usize), SymbolInfo>,
+    by_name: FxHashMap<String, Vec<SymbolInfo>>,
+    by_file: FxHashMap<FileId, Vec<SymbolInfo>>,
+    by_location: FxHashMap<(u32, usize), SymbolInfo>,
     /// Plan §22.6 auto-import: maps `(file_id, symbol_name)` -> fully-qualified
     /// import path (e.g. `crate::foo::Bar`) so completion can offer to insert a
     /// `use` statement for symbols declared in *other* files.
-    import_paths: HashMap<(u32, String), String>,
+    import_paths: FxHashMap<(u32, String), String>,
 }
 
 impl Default for SymbolIndex {
@@ -106,10 +106,10 @@ impl SymbolIndex {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            by_name: HashMap::new(),
-            by_file: HashMap::new(),
-            by_location: HashMap::new(),
-            import_paths: HashMap::new(),
+            by_name: FxHashMap::default(),
+            by_file: FxHashMap::default(),
+            by_location: FxHashMap::default(),
+            import_paths: FxHashMap::default(),
         }
     }
 
@@ -120,7 +120,7 @@ impl SymbolIndex {
         // Plan §22.6 auto-import: build a parent map (`child -> parent module
         // item`) so each item's fully-qualified import path can be derived, then
         // record it under `(file_id, name)` for completion to look up later.
-        let mut parent: HashMap<glyim_hir::ItemId, glyim_hir::ItemId> = HashMap::new();
+        let mut parent: FxHashMap<glyim_hir::ItemId, glyim_hir::ItemId> = FxHashMap::default();
         for it in hir.items.iter() {
             if let ItemKind::Mod(m) = &it.kind {
                 for &child in &m.children {
@@ -442,7 +442,7 @@ impl SymbolIndex {
     /// `crate::mod1::mod2::Name`.
     fn module_path_of(
         id: glyim_hir::ItemId,
-        parent: &HashMap<glyim_hir::ItemId, glyim_hir::ItemId>,
+        parent: &FxHashMap<glyim_hir::ItemId, glyim_hir::ItemId>,
         hir: &glyim_hir::CrateHir,
         interner: &glyim_core::Interner,
     ) -> String {
