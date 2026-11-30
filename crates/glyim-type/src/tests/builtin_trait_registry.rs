@@ -43,7 +43,7 @@ impl BuiltinTraitSink for RecordingSink {
 
 #[test]
 fn all_trait_ids_are_unique_and_in_the_reserved_range() {
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = rustc_hash::FxHashSet::default();
     for t in BuiltinTraitDef::ALL {
         let id = t.trait_id();
         assert!(
@@ -61,7 +61,7 @@ fn all_trait_ids_are_unique_and_in_the_reserved_range() {
 
 #[test]
 fn trait_ids_are_disjoint_from_builtin_adt_ids() {
-    let adt_ids: std::collections::HashSet<u32> =
+    let adt_ids: rustc_hash::FxHashSet<u32> =
         BuiltinAdt::ALL.iter().map(|b| b.adt_id()).collect();
     for t in BuiltinTraitDef::ALL {
         assert!(
@@ -76,7 +76,7 @@ fn trait_ids_are_disjoint_from_builtin_adt_ids() {
 
 #[test]
 fn all_names_are_unique_and_round_trip() {
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = rustc_hash::FxHashSet::default();
     for t in BuiltinTraitDef::ALL {
         let n = t.name();
         assert!(seen.insert(n), "duplicate builtin trait name {n}");
