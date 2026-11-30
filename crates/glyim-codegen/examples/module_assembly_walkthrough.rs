@@ -7,14 +7,18 @@
 //! module (`main` calling `leaf` through the fn-table slot the call
 //! interned), loads it back through `decode_module`, and executes it on the
 //! bytecode VM — the same path the `vm_interp_diff` differential tests
-//! verify against the MIR interpreter. Run with:
+//! verify against the MIR interpreter.
+//!
+//! Bodies travel as [`glyim_codegen::CodegenItem`]s: each pairs the body
+//! with a [`glyim_type::Symbol`] minted by the single mangler (plan M5.3 —
+//! the type-carried replacement for `(String, Arc<Body>)` pairs). Run with:
 //!
 //! ```text
 //! cargo run -p glyim-codegen --example module_assembly_walkthrough
 //! ```
 
 use glyim_bytecode_vm::decode_module;
-use glyim_codegen::{BytecodeBackend, OptLevel};
+use glyim_codegen::{BytecodeBackend, CodegenItem, OptLevel};
 use glyim_core::TargetInfo;
 use glyim_core::def_id::{CrateId, DefId, FnDefId, LocalDefId};
 use glyim_mir::{
@@ -23,7 +27,7 @@ use glyim_mir::{
 };
 use glyim_span::Span;
 use glyim_test::test_ty_ctx;
-use glyim_type::{Substitution, Ty};
+use glyim_type::{Instance, Substitution, Symbol, Ty};
 use std::sync::Arc;
 
 /// `leaf` (local def id 1): a body whose single block returns.
@@ -72,18 +76,21 @@ fn main() {
     let backend =
         BytecodeBackend::with_ty_ctx(Arc::new(test_ty_ctx().freeze()), TargetInfo::default())
             .with_opt_level(OptLevel::O0);
-    let bodies = vec![
-        ("main".to_string(), main_body()),
-        ("leaf".to_string(), leaf_body()),
+    let items = vec![
+        CodegenItem::new(Symbol::extern_fn("main"), main_body()),
+        CodegenItem::new(
+            Instance::new(FnDefId::from_usize(1), Substitution::empty()).symbol(),
+            leaf_body(),
+        ),
     ];
 
     // Assemble: every body emitted, fn-table slots resolved, entry picked.
     let image = backend
-        .generate_module_image(&bodies)
+        .generate_module_image(&items)
         .expect("two-body module must assemble");
     println!(
         "assembled {} body(ies) into {} image bytes",
-        bodies.len(),
+        items.len(),
         image.len()
     );
 
@@ -103,7 +110,7 @@ fn main() {
     let refused =
         BytecodeBackend::with_ty_ctx(Arc::new(test_ty_ctx().freeze()), TargetInfo::default())
             .with_opt_level(OptLevel::O1)
-            .generate_module_image(&bodies);
+            .generate_module_image(&items);
     match refused {
         Err(diagnostics) => println!("O1 assembly refused: {}", diagnostics[0]),
         Ok(_) => panic!("O1 assembly must be refused"),
