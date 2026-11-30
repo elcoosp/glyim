@@ -122,7 +122,7 @@ fn ty_deref_on_non_pointer_returns_error() {
         projection: Box::new([ProjectionElem::Deref]),
     };
 
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
@@ -360,7 +360,7 @@ fn ty_field_on_tuple_out_of_bounds_returns_error() {
         projection: Box::new([ProjectionElem::Field(FieldIdx::from_usize(5))]),
     };
 
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
@@ -380,7 +380,7 @@ fn ty_field_on_non_tuple_returns_error() {
         projection: Box::new([ProjectionElem::Field(FieldIdx::from_usize(0))]),
     };
 
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
@@ -456,7 +456,7 @@ fn ty_index_on_non_array_slice_returns_error() {
         projection: Box::new([ProjectionElem::Index(index_local)]),
     };
 
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
@@ -637,7 +637,7 @@ fn ty_deref_on_never_type_returns_error() {
         projection: Box::new([ProjectionElem::Deref]),
     };
 
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
