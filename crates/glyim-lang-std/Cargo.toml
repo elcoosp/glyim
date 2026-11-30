@@ -13,6 +13,7 @@ version.workspace = true
 [dependencies]
 
 [dev-dependencies]
+rustc-hash = { workspace = true }
 glyim-test = { workspace = true }
 glyim-frontend = { workspace = true }
 glyim-span = { workspace = true }
