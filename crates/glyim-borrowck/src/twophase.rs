@@ -161,7 +161,7 @@ mod tests {
             source_info: SourceInfo::new(Span::DUMMY),
         });
         let local_2 = body.locals.push(LocalDecl {
-            ty: Ty::ERROR,
+            ty: Ty::UNKNOWN,
             mutability: Mutability::Not,
             source_info: SourceInfo::new(Span::DUMMY),
         });
@@ -211,7 +211,7 @@ mod tests {
             source_info: SourceInfo::new(Span::DUMMY),
         });
         let local_2 = body.locals.push(LocalDecl {
-            ty: Ty::ERROR,
+            ty: Ty::UNKNOWN,
             mutability: Mutability::Not,
             source_info: SourceInfo::new(Span::DUMMY),
         });
@@ -270,17 +270,17 @@ mod tests {
             source_info: SourceInfo::new(Span::DUMMY),
         });
         let local_2 = body.locals.push(LocalDecl {
-            ty: Ty::ERROR,
+            ty: Ty::UNKNOWN,
             mutability: Mutability::Not,
             source_info: SourceInfo::new(Span::DUMMY),
         });
         let local_3 = body.locals.push(LocalDecl {
-            ty: Ty::ERROR,
+            ty: Ty::UNKNOWN,
             mutability: Mutability::Not,
             source_info: SourceInfo::new(Span::DUMMY),
         });
         let local_4 = body.locals.push(LocalDecl {
-            ty: Ty::ERROR,
+            ty: Ty::UNKNOWN,
             mutability: Mutability::Not,
             source_info: SourceInfo::new(Span::DUMMY),
         });
