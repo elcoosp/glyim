@@ -255,7 +255,8 @@ pub fn render_type_label(ty_ctx: &TyCtx, ty: Ty) -> Option<String> {
             _ => None,
         },
         TyKind::Infer(_)
-        | TyKind::Error(_) | TyKind::Unknown
+        | TyKind::Error(_)
+        | TyKind::Unknown
         | TyKind::FnDef(_, _)
         | TyKind::Closure(_, _)
         | TyKind::Dynamic(_, _)
