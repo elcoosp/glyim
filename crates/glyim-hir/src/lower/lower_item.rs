@@ -103,7 +103,7 @@ fn lower_attribute_node(node: &SyntaxNode, interner: &mut Interner) -> crate::At
         is_inner,
     }
 }
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use crate::{
     AssociatedTy, Body, BodyId, ConstItem, EnumItem, Field, FnItem, GenericParam, GenericParamKind,
@@ -251,7 +251,7 @@ pub(crate) fn lower_fn_def(
     bodies: &mut IndexVec<BodyId, Body>,
     body_owners: &mut IndexVec<BodyId, LocalDefId>,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<Item> {
     let name_str = first_ident_text(node)?;
     let name = interner.intern(&name_str);
@@ -332,7 +332,7 @@ pub(crate) fn lower_fn_def(
     {
         tracing::debug!("Found Block node in FnDef, lowering to expr");
         let mut body = Body {
-            unsafe_blocks: std::collections::HashSet::new(),
+            unsafe_blocks: rustc_hash::FxHashSet::default(),
             owner,
             exprs: IndexVec::new(),
             pats: temp_pats,
@@ -709,7 +709,7 @@ pub(crate) fn lower_impl_def(
     bodies: &mut IndexVec<BodyId, Body>,
     body_owners: &mut IndexVec<BodyId, LocalDefId>,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<Item> {
     let mut self_ty: Option<TypeRef> = None;
     let mut trait_ref: Option<Path> = None;
@@ -801,7 +801,7 @@ pub(crate) fn lower_impl_def(
             .find(|c| c.kind() == SyntaxKind::Block)
         {
             let mut body = Body {
-                unsafe_blocks: std::collections::HashSet::new(),
+                unsafe_blocks: rustc_hash::FxHashSet::default(),
                 owner,
                 exprs: IndexVec::new(),
                 pats: temp_pats,
@@ -925,7 +925,7 @@ pub(crate) fn lower_trait_def(
     bodies: &mut IndexVec<BodyId, Body>,
     body_owners: &mut IndexVec<BodyId, LocalDefId>,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<Item> {
     let name_str = first_ident_text(node)?;
     let name = interner.intern(&name_str);
@@ -972,7 +972,7 @@ pub(crate) fn lower_trait_def(
             .find(|c| c.kind() == SyntaxKind::Block)
         {
             let mut body = Body {
-                unsafe_blocks: std::collections::HashSet::new(),
+                unsafe_blocks: rustc_hash::FxHashSet::default(),
                 owner,
                 exprs: IndexVec::new(),
                 pats: temp_pats,
@@ -1063,7 +1063,7 @@ pub(crate) fn lower_const_def(
     bodies: &mut IndexVec<BodyId, Body>,
     body_owners: &mut IndexVec<BodyId, LocalDefId>,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<Item> {
     let name_str = first_ident_text(node)?;
     let name = interner.intern(&name_str);
@@ -1107,7 +1107,7 @@ pub(crate) fn lower_const_def(
     let mut root_expr: Option<crate::ExprId> = None;
     let body_id: Option<BodyId> = if let Some(init) = init_node {
         let mut body = Body {
-            unsafe_blocks: std::collections::HashSet::new(),
+            unsafe_blocks: rustc_hash::FxHashSet::default(),
             owner,
             exprs: IndexVec::new(),
             pats: IndexVec::new(),
@@ -1153,7 +1153,7 @@ pub(crate) fn lower_static_def(
     bodies: &mut IndexVec<BodyId, Body>,
     body_owners: &mut IndexVec<BodyId, LocalDefId>,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<Item> {
     let name_str = first_ident_text(node)?;
     let name = interner.intern(&name_str);
@@ -1204,7 +1204,7 @@ pub(crate) fn lower_static_def(
     let (body_id, root_expr_id): (Option<BodyId>, Option<crate::ExprId>) =
         if let Some(init) = init_node {
             let mut body = Body {
-                unsafe_blocks: std::collections::HashSet::new(),
+                unsafe_blocks: rustc_hash::FxHashSet::default(),
                 owner,
                 exprs: IndexVec::new(),
                 pats: IndexVec::new(),
@@ -1255,7 +1255,7 @@ pub(crate) fn lower_mod_def(
     bodies: &mut IndexVec<BodyId, Body>,
     body_owners: &mut IndexVec<BodyId, LocalDefId>,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
 ) -> Option<Item> {
     let name_str = first_ident_text(node)?;
     let name = interner.intern(&name_str);
