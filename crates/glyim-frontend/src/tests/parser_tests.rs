@@ -48,7 +48,7 @@ fn parse_trait_def() {
 
 #[test]
 fn parse_use_decl() {
-    test_parse("use std::collections::HashMap;");
+    test_parse("use rustc_hash::FxHashMap;");
 }
 
 #[test]
