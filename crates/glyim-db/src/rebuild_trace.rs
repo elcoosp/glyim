@@ -13,7 +13,7 @@
 //!
 //! The snapshot is sorted by `(QueryKind, id)` before rendering, so two runs
 //! over the same compile produce byte-identical output regardless of the
-//! order queries were issued. No clock, PRNG, or `HashMap` iteration reaches
+//! order queries were issued. No clock, PRNG, or `FxHashMap` iteration reaches
 //! the rendered text (RG-04 / RG-06).
 
 use parking_lot::RwLock;
