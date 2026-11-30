@@ -13,6 +13,9 @@ version.workspace = true
 [dependencies]
 glyim-core = { workspace = true }
 glyim-span = { workspace = true }
+# M3.4 CT-2: `TyKind::Error(ErrorGuaranteed)` carries the proof token
+# minted by `glyim-diag` when an error-severity diagnostic was emitted.
+glyim-diag = { workspace = true }
 # M3.4 "safe append-only arena": the three interner tables (types, flags,
 # substitution data) live in this vetted, loom-tested append-only vector —
 # entries never move, `&self` push/get is lock-free, storage is freed when
@@ -40,6 +43,11 @@ path = "benches/builtin_trait_registry.rs"
 name = "type_arena"
 harness = false
 path = "benches/type_arena.rs"
+
+[[bench]]
+name = "error_carrier"
+harness = false
+path = "benches/error_carrier.rs"
 
 # Inherit the workspace lint set (missing_docs + clippy::pedantic baseline).
 [lints]
