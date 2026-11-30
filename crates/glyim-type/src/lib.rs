@@ -41,7 +41,7 @@ pub mod ty_ctx_mut;
 pub mod type_arena;
 
 pub use lang_items::{LangItem, LangItemError, LangItems};
-pub use mono::{MonoError, MonoTy, NormalizedTy};
+pub use mono::{Instance, MonoError, MonoTy, NormalizedTy, ParsedSymbol, Symbol};
 
 pub use adt_def::*;
 pub use auto_trait::*;
