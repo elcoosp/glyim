@@ -1,7 +1,7 @@
 use crate::GenericArg;
 use crate::ty::Ty;
 use glyim_core::def_id::AdtId;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// Phase 5 (`GLYIM_DESTUB_PLAN)`: registry mapping a `Deref`-implementing type
 /// to its `Deref::Target`, so `TyCtx::deref_ty` can perform autoderef for user
@@ -15,8 +15,8 @@ use std::collections::HashMap;
 ///   concrete arguments substitute into `target` (see `TyCtx::deref_ty`).
 #[derive(Debug, Clone, Default)]
 pub struct DerefRegistry {
-    pub(crate) targets: HashMap<Ty, Ty>,
-    pub(crate) templates: HashMap<AdtId, (Vec<GenericArg>, Ty)>,
+    pub(crate) targets: FxHashMap<Ty, Ty>,
+    pub(crate) templates: FxHashMap<AdtId, (Vec<GenericArg>, Ty)>,
 }
 
 impl DerefRegistry {
@@ -24,8 +24,8 @@ impl DerefRegistry {
     /// `New`.
     pub fn new() -> Self {
         DerefRegistry {
-            targets: HashMap::new(),
-            templates: HashMap::new(),
+            targets: FxHashMap::default(),
+            templates: FxHashMap::default(),
         }
     }
 
