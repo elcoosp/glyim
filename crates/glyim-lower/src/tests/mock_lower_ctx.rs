@@ -3,13 +3,13 @@ use glyim_core::def_id::{AdtId, ConstDefId, FnDefId};
 use glyim_core::interner::Name;
 use glyim_span::Span;
 use glyim_type::{FieldIdx, FnSig, Substitution, Ty, TyCtx};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 type FieldKey = (u32, u32, Name);
 
 pub struct TestLowerCtx<'a> {
     pub ty_ctx: &'a TyCtx,
-    field_indices: HashMap<FieldKey, FieldIdx>,
+    field_indices: FxHashMap<FieldKey, FieldIdx>,
     /// Pre-constructed iterator info for for-loop lowering tests.
     iterator_next_info: Option<IteratorNextInfo>,
 }
@@ -18,7 +18,7 @@ impl<'a> TestLowerCtx<'a> {
     pub fn new(ty_ctx: &'a TyCtx) -> Self {
         Self {
             ty_ctx,
-            field_indices: HashMap::new(),
+            field_indices: FxHashMap::default(),
             iterator_next_info: None,
         }
     }
