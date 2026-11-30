@@ -33,7 +33,7 @@ fn adt_with_param_propagates_has_ty_param() {
 #[test]
 fn adt_with_error_propagates_has_error() {
     let (frozen, ty) = with_fresh_ty_ctx(|c| {
-        let substs = c.intern_substitution(vec![GenericArg::Ty(Ty::ERROR)]);
+        let substs = c.intern_substitution(vec![GenericArg::Ty(Ty::UNKNOWN)]);
         c.mk_adt(AdtId::from_usize(1), substs)
     });
     assert!(frozen.ty_flags(ty).contains(TypeFlags::HAS_ERROR));
@@ -68,7 +68,7 @@ fn tuple_mixed_infer_and_error_flags() {
     let (frozen, ty) = with_fresh_ty_ctx(|c| {
         let var = TyVar::from_usize(0);
         let infer = c.mk_ty(TyKind::Infer(InferVar::Ty(var)));
-        let substs = c.intern_substitution(vec![GenericArg::Ty(infer), GenericArg::Ty(Ty::ERROR)]);
+        let substs = c.intern_substitution(vec![GenericArg::Ty(infer), GenericArg::Ty(Ty::UNKNOWN)]);
         c.mk_tuple(substs)
     });
     let flags = frozen.ty_flags(ty);
@@ -92,7 +92,7 @@ fn fn_def_with_infer_propagates() {
 #[test]
 fn fn_def_with_error_propagates() {
     let (frozen, ty) = with_fresh_ty_ctx(|c| {
-        let substs = c.intern_substitution(vec![GenericArg::Ty(Ty::ERROR)]);
+        let substs = c.intern_substitution(vec![GenericArg::Ty(Ty::UNKNOWN)]);
         c.mk_ty(TyKind::FnDef(FnDefId::from_usize(1), substs))
     });
     assert!(frozen.ty_flags(ty).contains(TypeFlags::HAS_ERROR));
@@ -138,7 +138,7 @@ fn opaque_with_infer_propagates() {
 #[test]
 fn opaque_with_error_propagates() {
     let (frozen, ty) = with_fresh_ty_ctx(|c| {
-        let substs = c.intern_substitution(vec![GenericArg::Ty(Ty::ERROR)]);
+        let substs = c.intern_substitution(vec![GenericArg::Ty(Ty::UNKNOWN)]);
         c.mk_ty(TyKind::Opaque(OpaqueTyId::from_usize(1), substs))
     });
     assert!(frozen.ty_flags(ty).contains(TypeFlags::HAS_ERROR));
@@ -170,7 +170,7 @@ fn fn_ptr_propagates_output_error() {
         let inputs = c.intern_substitution(vec![GenericArg::Ty(c.bool_ty())]);
         let sig = FnSig {
             inputs,
-            output: Ty::ERROR,
+            output: Ty::UNKNOWN,
             c_variadic: false,
             unsafety: Safety::Safe,
             abi: Abi::Glyim,
@@ -202,7 +202,7 @@ fn fn_ptr_propagates_input_param() {
 
 #[test]
 fn ref_propagates_inner_error() {
-    let (frozen, ty) = with_fresh_ty_ctx(|c| c.mk_ref(Region::Erased, Ty::ERROR, Mutability::Not));
+    let (frozen, ty) = with_fresh_ty_ctx(|c| c.mk_ref(Region::Erased, Ty::UNKNOWN, Mutability::Not));
     assert!(frozen.ty_flags(ty).contains(TypeFlags::HAS_ERROR));
 }
 
@@ -241,7 +241,7 @@ fn raw_ptr_propagates_inner_infer() {
 
 #[test]
 fn raw_ptr_propagates_inner_error() {
-    let (frozen, ty) = with_fresh_ty_ctx(|c| c.mk_ty(TyKind::RawPtr(Ty::ERROR, Mutability::Mut)));
+    let (frozen, ty) = with_fresh_ty_ctx(|c| c.mk_ty(TyKind::RawPtr(Ty::UNKNOWN, Mutability::Mut)));
     assert!(frozen.ty_flags(ty).contains(TypeFlags::HAS_ERROR));
 }
 
@@ -280,7 +280,7 @@ fn array_propagates_inner_error() {
             kind: ConstKind::Uint(3),
             ty: c.mk_ty(TyKind::Uint(UintTy::Usize)),
         };
-        c.mk_ty(TyKind::Array(Ty::ERROR, len))
+        c.mk_ty(TyKind::Array(Ty::UNKNOWN, len))
     });
     assert!(frozen.ty_flags(ty).contains(TypeFlags::HAS_ERROR));
 }
@@ -292,7 +292,7 @@ fn adt_with_infer_and_error_combines_flags() {
     let (frozen, ty) = with_fresh_ty_ctx(|c| {
         let var = TyVar::from_usize(0);
         let infer = c.mk_ty(TyKind::Infer(InferVar::Ty(var)));
-        let substs = c.intern_substitution(vec![GenericArg::Ty(infer), GenericArg::Ty(Ty::ERROR)]);
+        let substs = c.intern_substitution(vec![GenericArg::Ty(infer), GenericArg::Ty(Ty::UNKNOWN)]);
         c.mk_adt(AdtId::from_usize(1), substs)
     });
     let flags = frozen.ty_flags(ty);
