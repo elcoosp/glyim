@@ -14,9 +14,17 @@ pub(crate) fn llvm_type_for_ty<'ctx>(
     ty: Ty,
 ) -> CompResult<BasicTypeEnum<'ctx>> {
     Ok(match ctx.ty_kind(ty) {
-        TyKind::Error => {
+        // CT-2 M3.4: a diagnosed error type can only reach this boundary
+        // if the pipeline ignored the carried `ErrorGuaranteed` — a hard
+        // internal error, never silently lowered.
+        TyKind::Error(_) => {
             return Err(vec![GlyimDiagnostic::internal_error(
                 "Attempted to lower TyKind::Error to LLVM. Type checking failed to resolve this type.",
+            )]);
+        }
+        TyKind::Unknown => {
+            return Err(vec![GlyimDiagnostic::internal_error(
+                "Attempted to lower TyKind::Unknown to LLVM. The type was never resolved.",
             )]);
         }
         TyKind::Never | TyKind::Unit => context.struct_type(&[], false).into(),
