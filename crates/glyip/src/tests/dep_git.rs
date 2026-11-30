@@ -9,7 +9,8 @@ use crate::config::{Dependency, GitSpec, GlyipToml, PackageConfig};
 use crate::dep::{CrateIndex, DependencyResolver, GitFetcher, IndexDependency, IndexEntry};
 use crate::error::GlyipError;
 use crate::lockfile::CrateSource;
-use std::collections::{BTreeMap, HashMap};
+use rustc_hash::{FxHashMap};
+use std::collections::{BTreeMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tempfile::TempDir;
@@ -192,15 +193,15 @@ fn conflict_index() -> CrateIndex {
     index.insert(IndexEntry {
         name: "foo".to_string(),
         versions: vec!["2.5.0".to_string(), "1.9.9".to_string()],
-        checksums: HashMap::new(),
-        dependencies: HashMap::new(),
+        checksums: FxHashMap::default(),
+        dependencies: FxHashMap::default(),
     });
     index.insert(IndexEntry {
         name: "a".to_string(),
         versions: vec!["1.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
         dependencies: {
-            let mut m = HashMap::new();
+            let mut m = FxHashMap::default();
             m.insert(
                 "1.0.0".to_string(),
                 vec![IndexDependency {
@@ -214,9 +215,9 @@ fn conflict_index() -> CrateIndex {
     index.insert(IndexEntry {
         name: "b".to_string(),
         versions: vec!["1.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
         dependencies: {
-            let mut m = HashMap::new();
+            let mut m = FxHashMap::default();
             m.insert(
                 "1.0.0".to_string(),
                 vec![IndexDependency {
@@ -265,9 +266,9 @@ fn compatible_version_requirements_do_not_conflict() {
     index.insert(IndexEntry {
         name: "b".to_string(),
         versions: vec!["1.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
         dependencies: {
-            let mut m = HashMap::new();
+            let mut m = FxHashMap::default();
             m.insert(
                 "1.0.0".to_string(),
                 vec![IndexDependency {
@@ -299,7 +300,7 @@ fn _assert_arc_used() -> Arc<u8> {
 
 /// Plan §4.3: resolution must be a pure function of its inputs. Resolving the
 /// same graph twice yields byte-identical lockfiles regardless of any internal
-/// (`HashMap` / `VecDeque`) ordering.
+/// (`FxHashMap` / `VecDeque`) ordering.
 #[test]
 fn resolution_is_deterministic_across_runs() {
     // An index with multiple candidates in *non-sorted* order so a
@@ -313,14 +314,14 @@ fn resolution_is_deterministic_across_runs() {
             "1.0.1".to_string(),
             "1.0.100".to_string(),
         ],
-        checksums: HashMap::new(),
-        dependencies: HashMap::new(),
+        checksums: FxHashMap::default(),
+        dependencies: FxHashMap::default(),
     });
     index.insert(IndexEntry {
         name: "log".to_string(),
         versions: vec!["0.4.20".to_string(), "0.4.0".to_string()],
-        checksums: HashMap::new(),
-        dependencies: HashMap::new(),
+        checksums: FxHashMap::default(),
+        dependencies: FxHashMap::default(),
     });
 
     let config = root_config(&[("serde", "*"), ("log", "*")]);
