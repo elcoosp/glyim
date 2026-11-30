@@ -101,7 +101,7 @@ fn const_generic_array_drop_glue_resolves_length_through_substitution() {
         ty: ty_ctx.bool_ty(),
     };
     let mut tcx = ty_ctx.to_mut();
-    let mut subst = std::collections::HashMap::new();
+    let mut subst = rustc_hash::FxHashMap::default();
     subst.insert(0u32, GenericArg::Const(concrete_len.clone()));
     let monomorphic_arr = tcx.subst_ty(arr_with_param_len, &subst);
 
