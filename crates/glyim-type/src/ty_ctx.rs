@@ -519,10 +519,50 @@ impl TyCtx {
         }
     }
 
-    /// `error_ty`.
+    /// `unknown_ty`.
+    ///
+    /// Plan §6 M3.4 / §5.2 CT-2: the tokenless fill kind (formerly the
+    /// tokenless `error_ty()`). Not a failure fact — see `TyKind::Unknown`.
     #[must_use]
-    pub fn error_ty(&self) -> Ty {
-        Ty::ERROR
+    pub fn unknown_ty(&self) -> Ty {
+        Ty::UNKNOWN
+    }
+
+    /// `is_error`.
+    ///
+    /// Exact-kind face: true only when `ty` *is* a token-carrying
+    /// `TyKind::Error`. Contrast [`TyCtx::ty_is_error`], the
+    /// flag-based face that also fires for types containing an error
+    /// component.
+    #[must_use]
+    pub fn is_error(&self, ty: Ty) -> bool {
+        matches!(self.ty_kind(ty), TyKind::Error(_))
+    }
+
+    /// `is_unresolved`.
+    ///
+    /// Plan §6 M3.4 / §5.2 CT-2: "no usable type here" — true for both
+    /// successor kinds of the old `Ty::UNKNOWN` sentinel: the
+    /// token-carrying `TyKind::Error` and the tokenless `TyKind::Unknown`
+    /// fill. Guard comparisons (`ty != Ty::UNKNOWN` formerly) migrate to
+    /// this face so both meanings stay out of downstream decisions.
+    #[must_use]
+    pub fn is_unresolved(&self, ty: Ty) -> bool {
+        matches!(self.ty_kind(ty), TyKind::Error(_) | TyKind::Unknown)
+    }
+
+    /// `error_guar`.
+    ///
+    /// Plan §6 M3.4 / §5.2 CT-2: extract the carried
+    /// [`glyim_diag::ErrorGuaranteed`] from an error type so
+    /// propagation sites re-carry the original failure proof instead of
+    /// fabricating a fresh error type. `None` for every non-error kind.
+    #[must_use]
+    pub fn error_guar(&self, ty: Ty) -> Option<glyim_diag::ErrorGuaranteed> {
+        match self.ty_kind(ty) {
+            TyKind::Error(guar) => Some(*guar),
+            _ => None,
+        }
     }
 
     /// `never_ty`.
@@ -655,16 +695,16 @@ impl TyCtx {
                 .fields
                 .as_slice()
                 .get(field_idx)
-                .map_or_else(|| self.error_ty(), |f| f.ty);
+                .map_or_else(|| self.unknown_ty(), |f| f.ty);
         }
         if let Some(repr) = self.adt_reprs.get(&adt_id) {
             return repr
                 .field_tys
                 .get(field_idx)
                 .copied()
-                .unwrap_or_else(|| self.error_ty());
+                .unwrap_or_else(|| self.unknown_ty());
         }
-        self.error_ty()
+        self.unknown_ty()
     }
 
     /// `adt_def`.
@@ -986,12 +1026,15 @@ impl TyCtx {
     }
 
     /// `variant_type`.
+    ///
+    /// CT-2 M3.4: a missing variant type is an unknown fill (nothing
+    /// was diagnosed), not a reported error.
     #[must_use]
     pub fn variant_type(&self, adt_id: AdtId, variant_idx: u32) -> Ty {
         self.variant_types
             .get(&adt_id)
             .and_then(|vts| vts.get(variant_idx as usize).copied())
-            .unwrap_or(Ty::ERROR)
+            .unwrap_or(Ty::UNKNOWN)
     }
 }
 
@@ -1008,8 +1051,8 @@ impl TypeLookup for TyCtx {
     fn name_str(&self, name: Name) -> &str {
         self.resolver.resolve(name)
     }
-    fn error_ty(&self) -> Ty {
-        Ty::ERROR
+    fn unknown_ty(&self) -> Ty {
+        Ty::UNKNOWN
     }
     fn is_interior_mutable_adt(&self, adt_id: AdtId) -> bool {
         self.interior_mutable_adt_ids.contains(&adt_id)
@@ -1026,16 +1069,16 @@ impl TypeLookup for TyCtx {
                 .fields
                 .as_slice()
                 .get(field_idx)
-                .map_or_else(|| self.error_ty(), |f| f.ty);
+                .map_or_else(|| self.unknown_ty(), |f| f.ty);
         }
         if let Some(repr) = self.adt_reprs.get(&adt_id) {
             return repr
                 .field_tys
                 .get(field_idx)
                 .copied()
-                .unwrap_or_else(|| self.error_ty());
+                .unwrap_or_else(|| self.unknown_ty());
         }
-        self.error_ty()
+        self.unknown_ty()
     }
 
     fn intern_ty(&self, kind: TyKind) -> Ty {
