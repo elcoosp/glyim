@@ -53,7 +53,7 @@ use glyim_type::TyCtxMut;
 use glyim_type::TyKind;
 use glyim_typeck::TypeckResult;
 use glyim_typeck::tyconv;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// Output of [`TypeckPhase`]: the type-check result (THIR bodies, const
 /// values, unresolved-type-var spans, diagnostics). The frozen `TyCtx` is
@@ -167,7 +167,7 @@ impl CompilerPhase for TypeckPhase<'_> {
                 if let ItemKind::TypeAlias(alias) = &item.kind
                     && let Some(rhs) = &alias.ty
                 {
-                    let mut param_map: HashMap<Name, Ty> = HashMap::new();
+                    let mut param_map: FxHashMap<Name, Ty> = FxHashMap::default();
                     let mut params: Vec<(u32, Name)> = Vec::new();
                     for (i, gp) in alias.generic_params.iter().enumerate() {
                         let pname = gp.name;
