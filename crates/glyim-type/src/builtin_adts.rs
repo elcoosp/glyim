@@ -155,11 +155,11 @@ impl BuiltinAdt {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashSet;
+    use rustc_hash::FxHashSet;
 
     #[test]
     fn all_ids_are_unique_and_in_reserved_range() {
-        let mut seen = HashSet::new();
+        let mut seen = FxHashSet::default();
         for b in BuiltinAdt::ALL {
             let id = b.adt_id();
             assert!(
@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn all_names_are_unique_and_round_trip() {
-        let mut seen = HashSet::new();
+        let mut seen = FxHashSet::default();
         for b in BuiltinAdt::ALL {
             let n = b.name();
             assert!(seen.insert(n), "duplicate name {n}");
