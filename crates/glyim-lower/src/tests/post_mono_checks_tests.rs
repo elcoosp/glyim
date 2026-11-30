@@ -78,7 +78,7 @@ fn make_mono_fn_with_subst(def_id_raw: u32, subst: Substitution, body: Body) -> 
             substs: subst,
         },
         body: Arc::new(body),
-        symbol: format!("fn_{def_id_raw}"),
+        symbol: glyim_type::Symbol::fn_symbol(make_fn_def_id(def_id_raw), subst),
         source_module: 0,
     }
 }
@@ -350,7 +350,7 @@ fn const_item_ignored_for_unused_params() {
             substs: subst,
         },
         body: Arc::new(body),
-        symbol: "const_15".to_string(),
+        symbol: glyim_type::Symbol::const_item(ConstDefId::from_usize(15), subst),
         source_module: 0,
     };
     let items = vec![item];
@@ -432,7 +432,7 @@ fn static_item_ignored_for_unused_params() {
             def_id: StaticDefId::from_usize(18),
         },
         body: Arc::new(body),
-        symbol: "static_18".to_string(),
+        symbol: glyim_type::Symbol::static_item(StaticDefId::from_usize(18)),
         source_module: 0,
     };
     let items = vec![item];
