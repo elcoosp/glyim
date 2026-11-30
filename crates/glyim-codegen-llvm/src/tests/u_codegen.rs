@@ -12,7 +12,7 @@
 //! - Pass pipeline without debug output
 //! - Debug info `declare_local`
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use glyim_core::IntTy;
 use glyim_core::arena::IndexVec;
@@ -65,7 +65,7 @@ fn lower_to_ir(body: &Body, ctx: &glyim_type::TyCtx) -> String {
         TargetInfo::default(),
         ctx,
         false,
-        HashMap::new(),
+        FxHashMap::default(),
         None,
         None,
         None,
@@ -277,7 +277,7 @@ fn test_debug_declare_local_emits_intrinsic() {
     let ctx = test_ctx();
     let context = Context::create();
     let module = context.create_module("test_debug");
-    let source_map: HashMap<FileId, (String, String)> = HashMap::from([(
+    let source_map: FxHashMap<FileId, (String, String)> = FxHashMap::from_iter([(
         FileId::from_usize(0),
         ("test.g".to_string(), "fn main() {}".to_string()),
     )]);
@@ -378,7 +378,7 @@ fn test_const_ref_has_initializer() {
         TargetInfo::default(),
         &ctx,
         false,
-        HashMap::new(),
+        FxHashMap::default(),
         None,
         None,
         None,
