@@ -43,7 +43,7 @@ use glyim_lower::partition::partition;
 use glyim_mir::Body;
 use glyim_span::Span;
 use glyim_type::Substitution;
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::Arc;
 
 /// Output of [`EmitPhase`]: the emit-ready body maps.
@@ -73,7 +73,7 @@ pub struct EmitPhase<'a> {
     /// The mono phase's full output (`mono_items`) — bundled with `lower`.
     pub mono: &'a MonoOutput,
     /// Per-owner unresolved-type-var spans (`TypeckOutput::typeck_result.unresolved_ty_var_spans`).
-    pub unresolved_ty_var_spans: &'a HashMap<LocalDefId, Vec<Span>>,
+    pub unresolved_ty_var_spans: &'a FxHashMap<LocalDefId, Vec<Span>>,
     /// The caller's `--codegen-units` cap (or `None` for the default).
     pub codegen_units: Option<usize>,
     /// P2-A4: whether the caller will emit a relocatable object. Only the
@@ -101,7 +101,7 @@ impl CompilerPhase for EmitPhase<'_> {
         {
             // FnDefId and LocalDefId share a raw id space (see
             // `MonoCtx::collect`), so a simple raw comparison suffices.
-            let reachable: HashSet<u32> = self
+            let reachable: FxHashSet<u32> = self
                 .mono
                 .mono_items
                 .iter()
