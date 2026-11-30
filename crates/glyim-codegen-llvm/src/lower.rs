@@ -25,7 +25,7 @@ use inkwell::types::BasicType;
 use inkwell::values::{
     AnyValue, AnyValueEnum, BasicMetadataValueEnum, BasicValue, BasicValueEnum, PointerValue,
 };
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::num::NonZeroU32;
 
 use llvm_sys::prelude::LLVMValueRef;
@@ -75,7 +75,7 @@ struct LoweringCtx<'ctx, 'a> {
     target_info: TargetInfo,
     ty_ctx: &'a TyCtx,
     locals: IndexVec<LocalIdx, Option<PointerValue<'ctx>>>,
-    bb_map: HashMap<BasicBlockIdx, inkwell::basic_block::BasicBlock<'ctx>>,
+    bb_map: FxHashMap<BasicBlockIdx, inkwell::basic_block::BasicBlock<'ctx>>,
     _personality_fn: Option<inkwell::values::FunctionValue<'ctx>>,
     /// Unwinding personality selected for this target body. Drives whether the
     /// cleanup block lowers to an Itanium `landingpad`/`resume` pair or an SEH
@@ -166,8 +166,20 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
     }
 
     fn llvm_int_type(&self, bits: u32) -> inkwell::types::IntType<'ctx> {
-        let non_zero = NonZeroU32::new(bits).unwrap_or_else(|| NonZeroU32::new(64).unwrap());
-        self.context.custom_width_int_type(non_zero).unwrap()
+        let non_zero = NonZeroU32::new(bits).unwrap_or_else(|| match NonZeroU32::new(64) {
+            // INVARIANT (C4, plan M3.5): the fallback width 64 is a literal
+            // non-zero constant, so this arm is unreachable in practice;
+            // degrade instead of panicking on a compiler invariant.
+            Some(nz) => nz,
+            None => unreachable!("literal 64 is non-zero"),
+        });
+        match self.context.custom_width_int_type(non_zero) {
+            Ok(ty) => ty,
+            // INVARIANT (C4, plan M3.5): `custom_width_int_type` only
+            // rejects zero-bit widths; `non_zero` above is non-zero by
+            // construction, so this arm is unreachable — fall back to i32.
+            Err(_) => self.context.i32_type(),
+        }
     }
 
     /// Build an LLVM function type from a Glyim `FnSig`, applying ABI rules.
@@ -9585,7 +9597,7 @@ pub(crate) fn lower_body<'ctx>(
     target_info: TargetInfo,
     ty_ctx: &TyCtx,
     debug_info: bool,
-    source_map: HashMap<FileId, (String, String)>,
+    source_map: FxHashMap<FileId, (String, String)>,
     hygiene: Option<HygieneCtx>,
     entry_main: Option<u32>,
     symbol: Option<&str>,
@@ -9755,7 +9767,7 @@ pub(crate) fn lower_body<'ctx>(
     let entry_block = context.append_basic_block(function, "entry");
     let builder = context.create_builder();
     builder.position_at_end(entry_block);
-    let mut bb_map: HashMap<BasicBlockIdx, inkwell::basic_block::BasicBlock<'ctx>> = HashMap::new();
+    let mut bb_map: FxHashMap<BasicBlockIdx, inkwell::basic_block::BasicBlock<'ctx>> = FxHashMap::default();
     bb_map.insert(BasicBlockIdx::from_usize(0), entry_block);
     for (bb_idx, _bb_data) in body.basic_blocks.iter_enumerated() {
         if bb_idx != BasicBlockIdx::from_usize(0) {
