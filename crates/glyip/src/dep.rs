@@ -12,7 +12,8 @@ use crate::error::{GlyipError, GlyipResult};
 use crate::lockfile::{CrateSource, LockedCrate, Lockfile};
 use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use rustc_hash::{FxHashMap, FxHashSet};
+use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tracing::{debug, info};
@@ -36,19 +37,19 @@ pub struct IndexEntry {
     pub versions: Vec<String>,
     /// Checksums keyed by version.
     #[serde(default)]
-    pub checksums: HashMap<String, String>,
+    pub checksums: FxHashMap<String, String>,
     /// Dependencies keyed by version: each published version lists its own
     /// dependencies. `#[serde(default)]` keeps this backward-compatible with
     /// existing `.json` index files on disk (they deserialize with an empty
     /// map — no migration needed).
     #[serde(default)]
-    pub dependencies: HashMap<String, Vec<IndexDependency>>,
+    pub dependencies: FxHashMap<String, Vec<IndexDependency>>,
 }
 
 /// A virtual crate index for dependency resolution.
 #[derive(Debug, Clone, Default)]
 pub struct CrateIndex {
-    entries: HashMap<String, IndexEntry>,
+    entries: FxHashMap<String, IndexEntry>,
 }
 
 impl CrateIndex {
@@ -529,7 +530,7 @@ impl DependencyResolver {
     /// project's direct dependencies.
     pub fn resolve(&self, config: &GlyipToml, project_dir: &Path) -> GlyipResult<Lockfile> {
         let mut lockfile = Lockfile::new();
-        let mut visited: HashSet<String> = HashSet::new();
+        let mut visited: FxHashSet<String> = FxHashSet::default();
         // Queue element: (name, version_req, path (if path dep), base dir to
         // resolve this dep's own path deps relative to). `base` is `None` for
         // deps declared relative to the project root (or registry deps), and
@@ -543,7 +544,7 @@ impl DependencyResolver {
         // must error rather than silently resolve to the first one.
         // Each entry is `(requester, requirement)` so the conflict diagnostic can
         // name every dependent that introduced a requirement (plan §4.3).
-        let mut collected_reqs: HashMap<String, Vec<(String, String)>> = HashMap::new();
+        let mut collected_reqs: FxHashMap<String, Vec<(String, String)>> = FxHashMap::default();
 
         // Seed the stack with direct dependencies. The requester for a direct
         // dependency is the project's own package.
@@ -673,7 +674,7 @@ impl DependencyResolver {
     fn check_version_conflicts(
         &self,
         lockfile: &Lockfile,
-        collected_reqs: &HashMap<String, Vec<(String, String)>>,
+        collected_reqs: &FxHashMap<String, Vec<(String, String)>>,
     ) -> GlyipResult<()> {
         for (name, edges) in collected_reqs {
             // Deduplicate requirements before checking, but keep every
@@ -1024,16 +1025,16 @@ impl DependencyResolver {
     /// Detect dependency cycles by checking for back-edges.
     pub fn detect_cycles(&self, lockfile: &Lockfile) -> GlyipResult<()> {
         // Build an adjacency list using owned Strings.
-        let mut graph: HashMap<String, Vec<String>> = HashMap::new();
+        let mut graph: FxHashMap<String, Vec<String>> = FxHashMap::default();
         for locked in lockfile.crates() {
             let deps: Vec<String> = locked.dependencies.keys().cloned().collect();
             graph.insert(locked.name.clone(), deps);
         }
 
         // DFS-based cycle detection using owned names.
-        let mut white: HashSet<String> = graph.keys().cloned().collect();
-        let mut gray: HashSet<String> = HashSet::new();
-        let mut black: HashSet<String> = HashSet::new();
+        let mut white: FxHashSet<String> = graph.keys().cloned().collect();
+        let mut gray: FxHashSet<String> = FxHashSet::default();
+        let mut black: FxHashSet<String> = FxHashSet::default();
         let mut path: Vec<String> = Vec::new();
 
         let nodes: Vec<String> = graph.keys().cloned().collect();
@@ -1047,10 +1048,10 @@ impl DependencyResolver {
 
     fn dfs_cycle(
         node: &str,
-        graph: &HashMap<String, Vec<String>>,
-        white: &mut HashSet<String>,
-        gray: &mut HashSet<String>,
-        black: &mut HashSet<String>,
+        graph: &FxHashMap<String, Vec<String>>,
+        white: &mut FxHashSet<String>,
+        gray: &mut FxHashSet<String>,
+        black: &mut FxHashSet<String>,
         path: &mut Vec<String>,
     ) -> GlyipResult<()> {
         white.remove(node);
