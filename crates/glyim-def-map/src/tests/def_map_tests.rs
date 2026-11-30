@@ -425,7 +425,7 @@ fn t27_unique_local_def_ids() {
         ids.push(id.to_raw());
     }
     // All ids should be unique
-    let unique: std::collections::HashSet<u32> = ids.iter().copied().collect();
+    let unique: rustc_hash::FxHashSet<u32> = ids.iter().copied().collect();
     assert_eq!(ids.len(), unique.len());
 }
 
