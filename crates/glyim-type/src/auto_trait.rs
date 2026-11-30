@@ -317,7 +317,7 @@ fn compute_auto_traits_for_kind(
             AutoTraitFlags::empty()
         }
 
-        TyKind::Infer(_) | TyKind::Param(_) | TyKind::Bound(_, _) | TyKind::Error => {
+        TyKind::Infer(_) | TyKind::Param(_) | TyKind::Bound(_, _) | TyKind::Error(_) | TyKind::Unknown => {
             AutoTraitFlags::empty()
         }
     }
