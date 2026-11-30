@@ -17,7 +17,7 @@
 //!   equivalent must not both appear — ambiguity is drift, and drift is
 //!   rejected at parse time.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::path::PathBuf;
 
 use super::super::harness::config::{TestMode, TestModeError};
@@ -77,7 +77,7 @@ pub struct FixtureAnnotations {
     /// `//@ revisions:` named revision set.
     pub revisions: Vec<String>,
     /// `//@ [rev] compile-flags:` per-revision flags.
-    pub revision_compile_flags: HashMap<String, Vec<String>>,
+    pub revision_compile_flags: FxHashMap<String, Vec<String>>,
     /// M1.6 strict-xfail witness tag (`//@ known-gap: GAP-NNNN`, plan
     /// §3.3). `Some(id)` marks this fixture as the reproducible witness of
     /// a readiness-ledger gap: while the gap is open, the pinned outcome
