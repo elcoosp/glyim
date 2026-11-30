@@ -9,6 +9,9 @@
 /// MIR well-formedness validator (M5.5): local-declaredness invariant.
 pub mod validate;
 
+/// Textual MIR — the `.gmir` round-trippable format (plan M5.7 / CO-2).
+pub mod text;
+
 use glyim_core::arena::IndexVec;
 use glyim_core::def_id::*;
 use glyim_core::def_id::{ConstDefId, FnDefId};
