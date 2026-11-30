@@ -11,6 +11,7 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
+rustc-hash = { workspace = true }
 rowan = { workspace = true }
 glyim-core = { workspace = true }
 smol_str = { workspace = true }
