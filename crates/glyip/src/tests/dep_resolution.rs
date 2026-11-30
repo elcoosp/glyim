@@ -3,21 +3,22 @@
 use crate::config::{Dependency, DependencyDetail, GlyipToml, PackageConfig};
 use crate::dep::{CrateIndex, DependencyResolver, IndexDependency, IndexEntry, RegistryClient};
 use crate::lockfile::CrateSource;
-use std::collections::{BTreeMap, HashMap};
+use rustc_hash::{FxHashMap};
+use std::collections::{BTreeMap};
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 /// A mock registry client that returns pre-canned responses.
 #[derive(Debug, Clone)]
 struct MockRegistryClient {
-    entries: HashMap<String, IndexEntry>,
+    entries: FxHashMap<String, IndexEntry>,
     download_log: std::cell::RefCell<Vec<(String, String, PathBuf)>>,
 }
 
 impl MockRegistryClient {
     fn new() -> Self {
         Self {
-            entries: HashMap::new(),
+            entries: FxHashMap::default(),
             download_log: std::cell::RefCell::new(Vec::new()),
         }
     }
@@ -118,9 +119,9 @@ fn resolve_transitive_dependencies() {
     index.insert(IndexEntry {
         name: "a".to_string(),
         versions: vec!["1.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
         dependencies: {
-            let mut m = HashMap::new();
+            let mut m = FxHashMap::default();
             m.insert(
                 "1.0.0".to_string(),
                 vec![IndexDependency {
@@ -133,10 +134,10 @@ fn resolve_transitive_dependencies() {
     });
 
     index.insert(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "b".to_string(),
         versions: vec!["0.5.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     });
 
     let resolver = DependencyResolver::new(index);
@@ -162,11 +163,11 @@ fn resolve_transitive_dependencies() {
 fn resolve_from_local_index() {
     let mut index = CrateIndex::new();
     index.insert(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "foo".to_string(),
         versions: vec!["1.0.0".to_string(), "0.9.0".to_string()],
         checksums: {
-            let mut m = HashMap::new();
+            let mut m = FxHashMap::default();
             m.insert("1.0.0".to_string(), "abc123".to_string());
             m
         },
@@ -191,11 +192,11 @@ fn resolve_from_registry_fetch() {
     // S12-T01: glyip build fetches dependency from registry.
     let mut mock = MockRegistryClient::new();
     mock.add_entry(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "bar".to_string(),
         versions: vec!["2.1.0".to_string()],
         checksums: {
-            let mut m = HashMap::new();
+            let mut m = FxHashMap::default();
             m.insert("2.1.0".to_string(), "def456".to_string());
             m
         },
@@ -219,18 +220,18 @@ fn resolve_from_registry_fetch() {
 fn registry_fallback_on_missing_index_entry() {
     let mut index = CrateIndex::new();
     index.insert(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "foo".to_string(),
         versions: vec!["1.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     });
 
     let mut mock = MockRegistryClient::new();
     mock.add_entry(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "bar".to_string(),
         versions: vec!["3.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     });
 
     let resolver = DependencyResolver::new(index).with_registry_client(Box::new(mock));
@@ -326,10 +327,10 @@ fn detect_dependency_cycle() {
 fn download_crate_with_registry() {
     let mut mock = MockRegistryClient::new();
     mock.add_entry(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "qux".to_string(),
         versions: vec!["1.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     });
 
     let resolver = DependencyResolver::new_no_index().with_registry_client(Box::new(mock));
@@ -389,10 +390,10 @@ fn dependency_not_found_without_registry() {
 fn mock_registry_download_count() {
     let mut mock = MockRegistryClient::new();
     mock.add_entry(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "counted".to_string(),
         versions: vec!["0.1.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     });
     assert_eq!(mock.download_count(), 0);
 
@@ -497,8 +498,8 @@ fn custom_registry_url_recorded_in_lockfile() {
     index.insert(IndexEntry {
         name: "widget".to_string(),
         versions: vec!["1.0.0".to_string()],
-        dependencies: HashMap::default(),
-        checksums: HashMap::new(),
+        dependencies: FxHashMap::default(),
+        checksums: FxHashMap::default(),
     });
 
     let resolver =
