@@ -3,7 +3,7 @@
 use glyim_core::def_id::AdtId;
 use glyim_core::primitives::{IntTy, Mutability, UintTy};
 
-use super::helpers::{test_frozen_ty_ctx, with_fresh_ty_ctx};
+use super::helpers::{alloc_error_ty, test_frozen_ty_ctx, with_fresh_ty_ctx};
 use crate::*;
 
 #[test]
@@ -40,7 +40,9 @@ fn property_type_flags_consistent_with_kind() {
         let i32_ty = c.mk_ty(TyKind::Int(IntTy::I32));
         let ref_to_infer = c.mk_ref(Region::Erased, infer, Mutability::Not);
         let ref_to_i32 = c.mk_ref(Region::Erased, i32_ty, Mutability::Not);
+        let err = alloc_error_ty(c);
         vec![
+            err,
             Ty::UNKNOWN,
             Ty::BOOL,
             Ty::NEVER,
@@ -51,20 +53,22 @@ fn property_type_flags_consistent_with_kind() {
             ref_to_i32,
         ]
     });
-    // Ty::UNKNOWN should have HAS_ERROR
+    // A token-carrying error type has HAS_ERROR (CT-2); the unknown fill
+    // (the old sentinel slot) does not.
     assert!(frozen.ty_flags(tys[0]).contains(TypeFlags::HAS_ERROR));
+    assert!(!frozen.ty_flags(tys[1]).contains(TypeFlags::HAS_ERROR));
     // Plain types should have no flags
-    assert!(frozen.ty_flags(tys[1]).is_empty());
     assert!(frozen.ty_flags(tys[2]).is_empty());
     assert!(frozen.ty_flags(tys[3]).is_empty());
+    assert!(frozen.ty_flags(tys[4]).is_empty());
     // Infer should have HAS_TY_INFER
-    assert!(frozen.ty_flags(tys[4]).contains(TypeFlags::HAS_TY_INFER));
+    assert!(frozen.ty_flags(tys[5]).contains(TypeFlags::HAS_TY_INFER));
     // Plain i32 should have no flags
-    assert!(frozen.ty_flags(tys[5]).is_empty());
+    assert!(frozen.ty_flags(tys[6]).is_empty());
     // Ref to infer should have HAS_TY_INFER
-    assert!(frozen.ty_flags(tys[6]).contains(TypeFlags::HAS_TY_INFER));
+    assert!(frozen.ty_flags(tys[7]).contains(TypeFlags::HAS_TY_INFER));
     // Ref to i32 should have no flags
-    assert!(frozen.ty_flags(tys[7]).is_empty());
+    assert!(frozen.ty_flags(tys[8]).is_empty());
 }
 
 #[test]
@@ -161,13 +165,21 @@ fn property_empty_substitution_deduplicates() {
 
 #[test]
 fn property_error_propagates_through_all_wrappers() {
-    let (frozen, ref_ty) =
-        with_fresh_ty_ctx(|c| c.mk_ref(Region::Erased, Ty::UNKNOWN, Mutability::Not));
-    let (frozen2, raw_ty) =
-        with_fresh_ty_ctx(|c| c.mk_ty(TyKind::RawPtr(Ty::UNKNOWN, Mutability::Not)));
-    let (frozen3, slice_ty) = with_fresh_ty_ctx(|c| c.mk_ty(TyKind::Slice(Ty::UNKNOWN)));
+    let (frozen, ref_ty) = with_fresh_ty_ctx(|c| {
+        let err = alloc_error_ty(c);
+        c.mk_ref(Region::Erased, err, Mutability::Not)
+    });
+    let (frozen2, raw_ty) = with_fresh_ty_ctx(|c| {
+        let err = alloc_error_ty(c);
+        c.mk_ty(TyKind::RawPtr(err, Mutability::Not))
+    });
+    let (frozen3, slice_ty) = with_fresh_ty_ctx(|c| {
+        let err = alloc_error_ty(c);
+        c.mk_ty(TyKind::Slice(err))
+    });
     let (frozen4, inner) = with_fresh_ty_ctx(|c| {
-        let substs = c.intern_substitution(vec![GenericArg::Ty(Ty::UNKNOWN)]);
+        let err = alloc_error_ty(c);
+        let substs = c.intern_substitution(vec![GenericArg::Ty(err)]);
         c.mk_adt(AdtId::from_usize(1), substs)
     });
     assert!(frozen.ty_flags(ref_ty).contains(TypeFlags::HAS_ERROR));
