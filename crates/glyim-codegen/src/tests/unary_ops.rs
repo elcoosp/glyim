@@ -12,7 +12,7 @@ fn make_unary_body(op: UnOp) -> Body {
     ));
     let dest_local = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
