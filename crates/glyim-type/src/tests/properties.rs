@@ -10,7 +10,7 @@ use crate::*;
 fn property_sentinels_are_always_accessible() {
     let ctx = test_frozen_ty_ctx();
     // No matter what operations preceded, sentinels must be at their indices
-    assert_eq!(ctx.error_ty(), Ty::ERROR);
+    assert_eq!(ctx.unknown_ty(), Ty::UNKNOWN);
     assert_eq!(ctx.never_ty(), Ty::NEVER);
     assert_eq!(ctx.unit_ty(), Ty::UNIT);
     assert_eq!(ctx.bool_ty(), Ty::BOOL);
@@ -41,7 +41,7 @@ fn property_type_flags_consistent_with_kind() {
         let ref_to_infer = c.mk_ref(Region::Erased, infer, Mutability::Not);
         let ref_to_i32 = c.mk_ref(Region::Erased, i32_ty, Mutability::Not);
         vec![
-            Ty::ERROR,
+            Ty::UNKNOWN,
             Ty::BOOL,
             Ty::NEVER,
             Ty::UNIT,
@@ -51,7 +51,7 @@ fn property_type_flags_consistent_with_kind() {
             ref_to_i32,
         ]
     });
-    // Ty::ERROR should have HAS_ERROR
+    // Ty::UNKNOWN should have HAS_ERROR
     assert!(frozen.ty_flags(tys[0]).contains(TypeFlags::HAS_ERROR));
     // Plain types should have no flags
     assert!(frozen.ty_flags(tys[1]).is_empty());
@@ -162,12 +162,12 @@ fn property_empty_substitution_deduplicates() {
 #[test]
 fn property_error_propagates_through_all_wrappers() {
     let (frozen, ref_ty) =
-        with_fresh_ty_ctx(|c| c.mk_ref(Region::Erased, Ty::ERROR, Mutability::Not));
+        with_fresh_ty_ctx(|c| c.mk_ref(Region::Erased, Ty::UNKNOWN, Mutability::Not));
     let (frozen2, raw_ty) =
-        with_fresh_ty_ctx(|c| c.mk_ty(TyKind::RawPtr(Ty::ERROR, Mutability::Not)));
-    let (frozen3, slice_ty) = with_fresh_ty_ctx(|c| c.mk_ty(TyKind::Slice(Ty::ERROR)));
+        with_fresh_ty_ctx(|c| c.mk_ty(TyKind::RawPtr(Ty::UNKNOWN, Mutability::Not)));
+    let (frozen3, slice_ty) = with_fresh_ty_ctx(|c| c.mk_ty(TyKind::Slice(Ty::UNKNOWN)));
     let (frozen4, inner) = with_fresh_ty_ctx(|c| {
-        let substs = c.intern_substitution(vec![GenericArg::Ty(Ty::ERROR)]);
+        let substs = c.intern_substitution(vec![GenericArg::Ty(Ty::UNKNOWN)]);
         c.mk_adt(AdtId::from_usize(1), substs)
     });
     assert!(frozen.ty_flags(ref_ty).contains(TypeFlags::HAS_ERROR));
