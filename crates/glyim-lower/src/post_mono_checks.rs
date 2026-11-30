@@ -154,14 +154,11 @@ pub fn check_unused_generic_params(
                 })
                 .map_or_else(|| item.body.as_ref(), std::convert::AsRef::as_ref);
             if !body_uses_any_param(checked_body, ctx) {
-                // `item.symbol` is a Debug-formatted `MonoItem`; not suitable
-                // for a user-facing message. Render the function as
-                // `fn_<local_def_id>` instead, matching the symbol codegen
-                // emits, so the user can cross-reference the object file.
-                let name = match &item.item {
-                    MonoItem::Fn { def_id, .. } => format!("fn_{}", def_id.to_raw()),
-                    _ => item.symbol.clone(),
-                };
+                // `item.symbol` is the mangler's typed spelling (plan M5.3)
+                // for every family, so it is exactly the name the object
+                // file carries — render it verbatim so the user can
+                // cross-reference the artifact.
+                let name = item.symbol.as_str().to_string();
                 let msg = format!("unused generic parameter(s) in function `{name}`");
                 diags.push(GlyimDiagnostic::new(
                     glyim_diag::ErrorCode::from_registered(glyim_diag::ErrorCategory::Type, 0),
