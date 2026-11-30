@@ -14,17 +14,24 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use glyim_core::def_id::{FnDefId, StaticDefId};
-use glyim_type::{Instance, ParsedSymbol, Substitution, Symbol};
+use glyim_core::interner::Interner;
+use glyim_core::primitives::UintTy;
+use glyim_type::{Instance, ParsedSymbol, Substitution, Symbol, TyCtxMut, TyKind};
 
 const ITERATIONS: u32 = 1 << 16;
 
 fn main() {
     // 1. The mangle face: the empty-substitution legacy form and the
     //    substituted form (the shape every generic instantiation pays).
+    //    The substitution handle is minted through the public `TyCtxMut`
+    //    interner face (`from_parts` is crate-internal and benches are a
+    //    separate crate).
+    let mut ctx = TyCtxMut::new(Interner::new());
     let start = Instant::now();
     let mut acc = 0u64;
     for i in 0..ITERATIONS {
-        let substs = Substitution::from_parts(i & 0xff, (i & 0x0f) as u16);
+        let arg_ty = ctx.mk_ty(TyKind::Uint(UintTy::U8));
+        let substs = ctx.intern_substitution(vec![glyim_type::GenericArg::Ty(arg_ty)]);
         let symbol = Instance::new(FnDefId::from_usize(i as usize % 1024), substs).symbol();
         acc = acc.wrapping_add(symbol.as_str().len() as u64);
     }
@@ -54,7 +61,8 @@ fn main() {
     let start = Instant::now();
     let mut acc = 0u64;
     for i in 0..ITERATIONS {
-        let substs = Substitution::from_parts(i & 0xff, (i & 0x0f) as u16);
+        let arg_ty = ctx.mk_ty(TyKind::Uint(UintTy::U8));
+        let substs = ctx.intern_substitution(vec![glyim_type::GenericArg::Ty(arg_ty)]);
         let symbol = Instance::new(FnDefId::from_usize(i as usize % 1024), substs).symbol();
         if let Some(ParsedSymbol::Fn { def_id, .. }) = Symbol::parse(symbol.as_str()) {
             acc = acc.wrapping_add(u64::from(def_id));
