@@ -295,7 +295,9 @@ impl InferenceTable {
         let a_is_int = matches!(a_kind, TyKind::Infer(InferVar::Int(_)));
         let a_is_float = matches!(a_kind, TyKind::Infer(InferVar::Float(_)));
         match (a_kind, b_kind) {
-            (TyKind::Error(_), _) | (_, TyKind::Error(_)) | (TyKind::Unknown, _) | (_, TyKind::Unknown) => Ok(Vec::new()),
+            (TyKind::Error(_) | TyKind::Unknown, _) | (_, TyKind::Error(_) | TyKind::Unknown) => {
+                Ok(Vec::new())
+            }
             (TyKind::Never, _) | (_, TyKind::Never) => Ok(Vec::new()),
             (TyKind::Param(_), TyKind::Infer(InferVar::Int(_var)))
             | (TyKind::Infer(InferVar::Int(_var)), TyKind::Param(_)) => {
@@ -368,7 +370,10 @@ impl InferenceTable {
                 }
                 let other = ctx.ty_kind(other_ty).clone();
                 match &other {
-                    TyKind::Float(_) | TyKind::Infer(InferVar::Float(_)) | TyKind::Error(_) | TyKind::Unknown => {
+                    TyKind::Float(_)
+                    | TyKind::Infer(InferVar::Float(_))
+                    | TyKind::Error(_)
+                    | TyKind::Unknown => {
                         self.float_vars[var].value = Some(other_ty);
                         Ok(Vec::new())
                     }
@@ -997,7 +1002,8 @@ impl InferenceTable {
                 } else {
                     ctx.subst_ty(item_sig.output, &subst_map)
                 };
-                if !is_unresolved_output(ctx, item_output) && !is_unresolved_output(ctx, sig.output) {
+                if !is_unresolved_output(ctx, item_output) && !is_unresolved_output(ctx, sig.output)
+                {
                     constraints.extend(self.unify_tys(ctx, item_output, sig.output, span)?);
                 }
                 Ok(constraints)
@@ -1034,7 +1040,9 @@ impl InferenceTable {
                         constraints.extend(self.unify_tys(ctx, *cty, *fty, span)?);
                     }
                 }
-                if !is_unresolved_output(ctx, closure_sig.output) && !is_unresolved_output(ctx, sig.output) {
+                if !is_unresolved_output(ctx, closure_sig.output)
+                    && !is_unresolved_output(ctx, sig.output)
+                {
                     constraints.extend(self.unify_tys(
                         ctx,
                         closure_sig.output,
