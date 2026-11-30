@@ -37,6 +37,11 @@ glyim-layout = { workspace = true }
 glyim-span = { workspace = true }
 glyim-db = { workspace = true }
 tracing = { workspace = true }
+
+[[bench]]
+name = "layout_parity"
+harness = false
+
 [dev-dependencies]
 tempfile = "3"
 glyim-core = { workspace = true }
