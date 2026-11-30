@@ -13,7 +13,7 @@ fn emit_cast_int_to_float() {
     ));
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -27,7 +27,7 @@ fn emit_cast_int_to_float() {
                     CastKind::IntToFloat,
                     Operand::Constant(MirConst {
                         kind: MirConstKind::Int(10),
-                        ty: Ty::ERROR,
+                        ty: Ty::UNKNOWN,
                         span: Span::DUMMY,
                     }),
                     target_ty,
@@ -60,7 +60,7 @@ fn emit_cast_float_to_int() {
     ));
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -73,10 +73,10 @@ fn emit_cast_float_to_int() {
                     CastKind::FloatToInt,
                     Operand::Constant(MirConst {
                         kind: MirConstKind::FloatBits(1.0f64.to_bits()),
-                        ty: Ty::ERROR,
+                        ty: Ty::UNKNOWN,
                         span: Span::DUMMY,
                     }),
-                    Ty::ERROR,
+                    Ty::UNKNOWN,
                 ),
             ),
             source_info: SourceInfo::new(Span::DUMMY),
@@ -88,7 +88,7 @@ fn emit_cast_float_to_int() {
     let result = backend.generate_function(&Arc::new(body)).unwrap();
     assert!(result.contains(&OP_CAST));
     // `FloatBits(1.0)` travels under `OP_LOAD_CONST_F64` + 8 bytes, so the
-    // cast starts at byte 9. The target is `Ty::ERROR` (not a primitive),
+    // cast starts at byte 9. The target is `Ty::UNKNOWN` (not a primitive),
     // which maps to the identity fallback `CastTarget::Unknown`.
     assert_eq!(
         &result[9..12],
@@ -105,7 +105,7 @@ fn emit_cast_int_to_int_carries_narrow_target() {
     ));
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -118,7 +118,7 @@ fn emit_cast_int_to_int_carries_narrow_target() {
                     CastKind::IntToInt,
                     Operand::Constant(MirConst {
                         kind: MirConstKind::Int(-1),
-                        ty: Ty::ERROR,
+                        ty: Ty::UNKNOWN,
                         span: Span::DUMMY,
                     }),
                     Ty::U8,
