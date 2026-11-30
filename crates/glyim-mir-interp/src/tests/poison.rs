@@ -43,7 +43,7 @@ fn sentinel_call_body(fn_id_raw: u32) -> Body {
                             FnDefId::from_usize(fn_id_raw as usize),
                             Substitution::empty(),
                         ),
-                        ty: Ty::ERROR,
+                        ty: Ty::UNKNOWN,
                         span: Span::DUMMY,
                     }),
                     args: vec![],
