@@ -45,7 +45,7 @@ fn compute_flags_detects_has_ty_infer() {
 #[test]
 fn compute_flags_detects_has_error() {
     let ctx = test_ty_ctx();
-    let error_kind = TyKind::Error;
+    let error_kind = TyKind::Error(crate::tests::test_helpers::test_token());
     let flags = compute_flags(&error_kind, &ctx, 0);
     assert!(flags.contains(TypeFlags::HAS_ERROR));
 }
@@ -167,7 +167,11 @@ fn compute_flags_depth_64_no_overflow() {
 fn compute_flags_depth_overflow_isolated() {
     let ctx = test_ty_ctx();
     // Use a type that normally has flags (like Error) to ensure overflow overrides
-    let flags = compute_flags(&TyKind::Error, &ctx, 65);
+    let flags = compute_flags(
+        &TyKind::Error(crate::tests::test_helpers::test_token()),
+        &ctx,
+        65,
+    );
     // Overflow flag should be set, and Error flag should NOT be set because overflow short-circuits
     assert!(flags.contains(TypeFlags::HAS_DEPTH_OVERFLOW));
     assert!(!flags.contains(TypeFlags::HAS_ERROR));
