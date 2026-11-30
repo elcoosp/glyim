@@ -6,8 +6,8 @@
 use glyim_core::def_id::DefId;
 use glyim_db::{CrateConfig, Database};
 use glyim_pipeline::MirCompilation;
-use rustc_hash::{FxHashMap};
-use std::collections::{BTreeMap};
+use rustc_hash::FxHashMap;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
