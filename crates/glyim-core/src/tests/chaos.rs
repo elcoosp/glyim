@@ -10,7 +10,7 @@
 //! construction, constitution C6), seed-derived under `GLYIM_CHAOS=<n>`
 //! so CI can prove outputs do not depend on the seed (RG-04).
 
-use crate::chaos::{interner_build_hasher, parse_chaos_seed, SeedBuildHasher};
+use crate::chaos::{SeedBuildHasher, interner_build_hasher, parse_chaos_seed};
 use std::hash::{BuildHasher, Hasher};
 
 const SAMPLE: &str = "glyim::chaos::determinism::sample";
