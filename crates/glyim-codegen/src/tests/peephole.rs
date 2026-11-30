@@ -23,7 +23,7 @@ fn fold_body(op: BinOp, a: i128, b: i128) -> Body {
         LocalDefId::from_usize(0),
     ));
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -35,12 +35,12 @@ fn fold_body(op: BinOp, a: i128, b: i128) -> Body {
                 [
                     Operand::Constant(MirConst {
                         kind: MirConstKind::Int(a),
-                        ty: Ty::ERROR,
+                        ty: Ty::UNKNOWN,
                         span: Span::DUMMY,
                     }),
                     Operand::Constant(MirConst {
                         kind: MirConstKind::Int(b),
-                        ty: Ty::ERROR,
+                        ty: Ty::UNKNOWN,
                         span: Span::DUMMY,
                     }),
                 ],
