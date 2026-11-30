@@ -54,7 +54,11 @@ pub fn parse_chaos_seed(value: &str) -> Option<u64> {
 #[must_use]
 pub fn chaos_seed() -> Option<u64> {
     static SEED: OnceLock<Option<u64>> = OnceLock::new();
-    *SEED.get_or_init(|| std::env::var(CHAOS_ENV).ok().and_then(|v| parse_chaos_seed(&v)))
+    *SEED.get_or_init(|| {
+        std::env::var(CHAOS_ENV)
+            .ok()
+            .and_then(|v| parse_chaos_seed(&v))
+    })
 }
 
 /// A SipHash-1-3 builder with an explicit seed (constitution C6: hash
