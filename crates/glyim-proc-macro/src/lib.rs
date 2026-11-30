@@ -23,7 +23,7 @@
 //! of which are exercised green by the unit tests.
 
 use glyim_syntax::SyntaxKind;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::ffi::{CStr, CString, c_char};
 use std::ptr;
 
@@ -235,7 +235,7 @@ pub struct ProcMacro {
 /// Registry of procedural macros available during expansion.
 #[derive(Default)]
 pub struct Registry {
-    macros: HashMap<String, ProcMacro>,
+    macros: FxHashMap<String, ProcMacro>,
 }
 
 impl Registry {
