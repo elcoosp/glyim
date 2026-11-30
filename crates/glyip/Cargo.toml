@@ -26,6 +26,7 @@ default = ["registry"]
 # effect is a foot-gun: users could enable it and expect LLVM codegen.
 
 [dependencies]
+rustc-hash = { workspace = true }
 semver = { workspace = true }
 glyim-type = { workspace = true }
 glyim-core = { workspace = true }
