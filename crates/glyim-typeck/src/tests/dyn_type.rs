@@ -45,9 +45,9 @@ fn def_map_with_trait(interner: &mut Interner, trait_name: &str) -> (CrateDefMap
         modules,
         krate: CrateId::from_usize(0),
         interner: interner.clone(),
-        variant_map: std::collections::HashMap::new(),
+        variant_map: rustc_hash::FxHashMap::default(),
         max_local_def_id: 0,
-        def_to_module: std::collections::HashMap::new(),
+        def_to_module: rustc_hash::FxHashMap::default(),
     };
     (def_map, TraitDefId::from_usize(0))
 }
@@ -159,9 +159,9 @@ fn dyn_trait_non_object_safe_reports_diagnostic() {
                 modules,
                 krate: CrateId::from_usize(0),
                 interner: inter.clone(),
-                variant_map: std::collections::HashMap::new(),
+                variant_map: rustc_hash::FxHashMap::default(),
                 max_local_def_id: 0,
-                def_to_module: std::collections::HashMap::new(),
+                def_to_module: rustc_hash::FxHashMap::default(),
             },
             TraitDefId::from_usize(0),
         )
@@ -299,9 +299,9 @@ fn def_map_with_nested_trait(
         modules,
         krate: CrateId::from_usize(0),
         interner: interner.clone(),
-        variant_map: std::collections::HashMap::new(),
+        variant_map: rustc_hash::FxHashMap::default(),
         max_local_def_id: 0,
-        def_to_module: std::collections::HashMap::new(),
+        def_to_module: rustc_hash::FxHashMap::default(),
     }
 }
 
