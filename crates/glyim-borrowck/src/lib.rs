@@ -24,6 +24,14 @@
 #![warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 mod liveness;
+/// The Datalog-style reference borrowck core (plan §6 M4.11 / §5.3
+/// CO-10): a slow-but-obviously-correct re-derivation of the
+/// loan/liveness/reservation/conflict rules [`check_borrows`]
+/// implements, for differential testing ("accept/reject agreement" on
+/// generated bodies). Public so benches, examples and cross-crate
+/// oracles can consume it; the differential tests live in `src/tests`.
+pub mod oracle;
+
 pub use fixedbitset::FixedBitSet;
 pub use liveness::LivenessResult;
 pub use liveness::compute_liveness;
