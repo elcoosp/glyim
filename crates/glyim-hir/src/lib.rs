@@ -517,7 +517,7 @@ pub struct Body {
     ///
     /// Currently inert. Exists so the future -W unsafe lint (§3.5.30
     /// pieces 2-4) has a source of truth.
-    pub unsafe_blocks: std::collections::HashSet<ExprId>,
+    pub unsafe_blocks: rustc_hash::FxHashSet<ExprId>,
 }
 
 #[derive(Clone, Debug)]
