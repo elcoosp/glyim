@@ -67,12 +67,12 @@ fn pal_ty(ctx: &mut TyCtxMut, pal: Pal, infer: &mut InferenceTable) -> Ty {
             let var = infer.new_ty_var(ctx);
             ctx.mk_ty(TyKind::Infer(InferVar::Ty(var)))
         }
-        Pal::Error => Ty::ERROR,
+        Pal::Error => super::test_error_ty(ctx),
     }
 }
 
 /// The strictly-bindable subset: concrete kinds that install a value into
-/// a general var. `Never`/`ERROR` are excluded — they take the
+/// a general var. `Never`/`Error` are excluded — they take the
 /// context-free absorb arm and never bind.
 fn bindable() -> impl Strategy<Value = Pal> {
     prop_oneof![
@@ -430,10 +430,11 @@ fn int_var_accepts_uint_and_general_var() {
 }
 
 proptest! {
-    /// `Never` and `ERROR` are absorbers: unifying a fresh var against
-    /// either succeeds WITHOUT binding it (the context-free arms come
-    /// before the binder in the match) — the exact semantics the
-    /// `FnCtxt::unify` wrapper relies on to keep error paths flowing.
+    /// `Never` and token-carrying error types are absorbers: unifying a
+    /// fresh var against either succeeds WITHOUT binding it (the
+    /// context-free arms come before the binder in the match) — the exact
+    /// semantics the `FnCtxt::unify` wrapper relies on to keep error
+    /// paths flowing.
     #[test]
     fn absorbers_unify_without_binding(absorber in prop_oneof![Just(Pal::Error), Just(Pal::Concrete(Concrete::Never))]) {
         let mut ctx = test_ty_ctx();
@@ -580,18 +581,23 @@ proptest! {
     }
 }
 
-/// `ERROR` is a uniform absorber across var kinds: the `(_, Error)` arm
-/// precedes the int-var binder in the match, so an int var — like a
-/// general var — unifies with `ERROR` without binding. Pinned as a
-/// fixed-vector test: the shape is categorical, not generated.
+/// A token-carrying error type is a uniform absorber across var kinds:
+/// the `(_, Error)` arm precedes the int-var binder in the match, so an
+/// int var — like a general var — unifies with an error type without
+/// binding. Pinned as a fixed-vector test: the shape is categorical, not
+/// generated.
 #[test]
 fn int_var_absorbs_error_without_binding() {
     let mut ctx = test_ty_ctx();
     let mut infer = InferenceTable::new();
     let ivar = infer.new_int_var(&mut ctx);
     let ivar_ty = ctx.mk_ty(TyKind::Infer(InferVar::Int(ivar)));
-    let err_ty = Ty::ERROR;
+    let err_ty = super::test_error_ty(&mut ctx);
     let verdict = infer.unify(&mut ctx, ivar_ty, err_ty, glyim_span::Span::DUMMY);
     assert!(verdict.is_ok(), "the absorber arm accepts, got {verdict:?}");
-    assert_eq!(infer.probe_int_var(ivar), None, "ERROR never binds a var");
+    assert_eq!(
+        infer.probe_int_var(ivar),
+        None,
+        "an error type never binds a var"
+    );
 }
