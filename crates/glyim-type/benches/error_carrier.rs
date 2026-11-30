@@ -27,11 +27,14 @@ use std::time::Instant;
 use glyim_core::interner::Interner;
 use glyim_diag::{GlyimDiagnostic, emit_error_diag};
 use glyim_span::Span;
-use glyim_type::mono::{MonoTy, NormalizedTy};
 use glyim_type::TyCtxMut;
+use glyim_type::mono::{MonoTy, NormalizedTy};
 
 fn mint_token() -> glyim_diag::ErrorGuaranteed {
-    emit_error_diag(&mut Vec::new(), GlyimDiagnostic::type_error(Span::DUMMY, "bench: synthetic error"),)
+    emit_error_diag(
+        &mut Vec::new(),
+        GlyimDiagnostic::type_error(Span::DUMMY, "bench: synthetic error"),
+    )
 }
 
 fn main() {
