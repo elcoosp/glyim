@@ -7,10 +7,21 @@ use inkwell::context::Context;
 
 #[test]
 fn error_type_maps_to_err() {
-    let ctx = test_frozen_ty_ctx();
+    // CT-2 M3.4: the error type carries a minted `ErrorGuaranteed` —
+    // build one through the sanctioned face and pin the ICE the boundary
+    // reports when the token was ignored upstream.
+    let mut ctx_mut = glyim_test::test_ty_ctx();
+    let mut sink = Vec::new();
+    let token = glyim_diag::emit_diag(
+        &mut sink,
+        glyim_diag::GlyimDiagnostic::type_error(glyim_span::Span::DUMMY, "test: synthetic error"),
+    )
+    .expect("an error-severity diagnostic must mint a token");
+    let error_ty = ctx_mut.alloc_error_ty(token);
+    let ctx = ctx_mut.freeze();
     let context = Context::create();
     let target_info = TargetInfo::default();
-    let result = crate::types::llvm_type_for_ty(&ctx, &target_info, &context, Ty::ERROR);
+    let result = crate::types::llvm_type_for_ty(&ctx, &target_info, &context, error_ty);
     assert!(result.is_err(), "Error type should result in an Err");
     let errs = result.unwrap_err();
     assert_eq!(errs.len(), 1);
