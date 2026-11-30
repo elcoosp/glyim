@@ -17,7 +17,7 @@
 //! Success is indicated by `FS_OK` (0) or a non-negative fd / byte count.
 
 use libc;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// # Safety — debug-only bounds sanity for FFI `(ptr, len)` slices (plan §3.2.2)
 ///
@@ -113,14 +113,14 @@ pub const FS_O_EXCL: u32 = 32;
 
 struct FsTable {
     next_fd: i32,
-    files: HashMap<i32, File>,
+    files: FxHashMap<i32, File>,
 }
 
 impl FsTable {
     fn new() -> Self {
         Self {
             next_fd: 0,
-            files: HashMap::new(),
+            files: FxHashMap::default(),
         }
     }
 
