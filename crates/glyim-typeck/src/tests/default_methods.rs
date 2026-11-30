@@ -30,7 +30,7 @@ fn make_return_42_body(owner: LocalDefId) -> Body {
     };
     let _ret_id = exprs.push(ret_expr);
     Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner,
         exprs: exprs.clone(),
         pats: IndexVec::new(),
@@ -50,7 +50,7 @@ fn make_return_99_body(owner: LocalDefId) -> Body {
     };
     let _ret_id = exprs.push(ret_expr);
     Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner,
         exprs: exprs.clone(),
         pats: IndexVec::new(),
@@ -73,7 +73,7 @@ fn make_body_with_call(owner: LocalDefId, callee_name: Name) -> Body {
         value: Some(call_id),
     });
     Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner,
         exprs: exprs.clone(),
         pats: IndexVec::new(),
@@ -101,9 +101,9 @@ fn build_empty_def_map(krate: CrateId) -> CrateDefMap {
         modules,
         krate,
         interner: global_interner(),
-        variant_map: std::collections::HashMap::new(),
+        variant_map: rustc_hash::FxHashMap::default(),
         max_local_def_id: 0,
-        def_to_module: std::collections::HashMap::new(),
+        def_to_module: rustc_hash::FxHashMap::default(),
     }
 }
 
@@ -384,7 +384,7 @@ fn v03_t04_default_method_with_generic_params() {
     let mut exprs = IndexVec::new();
     exprs.push(Expr::Literal(Literal::Unit));
     let default_body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: owner_trait,
         exprs: exprs.clone(),
         pats: IndexVec::new(),
@@ -508,9 +508,9 @@ fn v03_t04_default_method_with_generic_params() {
         modules,
         krate: CrateId::from_usize(0),
         interner: interner.clone(),
-        variant_map: std::collections::HashMap::new(),
+        variant_map: rustc_hash::FxHashMap::default(),
         max_local_def_id: 0,
-        def_to_module: std::collections::HashMap::new(),
+        def_to_module: rustc_hash::FxHashMap::default(),
     };
 
     let mut solver = MockSolver::new().respond_for_any(SolverResult::Proven);
@@ -668,7 +668,7 @@ fn v03_t06_ambiguous_method_in_multiple_impls() {
     });
 
     let main_body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: exprs.clone(),
         pats,
