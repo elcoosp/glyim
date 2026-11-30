@@ -91,7 +91,7 @@ fn mono_rejects_projection_types() {
 
 #[test]
 fn mono_rejects_error_and_unknown_forms() {
-    let mut ctx = test_ty_ctx();
+    let ctx = test_ty_ctx();
     // Unknown fills are not codegen material.
     let unknown_ty = ctx.unknown_ty();
     let frozen = ctx.freeze();
