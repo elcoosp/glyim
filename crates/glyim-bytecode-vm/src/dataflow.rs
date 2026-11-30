@@ -53,7 +53,7 @@
 //! in-memory module.
 
 use std::any::Any;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::fmt::Write as _;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -186,7 +186,7 @@ const DEFAULT_UNINITIALIZED_CAP: usize = 64;
 #[derive(Debug, Default, PartialEq, Eq)]
 struct FoldState {
     /// Per-slot counters, keyed `(function, frame depth, slot)`.
-    slots: HashMap<(usize, usize, usize), SlotFlow>,
+    slots: FxHashMap<(usize, usize, usize), SlotFlow>,
     /// The displayed uninitialized list (capped).
     uninitialized: Vec<UninitializedRead>,
     /// The cap on the displayed list.
@@ -244,7 +244,7 @@ impl DataFlowCollector {
     pub fn with_uninitialized_cap(cap: usize) -> DataFlowCollector {
         DataFlowCollector {
             inner: std::sync::Arc::new(Mutex::new(FoldState {
-                slots: HashMap::new(),
+                slots: FxHashMap::default(),
                 uninitialized: Vec::new(),
                 uninit_cap: cap,
                 overflowed: false,
