@@ -7,6 +7,7 @@ use crate::{
     TyKind, TyVar, TypeFlags,
 };
 
+use super::helpers::alloc_error_ty;
 use super::test_helpers::with_fresh_ty_ctx;
 
 /// Helper: build a projection type `<self_ty as trait_def_id>::item_name`
@@ -147,7 +148,7 @@ fn projection_with_param_self() {
 fn projection_with_error_self() {
     let (ctx, proj_ty) = with_fresh_ty_ctx(|ctx| {
         let trait_id = TraitDefId::from_usize(0);
-        let error_ty = Ty::UNKNOWN;
+        let error_ty = alloc_error_ty(ctx);
         make_projection(ctx, trait_id, error_ty, "Item")
     });
     let flags = ctx.ty_flags(proj_ty);
