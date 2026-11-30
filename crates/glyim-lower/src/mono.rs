@@ -61,7 +61,7 @@ pub struct MonoItemData {
 pub struct MonoCtx<'a> {
     items: IndexVec<MonoItemId, MonoItemData>,
     queue: std::collections::VecDeque<MonoItem>,
-    seen: std::collections::HashSet<MonoItem>,
+    seen: rustc_hash::FxHashSet<MonoItem>,
     cache: rustc_hash::FxHashMap<MonoItem, MonoItemId>,
     drop_locals: Vec<glyim_mir::LocalIdx>,
     /// Optional type context, used to derive generic substitutions from call
@@ -73,7 +73,7 @@ pub struct MonoCtx<'a> {
     /// set to the module id of the item's defining def. When absent
     /// (tests, ad-hoc callers), it defaults to 0 — matching the previous
     /// single-CGU behaviour.
-    def_to_module: Option<&'a std::collections::HashMap<glyim_core::def_id::LocalDefId, u32>>,
+    def_to_module: Option<&'a rustc_hash::FxHashMap<glyim_core::def_id::LocalDefId, u32>>,
     /// T101-PATCHED [LOW-10]: optional map of *pre-substitution* MIR
     /// bodies keyed by `DefId`. `polymorphize_and_deduplicate` needs the
     /// pre-subst body to see `TyKind::Param` and correctly identify used
@@ -95,7 +95,7 @@ impl<'a> MonoCtx<'a> {
         Self {
             items: IndexVec::new(),
             queue: std::collections::VecDeque::new(),
-            seen: std::collections::HashSet::new(),
+            seen: rustc_hash::FxHashSet::default(),
             def_to_module: None,
             pre_subst_bodies: None,
             cache: rustc_hash::FxHashMap::default(),
@@ -130,7 +130,7 @@ impl<'a> MonoCtx<'a> {
     /// rather than a hardcoded 0.
     pub fn with_def_to_module(
         &mut self,
-        map: &'a std::collections::HashMap<glyim_core::def_id::LocalDefId, u32>,
+        map: &'a rustc_hash::FxHashMap<glyim_core::def_id::LocalDefId, u32>,
     ) {
         self.def_to_module = Some(map);
     }
