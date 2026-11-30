@@ -263,7 +263,7 @@ pub struct CompileArtifacts {
     /// `Struct`.
     pub typeck_result: glyim_typeck::TypeckResult,
     /// `Struct`.
-    pub mir_bodies: Vec<(String, Arc<glyim_mir::Body>)>,
+    pub mir_bodies: Vec<(glyim_type::Symbol, Arc<glyim_mir::Body>)>,
     /// `Struct`.
     pub ty_ctx: Arc<glyim_type::TyCtx>,
     /// Non-error diagnostics (warnings, notes) produced during a *successful*
@@ -305,13 +305,14 @@ pub(crate) struct PreparedCompilation {
     /// pair plus two `Cell` writes per phase.
     pub profile: PhaseProfile,
     /// Monomorphized + optimized MIR bodies, ready for codegen, each paired
-    /// with its mangled LLVM symbol (`__glyim_fn_<id>[_<i>_<len>]`, see
-    /// `glyim_type::mangle_fn_symbol`). Threading the symbol from mono
+    /// with its mangler-minted [`glyim_type::Symbol`] (plan M5.3; the
+    /// function-family spellings keep the legacy
+    /// `__glyim_fn_<id>[_<i>_<len>]` shape). Threading the symbol from mono
     /// through to codegen is what guarantees the *definition* the pipeline
     /// emits matches the *call-site* symbol codegen computes — so two
     /// instantiations of the same generic fn no longer collide on a plain
     /// `__glyim_fn_<id>`.
-    pub all_bodies: Vec<(String, Arc<Body>)>,
+    pub all_bodies: Vec<(glyim_type::Symbol, Arc<Body>)>,
     /// The same bodies as `all_bodies`, but **before** `glyim_opt::optimize`.
     /// Used by `--emit=mir` so the MIR dump reflects what the lowering pass
     /// produced rather than the post-DCE image — `fn main() { let mut i =
@@ -319,7 +320,7 @@ pub(crate) struct PreparedCompilation {
     /// assign writes a local nothing reads), so a test looking for the
     /// `BinaryOp(Add, ...)` that `+=` lowers to needs the unoptimized form.
     /// Codegen modes still use `all_bodies`.
-    pub pre_opt_bodies: Vec<(String, Arc<Body>)>,
+    pub pre_opt_bodies: Vec<(glyim_type::Symbol, Arc<Body>)>,
     /// Per-pass optimization stats (M5.11 `--opt-bisect-limit`), one row per
     /// planned pass per optimized body, in the deterministic per-body loop
     /// order. Empty on the un-bisected path, where the optimizer collects no
@@ -641,9 +642,14 @@ impl Pipeline {
             // M2.1: charge backend code generation to the `codegen` slot of
             // the same profile the front half filled in.
             let cg_recorder = phase_prof::PhaseRecorder::new();
+            let items: Vec<glyim_codegen::CodegenItem> = prepared
+                .all_bodies
+                .iter()
+                .map(|(symbol, body)| glyim_codegen::CodegenItem::new(symbol.clone(), body.clone()))
+                .collect();
             let generate_result = {
                 let _guard = cg_recorder.enter(Phase::Codegen);
-                backend.generate(&prepared.all_bodies, out_path)
+                backend.generate(&items, out_path)
             };
             generate_result?;
             profile =
@@ -950,13 +956,16 @@ pub fn emit_asm(
     let prepared =
         Pipeline::prepare_compilation(db, input, None, proc_registry, false, opt_level, None)?;
     let backend = LlvmBackend::with_db(db).with_debug_info(false);
-    backend
-        .emit_assembly(&prepared.all_bodies, output)
-        .map_err(|e| {
-            vec![GlyimDiagnostic::internal_error(format!(
-                "LLVM assembly generation failed: {e:?}"
-            ))]
-        })?;
+    let items: Vec<glyim_codegen::CodegenItem> = prepared
+        .all_bodies
+        .iter()
+        .map(|(symbol, body)| glyim_codegen::CodegenItem::new(symbol.clone(), body.clone()))
+        .collect();
+    backend.emit_assembly(&items, output).map_err(|e| {
+        vec![GlyimDiagnostic::internal_error(format!(
+            "LLVM assembly generation failed: {e:?}"
+        ))]
+    })?;
     Ok(prepared.profile)
 }
 
@@ -1068,7 +1077,8 @@ fn ty_has_unmono(ty: glyim_type::Ty, ctx: &glyim_type::TyCtx) -> bool {
             return true;
         }
         match ctx.ty_kind(ty).clone() {
-            TyKind::Error(_) | TyKind::Unknown
+            TyKind::Error(_)
+            | TyKind::Unknown
             | TyKind::Param(_)
             | TyKind::Bound(_, _)
             | TyKind::Projection(_)
