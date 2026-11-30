@@ -139,7 +139,7 @@ impl MirBuilder<'_> {
                             // in for the missing bound — a pair every
                             // consumer already handles — and is never read
                             // semantically.
-                            .unwrap_or_else(|| self.ctx.ty_ctx().error_ty());
+                            .unwrap_or_else(|| self.ctx.ty_ctx().unknown_ty());
                         (*s, elem)
                     } else {
                         let elem = start
@@ -150,7 +150,7 @@ impl MirBuilder<'_> {
                             // with no resolved ADT substitution and no bound
                             // operand carries its element type on the
                             // synthetic `MirConstKind::Error` operand only.
-                            .unwrap_or_else(|| self.ctx.ty_ctx().error_ty());
+                            .unwrap_or_else(|| self.ctx.ty_ctx().unknown_ty());
                         // No resolved substitution available; emit an empty one
                         // and rely on the element type for operand shapes.
                         (glyim_type::Substitution::empty(), elem)
@@ -515,7 +515,7 @@ impl MirBuilder<'_> {
                     // gave a generic enum like `Result<T, E>` a zero-arity
                     // substitution even though the ADT's arity is 2, so
                     // layout computing for the aggregate's fields saw
-                    // `Ty::ERROR` (`UnknownType(Ty(0))`). Non-generic enums
+                    // `Ty::UNKNOWN` (`UnknownType(Ty(0))`). Non-generic enums
                     // (arity 0) worked by accident. Mirrors the struct-literal
                     // arm below, which already reads `expr.ty`.
                     let substs = match self.ctx.ty_ctx().ty_kind(expr.ty) {
@@ -1612,7 +1612,7 @@ impl MirBuilder<'_> {
             thir::ExprKind::Array(elements) => {
                 let elem_ty = match self.ctx.ty_ctx().ty_kind(expr.ty) {
                     TyKind::Slice(inner) | TyKind::Array(inner, _) => *inner,
-                    _ => Ty::ERROR,
+                    _ => Ty::UNKNOWN,
                 };
                 let mut mir_operands = Vec::new();
                 for op_expr in elements {
@@ -1740,7 +1740,7 @@ impl MirBuilder<'_> {
                     // missing field).
                     mir_operands.push(glyim_mir::Operand::Constant(glyim_mir::MirConst {
                         kind: glyim_mir::MirConstKind::Error,
-                        ty: glyim_type::Ty::ERROR,
+                        ty: glyim_type::Ty::UNKNOWN,
                         span: expr.span,
                     }));
                 }
@@ -2545,10 +2545,10 @@ impl MirBuilder<'_> {
                     }
                 }
                 // Plain binding: prefer the copy place's resolved type when
-                // `pat.ty` is `Ty::ERROR` (typeck leaves a variant-field
+                // `pat.ty` is `Ty::UNKNOWN` (typeck leaves a variant-field
                 // binding error-typed; the enclosing arm typed the copy
                 // from the resolved `Downcast+Field` place).
-                let local_ty = if pat.ty == Ty::ERROR {
+                let local_ty = if self.ctx.ty_ctx().is_unresolved(pat.ty) {
                     match &copy_place {
                         Some(p) => p.ty(self.ctx.ty_ctx(), &self.locals),
                         None => pat.ty,
@@ -2561,7 +2561,7 @@ impl MirBuilder<'_> {
                 self.local_var_map.insert(*var_id, local);
                 self.push_stmt(glyim_mir::StatementKind::StorageLive(local), span);
                 // Guard on the *binding's* type, not `pat.ty`: typeck leaves
-                // a variant-field binding's `pat.ty` as `Ty::ERROR` (see the
+                // a variant-field binding's `pat.ty` as `Ty::UNKNOWN` (see the
                 // `local_ty` computation above), and a flag on an
                 // error-typed local is never read.
                 if self.ctx.ty_ctx().needs_drop(local_ty) {
@@ -2649,7 +2649,7 @@ impl MirBuilder<'_> {
                     // `Field` projection. Without it, `Place::ty()` on the
                     // field place bails with "Field projection on
                     // non-tuple/ADT type", the field local's type collapses to
-                    // `Ty::ERROR`, and an arm body like `Ok(n) => written += n`
+                    // `Ty::UNKNOWN`, and an arm body like `Ok(n) => written += n`
                     // ends up adding a default `1` instead of `n` (or, worse,
                     // folding to a constant) -- the reason `write_all` never
                     // advanced `written` and looped forever / panicked.
@@ -2682,16 +2682,16 @@ impl MirBuilder<'_> {
                         // Type the field local from the *resolved place*
                         // (`Downcast(variant) + Field(idx)` -> concrete field
                         // type), not from `field_pat.pattern.ty`. Typeck
-                        // leaves the latter as `Ty::ERROR` for a field inside
+                        // leaves the latter as `Ty::UNKNOWN` for a field inside
                         // a generic enum-variant pattern (`Ok(n)` on
                         // `Result<usize, E>`), which then propagates: an
                         // `Ok(n) => written += n` arm would build an `Add`
-                        // with a `Ty::ERROR` operand and the layout computer
+                        // with a `Ty::UNKNOWN` operand and the layout computer
                         // rejects the aggregate. Fall back to
                         // `field_pat.pattern.ty` only if the resolved place
                         // type itself is error.
                         let place_field_ty = field_place.ty(self.ctx.ty_ctx(), &self.locals);
-                        let field_ty = if place_field_ty == Ty::ERROR {
+                        let field_ty = if self.ctx.ty_ctx().is_unresolved(place_field_ty) {
                             field_pat.pattern.ty
                         } else {
                             place_field_ty
@@ -3067,11 +3067,11 @@ impl MirBuilder<'_> {
                 // Prefer the projected place's resolved type (the field's
                 // real type after Downcast+Field). Fall back to `pat.ty`
                 // only when the place type is unresolvable. `pat.ty` is
-                // `Ty::ERROR` for a field literal inside an enum-variant
+                // `Ty::UNKNOWN` for a field literal inside an enum-variant
                 // pattern (`Ok(0)` on `Result<usize, E>`), which would make
                 // the constant error-typed and the comparison always fail.
                 let place_ty = scrut_place.ty(self.ctx.ty_ctx(), &self.locals);
-                let scrut_ty = if place_ty == Ty::ERROR {
+                let scrut_ty = if self.ctx.ty_ctx().is_unresolved(place_ty) {
                     pat.ty
                 } else {
                     place_ty
@@ -3100,7 +3100,7 @@ impl MirBuilder<'_> {
             } => {
                 // See the note on the `Literal` arm above.
                 let place_ty = scrut_place.ty(self.ctx.ty_ctx(), &self.locals);
-                let scrut_ty = if place_ty == Ty::ERROR {
+                let scrut_ty = if self.ctx.ty_ctx().is_unresolved(place_ty) {
                     pat.ty
                 } else {
                     place_ty
@@ -3517,7 +3517,7 @@ impl MirBuilder<'_> {
                                 "Vec place {base_place:?} carries no element-type \
                              substitution; cannot type the dynamic range slice"
                             )));
-                        self.ctx.ty_ctx().error_ty()
+                        self.ctx.ty_ctx().unknown_ty()
                     })
             }
             // STR-SLICE-ELEM: `str` / `String` slice by *byte* range, element
@@ -4037,7 +4037,7 @@ mod t121_two_phase_tests {
     fn var(v: u32) -> thir::Expr {
         thir::Expr {
             kind: thir::ExprKind::VarRef(thir::LocalVarId::from_usize(v as usize)),
-            ty: Ty::ERROR,
+            ty: Ty::UNKNOWN,
             span: glyim_span::Span::DUMMY,
         }
     }
@@ -4047,14 +4047,14 @@ mod t121_two_phase_tests {
                 mutability: Mutability::Mut,
                 operand: Box::new(var(v)),
             },
-            ty: Ty::ERROR,
+            ty: Ty::UNKNOWN,
             span: glyim_span::Span::DUMMY,
         }
     }
     fn leaf() -> thir::Expr {
         thir::Expr {
             kind: thir::ExprKind::Err,
-            ty: Ty::ERROR,
+            ty: Ty::UNKNOWN,
             span: glyim_span::Span::DUMMY,
         }
     }
