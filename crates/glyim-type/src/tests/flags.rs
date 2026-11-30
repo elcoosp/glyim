@@ -53,32 +53,32 @@ fn never_does_not_set_has_ty_infer() {
 #[test]
 fn error_ty_sets_has_error() {
     let frozen = test_frozen_ty_ctx();
-    let flags = frozen.ty_flags(Ty::ERROR);
+    let flags = frozen.ty_flags(Ty::UNKNOWN);
     assert!(flags.contains(TypeFlags::HAS_ERROR));
 }
 
 #[test]
 fn ref_to_error_sets_has_error() {
-    let (frozen, ty) = with_fresh_ty_ctx(|c| c.mk_ref(Region::Erased, Ty::ERROR, Mutability::Not));
+    let (frozen, ty) = with_fresh_ty_ctx(|c| c.mk_ref(Region::Erased, Ty::UNKNOWN, Mutability::Not));
     assert!(frozen.ty_flags(ty).contains(TypeFlags::HAS_ERROR));
 }
 
 #[test]
 fn slice_of_error_sets_has_error() {
-    let (frozen, ty) = with_fresh_ty_ctx(|c| c.mk_ty(TyKind::Slice(Ty::ERROR)));
+    let (frozen, ty) = with_fresh_ty_ctx(|c| c.mk_ty(TyKind::Slice(Ty::UNKNOWN)));
     assert!(frozen.ty_flags(ty).contains(TypeFlags::HAS_ERROR));
 }
 
 #[test]
 fn raw_ptr_to_error_sets_has_error() {
-    let (frozen, ty) = with_fresh_ty_ctx(|c| c.mk_ty(TyKind::RawPtr(Ty::ERROR, Mutability::Not)));
+    let (frozen, ty) = with_fresh_ty_ctx(|c| c.mk_ty(TyKind::RawPtr(Ty::UNKNOWN, Mutability::Not)));
     assert!(frozen.ty_flags(ty).contains(TypeFlags::HAS_ERROR));
 }
 
 #[test]
 fn adt_with_error_substs_sets_has_error() {
     let (frozen, ty) = with_fresh_ty_ctx(|c| {
-        let args = vec![GenericArg::Ty(Ty::ERROR)];
+        let args = vec![GenericArg::Ty(Ty::UNKNOWN)];
         let substs = c.intern_substitution(args);
         c.mk_adt(glyim_core::def_id::AdtId::from_usize(1), substs)
     });
@@ -88,7 +88,7 @@ fn adt_with_error_substs_sets_has_error() {
 #[test]
 fn tuple_with_error_sets_has_error() {
     let (frozen, ty) = with_fresh_ty_ctx(|c| {
-        let args = vec![GenericArg::Ty(Ty::ERROR)];
+        let args = vec![GenericArg::Ty(Ty::UNKNOWN)];
         let substs = c.intern_substitution(args);
         c.mk_tuple(substs)
     });
@@ -98,7 +98,7 @@ fn tuple_with_error_sets_has_error() {
 #[test]
 fn fn_ptr_with_error_input_sets_has_error() {
     let (frozen, ty) = with_fresh_ty_ctx(|c| {
-        let inputs = c.intern_substitution(vec![GenericArg::Ty(Ty::ERROR)]);
+        let inputs = c.intern_substitution(vec![GenericArg::Ty(Ty::UNKNOWN)]);
         let sig = FnSig {
             inputs,
             output: c.bool_ty(),
@@ -117,7 +117,7 @@ fn fn_ptr_with_error_output_sets_has_error() {
         let inputs = c.intern_substitution(vec![GenericArg::Ty(c.bool_ty())]);
         let sig = FnSig {
             inputs,
-            output: Ty::ERROR,
+            output: Ty::UNKNOWN,
             c_variadic: false,
             unsafety: glyim_core::primitives::Safety::Safe,
             abi: glyim_core::primitives::Abi::Glyim,
