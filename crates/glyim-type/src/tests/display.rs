@@ -3,7 +3,7 @@
 use glyim_core::primitives::{FloatTy, IntTy, Mutability, UintTy};
 
 use super::helpers::test_ty_ctx;
-use super::helpers::{test_frozen_ty_ctx, with_fresh_ty_ctx};
+use super::helpers::{alloc_error_ty, test_frozen_ty_ctx, with_fresh_ty_ctx};
 use crate::display::PrintTy;
 use crate::*;
 
@@ -30,9 +30,13 @@ fn display_unit() {
 
 #[test]
 fn display_error() {
-    let ctx = test_frozen_ty_ctx();
-    let printed = format!("{}", PrintTy::new(Ty::UNKNOWN, &ctx));
+    // CT-2: `<error>` renders for a token-carrying `TyKind::Error`; the
+    // unknown fill renders `<unknown>`.
+    let (ctx, ty) = with_fresh_ty_ctx(alloc_error_ty);
+    let printed = format!("{}", PrintTy::new(ty, &ctx));
     assert_eq!(printed, "<error>");
+    let unknown = format!("{}", PrintTy::new(Ty::UNKNOWN, &ctx));
+    assert_eq!(unknown, "<unknown>");
 }
 
 #[test]
