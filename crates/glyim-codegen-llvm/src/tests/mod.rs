@@ -46,18 +46,22 @@ mod u_codegen;
 mod unary_ops;
 mod unsigned_cmp;
 
-/// Test-only helper: pair each `Arc<Body>` with the plain legacy LLVM
-/// symbol (`__glyim_fn_<local_id>`). Tests don't exercise generic
-/// instantiations, so the un-mangled form is sufficient — it's what the
-/// pipeline would produce for a non-generic fn.
+/// Test-only helper: pair each `Arc<Body>` with the mangler-minted symbol
+/// a non-generic fn carries (`__glyim_fn_<local_id>`, the empty-
+/// substitution spelling of [`glyim_type::Instance::symbol`]) — what the
+/// pipeline's mono phase would produce for a non-generic fn (plan M5.3:
+/// the typed `CodegenItem` seam).
 pub(crate) fn to_pairs(
     bodies: &[std::sync::Arc<glyim_mir::Body>],
-) -> Vec<(String, std::sync::Arc<glyim_mir::Body>)> {
+) -> Vec<glyim_codegen::CodegenItem> {
     bodies
         .iter()
         .map(|b| {
-            let sym = format!("__glyim_fn_{}", b.owner.local_id.to_raw());
-            (sym, b.clone())
+            let sym = glyim_type::Symbol::fn_symbol(
+                glyim_core::def_id::FnDefId::from_usize(b.owner.local_id.index()),
+                glyim_type::Substitution::empty(),
+            );
+            glyim_codegen::CodegenItem::new(sym, b.clone())
         })
         .collect()
 }
