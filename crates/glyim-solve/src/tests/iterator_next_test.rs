@@ -19,10 +19,21 @@ fn test_real_iterator_next_info_returns_some_when_builtin_set() {
 
     let info = result.unwrap();
     assert_eq!(info.fn_def_id, next_def_id);
-    // Just verify the types are not error sentinel (use direct equality)
-    assert_ne!(info.fn_ty, glyim_type::Ty::ERROR);
-    assert_ne!(info.option_ty, glyim_type::Ty::ERROR);
-    assert_ne!(info.ref_iter_ty, glyim_type::Ty::ERROR);
+    // Just verify the types are not unresolved forms — the removed
+    // `Ty::ERROR` sentinel's successors are the token-carrying
+    // `TyKind::Error` and the tokenless unknown fill (CT-2 M3.4).
+    assert!(
+        !ctx_mut.is_unresolved(info.fn_ty),
+        "fn_ty must not be an error/unknown type"
+    );
+    assert!(
+        !ctx_mut.is_unresolved(info.option_ty),
+        "option_ty must not be an error/unknown type"
+    );
+    assert!(
+        !ctx_mut.is_unresolved(info.ref_iter_ty),
+        "ref_iter_ty must not be an error/unknown type"
+    );
 }
 
 #[test]
