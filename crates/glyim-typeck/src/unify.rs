@@ -2,7 +2,7 @@
 
 use glyim_core::def_id::{AdtId, ConstDefId, FnDefId, StaticDefId};
 use glyim_core::interner::Name;
-use glyim_diag::{emit_diag, ErrorGuaranteed, GlyimDiagnostic};
+use glyim_diag::{ErrorGuaranteed, GlyimDiagnostic, emit_diag, emit_error_diag};
 use glyim_hir::*;
 use glyim_solve::InferenceTable;
 use glyim_span::Span;
@@ -65,8 +65,7 @@ impl FnCtxt<'_> {
     /// is type-level proof that the diagnostic was emitted.
     pub fn error_ty(&mut self, span: Span, msg: impl Into<String>) -> Ty {
         let diag = GlyimDiagnostic::type_error(span, msg);
-        let token = emit_diag(&mut self.diagnostics, diag)
-            .expect("an error-severity diagnostic mints a token");
+        let token = emit_error_diag(&mut self.diagnostics, diag);
         self.error_ty_from(token)
     }
 
@@ -103,14 +102,10 @@ impl FnCtxt<'_> {
             return field_ty;
         }
         // CT-2 M3.4: emit + carry the minted token.
-        let token = emit_diag(
-            &mut self.diagnostics,
-            GlyimDiagnostic::type_error(
+        let token = emit_error_diag(&mut self.diagnostics, GlyimDiagnostic::type_error(
                 span,
                 format!("no field `{}` in ADT", self.ctx.name_str(field)),
-            ),
-        )
-        .expect("an error-severity diagnostic mints a token");
+            ),);
         self.error_ty_from(token)
     }
 
@@ -120,11 +115,7 @@ impl FnCtxt<'_> {
         // Bind the last segment once; all uses below go through `last_seg`.
         let Some(last_seg) = path.segments.last() else {
             // CT-2 M3.4: emit + carry the minted token.
-            let token = emit_diag(
-                &mut self.diagnostics,
-                GlyimDiagnostic::type_error(span, "empty path in value position".to_string()),
-            )
-            .expect("an error-severity diagnostic mints a token");
+            let token = emit_error_diag(&mut self.diagnostics, GlyimDiagnostic::type_error(span, "empty path in value position".to_string()),);
             return (thir::Expr::err(span), self.error_ty_from(token));
         };
         // 1. Local variable (already bound in this scope).
@@ -465,18 +456,14 @@ impl FnCtxt<'_> {
                     .map(|s| self.ctx.name_str(s.name).to_string())
                     .collect();
                 // CT-2 M3.4: emit + carry the minted token.
-                let token = emit_diag(
-                    &mut self.diagnostics,
-                    GlyimDiagnostic::type_error(
+                let token = emit_error_diag(&mut self.diagnostics, GlyimDiagnostic::type_error(
                         span,
                         format!(
                             "enum-variant value paths are not yet supported: `{}` (local={:?})",
                             segs.join("::"),
                             local
                         ),
-                    ),
-                )
-                .expect("an error-severity diagnostic mints a token");
+                    ),);
                 return (thir::Expr::err(span), self.error_ty_from(token));
             }
         }
