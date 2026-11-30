@@ -28,11 +28,11 @@ fn local_decl_mutable() {
 #[test]
 fn local_decl_error_ty() {
     let decl = LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     };
-    assert_eq!(decl.ty, Ty::ERROR);
+    assert_eq!(decl.ty, Ty::UNKNOWN);
 }
 
 #[test]
