@@ -37,7 +37,7 @@ pub struct FnCtxt<'a> {
     /// Maps each impl-method `BodyId` (HIR def-counter) to the `LocalDefId`
     /// typeck allocated for its MIR body, so trait-method static dispatch can
     /// resolve to the body key stored during monomorphization.
-    pub body_owner_map: &'a std::collections::HashMap<glyim_hir::BodyId, LocalDefId>,
+    pub body_owner_map: &'a rustc_hash::FxHashMap<glyim_hir::BodyId, LocalDefId>,
     /// Generic parameters in scope for the body being checked (the enclosing
     /// fn's own params, plus any impl-level params for methods). Used by
     /// `check_expr` when resolving a `TypeRef` written *inside* the body
