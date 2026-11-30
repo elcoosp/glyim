@@ -1,0 +1,16 @@
+; passes: unreachable_elim
+; The second block is not reachable from bb0 and must be removed.
+fn 0.0 -> i32 {
+args 0
+local _0 not i32
+bb0 {
+    _0 := use const uint 1 i32
+    ret
+}
+bb1 {
+    unreachable
+}
+}
+; CHECK: bb0 {
+; CHECK: ret
+; CHECK-NOT: bb1
