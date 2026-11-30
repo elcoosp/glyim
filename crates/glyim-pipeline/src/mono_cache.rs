@@ -14,12 +14,12 @@ use glyim_type::{
     AdtDef, AdtKind, ConstKind, FieldIdx, GenericArg, ParamTy, Substitution, Ty, TyCtx, TyCtxMut,
     TyKind,
 };
-use std::cell::RefCell;
 use rustc_hash::FxHashSet;
+use std::cell::RefCell;
 use std::sync::Arc;
 
 pub(crate) struct PipelineMonoCache {
-    symbols: Vec<String>,
+    symbols: Vec<glyim_type::Symbol>,
 }
 
 impl PipelineMonoCache {
@@ -34,9 +34,9 @@ impl PipelineMonoCache {
     /// [`PipelineMonoCache`] was to copy [`PipelineMonoCache::symbols`]
     /// into `Database::set_mono_cache`, re-cloning every mangled symbol a
     /// second time after `from_items` had already cloned it out of the
-    /// mono items. A consuming accessor moves the owned `Vec<String>`
+    /// mono items. A consuming accessor moves the owned `Vec<Symbol>`
     /// straight into the database instead of re-cloning it.
-    pub(crate) fn into_symbols(self) -> Vec<String> {
+    pub(crate) fn into_symbols(self) -> Vec<glyim_type::Symbol> {
         self.symbols
     }
 }
@@ -489,7 +489,9 @@ pub(crate) fn generate_drop_glue(ty: Ty, ty_ctx: &TyCtx) -> Arc<Body> {
                 set_return_terminator(&mut body, BasicBlockIdx::from_usize(0));
             }
         }
-        TyKind::Array(elem_ty, len) if type_needs_drop(*elem_ty, ty_ctx, &mut FxHashSet::default()) => {
+        TyKind::Array(elem_ty, len)
+            if type_needs_drop(*elem_ty, ty_ctx, &mut FxHashSet::default()) =>
+        {
             // For an `[T; N]` where `T` needs drop, drop every element in order.
             // The element type's own glue is registered by the collector (it scans
             // `Drop` terminators and enqueues the element type), so emitting a
