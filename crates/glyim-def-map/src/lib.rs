@@ -10,7 +10,7 @@ use glyim_diag::GlyimDiagnostic;
 use glyim_span::{ByteIdx, FileId, Span, SyntaxContext};
 use glyim_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 use indexmap::IndexMap;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 glyim_core::define_idx!(ModuleId);
 
@@ -29,7 +29,7 @@ pub struct CrateDefMap {
     /// enclosing enum's `LocalDefId` and the variant's index. Populated while
     /// declaring enum items so value paths like `Enum::Variant` / `Variant`
     /// resolve to a concrete `(AdtId, VariantIdx)`.
-    pub variant_map: HashMap<LocalDefId, (LocalDefId, VariantIdx)>,
+    pub variant_map: FxHashMap<LocalDefId, (LocalDefId, VariantIdx)>,
     /// One past the highest `LocalDefId` the def-map assigned. Impl-method
     /// bodies (checked later by typeck) must allocate ids *above* this so
     /// they cannot collide with the def-map's ids — an impl method that got
@@ -40,7 +40,7 @@ pub struct CrateDefMap {
     /// `MonoItemData::source_module` so `partition()` can produce multiple
     /// CGUs (and eventually parallel codegen). Previously discarded by
     /// `build_def_map`, forcing `source_module = 0` and a single CGU.
-    pub def_to_module: HashMap<LocalDefId, ModuleId>,
+    pub def_to_module: FxHashMap<LocalDefId, ModuleId>,
 }
 
 #[derive(Clone, Debug)]
@@ -474,12 +474,12 @@ pub fn build_def_map(
     let mut diagnostics = Vec::new();
     let mut modules: IndexVec<ModuleId, ModuleData> = IndexVec::new();
     let mut def_counter: usize = 1;
-    let mut def_to_module: HashMap<LocalDefId, ModuleId> = HashMap::new();
+    let mut def_to_module: FxHashMap<LocalDefId, ModuleId> = FxHashMap::default();
     // Plan §4.1: collect `use` declarations during the structural pass instead
     // of resolving them inline, so import resolution can run as a fixed-point
     // loop afterward (required for cross-module globs and import cycles).
     let mut use_decls: Vec<(SyntaxNode, ModuleId, Visibility)> = Vec::new();
-    let mut variant_map: HashMap<LocalDefId, (LocalDefId, VariantIdx)> = HashMap::new();
+    let mut variant_map: FxHashMap<LocalDefId, (LocalDefId, VariantIdx)> = FxHashMap::default();
 
     let root_module = modules.push(ModuleData {
         parent: None,
@@ -800,9 +800,9 @@ fn collect_items(
     diagnostics: &mut Vec<GlyimDiagnostic>,
     interner: &Interner,
     def_counter: &mut usize,
-    def_to_module: &mut HashMap<LocalDefId, ModuleId>,
+    def_to_module: &mut FxHashMap<LocalDefId, ModuleId>,
     use_decls: &mut Vec<(SyntaxNode, ModuleId, Visibility)>,
-    variant_map: &mut HashMap<LocalDefId, (LocalDefId, VariantIdx)>,
+    variant_map: &mut FxHashMap<LocalDefId, (LocalDefId, VariantIdx)>,
 ) {
     for child in node.children() {
         match child.kind() {
@@ -1095,7 +1095,7 @@ fn collect_extern_imports(
     diagnostics: &mut Vec<GlyimDiagnostic>,
     interner: &mut Interner,
     def_counter: &mut usize,
-    def_to_module: &mut HashMap<LocalDefId, ModuleId>,
+    def_to_module: &mut FxHashMap<LocalDefId, ModuleId>,
 ) {
     for child in node.children() {
         if child.kind() == SyntaxKind::ExternBlock {
@@ -1332,7 +1332,7 @@ fn declared_visibility_of(
 /// current module, and `is_accessible_from` treats same-module access as valid.
 fn validate_import_visibility(
     modules: &IndexVec<ModuleId, ModuleData>,
-    def_to_module: &HashMap<LocalDefId, ModuleId>,
+    def_to_module: &FxHashMap<LocalDefId, ModuleId>,
     interner: &Interner,
     diagnostics: &mut Vec<GlyimDiagnostic>,
 ) {
@@ -1414,7 +1414,7 @@ fn validate_import_visibility(
 // ---------------------------------------------------------------------------
 // Plan §22.6: `insert_use` — the missing def-map mutation API for auto-import.
 //
-// Given a source file and an import path (e.g. `std::collections::HashMap`),
+// Given a source file and an import path (e.g. `rustc_hash::FxHashMap`),
 // return edited source that adds the `use` statement. Existing top-level `use`
 // lines are reused: the new path is appended to the contiguous `use` block at
 // the top of the file (deduplicated), otherwise a new `use <path>;` line is
