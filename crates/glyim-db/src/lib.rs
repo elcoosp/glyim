@@ -21,7 +21,7 @@ use glyim_core::interner::Interner;
 use glyim_span::FileId;
 use glyim_vfs::Vfs;
 use parking_lot::RwLock;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -85,8 +85,8 @@ impl Database {
             krate: CrateId::from_usize(0),
             mono_cache: RwLock::new(None),
             config,
-            lints: glyim_core::lint::LintMap::new(),
-            query_cache: parking_lot::RwLock::new(HashMap::new()),
+            lints: glyim_core::lint::LintMap::default(),
+            query_cache: parking_lot::RwLock::new(FxHashMap::default()),
             rebuild_trace: parking_lot::RwLock::new(Vec::new()),
             incr_verify_trace: parking_lot::RwLock::new(Vec::new()),
             incr_verify_enabled: AtomicBool::new(incr_verify::incr_verify_enabled()),
