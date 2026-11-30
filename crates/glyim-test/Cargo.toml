@@ -24,6 +24,7 @@ default = []
 real-llvm = ["glyim-codegen-llvm", "glyim-pipeline/llvm-codegen", "glyim-cli"]
 
 [dependencies]
+rustc-hash = { workspace = true }
 tempfile = { workspace = true }
 glyim-mir-interp = { workspace = true }
 glyim-smith = { workspace = true }
