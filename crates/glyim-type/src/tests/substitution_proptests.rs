@@ -14,7 +14,7 @@
 //! machinery (that half lives in `glyim-solve`'s proptests). Runs in the
 //! default `cargo test` PR tier.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use crate::substitution::{GenericArg, Substitution, mangle_fn_symbol};
 use crate::{ParamTy, TyCtxMut, TyKind};
@@ -154,7 +154,7 @@ proptest! {
     fn subst_empty_map_is_identity(kind in palette_strategy()) {
         let mut ctx = test_ctx();
         let ty = palette_ty(&mut ctx, kind);
-        let subst: HashMap<u32, GenericArg> = HashMap::new();
+        let subst: FxHashMap<u32, GenericArg> = FxHashMap::default();
         prop_assert_eq!(ctx.subst_ty(ty, &subst), ty);
     }
 
@@ -168,7 +168,7 @@ proptest! {
     ) {
         let mut ctx = test_ctx();
         let ty = palette_ty(&mut ctx, kind);
-        let subst: HashMap<u32, GenericArg> = targets
+        let subst: FxHashMap<u32, GenericArg> = targets
             .iter()
             .enumerate()
             .map(|(i, k)| (i as u32, GenericArg::Ty(palette_ty(&mut ctx, *k))))
@@ -189,7 +189,7 @@ proptest! {
         let param_name = ctx.resolver().intern("T");
         let param = ctx
             .mk_ty(TyKind::Param(ParamTy { index: param_index, name: param_name }));
-        let mut subst: HashMap<u32, GenericArg> = noise
+        let mut subst: FxHashMap<u32, GenericArg> = noise
             .iter()
             .enumerate()
             .filter(|(i, _)| *i as u32 != param_index)
@@ -212,7 +212,7 @@ proptest! {
         let param_name = ctx.resolver().intern("T");
         let param =
             ctx.mk_ty(TyKind::Param(ParamTy { index: param_index, name: param_name }));
-        let mut subst = HashMap::new();
+        let mut subst = FxHashMap::default();
         subst.insert(param_index, GenericArg::Ty(replacement));
         let once = ctx.subst_ty(param, &subst);
         let twice = ctx.subst_ty(once, &subst);
@@ -301,7 +301,7 @@ proptest! {
         let param_name = ctx.resolver().intern("T");
         let param = ctx
             .mk_ty(TyKind::Param(ParamTy { index: param_index, name: param_name }));
-        let mut subst = std::collections::HashMap::new();
+        let mut subst = rustc_hash::FxHashMap::default();
         subst.insert(param_index, GenericArg::Ty(replacement));
         use crate::const_val::{Const, ConstKind};
         use glyim_core::primitives::Mutability;
