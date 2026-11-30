@@ -8,6 +8,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **CO-9a layout-parity oracle (plan §6 M4.9 — "Compare `glyim-layout`
+  against LLVM `DataLayout` for generated types"; DoD "layout
+  disagreements = 0 or witnessed")**: `glyim_codegen_llvm::layout_oracle`
+  is the public, reusable oracle face: `parity_corpus` (48 types spanning
+  scalars, tuples, arrays, user structs/enums/unions, thin/fat pointers,
+  fn pointers) and `measure_corpus`/`collect_layout_disagreements` run
+  every type through the two independent layout faces — the canonical
+  `glyim_layout::SimpleLayoutComputer` and the production
+  `llvm_type_for_ty` lowering measured with LLVM's own `TargetData` for
+  the same triple. Seven tests pin the DoD (`m04_09_*` in
+  `glyim-codegen-llvm/src/tests/layout_parity.rs`), a
+  `benches/layout_parity` harness times the full pass (~86 µs/48 types),
+  and a consumer walkthrough (`examples/layout_parity_walkthrough`) prints
+  the per-type table. The oracle's first red run exposed two real
+  divergences: `FullLayoutComputer`'s private enum encoding direct-tagged
+  niche-encoding enums (16 bytes where the canonical face niches them to
+  8) and collapsed every union to `Layout::unit()` (0 bytes — unions keep
+  their members in `AdtDef.fields`, not `variants[0].fields`). The fix
+  routes the backend's ADT layout through the canonical computer (one
+  layout source of truth; the memoization wrapper and FnAbi classifier
+  remain), which also activates the niche read/write paths in `lower.rs`
+  that had no live producer. Two pre-existing reds at the base commit are
+  fixed on the way: `alloc_local` now applies the codebase's
+  log-and-skip policy to unresolved-fill locals (`v15_t25_drop_error_type`)
+  and the M5.3 walkthrough example was never compiling under the test
+  gates (private `Substitution::from_parts`, `{}` on the opaque `Symbol`).
+- **M4.6 structured fuzzing (plan §6 M4.6 remainder)**: three structured
+  targets join the two raw-byte targets — `fuzz_parse_tokens`
+  (token-level parser fuzzing with the lossless round-trip invariant),
+  `fuzz_mir_passes` (random *valid* MIR through the pass pipeline: seeded
+  `MirBodyGenerator::generate_multi_block_body` → `glyim_opt::optimize`
+  (validator after every pass) → reference interpreter), and
+  `fuzz_compile_smith` (smith-seeded valid programs, deterministically
+  mutated, compiled). The library side is `MirBodyGenerator::
+  generate_multi_block_body` (multi-block, type-consistent, GAP-0009-safe
+  arithmetic) and `property::mir_passes::drive_body_through_passes`, with
+  two property tests (200-seed drive + determinism), a throughput bench
+  (`mir_pass_throughput`: ~26 µs/cycle, ~39k cycles/s), a consumer
+  walkthrough (`examples/structured_fuzzing_walkthrough`), and a
+  PR-tier `fuzz-smoke` CI job (2-min budget per target, farm stays
+  nightly). The M4.6 chain caught its first real bug immediately:
+  const-prop **panicked** on the host (`l - r` u128 overflow, C4
+  violation) folding `Uint(0) - Uint(1)` — the `Int`/`Uint` `Add`/`Sub`/
+  `Mul` arms now fold only when `checked_*` returns `Some` (overflow
+  declines the fold); the GAP-0009 `Div`/`Rem` witnessed behaviour is
+  untouched.
 - **Single-mangler symbol seam (plan §6 M5.3 — "`MonoTy`, `Instance`,
   `Symbol`: single mangler (injective + round-trip proptest); backends
   consume `Vec<CodegenItem>`"; DoD "`String` symbols absent from
