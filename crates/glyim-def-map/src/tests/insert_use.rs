@@ -5,24 +5,24 @@ use crate::insert_use;
 #[test]
 fn inserts_new_use_at_top_of_empty_file() {
     let src = "fn main() {}\n";
-    let out = insert_use(src, "std::collections::HashMap");
-    assert_eq!(out, "use std::collections::HashMap;\nfn main() {}\n");
+    let out = insert_use(src, "rustc_hash::FxHashMap");
+    assert_eq!(out, "use rustc_hash::FxHashMap;\nfn main() {}\n");
 }
 
 #[test]
 fn appends_to_existing_use_block() {
     let src = "use std::fmt;\n\nfn main() {}\n";
-    let out = insert_use(src, "std::collections::HashMap");
+    let out = insert_use(src, "rustc_hash::FxHashMap");
     assert_eq!(
         out,
-        "use std::fmt;\nuse std::collections::HashMap;\n\nfn main() {}\n"
+        "use std::fmt;\nuse rustc_hash::FxHashMap;\n\nfn main() {}\n"
     );
 }
 
 #[test]
 fn is_idempotent_for_already_imported_path() {
-    let src = "use std::collections::HashMap;\nfn main() {}\n";
-    let out = insert_use(src, "std::collections::HashMap");
+    let src = "use rustc_hash::FxHashMap;\nfn main() {}\n";
+    let out = insert_use(src, "rustc_hash::FxHashMap");
     assert_eq!(out, src);
 }
 
@@ -47,7 +47,7 @@ fn does_not_treat_indented_use_as_top_level() {
 #[test]
 fn group_head_dedup_detects_existing_group() {
     // The exact same group path is recognized as already imported.
-    let src = "use std::collections::{HashMap, HashSet};\nfn main() {}\n";
-    let out = insert_use(src, "std::collections::{HashMap, HashSet}");
+    let src = "use rustc_hash::{FxHashMap, FxHashSet};\nfn main() {}\n";
+    let out = insert_use(src, "std::collections::{FxHashMap, FxHashSet}");
     assert_eq!(out, src);
 }
