@@ -2,13 +2,16 @@
 
 use glyim_core::primitives::{IntTy, Mutability};
 
-use super::helpers::{test_frozen_ty_ctx, test_ty_ctx, with_fresh_ty_ctx};
+use super::helpers::{alloc_error_ty, test_frozen_ty_ctx, test_ty_ctx, with_fresh_ty_ctx};
 use crate::*;
 
 #[test]
 fn new_creates_context_with_four_sentinels() {
     let ctx = test_ty_ctx();
-    assert!(matches!(ctx.ty_kind(Ty::UNKNOWN), TyKind::Error(_) | TyKind::Unknown));
+    assert!(matches!(
+        ctx.ty_kind(Ty::UNKNOWN),
+        TyKind::Error(_) | TyKind::Unknown
+    ));
     assert!(matches!(ctx.ty_kind(Ty::NEVER), TyKind::Never));
     assert!(matches!(ctx.ty_kind(Ty::UNIT), TyKind::Unit));
     assert!(matches!(ctx.ty_kind(Ty::BOOL), TyKind::Bool));
@@ -63,8 +66,12 @@ fn frozen_resolver_returns_interner() {
 
 #[test]
 fn error_ty_is_error_on_frozen_ctx() {
-    let ctx = test_frozen_ty_ctx();
-    assert!(ctx.ty_is_error(Ty::UNKNOWN));
+    let (frozen, ty) = with_fresh_ty_ctx(alloc_error_ty);
+    assert!(frozen.ty_is_error(ty));
+    assert!(
+        !frozen.ty_is_error(Ty::UNKNOWN),
+        "the unknown fill is not an error"
+    );
 }
 
 #[test]
@@ -77,8 +84,10 @@ fn non_error_ty_is_not_error_on_frozen_ctx() {
 
 #[test]
 fn ref_to_error_is_error_on_frozen_ctx() {
-    let (frozen, ref_ty) =
-        with_fresh_ty_ctx(|c| c.mk_ref(Region::Erased, Ty::UNKNOWN, Mutability::Not));
+    let (frozen, ref_ty) = with_fresh_ty_ctx(|c| {
+        let err = alloc_error_ty(c);
+        c.mk_ref(Region::Erased, err, Mutability::Not)
+    });
     assert!(frozen.ty_is_error(ref_ty));
 }
 
@@ -92,7 +101,10 @@ fn ty_has_depth_overflow_default_false() {
 fn type_lookup_trait_on_ty_ctx_mut() {
     let ctx = test_ty_ctx();
     let lookup: &dyn TypeLookup = &ctx;
-    assert!(matches!(lookup.ty_kind(Ty::UNKNOWN), TyKind::Error(_) | TyKind::Unknown));
+    assert!(matches!(
+        lookup.ty_kind(Ty::UNKNOWN),
+        TyKind::Error(_) | TyKind::Unknown
+    ));
     assert!(!lookup.ty_flags(Ty::BOOL).contains(TypeFlags::HAS_ERROR));
     assert_eq!(lookup.unknown_ty(), Ty::UNKNOWN);
 }
@@ -101,7 +113,10 @@ fn type_lookup_trait_on_ty_ctx_mut() {
 fn type_lookup_trait_on_ty_ctx() {
     let ctx = test_frozen_ty_ctx();
     let lookup: &dyn TypeLookup = &ctx;
-    assert!(matches!(lookup.ty_kind(Ty::UNKNOWN), TyKind::Error(_) | TyKind::Unknown));
+    assert!(matches!(
+        lookup.ty_kind(Ty::UNKNOWN),
+        TyKind::Error(_) | TyKind::Unknown
+    ));
     assert!(!lookup.ty_flags(Ty::BOOL).contains(TypeFlags::HAS_ERROR));
     assert_eq!(lookup.unknown_ty(), Ty::UNKNOWN);
 }
