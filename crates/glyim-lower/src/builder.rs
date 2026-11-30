@@ -569,7 +569,7 @@ impl<'a> MirBuilder<'a> {
         // Plan M5.2 (sentinel deletion): the constant carries the closure's
         // real type. `mk_ty` interns `TyKind::Closure(closure_id, substs)` to
         // the same handle typeck minted for the closure expression, so the
-        // constant no longer fabricates a `Ty::ERROR` sentinel.
+        // constant no longer fabricates a `Ty::UNKNOWN` sentinel.
         let fn_const = glyim_mir::MirConst {
             kind: glyim_mir::MirConstKind::Fn(
                 glyim_core::def_id::FnDefId::from_usize(closure_id.index()),
