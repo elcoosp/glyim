@@ -33,7 +33,7 @@ use glyim_core::primitives::*;
 // level that an error was reported, so a downstream phase cannot
 // silently treat a `Ty::ERROR` sentinel as "no error yet". This is the
 // seam M3.4 will tighten into `Ty::Error(ErrorGuaranteed)`.
-use glyim_diag::{GlyimDiagnostic, emit_diag};
+use glyim_diag::{ErrorGuaranteed, GlyimDiagnostic, emit_diag};
 use glyim_hir::*;
 use glyim_span::Span;
 use glyim_type::display::PrintTy;
@@ -229,15 +229,17 @@ impl FnCtxt<'_> {
                             // to downstream code, and the token is the
                             // proof it is *justified*. M3.4 will tighten
                             // this into `Ty::Error(ErrorGuaranteed)`.
-                            let _guaranteed = emit_diag(
+                            // CT-2 M3.4: the token minted by the emitted
+                            // diagnostic rides in the returned type.
+                            let token = emit_diag(
                                 self.diagnostics,
                                 GlyimDiagnostic::type_error(
                                     span,
                                     "cannot apply unary negation to non-numeric type",
                                 ),
-                            );
-                            let _ = _guaranteed;
-                            Ty::ERROR
+                            )
+                            .expect("an error-severity diagnostic mints a token");
+                            self.error_ty_from(token)
                         }
                     }
                     UnOp::Not => {
@@ -257,11 +259,8 @@ impl FnCtxt<'_> {
                         ) {
                             inner_ty
                         } else {
-                            self.diagnostics.push(GlyimDiagnostic::type_error(
-                                span,
-                                "cannot apply unary not to non-bool/non-int type",
-                            ));
-                            Ty::ERROR
+                            // CT-2 M3.4: emit + carry, one step.
+                            self.error_ty(span, "cannot apply unary not to non-bool/non-int type")
                         }
                     }
                     UnOp::Deref => {
@@ -275,11 +274,8 @@ impl FnCtxt<'_> {
                         if let Some(pointee) = self.ctx.deref_ty(inner_ty) {
                             pointee
                         } else {
-                            self.diagnostics.push(GlyimDiagnostic::type_error(
-                                span,
-                                "cannot dereference non-pointer type",
-                            ));
-                            Ty::ERROR
+                            // CT-2 M3.4: emit + carry, one step.
+                            self.error_ty(span, "cannot dereference non-pointer type")
                         }
                     }
                 };
@@ -297,10 +293,21 @@ impl FnCtxt<'_> {
             Expr::Binary { op, lhs, rhs } => {
                 let (lhs_expr, lhs_ty) = self.check_expr(*lhs);
                 let (rhs_expr, rhs_ty) = self.check_expr(*rhs);
-                let operand_ty = if self.unify(lhs_ty, rhs_ty, span) {
-                    lhs_ty
-                } else {
-                    Ty::ERROR
+                // CT-2 M3.4: a failed unification carries its diagnostic's
+                // token into the operand type; an unresolved-input bail
+                // (Ok(false)) stays a tokenless unknown fill.
+                let operand_ty = match self.unify_carry(lhs_ty, rhs_ty, span) {
+                    Ok(true) => lhs_ty,
+                    Ok(false) => {
+                        if self.ctx.is_unresolved(lhs_ty) {
+                            lhs_ty
+                        } else if self.ctx.is_unresolved(rhs_ty) {
+                            rhs_ty
+                        } else {
+                            self.ctx.unknown_ty()
+                        }
+                    }
+                    Err(token) => self.error_ty_from(token),
                 };
 
                 let result_ty = match op {
@@ -310,7 +317,7 @@ impl FnCtxt<'_> {
                         // to this, `struct P == struct P` and
                         // `&[f64] == &[f64]` reached `Err("eq: mismatched
                         // types")` in codegen — an ICE, not a diagnostic.
-                        if operand_ty != Ty::ERROR && !self.comparison_comparable(operand_ty) {
+                        if !self.ctx.is_unresolved(operand_ty) && !self.comparison_comparable(operand_ty) {
                             let ty_str = PrintTy::new(operand_ty, &*self.ctx).to_string();
                             self.diagnostics.push(GlyimDiagnostic::type_error(
                                 span,
@@ -335,7 +342,7 @@ impl FnCtxt<'_> {
                         if !matches!(
                             self.ctx.ty_kind(operand_ty),
                             TyKind::Int(_) | TyKind::Uint(_) | TyKind::Infer(InferVar::Int(_))
-                        ) && operand_ty != Ty::ERROR
+                        ) && !self.ctx.is_unresolved(operand_ty)
                         {
                             self.diagnostics.push(GlyimDiagnostic::type_error(
                                 span,
@@ -347,8 +354,15 @@ impl FnCtxt<'_> {
                     _ => operand_ty,
                 };
 
-                if result_ty == Ty::ERROR || operand_ty == Ty::ERROR {
-                    (thir::Expr::err(span), Ty::ERROR)
+                // CT-2 M3.4: propagate whichever child carries the
+                // failure token; a tokenless fill degrades to Unknown.
+                if let Some(carried) = self
+                    .carry_child_error(result_ty)
+                    .or_else(|| self.carry_child_error(operand_ty))
+                {
+                    (thir::Expr::err(span), carried)
+                } else if self.ctx.is_unresolved(result_ty) || self.ctx.is_unresolved(operand_ty) {
+                    (thir::Expr::err(span), self.ctx.unknown_ty())
                 } else {
                     (
                         thir::Expr {
@@ -411,12 +425,24 @@ impl FnCtxt<'_> {
                     (None, Ty::UNIT)
                 };
 
-                let result_ty = if then_ty == Ty::ERROR || else_ty == Ty::ERROR {
-                    Ty::ERROR
-                } else if self.unify(then_ty, else_ty, span) {
-                    then_ty
+                // CT-2 M3.4: propagate whichever branch carries the
+                // failure token; tokenless fills degrade to Unknown.
+                let result_ty = if let Some(carried) = self
+                    .carry_child_error(then_ty)
+                    .or_else(|| self.carry_child_error(else_ty))
+                {
+                    carried
+                } else if self.ctx.is_unresolved(then_ty) || self.ctx.is_unresolved(else_ty) {
+                    self.ctx.unknown_ty()
                 } else {
-                    Ty::ERROR
+                    match self.unify_carry(then_ty, else_ty, span) {
+                        Ok(true) => then_ty,
+                        // Mismatch without a mintable token: a tokenless
+                        // fill, never a fabricated error type.
+                        Ok(false) => self.ctx.unknown_ty(),
+                        // Diagnosed mismatch: re-carry its token.
+                        Err(token) => self.error_ty_from(token),
+                    }
                 };
 
                 (
@@ -514,7 +540,7 @@ impl FnCtxt<'_> {
                             let raw_out = self
                                 .ctx
                                 .fn_sig(fn_def_id)
-                                .map_or_else(|| self.ctx.error_ty(), |s| s.output);
+                                .map_or_else(|| self.ctx.unknown_ty(), |s| s.output);
                             // The impl's stored output is
                             // `VecIntoIter<Param(0, T)>` (raw); substitute
                             // the Vec's concrete elem for Param(0).
@@ -582,7 +608,7 @@ impl FnCtxt<'_> {
                                 let raw_opt = self
                                     .ctx
                                     .fn_sig(fn_def_id)
-                                    .map_or_else(|| self.ctx.error_ty(), |s| s.output);
+                                    .map_or_else(|| self.ctx.unknown_ty(), |s| s.output);
                                 // For Vec-by-value, the raw output is
                                 // `Option<Param(0, T)>` (the impl's template);
                                 // substitute the Vec's concrete elem so the
@@ -746,7 +772,8 @@ impl FnCtxt<'_> {
                             | TyKind::Bound(_, _)
                             | TyKind::Projection(_)
                             | TyKind::Infer(_)
-                            | TyKind::Error
+                            | TyKind::Error(_)
+                            | TyKind::Unknown
                     );
                     // `for x in &v` where `v: Vec<T>`: autoderef reaches
                     // `&[T]` (via `impl Deref for Vec<T>` — see the
@@ -967,7 +994,7 @@ impl FnCtxt<'_> {
                     if !matches!(self.ctx.ty_kind(body_ty), glyim_type::TyKind::Never) {
                         all_arms_never = false;
                     }
-                    if body_ty != Ty::ERROR {
+                    if !self.ctx.is_unresolved(body_ty) {
                         self.unify(body_ty, result_ty, span);
                     }
                     thir_arms.push(thir::MatchArm {
@@ -980,8 +1007,13 @@ impl FnCtxt<'_> {
                 let resolved_result = self
                     .infer
                     .resolve_ty_shallow_preserve_int(self.ctx, result_ty);
-                let final_ty = if resolved_result == Ty::ERROR {
-                    Ty::ERROR
+                // CT-2 M3.4: propagate the arm failure token (the arms
+                // that failed already minted their proof); tokenless
+                // fills degrade to Unknown.
+                let final_ty = if let Some(carried) = self.carry_child_error(resolved_result) {
+                    carried
+                } else if self.ctx.is_unresolved(resolved_result) {
+                    self.ctx.unknown_ty()
                 } else if matches!(
                     self.ctx.ty_kind(resolved_result),
                     TyKind::Infer(InferVar::Int(_))
@@ -1281,7 +1313,8 @@ impl FnCtxt<'_> {
                 }
 
                 if let Some((trait_def_id, method_name)) = trait_call {
-                    let recv_ty = arg_exprs.first().map_or(Ty::ERROR, |e| e.ty);
+                                        // CT-2 M3.4: no receiver argument is an unknown fill.
+                    let recv_ty = arg_exprs.first().map_or_else(|| self.ctx.unknown_ty(), |e| e.ty);
                     if let Some((fn_def_id, substs)) =
                         self.resolve_trait_method_fn(recv_ty, trait_def_id, method_name, span)
                     {
@@ -1308,14 +1341,19 @@ impl FnCtxt<'_> {
                             ret_ty,
                         );
                     }
-                    self.diagnostics.push(GlyimDiagnostic::type_error(
-                        span,
-                        format!(
-                            "no impl of trait method `{}` found for receiver type",
-                            self.ctx.name_str(method_name)
+                    // CT-2 M3.4: emit + carry the minted token.
+                    let token = emit_diag(
+                        &mut *self.diagnostics,
+                        GlyimDiagnostic::type_error(
+                            span,
+                            format!(
+                                "no impl of trait method `{}` found for receiver type",
+                                self.ctx.name_str(method_name)
+                            ),
                         ),
-                    ));
-                    return (thir::Expr::err(span), Ty::ERROR);
+                    )
+                    .expect("an error-severity diagnostic mints a token");
+                    return (thir::Expr::err(span), self.error_ty_from(token));
                 }
 
                 let (is_fn_def, def_id, is_error) = match self.ctx.ty_kind(func_ty) {
@@ -1344,7 +1382,10 @@ impl FnCtxt<'_> {
                             sig.output,
                         );
                     }
-                    TyKind::Error => (false, FnDefId::from_usize(0), true),
+                                        // CT-2 M3.4: a diagnosed error callee (or an unknown
+                    // fill — the old sentinel's other meaning) stays
+                    // non-callable with the same benign recovery.
+                    TyKind::Error(_) | TyKind::Unknown => (false, FnDefId::from_usize(0), true),
                     // Script 412: an unresolved `Infer` callee. Treat as
                     // callable (returning Ty::ERROR) rather than emitting
                     // "call to non-function type". This covers cases where a
@@ -1361,7 +1402,7 @@ impl FnCtxt<'_> {
                             let inputs = self.ctx.substitution_args(sig.inputs).to_vec();
                             for (i, arg_expr) in arg_exprs.iter().enumerate() {
                                 if let Some(GenericArg::Ty(exp)) = inputs.get(i) {
-                                    if *exp != Ty::ERROR && arg_expr.ty != Ty::ERROR {
+                                    if !self.ctx.is_unresolved(*exp) && !self.ctx.is_unresolved(arg_expr.ty) {
                                         self.unify(arg_expr.ty, *exp, span);
                                     }
                                 }
@@ -1449,7 +1490,7 @@ impl FnCtxt<'_> {
                                 if let TyKind::Param(pt) = self.ctx.ty_kind(*param_ty) {
                                     subst.insert(pt.index, GenericArg::Ty(arg_expr.ty));
                                 } else if matches!(self.ctx.ty_kind(*param_ty), TyKind::Infer(_))
-                                    && arg_expr.ty != Ty::ERROR
+                                    && !self.ctx.is_unresolved(arg_expr.ty)
                                     && !matches!(self.ctx.ty_kind(arg_expr.ty), TyKind::Infer(_))
                                 {
                                     // Formal is a fresh inference variable, arg
@@ -1481,11 +1522,11 @@ impl FnCtxt<'_> {
                                     if matches!(
                                         self.ctx.ty_kind(arg_expr.ty),
                                         TyKind::Infer(InferVar::Int(_) | InferVar::Float(_))
-                                    ) && *param_ty != Ty::ERROR
+                                    ) && !self.ctx.is_unresolved(*param_ty)
                                     {
                                         self.unify(arg_expr.ty, *param_ty, span);
-                                    } else if *param_ty != Ty::ERROR
-                                        && arg_expr.ty != Ty::ERROR
+                                    } else if !self.ctx.is_unresolved(*param_ty)
+                                        && !self.ctx.is_unresolved(arg_expr.ty)
                                         && matches!(
                                             (self.ctx.ty_kind(*param_ty), self.ctx.ty_kind(arg_expr.ty)),
                                             (TyKind::Adt(p_id, _), TyKind::Adt(a_id, _))
@@ -1589,7 +1630,7 @@ impl FnCtxt<'_> {
                                         .get(&(i as u32))
                                         .cloned()
                                         .or_else(|| base_substs.get(i).cloned())
-                                        .unwrap_or_else(|| GenericArg::Ty(self.ctx.error_ty()))
+                                        .unwrap_or_else(|| GenericArg::Ty(self.ctx.unknown_ty()))
                                 })
                                 .collect(),
                         );
@@ -1617,13 +1658,21 @@ impl FnCtxt<'_> {
                         (self.instantiate_fn_sig(def_id, span), func_ty)
                     }
                 } else if is_error {
-                    (Ty::ERROR, func_ty)
+                    // CT-2 M3.4: the callee already carries its failure
+                    // token (or is a tokenless fill) — propagate, not
+                    // refabricate.
+                    let carried = self
+                        .carry_child_error(func_ty)
+                        .unwrap_or_else(|| self.ctx.unknown_ty());
+                    (carried, func_ty)
                 } else {
-                    self.diagnostics.push(GlyimDiagnostic::type_error(
-                        span,
-                        "call to non-function type",
-                    ));
-                    (Ty::ERROR, func_ty)
+                    // CT-2 M3.4: emit + carry the minted token.
+                    let token = emit_diag(
+                        &mut *self.diagnostics,
+                        GlyimDiagnostic::type_error(span, "call to non-function type"),
+                    )
+                    .expect("an error-severity diagnostic mints a token");
+                    (self.error_ty_from(token), func_ty)
                 };
 
                 // Propagate the instantiated callee type onto the `FnRef` node so
@@ -1697,7 +1746,7 @@ impl FnCtxt<'_> {
                     }
                     let (a_expr, a_ty) = self.check_expr(arg_id);
                     if let Some(exp) = expected {
-                        if exp != Ty::ERROR && a_ty != Ty::ERROR && !is_static_dispatch {
+                        if !self.ctx.is_unresolved(exp) && !self.ctx.is_unresolved(a_ty) && !is_static_dispatch {
                             self.unify(a_ty, exp, span);
                         }
                     }
@@ -2386,7 +2435,9 @@ impl FnCtxt<'_> {
                                     Some(i) if i < self.ctx.substitution_args(*substs).len() => {
                                         match self.ctx.substitution_args(*substs)[i] {
                                             GenericArg::Ty(t) => Some(t),
-                                            _ => Some(Ty::ERROR),
+                                            // Non-type generic arg in a tuple
+                                            // position: unknown fill (CT-2 M3.4).
+                                            _ => Some(self.ctx.unknown_ty()),
                                         }
                                     }
                                     _ => None,
@@ -2414,27 +2465,35 @@ impl FnCtxt<'_> {
                         t
                     } else {
                         // Diagnose against the *original* receiver type.
-                        match self.ctx.ty_kind(adj_recv_ty) {
-                            TyKind::Adt(_, _) => {
-                                self.diagnostics.push(GlyimDiagnostic::type_error(
+                        // CT-2 M3.4: every arm emits and carries its minted
+                        // token; the result type proves a diagnostic exists.
+                        let minted = match self.ctx.ty_kind(adj_recv_ty) {
+                            TyKind::Adt(_, _) => emit_diag(
+                                &mut *self.diagnostics,
+                                GlyimDiagnostic::type_error(
                                     span,
                                     format!("no field `{}` on type", self.ctx.name_str(*field)),
-                                ));
-                            }
-                            TyKind::Tuple(_) => {
-                                self.diagnostics.push(GlyimDiagnostic::type_error(
+                                ),
+                            ),
+                            TyKind::Tuple(_) => emit_diag(
+                                &mut *self.diagnostics,
+                                GlyimDiagnostic::type_error(
                                     span,
                                     format!("no field `{}` on tuple", self.ctx.name_str(*field)),
-                                ));
-                            }
-                            _ => {
-                                self.diagnostics.push(GlyimDiagnostic::type_error(
+                                ),
+                            ),
+                            _ => emit_diag(
+                                &mut *self.diagnostics,
+                                GlyimDiagnostic::type_error(
                                     span,
                                     "field access on non-ADT, non-tuple type",
-                                ));
-                            }
+                                ),
+                            ),
+                        };
+                        match minted {
+                            Some(token) => self.error_ty_from(token),
+                            None => self.ctx.unknown_ty(),
                         }
-                        Ty::ERROR
                     }
                 };
 
@@ -2468,12 +2527,15 @@ impl FnCtxt<'_> {
 
                 // Helper to get the element type and whether this is a str type.
                 // Handles Array, Slice, Vec<T>, str, and their reference variants.
+                // CT-2 M3.4: `Err(token)` carries the proof minted by the
+                // emitted "indexing requires..." diagnostic, so the caller
+                // can hand back an error type that actually proves it.
                 fn get_index_info(
                     ctx: &mut glyim_type::TyCtxMut,
                     base_ty: Ty,
                     span: Span,
                     diagnostics: &mut Vec<GlyimDiagnostic>,
-                ) -> Option<(Ty, bool, bool)> {
+                ) -> Result<(Ty, bool, bool), ErrorGuaranteed> {
                     // Peel references to get to the underlying type
                     let (inner_ty, is_ref) = match ctx.ty_kind(base_ty) {
                         TyKind::Ref(_, inner, _) => (*inner, true),
@@ -2482,7 +2544,7 @@ impl FnCtxt<'_> {
 
                     match ctx.ty_kind(inner_ty) {
                         TyKind::Array(elem, _) | TyKind::Slice(elem) => {
-                            Some((*elem, false, false)) // elem_ty, is_str, is_ref
+                            Ok((*elem, false, false)) // elem_ty, is_str, is_ref
                         }
                         // Vec<T> indexes like [T]
                         TyKind::Adt(adt_id, substs) => {
@@ -2495,48 +2557,46 @@ impl FnCtxt<'_> {
                                         GenericArg::Ty(t) => Some(*t),
                                         _ => None,
                                     })
-                                    .unwrap_or_else(|| ctx.error_ty());
-                                Some((elem, false, is_ref))
+                                    .unwrap_or_else(|| ctx.unknown_ty());
+                                Ok((elem, false, is_ref))
                             } else {
-                                // M3.3(a): the `ErrorGuaranteed` token
-                                // proves an error was emitted before
-                                // we hand back `None` (the "no element
-                                // type" sentinel). Without it, a caller
-                                // could read `None` as "indexing not
-                                // applicable" and skip the error path.
-                                let _guaranteed = emit_diag(
+                                // CT-2 M3.4: mint, carry, and *return* the
+                                // proof — the caller builds the error type
+                                // from it instead of fabricating a tokenless
+                                // sentinel.
+                                let token = emit_diag(
                                     diagnostics,
                                     GlyimDiagnostic::type_error(
                                         span,
                                         "indexing operation requires array, slice, Vec, or str type",
                                     ),
-                                );
-                                let _ = _guaranteed;
-                                None
+                                )
+                                .expect("an error-severity diagnostic mints a token");
+                                Err(token)
                             }
                         }
                         // str indexes to u8
-                        TyKind::String => Some((ctx.mk_ty(TyKind::Uint(UintTy::U8)), true, is_ref)),
+                        TyKind::String => Ok((ctx.mk_ty(TyKind::Uint(UintTy::U8)), true, is_ref)),
                         _ => {
-                            // M3.3(a): second emit site in this match —
-                            // same pattern, same proof token.
-                            let _guaranteed = emit_diag(
+                            // CT-2 M3.4: second emit site in this match —
+                            // mint and return the proof token.
+                            let token = emit_diag(
                                 diagnostics,
                                 GlyimDiagnostic::type_error(
                                     span,
                                     "indexing operation requires array, slice, Vec, or str type",
                                 ),
-                            );
-                            let _ = _guaranteed;
-                            None
+                            )
+                            .expect("an error-severity diagnostic mints a token");
+                            Err(token)
                         }
                     }
                 }
 
                 let (elem_ty, is_str, _is_ref) =
                     match get_index_info(self.ctx, base_ty, span, self.diagnostics) {
-                        Some(info) => info,
-                        None => return (thir::Expr::err(span), Ty::ERROR),
+                        Ok(info) => info,
+                        Err(token) => return (thir::Expr::err(span), self.error_ty_from(token)),
                     };
 
                 // Check if the index is a Range expression.
@@ -2562,7 +2622,7 @@ impl FnCtxt<'_> {
                     if !matches!(
                         self.ctx.ty_kind(idx_ty),
                         TyKind::Int(_) | TyKind::Uint(_) | TyKind::Infer(InferVar::Int(_))
-                    ) && idx_ty != Ty::ERROR
+                    ) && !self.ctx.is_unresolved(idx_ty)
                     {
                         self.diagnostics.push(GlyimDiagnostic::type_error(
                             span,
@@ -2596,16 +2656,21 @@ impl FnCtxt<'_> {
                     span,
                 );
 
-                if target_ty != Ty::ERROR
-                    && inner_ty != Ty::ERROR
+                if !self.ctx.is_unresolved(target_ty)
+                    && !self.ctx.is_unresolved(inner_ty)
                     && !self.is_cast_valid(inner_ty, target_ty)
                 {
                     self.diagnostics
                         .push(GlyimDiagnostic::type_error(span, "invalid cast"));
                 }
 
-                let result_ty = if target_ty == Ty::ERROR {
-                    Ty::ERROR
+                // CT-2 M3.4: the resolver already diagnosed a failure;
+                // re-carry its token instead of refabricating. The "invalid
+                // cast" diagnostic above is advisory (result keeps the
+                // target type), matching the previous behaviour.
+                let result_ty = if self.ctx.is_unresolved(target_ty) {
+                    self.carry_child_error(target_ty)
+                        .unwrap_or_else(|| self.ctx.unknown_ty())
                 } else {
                     target_ty
                 };
@@ -2627,7 +2692,7 @@ impl FnCtxt<'_> {
                 let mut elem_exprs = Vec::with_capacity(elements.len());
                 for &elem_id in elements {
                     let (e_expr, e_ty) = self.check_expr(elem_id);
-                    if e_ty != Ty::ERROR {
+                    if !self.ctx.is_unresolved(e_ty) {
                         self.unify(e_ty, elem_ty, span);
                     }
                     elem_exprs.push(e_expr);
@@ -2694,18 +2759,24 @@ impl FnCtxt<'_> {
                         if let Some(v) = def.variants.get(variant_idx as usize) {
                             v.fields.iter().map(|f| (f.name, f.ty)).collect()
                         } else {
-                            self.diagnostics.push(GlyimDiagnostic::type_error(
-                                span,
-                                "unknown variant in variant constructor",
-                            ));
-                            return (thir::Expr::err(span), Ty::ERROR);
+                            // CT-2 M3.4: emit + carry the minted token.
+                            let token = emit_diag(
+                                &mut *self.diagnostics,
+                                GlyimDiagnostic::type_error(
+                                    span,
+                                    "unknown variant in variant constructor",
+                                ),
+                            )
+                            .expect("an error-severity diagnostic mints a token");
+                            return (thir::Expr::err(span), self.error_ty_from(token));
                         }
                     } else {
-                        self.diagnostics.push(GlyimDiagnostic::type_error(
-                            span,
-                            "unknown ADT in variant constructor",
-                        ));
-                        return (thir::Expr::err(span), Ty::ERROR);
+                        let token = emit_diag(
+                            &mut *self.diagnostics,
+                            GlyimDiagnostic::type_error(span, "unknown ADT in variant constructor"),
+                        )
+                        .expect("an error-severity diagnostic mints a token");
+                        return (thir::Expr::err(span), self.error_ty_from(token));
                     };
 
                     let substs = self.ctx.intern_substitution(vec![]);
@@ -2721,14 +2792,24 @@ impl FnCtxt<'_> {
                         {
                             self.substitute_type(*ty, substs, span)
                         } else {
-                            self.diagnostics.push(GlyimDiagnostic::type_error(
-                                span,
-                                format!("no field `{}` on variant", self.ctx.name_str(field_name)),
-                            ));
-                            Ty::ERROR
+                            // CT-2 M3.4: emit + carry the minted token.
+                            let token = emit_diag(
+                                &mut *self.diagnostics,
+                                GlyimDiagnostic::type_error(
+                                    span,
+                                    format!(
+                                        "no field `{}` on variant",
+                                        self.ctx.name_str(field_name)
+                                    ),
+                                ),
+                            )
+                            .expect("an error-severity diagnostic mints a token");
+                            self.error_ty_from(token)
                         };
                         let (field_expr, field_ty) = self.check_expr(field_expr_id);
-                        if expected_field_ty != Ty::ERROR && field_ty != Ty::ERROR {
+                        if !self.ctx.is_unresolved(expected_field_ty)
+                            && !self.ctx.is_unresolved(field_ty)
+                        {
                             self.unify(field_ty, expected_field_ty, span);
                         }
                         thir_fields.push((field_name, field_expr));
@@ -2773,29 +2854,38 @@ impl FnCtxt<'_> {
                     span,
                 );
 
-                if struct_ty == Ty::ERROR {
-                    return (thir::Expr::err(span), Ty::ERROR);
+                // CT-2 M3.4: the resolver already diagnosed this; re-carry
+                // its token (or its tokenless fill) instead of refabricating.
+                if self.ctx.is_unresolved(struct_ty) {
+                    let carried = self
+                        .carry_child_error(struct_ty)
+                        .unwrap_or_else(|| self.ctx.unknown_ty());
+                    return (thir::Expr::err(span), carried);
                 }
 
                 let (adt_id, substs) =
                     if let TyKind::Adt(adt_id, substs) = self.ctx.ty_kind(struct_ty) {
                         (*adt_id, *substs)
                     } else {
-                        self.diagnostics.push(GlyimDiagnostic::type_error(
-                            span,
-                            "struct literal requires ADT type",
-                        ));
-                        return (thir::Expr::err(span), Ty::ERROR);
+                        // CT-2 M3.4: emit + carry the minted token.
+                        let token = emit_diag(
+                            &mut *self.diagnostics,
+                            GlyimDiagnostic::type_error(span, "struct literal requires ADT type"),
+                        )
+                        .expect("an error-severity diagnostic mints a token");
+                        return (thir::Expr::err(span), self.error_ty_from(token));
                     };
 
                 let adt_def = if let Some(def) = self.ctx.adt_def(adt_id) {
                     def
                 } else {
-                    self.diagnostics.push(GlyimDiagnostic::type_error(
-                        span,
-                        "unknown ADT in struct literal",
-                    ));
-                    return (thir::Expr::err(span), Ty::ERROR);
+                    // CT-2 M3.4: emit + carry the minted token.
+                    let token = emit_diag(
+                        &mut *self.diagnostics,
+                        GlyimDiagnostic::type_error(span, "unknown ADT in struct literal"),
+                    )
+                    .expect("an error-severity diagnostic mints a token");
+                    return (thir::Expr::err(span), self.error_ty_from(token));
                 };
 
                 let field_infos: Vec<(Name, Ty)> =
@@ -2811,15 +2901,24 @@ impl FnCtxt<'_> {
                         if let Some((_, ty)) = field_infos.iter().find(|(n, _)| *n == field_name) {
                             self.substitute_type(*ty, substs, span)
                         } else {
-                            self.diagnostics.push(GlyimDiagnostic::type_error(
-                                span,
-                                format!("no field `{}` on struct", self.ctx.name_str(field_name)),
-                            ));
-                            Ty::ERROR
+                            // CT-2 M3.4: emit + carry the minted token.
+                            let token = emit_diag(
+                                &mut *self.diagnostics,
+                                GlyimDiagnostic::type_error(
+                                    span,
+                                    format!(
+                                        "no field `{}` on struct",
+                                        self.ctx.name_str(field_name)
+                                    ),
+                                ),
+                            )
+                            .expect("an error-severity diagnostic mints a token");
+                            self.error_ty_from(token)
                         };
 
                     let (field_expr, field_ty) = self.check_expr(field_expr_id);
-                    if expected_field_ty != Ty::ERROR && field_ty != Ty::ERROR {
+                    if !self.ctx.is_unresolved(expected_field_ty) && !self.ctx.is_unresolved(field_ty)
+                    {
                         self.unify(field_ty, expected_field_ty, span);
                     }
                     thir_fields.push((field_name, field_expr));
@@ -2827,7 +2926,7 @@ impl FnCtxt<'_> {
 
                 let spread_expr = if let Some(spread_id) = spread {
                     let (spread_expr, spread_ty) = self.check_expr(*spread_id);
-                    if spread_ty != Ty::ERROR {
+                    if !self.ctx.is_unresolved(spread_ty) {
                         self.unify(spread_ty, struct_ty, span);
                     }
                     Some(Box::new(spread_expr))
@@ -2905,7 +3004,10 @@ impl FnCtxt<'_> {
                     // gets an unbound param and `*x` fails with
                     // "cannot dereference non-pointer type".
                     let ty = match expected_param_tys.get(param_idx).copied() {
-                        Some(t) if t != Ty::ERROR => t,
+                        // CT-2 M3.4: unresolved expected types (either
+                        // successor kind of the old sentinel) fall through
+                        // to the annotation/infer recovery.
+                        Some(t) if !self.ctx.is_unresolved(t) => t,
                         _ => match param_tys.get(param_idx).and_then(|o| o.as_ref()) {
                             Some(tr) => {
                                 let resolved = crate::tyconv::resolve_type_ref(
@@ -2917,7 +3019,7 @@ impl FnCtxt<'_> {
                                     &self.param_map,
                                     span,
                                 );
-                                if resolved == Ty::ERROR {
+                                if self.ctx.is_unresolved(resolved) {
                                     self.fresh_infer_ty()
                                 } else {
                                     resolved
@@ -2957,7 +3059,7 @@ impl FnCtxt<'_> {
                 let log_start = self.capture_log.len();
                 let (body_expr, body_ty) = self.check_expr(*body);
                 if let Some(sig) = expected_fn_sig.as_ref() {
-                    if body_ty != Ty::ERROR && sig.output != Ty::ERROR {
+                    if !self.ctx.is_unresolved(body_ty) && !self.ctx.is_unresolved(sig.output) {
                         self.unify(body_ty, sig.output, span);
                     }
                 }
@@ -3101,7 +3203,7 @@ impl FnCtxt<'_> {
                     entry.2 = true;
                 }
                 let (_rhs_expr, rhs_ty) = self.check_expr(*rhs);
-                if lhs_ty != Ty::ERROR && rhs_ty != Ty::ERROR {
+                if !self.ctx.is_unresolved(lhs_ty) && !self.ctx.is_unresolved(rhs_ty) {
                     self.unify(rhs_ty, lhs_ty, span);
                 }
                 // An assignment in expression position evaluates to `()` —
@@ -3119,7 +3221,7 @@ impl FnCtxt<'_> {
             Expr::Return { value } => {
                 let value_opt = value.map(|val_id| {
                     let (val_expr, val_ty) = self.check_expr(val_id);
-                    if val_ty != Ty::ERROR && self.return_ty != Ty::ERROR {
+                    if !self.ctx.is_unresolved(val_ty) && !self.ctx.is_unresolved(self.return_ty) {
                         self.unify(val_ty, self.return_ty, span);
                     }
                     val_expr
@@ -3171,7 +3273,7 @@ impl FnCtxt<'_> {
                     .as_ref()
                     .map(|e| e.ty)
                     .or_else(|| end_expr.as_ref().map(|e| e.ty))
-                    .unwrap_or_else(|| self.ctx.error_ty());
+                    .unwrap_or_else(|| self.ctx.unknown_ty());
                 let adt_id =
                     glyim_core::def_id::AdtId::from_usize(if *inclusive { 1001 } else { 1000 });
                 let substs = self
@@ -3191,14 +3293,20 @@ impl FnCtxt<'_> {
             }
 
             Expr::Missing => {
-                self.diagnostics.push(GlyimDiagnostic::type_error(
-                    span,
-                    "encountered missing expression",
-                ));
-                (thir::Expr::err(span), Ty::ERROR)
+                // CT-2 M3.4: emit + carry the minted token.
+                let token = emit_diag(
+                    &mut *self.diagnostics,
+                    GlyimDiagnostic::type_error(span, "encountered missing expression"),
+                )
+                .expect("an error-severity diagnostic mints a token");
+                (thir::Expr::err(span), self.error_ty_from(token))
             }
 
-            Expr::Err => (thir::Expr::err(span), Ty::ERROR),
+                        // CT-2 M3.4: this marker node mints no diagnostic itself (the
+            // failure was diagnosed upstream), so its type is the tokenless
+            // unknown fill; `is_unresolved` guards treat it like the old
+            // sentinel.
+            Expr::Err => (thir::Expr::err(span), self.ctx.unknown_ty()),
 
             // GSX view expression (GSX-in-Glyim §4.1): `check_gsx` validates
             // the element against its dialect schema (props, events, content
@@ -3214,11 +3322,16 @@ impl FnCtxt<'_> {
             // survives, the desugar pass did not run — treat as an error rather
             // than panicking on the uncovered pattern.
             Expr::Await { .. } => {
-                self.diagnostics.push(GlyimDiagnostic::type_error(
-                    span,
-                    "`await` reached type-checking without desugaring".to_string(),
-                ));
-                (thir::Expr::err(span), Ty::ERROR)
+                // CT-2 M3.4: emit + carry the minted token.
+                let token = emit_diag(
+                    &mut *self.diagnostics,
+                    GlyimDiagnostic::type_error(
+                        span,
+                        "`await` reached type-checking without desugaring".to_string(),
+                    ),
+                )
+                .expect("an error-severity diagnostic mints a token");
+                (thir::Expr::err(span), self.error_ty_from(token))
             }
             Expr::Try { expr: operand } => {
                 // `expr?` — check the operand, then extract the success type:
@@ -3254,7 +3367,8 @@ impl FnCtxt<'_> {
                                                 self.ctx.substitution_args(*ret_substs).to_vec();
                                             if ret_args.len() >= 2 {
                                                 if let GenericArg::Ty(ret_err) = &ret_args[1] {
-                                                    if *ret_err != Ty::ERROR && *err_ty != Ty::ERROR
+                                                    if !self.ctx.is_unresolved(*ret_err)
+                                                        && !self.ctx.is_unresolved(*err_ty)
                                                     {
                                                         self.unify(*err_ty, *ret_err, span);
                                                     }
@@ -3265,10 +3379,18 @@ impl FnCtxt<'_> {
                                 }
                                 (*t, operand_expr)
                             }
-                            _ => (Ty::ERROR, operand_expr),
+                                                    // CT-2 M3.4: non-Result/Option operand in `?` —
+                        // the tokenless unknown fill (no diagnostic minted
+                        // in this arm; the "no field" style diagnostics
+                        // upstream own the failure story).
+                        _ => (self.ctx.unknown_ty(), operand_expr),
                         }
                     }
-                    _ => (Ty::ERROR, operand_expr),
+                                            // CT-2 M3.4: non-Result/Option operand in `?` —
+                        // the tokenless unknown fill (no diagnostic minted
+                        // in this arm; the "no field" style diagnostics
+                        // upstream own the failure story).
+                        _ => (self.ctx.unknown_ty(), operand_expr),
                 };
                 (
                     thir::Expr {
@@ -3575,8 +3697,9 @@ impl FnCtxt<'_> {
             TyKind::Int(_) | TyKind::Uint(_) | TyKind::Float(_) | TyKind::Bool | TyKind::Char => {
                 true
             }
-            // Already failing or diverges — don't pile on.
-            TyKind::Error | TyKind::Never => true,
+            // Already failing or diverges — don't pile on. CT-2 M3.4:
+            // both the token-carrying error kind and the unknown fill.
+            TyKind::Error(_) | TyKind::Unknown | TyKind::Never => true,
             // String shapes — codegen routes through `glyim_str_eq`.
             TyKind::String => true,
             TyKind::Adt(id, _) if id.to_raw() == 1050 => true, // String
@@ -4435,7 +4558,7 @@ impl FnCtxt<'_> {
                                                     &resolved_pm,
                                                     span,
                                                 );
-                                                if t == Ty::ERROR {
+                                                if this.ctx.is_unresolved(t) {
                                                     let v = this.infer.new_ty_var(this.ctx);
                                                     this.ctx.mk_ty(TyKind::Infer(InferVar::Ty(v)))
                                                 } else {
@@ -4450,6 +4573,11 @@ impl FnCtxt<'_> {
                                 } else {
                                     Vec::new()
                                 };
+                                // CT-2 M3.4: an unmapped method-generic is a
+                                // tokenless unknown fill (nothing diagnosed
+                                // here); computed outside the closure so the
+                                // mutable ctx borrow stays free.
+                                let missing_generic_fill = this.ctx.unknown_ty();
                                 let method_own_generics: Vec<GenericArg> = method
                                     .generic_params
                                     .iter()
@@ -4457,7 +4585,7 @@ impl FnCtxt<'_> {
                                         method_pm
                                             .get(&gp.name)
                                             .copied()
-                                            .map_or(GenericArg::Ty(Ty::ERROR), GenericArg::Ty)
+                                            .map_or(GenericArg::Ty(missing_generic_fill), GenericArg::Ty)
                                     })
                                     .collect();
                                 found.push((
@@ -4873,7 +5001,10 @@ impl FnCtxt<'_> {
                         }
                     }
                 }
-                return (Ty::ERROR, Vec::new(), Vec::new(), None);
+                // CT-2 M3.4: the failure diagnostics were already pushed in
+                // the scan loop; the returned shape claims no new fact, so
+                // it is the tokenless unknown fill.
+                return (self.ctx.unknown_ty(), Vec::new(), Vec::new(), None);
             }
         }
 
@@ -5207,11 +5338,13 @@ impl FnCtxt<'_> {
         let adt_def = if let Some(def) = self.ctx.adt_def(adt_id) {
             def
         } else {
-            self.diagnostics.push(GlyimDiagnostic::type_error(
-                span,
-                "unknown ADT in field lookup",
-            ));
-            return Ty::ERROR;
+            // CT-2 M3.4: emit + carry the minted token.
+            let token = emit_diag(
+                &mut *self.diagnostics,
+                GlyimDiagnostic::type_error(span, "unknown ADT in field lookup"),
+            )
+            .expect("an error-severity diagnostic mints a token");
+            return self.error_ty_from(token);
         };
         // Clone the field type so the `adt_def` borrow ends before the
         // `&mut self` call to `substitute_type`.
@@ -5223,11 +5356,16 @@ impl FnCtxt<'_> {
         if let Some(field_ty) = field_ty {
             self.substitute_type(field_ty, substs, span)
         } else {
-            self.diagnostics.push(GlyimDiagnostic::type_error(
-                span,
-                format!("no field `{}` on type", self.ctx.name_str(field_name)),
-            ));
-            Ty::ERROR
+            // CT-2 M3.4: emit + carry the minted token.
+            let token = emit_diag(
+                &mut *self.diagnostics,
+                GlyimDiagnostic::type_error(
+                    span,
+                    format!("no field `{}` on type", self.ctx.name_str(field_name)),
+                ),
+            )
+            .expect("an error-severity diagnostic mints a token");
+            self.error_ty_from(token)
         }
     }
 }
@@ -5374,11 +5512,16 @@ impl FnCtxt<'_> {
 
         // 4. The stage hand-off (see the arm comment): GSX values compile in
         //    the `glyim-gsx` stage, which this driver does not run.
-        self.diagnostics.push(GlyimDiagnostic::type_error(
-            span,
-            "GSX view expressions are compiled by the `glyim-gsx` pipeline stage \
-             (GSX-in-Glyim §4.1); this driver does not run the stage yet",
-        ));
-        (thir::Expr::err(span), Ty::ERROR)
+        // CT-2 M3.4: emit + carry the minted token.
+        let token = emit_diag(
+            &mut *self.diagnostics,
+            GlyimDiagnostic::type_error(
+                span,
+                "GSX view expressions are compiled by the `glyim-gsx` pipeline stage \
+                 (GSX-in-Glyim §4.1); this driver does not run the stage yet",
+            ),
+        )
+        .expect("an error-severity diagnostic mints a token");
+        (thir::Expr::err(span), self.error_ty_from(token))
     }
 }
