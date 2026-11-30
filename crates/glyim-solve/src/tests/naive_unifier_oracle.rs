@@ -139,9 +139,18 @@ enum Obligation {
 
 fn mint(ctx: &mut TyCtxMut, ob: Obligation, infer: &mut InferenceTable) -> (Ty, Ty) {
     match ob {
-        Obligation::SameKind => (ctx.mk_ty(TyKind::Int(IntTy::I32)), ctx.mk_ty(TyKind::Int(IntTy::I32))),
-        Obligation::WidthMismatch => (ctx.mk_ty(TyKind::Int(IntTy::I32)), ctx.mk_ty(TyKind::Uint(UintTy::U32))),
-        Obligation::KindMismatch => (ctx.mk_ty(TyKind::Float(FloatTy::F32)), ctx.mk_ty(TyKind::Bool)),
+        Obligation::SameKind => (
+            ctx.mk_ty(TyKind::Int(IntTy::I32)),
+            ctx.mk_ty(TyKind::Int(IntTy::I32)),
+        ),
+        Obligation::WidthMismatch => (
+            ctx.mk_ty(TyKind::Int(IntTy::I32)),
+            ctx.mk_ty(TyKind::Uint(UintTy::U32)),
+        ),
+        Obligation::KindMismatch => (
+            ctx.mk_ty(TyKind::Float(FloatTy::F32)),
+            ctx.mk_ty(TyKind::Bool),
+        ),
         Obligation::VarVsConcrete => {
             let var = infer.new_ty_var(ctx);
             let var_ty = ctx.mk_ty(TyKind::Infer(InferVar::Ty(var)));
