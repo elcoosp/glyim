@@ -53,3 +53,7 @@ path = "benches/error_carrier.rs"
 # Inherit the workspace lint set (missing_docs + clippy::pedantic baseline).
 [lints]
 workspace = true
+
+[[bench]]
+name = "symbol_mangling"
+harness = false
