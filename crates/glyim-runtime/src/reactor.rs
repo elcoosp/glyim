@@ -16,7 +16,7 @@
 //!   call `glyim_reactor_register(fd, interest, current_thread_id)`, and return
 //!   `Pending`; the reactor wakes the executor thread when mio reports readiness.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -85,11 +85,11 @@ struct Slot {
 pub struct Reactor {
     tx: Sender<Command>,
     next_token: Mutex<usize>,
-    slots: Arc<Mutex<HashMap<usize, Slot>>>,
+    slots: Arc<Mutex<FxHashMap<usize, Slot>>>,
     /// Owned registered sources, kept alive for the reactor's lifetime. Dropping
     /// a mio `Source` deregisters its fd from kqueue, so the source MUST outlive
     /// the registration — hence it is stored here (and removed on `deregister`).
-    sources: Arc<Mutex<HashMap<usize, Box<dyn Register + Send>>>>,
+    sources: Arc<Mutex<FxHashMap<usize, Box<dyn Register + Send>>>>,
     join: Mutex<Option<std::thread::JoinHandle<()>>>,
     /// Wakes the reactor thread's blocking `poll`. `Drop` must fire this after
     /// sending `Shutdown`, or the thread stays parked in `poll.poll(.., None)`
@@ -101,10 +101,10 @@ impl Reactor {
     /// Start the reactor background thread.
     pub fn new() -> std::io::Result<Arc<Reactor>> {
         let (tx, rx) = channel::<Command>();
-        let slots: Arc<Mutex<HashMap<usize, Slot>>> = Arc::new(Mutex::new(HashMap::new()));
+        let slots: Arc<Mutex<FxHashMap<usize, Slot>>> = Arc::new(Mutex::new(FxHashMap::default()));
         let slots_bg = slots.clone();
-        let sources: Arc<Mutex<HashMap<usize, Box<dyn Register + Send>>>> =
-            Arc::new(Mutex::new(HashMap::new()));
+        let sources: Arc<Mutex<FxHashMap<usize, Box<dyn Register + Send>>>> =
+            Arc::new(Mutex::new(FxHashMap::default()));
         let sources_bg = sources.clone();
 
         // Poll + waker are created here so `Drop` can interrupt the background
@@ -224,8 +224,8 @@ impl Reactor {
                     Arc::new(Reactor {
                         tx,
                         next_token: Mutex::new(0),
-                        slots: Arc::new(Mutex::new(HashMap::new())),
-                        sources: Arc::new(Mutex::new(HashMap::new())),
+                        slots: Arc::new(Mutex::new(FxHashMap::default())),
+                        sources: Arc::new(Mutex::new(FxHashMap::default())),
                         join: Mutex::new(None),
                         wake: None,
                     })
@@ -253,8 +253,8 @@ impl Drop for Reactor {
 
 fn run_reactor(
     rx: Receiver<Command>,
-    slots: Arc<Mutex<HashMap<usize, Slot>>>,
-    sources: Arc<Mutex<HashMap<usize, Box<dyn Register + Send>>>>,
+    slots: Arc<Mutex<FxHashMap<usize, Slot>>>,
+    sources: Arc<Mutex<FxHashMap<usize, Box<dyn Register + Send>>>>,
     mut poll: mio::Poll,
 ) {
     // Dedicated wake token (plan §1.6): a `mio::Waker` lets the executor thread
@@ -263,10 +263,10 @@ fn run_reactor(
     // from any slot token, which start at 1 (see `next_token`).
     let wake_token = Token(usize::MAX);
     // Map mio tokens -> our slot tokens.
-    let mut mio_to_slot: HashMap<Token, usize> = HashMap::new();
+    let mut mio_to_slot: FxHashMap<Token, usize> = FxHashMap::default();
     // For fds registered via `RegisterFd`, the executor thread to unpark on
     // readiness (the `.g` waker model resumes by thread id, not by Rust Waker).
-    let fd_thread: Arc<Mutex<HashMap<usize, usize>>> = Arc::new(Mutex::new(HashMap::new()));
+    let fd_thread: Arc<Mutex<FxHashMap<usize, usize>>> = Arc::new(Mutex::new(FxHashMap::default()));
     let mut events = mio::Events::with_capacity(1024);
     let mut pending_commands = false;
 
