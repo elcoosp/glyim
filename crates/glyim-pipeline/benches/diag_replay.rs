@@ -2,7 +2,7 @@
 //!
 //! The accumulator's cost must be invisible against any real compile: a
 //! cache hit returns the cached `Arc<Body>` *and* replays the cached
-//! `Arc<Vec<GlyimDiagnostic>>` (one `Arc::clone` + one `HashMap` read), and
+//! `Arc<Vec<GlyimDiagnostic>>` (one `Arc::clone` + one `FxHashMap` read), and
 //! a cache miss pays one stable sort of the emitted diagnostics. This bench
 //! prints the per-call cost of both paths so CI logs can track headroom
 //! against the fresh-compute baseline. Run with:
