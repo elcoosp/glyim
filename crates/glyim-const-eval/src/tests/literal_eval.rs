@@ -27,7 +27,7 @@ fn dummy_span() -> Span {
 /// Helper to create a fresh Body for testing.
 fn test_body() -> Body {
     Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: IndexVec::new(),
         pats: IndexVec::new(),
