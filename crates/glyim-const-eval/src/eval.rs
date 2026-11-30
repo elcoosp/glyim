@@ -1,6 +1,6 @@
 //! Constant expression evaluator.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use glyim_core::interner::{Interner, Name};
 use glyim_core::primitives::{BinOp, FloatTy, IntTy, UintTy, UnOp};
@@ -32,7 +32,7 @@ pub struct BodyFn {
 /// The constant expression evaluator.
 pub struct ConstEvaluator<'a> {
     body: &'a Body,
-    env: Vec<HashMap<Name, ConstValue>>,
+    env: Vec<FxHashMap<Name, ConstValue>>,
     pointer_width: u32,
     /// Optional interner used to resolve path-named `const fn` callees to their
     /// source string for dispatch (plan §4.2). Without it, calls cannot be
@@ -47,14 +47,14 @@ pub struct ConstEvaluator<'a> {
     /// cast is unchecked at the type level and relies on the
     /// primitive-conversion allowlist only.
     ty_ctx: Option<&'a TyCtxMut>,
-    primitive_tys: Option<std::collections::HashMap<&'static str, Ty>>,
+    primitive_tys: Option<rustc_hash::FxHashMap<&'static str, Ty>>,
     /// Registered user-defined `const fn`s (plan §4.2), keyed by name.
-    const_fns: HashMap<Name, BodyFn>,
+    const_fns: FxHashMap<Name, BodyFn>,
     /// Name -> `FnDefId` for every top-level `fn` visible at the crate
     /// root. Used to fold `const F: fn(..) = some_fn;` / `static F: ...`
     /// path initializers to a `ConstValue::Fn`. Populated from the
     /// def-map's value namespace when the caller can supply it.
-    fn_defs: HashMap<Name, glyim_core::def_id::FnDefId>,
+    fn_defs: FxHashMap<Name, glyim_core::def_id::FnDefId>,
     /// Set when a `break`/`continue` is encountered inside a loop so the loop
     /// driver can react. `None` means normal flow.
     loop_control: Option<LoopControl>,
@@ -198,7 +198,7 @@ fn two_args(args: &[ConstValue], span: Span) -> ConstEvalResult<(&ConstValue, &C
 /// looking the primitive type up in the precomputed name→`Ty` map. Only the
 /// primitive value kinds are present in the map; anything else returns `None`
 /// and the caller skips the gate.
-fn ty_of_value(map: &std::collections::HashMap<&'static str, Ty>, val: &ConstValue) -> Option<Ty> {
+fn ty_of_value(map: &rustc_hash::FxHashMap<&'static str, Ty>, val: &ConstValue) -> Option<Ty> {
     let key = match val {
         ConstValue::Int(_, int_ty) => match int_ty {
             IntTy::I8 => "i8",
@@ -231,7 +231,7 @@ fn ty_of_value(map: &std::collections::HashMap<&'static str, Ty>, val: &ConstVal
 /// name. Non-primitive targets (or a missing interner) return `None` and the
 /// caller skips the gate.
 fn ty_of_typeref(
-    map: &std::collections::HashMap<&'static str, Ty>,
+    map: &rustc_hash::FxHashMap<&'static str, Ty>,
     ty: &TypeRef,
     interner: &glyim_core::interner::Interner,
 ) -> Option<Ty> {
@@ -258,13 +258,13 @@ impl<'a> ConstEvaluator<'a> {
     pub fn new(body: &'a Body) -> Self {
         Self {
             body,
-            env: vec![HashMap::new()],
+            env: vec![FxHashMap::default()],
             pointer_width: 64, // Default to 64-bit
             interner: None,
             ty_ctx: None,
             primitive_tys: None,
-            const_fns: HashMap::new(),
-            fn_defs: HashMap::new(),
+            const_fns: FxHashMap::default(),
+            fn_defs: FxHashMap::default(),
             loop_control: None,
         }
     }
@@ -282,7 +282,7 @@ impl<'a> ConstEvaluator<'a> {
     pub fn with_ty_ctx(
         mut self,
         ty_ctx: &'a TyCtxMut,
-        primitive_tys: std::collections::HashMap<&'static str, Ty>,
+        primitive_tys: rustc_hash::FxHashMap<&'static str, Ty>,
     ) -> Self {
         self.ty_ctx = Some(ty_ctx);
         self.primitive_tys = Some(primitive_tys);
@@ -293,8 +293,8 @@ impl<'a> ConstEvaluator<'a> {
     /// must supply a `&mut TyCtxMut` (the only phase that can intern new
     /// types); lowering, which only sees a frozen `TyCtx`, must not call this
     /// and instead relies on the primitive-conversion allowlist.
-    pub fn build_primitive_tys(ctx: &mut TyCtxMut) -> std::collections::HashMap<&'static str, Ty> {
-        let mut primitive_tys = std::collections::HashMap::new();
+    pub fn build_primitive_tys(ctx: &mut TyCtxMut) -> rustc_hash::FxHashMap<&'static str, Ty> {
+        let mut primitive_tys = rustc_hash::FxHashMap::default();
         primitive_tys.insert("i8", ctx.mk_ty(TyKind::Int(IntTy::I8)));
         primitive_tys.insert("i16", ctx.mk_ty(TyKind::Int(IntTy::I16)));
         primitive_tys.insert("i32", ctx.mk_ty(TyKind::Int(IntTy::I32)));
@@ -799,7 +799,7 @@ impl<'a> ConstEvaluator<'a> {
         _span: Span,
         depth: u32,
     ) -> ConstEvalResult<ConstValue> {
-        self.env.push(HashMap::new());
+        self.env.push(FxHashMap::default());
         for (pat_id, val) in params.iter().zip(arg_vals.iter()) {
             self.pattern_matches(pat_id, val)?;
         }
@@ -1328,7 +1328,7 @@ impl<'a> ConstEvaluator<'a> {
         tail: Option<ExprId>,
         depth: u32,
     ) -> ConstEvalResult<ConstValue> {
-        self.env.push(HashMap::new());
+        self.env.push(FxHashMap::default());
         for stmt_id in stmts {
             self.evaluate_at_depth(*stmt_id, depth)?;
         }
