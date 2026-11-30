@@ -6,7 +6,7 @@ use glyim_span::FileId;
 use glyim_type::Ty;
 use glyim_typeck::TypeckResult;
 use parking_lot::RwLock;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -100,8 +100,8 @@ impl SourceMap {
 
 /// `FileMap`.
 pub struct FileMap {
-    path_to_id: HashMap<PathBuf, FileId>,
-    id_to_path: HashMap<FileId, PathBuf>,
+    path_to_id: FxHashMap<PathBuf, FileId>,
+    id_to_path: FxHashMap<FileId, PathBuf>,
     next_id: u32,
 }
 
@@ -116,8 +116,8 @@ impl FileMap {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            path_to_id: HashMap::new(),
-            id_to_path: HashMap::new(),
+            path_to_id: FxHashMap::default(),
+            id_to_path: FxHashMap::default(),
             next_id: 0,
         }
     }
@@ -181,13 +181,13 @@ pub struct AnalysisDatabase {
     /// `Struct`.
     pub file_map: RwLock<FileMap>,
     /// `Struct`.
-    pub source_maps: RwLock<HashMap<FileId, SourceMap>>,
+    pub source_maps: RwLock<FxHashMap<FileId, SourceMap>>,
     /// `Struct`.
     pub symbol_index: RwLock<SymbolIndex>,
     /// `Struct`.
     pub reference_graph: RwLock<ReferenceGraph>,
     /// `Struct`.
-    pub hirs: RwLock<HashMap<FileId, glyim_hir::CrateHir>>,
+    pub hirs: RwLock<FxHashMap<FileId, glyim_hir::CrateHir>>,
     /// Per-file parse trees, stored as the immutable `GreenNode` the
     /// analysis driver built (rowan's `SyntaxNode` cursor carries raw
     /// parent pointers and is not `Send`, but the green tree is plain
@@ -195,20 +195,20 @@ pub struct AnalysisDatabase {
     /// `Arc` clone). Populated next to `hirs` so syntax-tree-shaped
     /// requests walk real token extents without re-parsing. The
     /// selection-range engine (LSP-SELECTION) is the first consumer.
-    pub syntaxes: RwLock<HashMap<FileId, glyim_syntax::GreenNode>>,
+    pub syntaxes: RwLock<FxHashMap<FileId, glyim_syntax::GreenNode>>,
     /// Per-file type-checking result + the `TyCtx` it was produced with.
     /// Populated by the analysis driver (Tier 6.4) so completions/hover can
     /// resolve the type of any expression via `expr_ty_at` /
     /// `type_at_offset`. Keyed by `FileId`.
-    pub typeck: RwLock<HashMap<FileId, (Arc<glyim_type::TyCtx>, TypeckResult)>>,
+    pub typeck: RwLock<FxHashMap<FileId, (Arc<glyim_type::TyCtx>, TypeckResult)>>,
     /// `Struct`.
-    pub diagnostics: RwLock<HashMap<FileId, Vec<lsp_types::Diagnostic>>>,
+    pub diagnostics: RwLock<FxHashMap<FileId, Vec<lsp_types::Diagnostic>>>,
     /// `Struct`.
     /// Raw `GlyimDiagnostic`s (preserving the `structured` payload) for each
     /// file, in 1:1 correspondence with `diagnostics` (same order). The LSP
     /// `Diagnostic` type cannot carry `structured`, so code actions that need it
     /// (e.g. the §5.1 match-arm skeleton quick-fix) read from here by index.
-    pub raw_diagnostics: RwLock<HashMap<FileId, Vec<GlyimDiagnostic>>>,
+    pub raw_diagnostics: RwLock<FxHashMap<FileId, Vec<GlyimDiagnostic>>>,
     /// Per-file client version (`textDocument.version` from `didOpen` /
     /// `didChange`, widened to `i64`) the analysis driver last analysed
     /// the file at. Populated by the driver next to the analysis
@@ -216,7 +216,7 @@ pub struct AnalysisDatabase {
     /// engine (LSP-WORKSPACE-DIAG) can answer each report with the
     /// honest `version` field: the recorded version, or `None` when the
     /// file was never opened by the client — never a fabricated 0.
-    pub versions: RwLock<HashMap<FileId, i64>>,
+    pub versions: RwLock<FxHashMap<FileId, i64>>,
     /// The inter-file dependency graph (path-keyed forward and reverse
     /// edges, `dep_graph::DependencyGraph`). This used to live as a
     /// private field on the analysis *driver* — the writer — which made
@@ -234,7 +234,7 @@ pub struct AnalysisDatabase {
     /// re-analyses them: external tools may touch them repeatedly).
     /// Recorded by the watched-files route when it re-analyses a path
     /// from disk, removed when the path is forgotten.
-    pub watched_files: RwLock<std::collections::HashSet<PathBuf>>,
+    pub watched_files: RwLock<rustc_hash::FxHashSet<PathBuf>>,
     /// The workspace folders the session serves (LSP-WORKSPACE-FOLDERS),
     /// in first-added order — seeded from the client's initialize params
     /// (the deprecated `rootUri` as the fallback), re-derived on
@@ -258,17 +258,17 @@ impl AnalysisDatabase {
     pub fn new() -> Self {
         Self {
             file_map: RwLock::new(FileMap::new()),
-            source_maps: RwLock::new(HashMap::new()),
+            source_maps: RwLock::new(FxHashMap::default()),
             symbol_index: RwLock::new(SymbolIndex::new()),
             reference_graph: RwLock::new(ReferenceGraph::new()),
-            hirs: RwLock::new(HashMap::new()),
-            syntaxes: RwLock::new(HashMap::new()),
-            typeck: RwLock::new(HashMap::new()),
-            diagnostics: RwLock::new(HashMap::new()),
-            raw_diagnostics: RwLock::new(HashMap::new()),
-            versions: RwLock::new(HashMap::new()),
+            hirs: RwLock::new(FxHashMap::default()),
+            syntaxes: RwLock::new(FxHashMap::default()),
+            typeck: RwLock::new(FxHashMap::default()),
+            diagnostics: RwLock::new(FxHashMap::default()),
+            raw_diagnostics: RwLock::new(FxHashMap::default()),
+            versions: RwLock::new(FxHashMap::default()),
             dep_graph: RwLock::new(crate::dep_graph::DependencyGraph::new()),
-            watched_files: RwLock::new(std::collections::HashSet::new()),
+            watched_files: RwLock::new(rustc_hash::FxHashSet::default()),
             workspace_folders: RwLock::new(Vec::new()),
         }
     }
