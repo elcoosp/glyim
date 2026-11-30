@@ -3,7 +3,7 @@
 use glyim_core::def_id::{AdtId, ClosureId, FnDefId};
 use glyim_core::primitives::{Abi, IntTy, Mutability, Safety, UintTy};
 
-use super::helpers::with_fresh_ty_ctx;
+use super::helpers::{alloc_error_ty, with_fresh_ty_ctx};
 use crate::*;
 
 #[test]
@@ -69,7 +69,8 @@ fn fn_def_with_infer_propagates_flags() {
 #[test]
 fn closure_with_error_propagates_flags() {
     let (frozen, ty) = with_fresh_ty_ctx(|c| {
-        let substs = c.intern_substitution(vec![GenericArg::Ty(Ty::UNKNOWN)]);
+        let err = alloc_error_ty(c);
+        let substs = c.intern_substitution(vec![GenericArg::Ty(err)]);
         c.mk_ty(TyKind::Closure(ClosureId::from_usize(1), substs))
     });
     assert!(frozen.ty_flags(ty).contains(TypeFlags::HAS_ERROR));
@@ -127,7 +128,10 @@ fn array_with_infer_elem_propagates_flags() {
 
 #[test]
 fn slice_with_error_propagates_flags() {
-    let (frozen, ty) = with_fresh_ty_ctx(|c| c.mk_ty(TyKind::Slice(Ty::UNKNOWN)));
+    let (frozen, ty) = with_fresh_ty_ctx(|c| {
+        let err = alloc_error_ty(c);
+        c.mk_ty(TyKind::Slice(err))
+    });
     assert!(frozen.ty_flags(ty).contains(TypeFlags::HAS_ERROR));
 }
 
