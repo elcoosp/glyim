@@ -24,7 +24,7 @@ fn ty_ctx_mut_is_not_send_documented() {
 /// `Ty::from_u32`), so nothing outside the arena can mint a `Ty`.
 #[test]
 fn ty_from_raw_is_pub_crate() {
-    assert_eq!(Ty::ERROR.to_raw(), 0);
+    assert_eq!(Ty::UNKNOWN.to_raw(), 0);
     assert_eq!(Ty::NEVER.to_raw(), 1);
     assert_eq!(Ty::UNIT.to_raw(), 2);
     assert_eq!(Ty::BOOL.to_raw(), 3);
