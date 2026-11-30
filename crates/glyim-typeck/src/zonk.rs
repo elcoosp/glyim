@@ -389,7 +389,9 @@ fn zonk_ty(infer: &InferenceTable, ctx: &TyCtx, ty: Ty) -> Ty {
     // `Infer(Int)`/`Infer(Float)` never reach this arm — `resolve_ty_shallow`
     // already defaults them to `Ty::I32`/`Ty::F64` (Scripts 442/452).
     let ty = match ctx.ty_kind(ty) {
-        TyKind::Infer(glyim_type::InferVar::Ty(_)) => return Ty::ERROR,
+        // CT-2 M3.4: an unresolved infer var is not a diagnosed failure —
+        // the tokenless unknown fill.
+        TyKind::Infer(glyim_type::InferVar::Ty(_)) => return Ty::UNKNOWN,
         _ => ty,
     };
     match ctx.ty_kind(ty).clone() {
@@ -403,7 +405,8 @@ fn zonk_ty(infer: &InferenceTable, ctx: &TyCtx, ty: Ty) -> Ty {
         | TyKind::Float(_)
         | TyKind::Char
         | TyKind::String
-        | TyKind::Error
+        | TyKind::Error(_)
+        | TyKind::Unknown
         | TyKind::Infer(_)
         | TyKind::Param(_)
         | TyKind::Bound(_, _)
