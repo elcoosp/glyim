@@ -69,11 +69,15 @@ fn main_body(callee: FnDefId) -> Arc<Body> {
 /// The measured corpus: `count` leaves (owners 1..=count) plus a `main`
 /// (owner 0) calling the first leaf — the multi-function shape the assembly
 /// seam exists for.
-fn measured_bodies(count: u32) -> Vec<(String, Arc<Body>)> {
-    let mut bodies = vec![("main".to_string(), main_body(FnDefId::from_usize(1)))];
+fn measured_bodies(count: u32) -> Vec<glyim_codegen::CodegenItem> {
+    let label = |name: &str| glyim_type::Symbol::extern_fn(name);
+    let mut bodies = vec![glyim_codegen::CodegenItem::new(
+        label("main"),
+        main_body(FnDefId::from_usize(1)),
+    )];
     for i in 1..=count {
-        bodies.push((
-            format!("leaf_{i}"),
+        bodies.push(glyim_codegen::CodegenItem::new(
+            label(&format!("leaf_{i}")),
             leaf_body(glyim_core::def_id::DefId::new(
                 glyim_core::CrateId::from_usize(0),
                 glyim_core::def_id::LocalDefId::from_usize(i as usize),
