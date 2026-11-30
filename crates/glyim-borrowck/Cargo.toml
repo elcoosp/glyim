@@ -11,6 +11,7 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
+rustc-hash = { workspace = true }
 fixedbitset = { workspace = true }
 glyim-core = { workspace = true }
 glyim-type = { workspace = true }
