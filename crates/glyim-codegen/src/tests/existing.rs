@@ -10,7 +10,7 @@ fn test_ref_succeeds() {
     ));
     let local_idx = LocalIdx::from_usize(1);
     body.locals.push(glyim_mir::LocalDecl {
-        ty: glyim_type::Ty::ERROR,
+        ty: glyim_type::Ty::UNKNOWN,
         mutability: glyim_core::primitives::Mutability::Not,
         source_info: glyim_mir::SourceInfo::new(glyim_span::Span::DUMMY),
     });
@@ -43,7 +43,7 @@ fn test_call_terminator_succeeds() {
     ));
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: glyim_type::Ty::ERROR,
+        ty: glyim_type::Ty::UNKNOWN,
         mutability: glyim_core::primitives::Mutability::Not,
         source_info: SourceInfo::new(glyim_span::Span::DUMMY),
     });
@@ -51,7 +51,7 @@ fn test_call_terminator_succeeds() {
         kind: TerminatorKind::Call {
             func: Operand::Constant(MirConst {
                 kind: MirConstKind::Int(0),
-                ty: glyim_type::Ty::ERROR,
+                ty: glyim_type::Ty::UNKNOWN,
                 span: glyim_span::Span::DUMMY,
             }),
             args: Vec::new(),
@@ -81,7 +81,7 @@ fn test_projection_succeeds() {
     ));
     let local_idx = LocalIdx::from_usize(1);
     body.locals.push(glyim_mir::LocalDecl {
-        ty: glyim_type::Ty::ERROR,
+        ty: glyim_type::Ty::UNKNOWN,
         mutability: glyim_core::primitives::Mutability::Not,
         source_info: glyim_mir::SourceInfo::new(glyim_span::Span::DUMMY),
     });
@@ -96,7 +96,7 @@ fn test_projection_succeeds() {
                 place_with_proj,
                 glyim_mir::Rvalue::Use(Operand::Constant(MirConst {
                     kind: MirConstKind::Int(1),
-                    ty: glyim_type::Ty::ERROR,
+                    ty: glyim_type::Ty::UNKNOWN,
                     span: glyim_span::Span::DUMMY,
                 })),
             ),
