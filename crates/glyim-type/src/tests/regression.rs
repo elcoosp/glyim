@@ -3,7 +3,7 @@
 use glyim_core::def_id::OpaqueTyId;
 use glyim_core::primitives::IntTy;
 
-use super::helpers::with_fresh_ty_ctx;
+use super::helpers::{alloc_error_ty, with_fresh_ty_ctx};
 use crate::*;
 
 // Bug: TyKind::Opaque was missing from the compute_flags match arm,
@@ -27,7 +27,8 @@ fn regression_opaque_with_infer_propagates_has_ty_infer() {
 #[test]
 fn regression_opaque_with_error_propagates_has_error() {
     let (frozen, ty) = with_fresh_ty_ctx(|c| {
-        let substs = c.intern_substitution(vec![GenericArg::Ty(Ty::UNKNOWN)]);
+        let err_tmp_0 = alloc_error_ty(c);
+        let substs = c.intern_substitution(vec![GenericArg::Ty(err_tmp_0)]);
         c.mk_ty(TyKind::Opaque(OpaqueTyId::from_usize(1), substs))
     });
     assert!(
