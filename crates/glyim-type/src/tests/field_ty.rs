@@ -54,7 +54,7 @@ fn field_ty_returns_correct_type_from_adt_def() {
     );
     assert_eq!(
         frozen.field_ty(adt_id, 2),
-        frozen.error_ty(),
+        frozen.unknown_ty(),
         "field 2 should be error (out of bounds)"
     );
 }
@@ -108,7 +108,7 @@ fn field_ty_mut_returns_correct_type_from_adt_def() {
     );
     assert_eq!(
         ctx.field_ty(adt_id, 2),
-        ctx.error_ty(),
+        ctx.unknown_ty(),
         "mut: field 2 should be error"
     );
 }
@@ -144,7 +144,7 @@ fn field_ty_returns_error_for_unknown_adt() {
     let (frozen, adt_id) = with_fresh_ty_ctx(|_| AdtId::from_usize(999));
     assert_eq!(
         frozen.field_ty(adt_id, 0),
-        frozen.error_ty(),
+        frozen.unknown_ty(),
         "unknown ADT should yield error_ty"
     );
 }
