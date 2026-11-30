@@ -236,7 +236,7 @@ fn object_has_no_unresolved_glyim_fn_symbols() {
     let text = String::from_utf8_lossy(&nm.stdout);
 
     // Collect defined (T/t/D/d/B/b) and undefined (U) `__glyim_fn_*` names.
-    let mut defined = std::collections::HashSet::new();
+    let mut defined = rustc_hash::FxHashSet::default();
     let mut undefined = Vec::new();
     for line in text.lines() {
         let mut parts = line.split_whitespace();
