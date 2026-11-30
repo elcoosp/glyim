@@ -62,7 +62,7 @@ pub fn populate_deref_registry(
             &param_map,
             item.span,
         );
-        if matches!(ctx.ty_kind(self_ty), TyKind::Error) {
+        if matches!(ctx.ty_kind(self_ty), TyKind::Error(_) | TyKind::Unknown) {
             continue;
         }
 
@@ -84,7 +84,7 @@ pub fn populate_deref_registry(
                 )
             });
         let target_ty = match target_ty {
-            Some(t) if !matches!(ctx.ty_kind(t), TyKind::Error) => t,
+            Some(t) if !matches!(ctx.ty_kind(t), TyKind::Error(_) | TyKind::Unknown) => t,
             _ => continue,
         };
 
