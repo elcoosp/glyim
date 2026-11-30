@@ -3,7 +3,7 @@ use glyim_core::def_id::TraitDefId;
 use glyim_core::primitives::{Abi, IntTy, Mutability, Safety};
 
 use crate::{
-    FnSig, GenericArg, InferVar, ParamTy, PrintTy, ProjectionTy, Region, TraitRef, Ty, TyCtxMut,
+    FnSig, GenericArg, InferVar, ParamTy, PrintTy, ProjectionTy, Region, TraitRef, TyCtxMut,
     TyKind, TyVar, TypeFlags,
 };
 
