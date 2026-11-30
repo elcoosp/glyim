@@ -12,7 +12,7 @@ fn make_body(op: BinOp) -> Body {
     ));
     let dest_local = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -24,12 +24,12 @@ fn make_body(op: BinOp) -> Body {
                 [
                     Operand::Constant(MirConst {
                         kind: MirConstKind::Int(3),
-                        ty: Ty::ERROR,
+                        ty: Ty::UNKNOWN,
                         span: Span::DUMMY,
                     }),
                     Operand::Constant(MirConst {
                         kind: MirConstKind::Int(5),
-                        ty: Ty::ERROR,
+                        ty: Ty::UNKNOWN,
                         span: Span::DUMMY,
                     }),
                 ],
