@@ -31,7 +31,7 @@ fn display_unit() {
 #[test]
 fn display_error() {
     let ctx = test_frozen_ty_ctx();
-    let printed = format!("{}", PrintTy::new(Ty::ERROR, &ctx));
+    let printed = format!("{}", PrintTy::new(Ty::UNKNOWN, &ctx));
     assert_eq!(printed, "<error>");
 }
 
