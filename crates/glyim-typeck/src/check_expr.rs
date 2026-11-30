@@ -1,7 +1,7 @@
 //! Expression checking logic for `FnCtxt`.
 
 use rustc_hash::FxHashMap;
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 /// T183-PATCHED [TCK-31]: debug flags read once from env and cached. The
 /// previous per-call `std::env::var("GLYIM_DBG_...")` in the method-
@@ -33,7 +33,7 @@ use glyim_core::primitives::*;
 // level that an error was reported, so a downstream phase cannot
 // silently treat a `Ty::ERROR` sentinel as "no error yet". This is the
 // seam M3.4 will tighten into `Ty::Error(ErrorGuaranteed)`.
-use glyim_diag::{ErrorGuaranteed, GlyimDiagnostic, emit_diag};
+use glyim_diag::{ErrorGuaranteed, GlyimDiagnostic, emit_diag, emit_error_diag};
 use glyim_hir::*;
 use glyim_span::Span;
 use glyim_type::display::PrintTy;
@@ -87,7 +87,7 @@ pub(crate) enum MethodDispatch {
 /// union of its sub-patterns; a `Struct` variant pattern covers exactly its
 /// `variant_idx`. Other pattern kinds (literal/range/tuple/slice) do not cover
 /// enum variants.
-fn collect_covered_variants(pat: &thir::Pattern, out: &mut HashSet<u32>, has_wildcard: &mut bool) {
+fn collect_covered_variants(pat: &thir::Pattern, out: &mut FxHashSet<u32>, has_wildcard: &mut bool) {
     match &pat.kind {
         thir::PatternKind::Wild => *has_wildcard = true,
         thir::PatternKind::Binding { subpattern, .. } => {
@@ -231,14 +231,13 @@ impl FnCtxt<'_> {
                             // this into `Ty::Error(ErrorGuaranteed)`.
                             // CT-2 M3.4: the token minted by the emitted
                             // diagnostic rides in the returned type.
-                            let token = emit_diag(
+                            let token = emit_error_diag(
                                 self.diagnostics,
                                 GlyimDiagnostic::type_error(
                                     span,
                                     "cannot apply unary negation to non-numeric type",
                                 ),
-                            )
-                            .expect("an error-severity diagnostic mints a token");
+                            );
                             self.error_ty_from(token)
                         }
                     }
@@ -1041,7 +1040,7 @@ impl FnCtxt<'_> {
                 if let TyKind::Adt(adt_id, _) = self.ctx.ty_kind(scrut_ty) {
                     if let Some(adt) = self.ctx.adt_def(*adt_id) {
                         if adt.kind == AdtKind::Enum {
-                            let mut covered: HashSet<u32> = HashSet::new();
+                            let mut covered: FxHashSet<u32> = FxHashSet::default();
                             let mut has_wildcard = false;
                             for arm in &thir_arms {
                                 collect_covered_variants(&arm.pat, &mut covered, &mut has_wildcard);
@@ -1342,17 +1341,13 @@ impl FnCtxt<'_> {
                         );
                     }
                     // CT-2 M3.4: emit + carry the minted token.
-                    let token = emit_diag(
-                        &mut *self.diagnostics,
-                        GlyimDiagnostic::type_error(
+                    let token = emit_error_diag(&mut *self.diagnostics, GlyimDiagnostic::type_error(
                             span,
                             format!(
                                 "no impl of trait method `{}` found for receiver type",
                                 self.ctx.name_str(method_name)
                             ),
-                        ),
-                    )
-                    .expect("an error-severity diagnostic mints a token");
+                        ),);
                     return (thir::Expr::err(span), self.error_ty_from(token));
                 }
 
@@ -1667,11 +1662,7 @@ impl FnCtxt<'_> {
                     (carried, func_ty)
                 } else {
                     // CT-2 M3.4: emit + carry the minted token.
-                    let token = emit_diag(
-                        &mut *self.diagnostics,
-                        GlyimDiagnostic::type_error(span, "call to non-function type"),
-                    )
-                    .expect("an error-severity diagnostic mints a token");
+                    let token = emit_error_diag(&mut *self.diagnostics, GlyimDiagnostic::type_error(span, "call to non-function type"),);
                     (self.error_ty_from(token), func_ty)
                 };
 
@@ -2564,14 +2555,13 @@ impl FnCtxt<'_> {
                                 // proof — the caller builds the error type
                                 // from it instead of fabricating a tokenless
                                 // sentinel.
-                                let token = emit_diag(
+                                let token = emit_error_diag(
                                     diagnostics,
                                     GlyimDiagnostic::type_error(
                                         span,
                                         "indexing operation requires array, slice, Vec, or str type",
                                     ),
-                                )
-                                .expect("an error-severity diagnostic mints a token");
+                                );
                                 Err(token)
                             }
                         }
@@ -2580,14 +2570,13 @@ impl FnCtxt<'_> {
                         _ => {
                             // CT-2 M3.4: second emit site in this match —
                             // mint and return the proof token.
-                            let token = emit_diag(
+                            let token = emit_error_diag(
                                 diagnostics,
                                 GlyimDiagnostic::type_error(
                                     span,
                                     "indexing operation requires array, slice, Vec, or str type",
                                 ),
-                            )
-                            .expect("an error-severity diagnostic mints a token");
+                            );
                             Err(token)
                         }
                     }
@@ -2760,29 +2749,21 @@ impl FnCtxt<'_> {
                             v.fields.iter().map(|f| (f.name, f.ty)).collect()
                         } else {
                             // CT-2 M3.4: emit + carry the minted token.
-                            let token = emit_diag(
-                                &mut *self.diagnostics,
-                                GlyimDiagnostic::type_error(
+                            let token = emit_error_diag(&mut *self.diagnostics, GlyimDiagnostic::type_error(
                                     span,
                                     "unknown variant in variant constructor",
-                                ),
-                            )
-                            .expect("an error-severity diagnostic mints a token");
+                                ),);
                             return (thir::Expr::err(span), self.error_ty_from(token));
                         }
                     } else {
-                        let token = emit_diag(
-                            &mut *self.diagnostics,
-                            GlyimDiagnostic::type_error(span, "unknown ADT in variant constructor"),
-                        )
-                        .expect("an error-severity diagnostic mints a token");
+                        let token = emit_error_diag(&mut *self.diagnostics, GlyimDiagnostic::type_error(span, "unknown ADT in variant constructor"),);
                         return (thir::Expr::err(span), self.error_ty_from(token));
                     };
 
                     let substs = self.ctx.intern_substitution(vec![]);
                     let struct_ty = self.ctx.mk_ty(TyKind::Adt(adt_id, substs));
 
-                    let mut provided_fields = std::collections::HashSet::new();
+                    let mut provided_fields = rustc_hash::FxHashSet::default();
                     let mut thir_fields = Vec::with_capacity(fields.len());
 
                     for &(field_name, field_expr_id) in fields {
@@ -2793,17 +2774,13 @@ impl FnCtxt<'_> {
                             self.substitute_type(*ty, substs, span)
                         } else {
                             // CT-2 M3.4: emit + carry the minted token.
-                            let token = emit_diag(
-                                &mut *self.diagnostics,
-                                GlyimDiagnostic::type_error(
+                            let token = emit_error_diag(&mut *self.diagnostics, GlyimDiagnostic::type_error(
                                     span,
                                     format!(
                                         "no field `{}` on variant",
                                         self.ctx.name_str(field_name)
                                     ),
-                                ),
-                            )
-                            .expect("an error-severity diagnostic mints a token");
+                                ),);
                             self.error_ty_from(token)
                         };
                         let (field_expr, field_ty) = self.check_expr(field_expr_id);
@@ -2868,11 +2845,7 @@ impl FnCtxt<'_> {
                         (*adt_id, *substs)
                     } else {
                         // CT-2 M3.4: emit + carry the minted token.
-                        let token = emit_diag(
-                            &mut *self.diagnostics,
-                            GlyimDiagnostic::type_error(span, "struct literal requires ADT type"),
-                        )
-                        .expect("an error-severity diagnostic mints a token");
+                        let token = emit_error_diag(&mut *self.diagnostics, GlyimDiagnostic::type_error(span, "struct literal requires ADT type"),);
                         return (thir::Expr::err(span), self.error_ty_from(token));
                     };
 
@@ -2880,18 +2853,14 @@ impl FnCtxt<'_> {
                     def
                 } else {
                     // CT-2 M3.4: emit + carry the minted token.
-                    let token = emit_diag(
-                        &mut *self.diagnostics,
-                        GlyimDiagnostic::type_error(span, "unknown ADT in struct literal"),
-                    )
-                    .expect("an error-severity diagnostic mints a token");
+                    let token = emit_error_diag(&mut *self.diagnostics, GlyimDiagnostic::type_error(span, "unknown ADT in struct literal"),);
                     return (thir::Expr::err(span), self.error_ty_from(token));
                 };
 
                 let field_infos: Vec<(Name, Ty)> =
                     adt_def.fields.iter().map(|f| (f.name, f.ty)).collect();
 
-                let mut provided_fields = std::collections::HashSet::new();
+                let mut provided_fields = rustc_hash::FxHashSet::default();
                 let mut thir_fields = Vec::with_capacity(fields.len());
 
                 for &(field_name, field_expr_id) in fields {
@@ -2902,17 +2871,13 @@ impl FnCtxt<'_> {
                             self.substitute_type(*ty, substs, span)
                         } else {
                             // CT-2 M3.4: emit + carry the minted token.
-                            let token = emit_diag(
-                                &mut *self.diagnostics,
-                                GlyimDiagnostic::type_error(
+                            let token = emit_error_diag(&mut *self.diagnostics, GlyimDiagnostic::type_error(
                                     span,
                                     format!(
                                         "no field `{}` on struct",
                                         self.ctx.name_str(field_name)
                                     ),
-                                ),
-                            )
-                            .expect("an error-severity diagnostic mints a token");
+                                ),);
                             self.error_ty_from(token)
                         };
 
@@ -3071,7 +3036,7 @@ impl FnCtxt<'_> {
                 //    A `move` closure takes every capture *by value*: the
                 //    captured variable is moved into the closure environment
                 //    rather than referenced. (§2.2)
-                let mut seen = std::collections::HashSet::new();
+                let mut seen = rustc_hash::FxHashSet::default();
                 let mut captures = Vec::new();
                 for (id, ty, is_mut) in self.capture_log.drain(log_start..) {
                     if id.to_raw() >= boundary.to_raw() {
@@ -3294,11 +3259,7 @@ impl FnCtxt<'_> {
 
             Expr::Missing => {
                 // CT-2 M3.4: emit + carry the minted token.
-                let token = emit_diag(
-                    &mut *self.diagnostics,
-                    GlyimDiagnostic::type_error(span, "encountered missing expression"),
-                )
-                .expect("an error-severity diagnostic mints a token");
+                let token = emit_error_diag(&mut *self.diagnostics, GlyimDiagnostic::type_error(span, "encountered missing expression"),);
                 (thir::Expr::err(span), self.error_ty_from(token))
             }
 
@@ -3323,14 +3284,10 @@ impl FnCtxt<'_> {
             // than panicking on the uncovered pattern.
             Expr::Await { .. } => {
                 // CT-2 M3.4: emit + carry the minted token.
-                let token = emit_diag(
-                    &mut *self.diagnostics,
-                    GlyimDiagnostic::type_error(
+                let token = emit_error_diag(&mut *self.diagnostics, GlyimDiagnostic::type_error(
                         span,
                         "`await` reached type-checking without desugaring".to_string(),
-                    ),
-                )
-                .expect("an error-severity diagnostic mints a token");
+                    ),);
                 (thir::Expr::err(span), self.error_ty_from(token))
             }
             Expr::Try { expr: operand } => {
@@ -4122,7 +4079,7 @@ impl FnCtxt<'_> {
         // on a builtin method errors out, poisoning its whole call chain.
         let mut missing: Vec<u32> = Vec::new();
         {
-            let mut seen: std::collections::HashSet<u32> = std::collections::HashSet::new();
+            let mut seen: rustc_hash::FxHashSet<u32> = rustc_hash::FxHashSet::default();
             let mut stack: Vec<Ty> = vec![sig.output];
             while let Some(t) = stack.pop() {
                 match self.ctx.ty_kind(t) {
@@ -5339,11 +5296,7 @@ impl FnCtxt<'_> {
             def
         } else {
             // CT-2 M3.4: emit + carry the minted token.
-            let token = emit_diag(
-                &mut *self.diagnostics,
-                GlyimDiagnostic::type_error(span, "unknown ADT in field lookup"),
-            )
-            .expect("an error-severity diagnostic mints a token");
+            let token = emit_error_diag(&mut *self.diagnostics, GlyimDiagnostic::type_error(span, "unknown ADT in field lookup"),);
             return self.error_ty_from(token);
         };
         // Clone the field type so the `adt_def` borrow ends before the
@@ -5357,14 +5310,10 @@ impl FnCtxt<'_> {
             self.substitute_type(field_ty, substs, span)
         } else {
             // CT-2 M3.4: emit + carry the minted token.
-            let token = emit_diag(
-                &mut *self.diagnostics,
-                GlyimDiagnostic::type_error(
+            let token = emit_error_diag(&mut *self.diagnostics, GlyimDiagnostic::type_error(
                     span,
                     format!("no field `{}` on type", self.ctx.name_str(field_name)),
-                ),
-            )
-            .expect("an error-severity diagnostic mints a token");
+                ),);
             self.error_ty_from(token)
         }
     }
@@ -5513,15 +5462,14 @@ impl FnCtxt<'_> {
         // 4. The stage hand-off (see the arm comment): GSX values compile in
         //    the `glyim-gsx` stage, which this driver does not run.
         // CT-2 M3.4: emit + carry the minted token.
-        let token = emit_diag(
+        let token = emit_error_diag(
             &mut *self.diagnostics,
             GlyimDiagnostic::type_error(
                 span,
                 "GSX view expressions are compiled by the `glyim-gsx` pipeline stage \
                  (GSX-in-Glyim §4.1); this driver does not run the stage yet",
             ),
-        )
-        .expect("an error-severity diagnostic mints a token");
+        );
         (thir::Expr::err(span), self.error_ty_from(token))
     }
 }
