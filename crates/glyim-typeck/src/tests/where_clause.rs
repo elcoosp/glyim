@@ -50,9 +50,9 @@ fn build_def_map_with_names(
         modules,
         krate,
         interner: interner.clone(),
-        variant_map: std::collections::HashMap::new(),
+        variant_map: rustc_hash::FxHashMap::default(),
         max_local_def_id: 0,
-        def_to_module: std::collections::HashMap::new(),
+        def_to_module: rustc_hash::FxHashMap::default(),
     }
 }
 
@@ -76,7 +76,7 @@ fn build_simple_hir(
         exprs.push(e);
     }
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: exprs.clone(),
         pats: IndexVec::new(),
@@ -466,9 +466,9 @@ fn build_def_map_with_nested_trait(
         modules,
         krate,
         interner: interner.clone(),
-        variant_map: std::collections::HashMap::new(),
+        variant_map: rustc_hash::FxHashMap::default(),
         max_local_def_id: 0,
-        def_to_module: std::collections::HashMap::new(),
+        def_to_module: rustc_hash::FxHashMap::default(),
     }
 }
 
