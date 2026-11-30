@@ -25,6 +25,24 @@ path = "../crates/glyim-pipeline"
 [dependencies.glyim-db]
 path = "../crates/glyim-db"
 
+# M4.6 structured targets: the smith generator (profile/seed programs), the
+# M4.6 MIR property driver (generator + optimizer + interpreter chain), and
+# the type/mir/core faces the MIR driver needs.
+[dependencies.glyim-smith]
+path = "../crates/glyim-smith"
+
+[dependencies.glyim-test]
+path = "../crates/glyim-test"
+
+[dependencies.glyim-core]
+path = "../crates/glyim-core"
+
+[dependencies.glyim-type]
+path = "../crates/glyim-type"
+
+[dependencies.glyim-mir]
+path = "../crates/glyim-mir"
+
 # Prevent this workspace from participating in the parent workspace.
 [workspace]
 
@@ -38,6 +56,27 @@ bench = false
 [[bin]]
 name = "fuzz_compile"
 path = "fuzz_targets/fuzz_compile.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_parse_tokens"
+path = "fuzz_targets/fuzz_parse_tokens.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_mir_passes"
+path = "fuzz_targets/fuzz_mir_passes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_compile_smith"
+path = "fuzz_targets/fuzz_compile_smith.rs"
 test = false
 doc = false
 bench = false
