@@ -15,7 +15,7 @@ use glyim_core::def_id::{
 };
 use glyim_core::interner::{Interner, Name};
 use glyim_core::primitives::Mutability;
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 /// `TyCtx`.
 pub struct TyCtx {
@@ -28,62 +28,62 @@ pub struct TyCtx {
     pub(crate) resolver: Interner,
     pub(crate) auto_trait_registry: AutoTraitRegistry,
     pub(crate) deref_registry: crate::deref::DerefRegistry,
-    pub(crate) adt_reprs: HashMap<AdtId, AdtRepr>,
+    pub(crate) adt_reprs: FxHashMap<AdtId, AdtRepr>,
     /// Concrete hidden types for opaque types (`impl Trait` / `type X = impl
     /// Trait`). Populated at the opaque type's defining use (by typeck) so that
     /// auto-trait computation (§7.2) can recurse into the underlying type
     /// instead of assuming zero auto traits.
-    pub(crate) opaque_hidden: HashMap<OpaqueTyId, Ty>,
-    pub(crate) interior_mutable_adt_ids: HashSet<AdtId>,
+    pub(crate) opaque_hidden: FxHashMap<OpaqueTyId, Ty>,
+    pub(crate) interior_mutable_adt_ids: FxHashSet<AdtId>,
     /// `Struct`.
-    pub adt_defs: HashMap<AdtId, AdtDef>,
+    pub adt_defs: FxHashMap<AdtId, AdtDef>,
     /// Maps an ADT's (HIR-interned) name to its `AdtId`. Populated by
     /// `register_adt_with_name` during typeck so ADT type resolution by name
     /// works on the frozen context too.
-    pub(crate) adt_by_name: HashMap<Name, AdtId>,
-    pub(crate) trait_defs: HashMap<glyim_core::def_id::TraitDefId, crate::TraitDef>,
+    pub(crate) adt_by_name: FxHashMap<Name, AdtId>,
+    pub(crate) trait_defs: FxHashMap<glyim_core::def_id::TraitDefId, crate::TraitDef>,
     /// Maps a trait's (interned) name to its `TraitDefId` (mirror of the
     /// `TyCtxMut::trait_by_name` table, carried into the frozen context so
     /// lowering/codegen passes holding only a `&TyCtx` can resolve builtin
     /// trait names). Populated by `freeze` from the `TyCtxMut` table.
-    pub trait_by_name: HashMap<Name, glyim_core::def_id::TraitDefId>,
-    pub(crate) variant_types: HashMap<AdtId, Vec<Ty>>,
-    pub(crate) fn_sigs: HashMap<FnDefId, FnSig>,
+    pub trait_by_name: FxHashMap<Name, glyim_core::def_id::TraitDefId>,
+    pub(crate) variant_types: FxHashMap<AdtId, Vec<Ty>>,
+    pub(crate) fn_sigs: FxHashMap<FnDefId, FnSig>,
     /// Reverse index from builtin method `FnDefId` to (`AdtId`, Name).
-    pub(crate) builtin_fn_index: HashMap<FnDefId, (AdtId, Name)>,
+    pub(crate) builtin_fn_index: FxHashMap<FnDefId, (AdtId, Name)>,
     /// Inherent impl methods: `(AdtId, Name) -> FnDefId`. Populated from
     /// `TyCtxMut::inherent_method_fns` at freeze time.
-    pub(crate) inherent_method_fns: HashMap<(AdtId, Name), FnDefId>,
+    pub(crate) inherent_method_fns: FxHashMap<(AdtId, Name), FnDefId>,
     /// Name-keyed mirror of `inherent_method_fns`.
-    pub(crate) inherent_methods_by_name: HashMap<(Name, Name), FnDefId>,
+    pub(crate) inherent_methods_by_name: FxHashMap<(Name, Name), FnDefId>,
     /// name (e.g. `glyim_stdout_write`). Codegen uses this to declare and
     /// call the C symbol directly rather than emitting `__glyim_fn_{id}`.
-    pub(crate) extern_fns: HashMap<FnDefId, String>,
-    pub(crate) const_fns: HashMap<FnDefId, String>,
-    pub(crate) const_tys: HashMap<ConstDefId, Ty>,
+    pub(crate) extern_fns: FxHashMap<FnDefId, String>,
+    pub(crate) const_fns: FxHashMap<FnDefId, String>,
+    pub(crate) const_tys: FxHashMap<ConstDefId, Ty>,
     /// Value types of `static` items, keyed by their def id. Populated
     /// by typeck when checking the static; consumed by `check_path` so
     /// that a bare static path resolves to `thir::ExprKind::StaticRef`
     /// with the right type.
-    pub(crate) static_tys: HashMap<StaticDefId, Ty>,
+    pub(crate) static_tys: FxHashMap<StaticDefId, Ty>,
     /// Mutability of each static item. Consumed by `StaticRef` lowering
     /// so codegen can emit a mutable global for `static mut`.
-    pub(crate) static_is_mut: HashMap<StaticDefId, bool>,
-    pub(crate) closure_sigs: HashMap<ClosureId, FnSig>,
+    pub(crate) static_is_mut: FxHashMap<StaticDefId, bool>,
+    pub(crate) closure_sigs: FxHashMap<ClosureId, FnSig>,
     /// `ClosureId` → synthetic `AdtId` for the closure's captured environment
     /// (populated by `TyCtxMut::register_closure`). Lets the debug-info pass
     /// recover per-capture member types from a `TyKind::Closure`.
-    pub(crate) closure_adt_map: HashMap<ClosureId, AdtId>,
+    pub(crate) closure_adt_map: FxHashMap<ClosureId, AdtId>,
     /// Concrete associated-type projection table (see `TyCtxMut::impl_assoc_types`).
-    pub(crate) impl_assoc_types: HashMap<(Ty, glyim_core::def_id::TraitDefId), Vec<(Name, Ty)>>,
-    pub(crate) body_tys: HashMap<LocalDefId, Ty>,
+    pub(crate) impl_assoc_types: FxHashMap<(Ty, glyim_core::def_id::TraitDefId), Vec<(Name, Ty)>>,
+    pub(crate) body_tys: FxHashMap<LocalDefId, Ty>,
     pub(crate) lang_items: LangItems,
     /// `AdtId`s that have an explicit `Drop` impl (or are owning builtins such as
     /// `String`/`Vec`/`Box`). Consulted by `needs_drop` so that a type whose
     /// *fields* are all primitives (e.g. `String` backed by a raw pointer) is
     /// still correctly reported as needing drop glue. Populated via
     /// `TyCtxMut::mark_has_drop`.
-    pub(crate) drop_impls: HashSet<AdtId>,
+    pub(crate) drop_impls: FxHashSet<AdtId>,
     /// Concrete trait-method dispatch table, populated during typeck from
     /// `impl Trait for Type` items: maps `(trait_def_id, Self-AdtId)` to the
     /// method name → `FnDefId` of that impl's method. Lets monomorphization
@@ -91,7 +91,7 @@ pub struct TyCtx {
     /// (`f.poll()` where `f: F: Future`) once the receiver's concrete type is
     /// known, without re-scanning the HIR.
     pub(crate) impl_method_fns:
-        HashMap<(glyim_core::def_id::TraitDefId, Ty), HashMap<Name, FnDefId>>,
+        FxHashMap<(glyim_core::def_id::TraitDefId, Ty), FxHashMap<Name, FnDefId>>,
 }
 
 impl TyCtx {
@@ -846,11 +846,11 @@ impl TyCtx {
     /// the prior `glyim-lower` behaviour and is the safer default.
     #[must_use]
     pub fn needs_drop(&self, ty: Ty) -> bool {
-        let mut visited = HashSet::new();
+        let mut visited = FxHashSet::default();
         self.needs_drop_rec(ty, &mut visited)
     }
 
-    fn needs_drop_rec(&self, ty: Ty, visited: &mut HashSet<Ty>) -> bool {
+    fn needs_drop_rec(&self, ty: Ty, visited: &mut FxHashSet<Ty>) -> bool {
         if self.is_copy(ty) {
             return false;
         }
