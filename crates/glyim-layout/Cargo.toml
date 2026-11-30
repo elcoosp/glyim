@@ -15,6 +15,10 @@ rustc-hash = { workspace = true }
 glyim-core = { workspace = true }
 glyim-type = { workspace = true }
 
+[[bench]]
+name = "brute_force_layout"
+harness = false
+
 [dev-dependencies]
 rand = "0.10"
 glyim-test = { workspace = true }
