@@ -19,8 +19,8 @@ fn assembled_stdlib_compiles() {
     match compile_file_to_mir(&mut db, &path, 2) {
         Ok(_) => {}
         Err(diags) => {
-            let mut counts: std::collections::HashMap<String, usize> =
-                std::collections::HashMap::new();
+            let mut counts: rustc_hash::FxHashMap<String, usize> =
+                rustc_hash::FxHashMap::default();
             // Precompute module content-start offsets: each `pub mod X {` then
             // content begins after the `{`.
             let mut mods: Vec<(usize, &str)> = Vec::new();
