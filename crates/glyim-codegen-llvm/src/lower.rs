@@ -746,7 +746,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                                 glyim_type::GenericArg::Ty(t) => Some(*t),
                                 _ => None,
                             })
-                            .unwrap_or(Ty::ERROR);
+                            .unwrap_or(Ty::UNKNOWN);
                         let i8_ptr_ty = self.context.ptr_type(AddressSpace::default());
                         let i64_ty = self.llvm_int_type(64);
                         let base = self
@@ -1069,14 +1069,14 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                                         None
                                     }
                                 })
-                                .unwrap_or(Ty::ERROR)
+                                .unwrap_or(Ty::UNKNOWN)
                         }
                         // CLOSURE FIELDS: a closure's field types are not
                         // reachable through `TyKind::Adt` (the closure's
                         // `{fn_ptr, captures...}` shape is registered in
                         // `closure_adt_map`, not as a first-class ADT id).
                         // `place_ptr` on a closure-field projection used to
-                        // fall through to `Ty::ERROR` and log "field type
+                        // fall through to `Ty::UNKNOWN` and log "field type
                         // unresolved for current_ty=Closure(...)", which made
                         // the closure-call arm read captures through a null
                         // pointer. Dispatch through `TyCtx::closure_adt` (the
@@ -1116,10 +1116,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                                                 .fields
                                                 .as_slice()
                                                 .get(capture_idx)
-                                                .map_or(Ty::ERROR, |f| f.ty),
-                                            None => Ty::ERROR,
+                                                .map_or(Ty::UNKNOWN, |f| f.ty),
+                                            None => Ty::UNKNOWN,
                                         },
-                                        None => Ty::ERROR,
+                                        None => Ty::UNKNOWN,
                                     }
                                 }
                             }
@@ -1171,16 +1171,16 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                                 self.ty_ctx.field_ty(*adt_id, field_idx)
                             }
                         }
-                        _ => Ty::ERROR,
+                        _ => Ty::UNKNOWN,
                     };
-                    if field_ty == Ty::ERROR {
+                    if self.ty_ctx.is_unresolved(field_ty) {
                         tracing::error!(
                             "place_ptr: field type unresolved for current_ty={:?} idx={:?}",
                             self.ty_ctx.ty_kind(current_ty),
                             idx
                         );
                     }
-                    if field_ty != Ty::ERROR {
+                    if !self.ty_ctx.is_unresolved(field_ty) {
                         let _field_llvm_ty = self.llvm_type_for_ty(field_ty)?;
                         let field_ptr_ty = self.context.ptr_type(inkwell::AddressSpace::default());
                         ptr = self
@@ -1232,7 +1232,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                                 glyim_type::GenericArg::Ty(t) => Some(*t),
                                 _ => None,
                             })
-                            .unwrap_or(Ty::ERROR);
+                            .unwrap_or(Ty::UNKNOWN);
                         let i8_ptr_ty = self.context.ptr_type(AddressSpace::default());
                         let zero_i64 = i64_ty.const_zero();
                         let word0_ptr = unsafe {
@@ -3409,9 +3409,9 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 let ty = self.operand_ty(operand);
                 let inner_ty = match self.ty_ctx.ty_kind(ty) {
                     TyKind::Ref(_, inner, _) | TyKind::RawPtr(inner, _) => *inner,
-                    _ => Ty::ERROR,
+                    _ => Ty::UNKNOWN,
                 };
-                if val.is_pointer_value() && inner_ty != Ty::ERROR {
+                if val.is_pointer_value() && !self.ty_ctx.is_unresolved(inner_ty) {
                     let llvm_ty = self.llvm_type_for_ty(inner_ty)?;
                     self.builder
                         .build_load(llvm_ty, val.into_pointer_value(), "deref_load")
@@ -3917,12 +3917,12 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 let target_bb = *self.bb_map.get(target).unwrap();
                 let cleanup_bb = cleanup.map(|c| *self.bb_map.get(&c).unwrap());
                 // A `Drop` on a place whose *base local* is `()` or
-                // `Ty::ERROR` is spurious. Check the base local's declared
+                // `Ty::UNKNOWN` is spurious. Check the base local's declared
                 // type directly (before `place_ty`, which would log
                 // `Field projection on non-tuple/ADT type` for e.g.
                 // `_0.Field(0)` when `_0: ()`), so the skip is silent.
                 let base_local_ty = self.body.locals[place.local].ty;
-                if base_local_ty == Ty::ERROR || base_local_ty == Ty::UNIT {
+                if self.ty_ctx.is_unresolved(base_local_ty) || base_local_ty == Ty::UNIT {
                     self.builder
                         .build_unconditional_branch(target_bb)
                         .map_err(|e| {
@@ -3933,7 +3933,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     return Ok(());
                 }
                 let ty = self.place_ty(place);
-                if ty == Ty::ERROR || ty == Ty::UNIT {
+                if self.ty_ctx.is_unresolved(ty) || ty == Ty::UNIT {
                     self.builder
                         .build_unconditional_branch(target_bb)
                         .map_err(|e| {
@@ -6768,7 +6768,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         Some(t)
                             if !matches!(
                                 self.ty_ctx.ty_kind(t),
-                                TyKind::Error | TyKind::Infer(_) | TyKind::Param(_)
+                                TyKind::Error(_) | TyKind::Unknown | TyKind::Infer(_) | TyKind::Param(_)
                             ) =>
                         {
                             Some(t)
@@ -8979,7 +8979,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                             .into_iter()
                             .map(|x| match x {
                                 Some(t) => GenericArg::Ty(t),
-                                None => GenericArg::Ty(Ty::ERROR),
+                                None => GenericArg::Ty(Ty::UNKNOWN),
                             })
                             .collect();
                         sig = Self::concretize_fn_sig(&sig, &map_args, self.ty_ctx);
