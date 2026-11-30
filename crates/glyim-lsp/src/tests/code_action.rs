@@ -23,7 +23,7 @@ fn setup_analysis(content: &str) -> (AnalysisDatabase, Uri) {
 
 #[test]
 fn test_remove_unused_import_code_action() {
-    let content = r"use std::collections::HashMap;
+    let content = r"use rustc_hash::FxHashMap;
 fn main() {
     let x = 42;
 }";
@@ -42,5 +42,5 @@ fn main() {
     let actions = actions.unwrap();
     assert_ne!(actions, [] as [lsp_types::CodeActionOrCommand; 0]);
     let action_str = format!("{actions:?}");
-    assert!(action_str.contains("Remove unused import: HashMap"));
+    assert!(action_str.contains("Remove unused import: FxHashMap"));
 }
