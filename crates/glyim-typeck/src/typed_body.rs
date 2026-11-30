@@ -150,10 +150,9 @@ pub(crate) fn find_first_unresolved(ctx: &TyCtx, ty: Ty) -> Option<Ty> {
     let kind = ctx.ty_kind(ty);
     match kind {
         TyKind::Infer(_) => return Some(ty),
-        TyKind::Error => return Some(ty),
-        // `Ty::ERROR` is the sentinel handle; some consumers mint it without
-        // registering a `TyKind::Error` entry, so compare the handle too.
-        _ if ty == Ty::ERROR => return Some(ty),
+        // CT-2 M3.4: both successor kinds of the old sentinel are
+        // "already failing" — the token rides with the handle.
+        TyKind::Error(_) | TyKind::Unknown => return Some(ty),
         _ => {}
     }
     match kind {
