@@ -3,7 +3,8 @@
 use crate::visitor::{LocalReadChecker, successor_blocks, walk_rvalue_reads};
 use fixedbitset::FixedBitSet as BitSet;
 use glyim_mir::{BasicBlockIdx, Body, LocalIdx, StatementKind};
-use std::collections::{HashSet, VecDeque};
+use rustc_hash::{FxHashSet};
+use std::collections::{VecDeque};
 
 pub struct ReservationAnalysis {
     per_block: Vec<BitSet>,
@@ -32,7 +33,7 @@ impl ReservationAnalysis {
         let mut exit_reserved: Vec<bool> = vec![false; num_blocks];
 
         let mut worklist: VecDeque<BasicBlockIdx> = VecDeque::new();
-        let mut in_worklist: HashSet<BasicBlockIdx> = HashSet::new();
+        let mut in_worklist: FxHashSet<BasicBlockIdx> = FxHashSet::default();
 
         let mut enqueue = |block: BasicBlockIdx| {
             if !in_worklist.contains(&block) {
