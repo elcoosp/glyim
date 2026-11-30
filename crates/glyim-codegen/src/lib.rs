@@ -12,12 +12,45 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::sync::Arc;
 
+/// One emit-ready monomorphized body paired with the linker symbol it is
+/// defined under (plan §6 M5.3: "backends consume `Vec<CodegenItem>`").
+///
+/// The symbol is a [`glyim_type::Symbol`] minted by the single mangler —
+/// the type-carried replacement for the former `(String, Arc<Body>)`
+/// backend input, so a definition and the call sites that resolve it
+/// cannot disagree about the spelling.
+#[derive(Clone, Debug)]
+pub struct CodegenItem {
+    symbol: glyim_type::Symbol,
+    body: Arc<Body>,
+}
+
+impl CodegenItem {
+    /// Pair a mangler-minted symbol with the monomorphized body it names.
+    #[must_use]
+    pub fn new(symbol: glyim_type::Symbol, body: Arc<Body>) -> Self {
+        Self { symbol, body }
+    }
+
+    /// The linker-visible symbol this body is defined under.
+    #[must_use]
+    pub fn symbol(&self) -> &glyim_type::Symbol {
+        &self.symbol
+    }
+
+    /// The monomorphized body.
+    #[must_use]
+    pub fn body(&self) -> &Arc<Body> {
+        &self.body
+    }
+}
+
 /// `CodegenBackend`.
 pub trait CodegenBackend {
     /// name.
     fn name(&self) -> &'static str;
     /// generate.
-    fn generate(&self, bodies: &[(String, Arc<Body>)], output: &Path) -> CompResult<()>;
+    fn generate(&self, items: &[CodegenItem], output: &Path) -> CompResult<()>;
     /// `generate_function`.
     fn generate_function(&self, body: &Arc<Body>) -> CompResult<Vec<u8>>;
 }
@@ -641,9 +674,10 @@ impl CodegenBackend for BytecodeBackend {
         "bytecode"
     }
 
-    fn generate(&self, bodies: &[(String, Arc<Body>)], output: &Path) -> CompResult<()> {
+    fn generate(&self, items: &[CodegenItem], output: &Path) -> CompResult<()> {
         let mut module_bytes: Vec<u8> = Vec::new();
-        for (_symbol, body) in bodies {
+        for item in items {
+            let body = item.body();
             let fn_bytes = self.generate_function(body)?;
             module_bytes.extend_from_slice(&fn_bytes);
         }
@@ -699,7 +733,7 @@ impl BytecodeBackend {
     ///   instantiations) cannot be mapped back to the one emitted body
     ///   without a substitution-aware body identity this emitter does not
     ///   carry.
-    pub fn generate_module_image(&self, bodies: &[(String, Arc<Body>)]) -> CompResult<Vec<u8>> {
+    pub fn generate_module_image(&self, items: &[CodegenItem]) -> CompResult<Vec<u8>> {
         if self.opt_level != OptLevel::O0 {
             return Err(vec![GlyimDiagnostic::internal_error(
                 "module image assembly requires OptLevel::O0: block-offset \
@@ -707,7 +741,7 @@ impl BytecodeBackend {
                  jump targets would be wrong at higher levels",
             )]);
         }
-        if bodies.is_empty() {
+        if items.is_empty() {
             return Err(vec![GlyimDiagnostic::internal_error(
                 "module image assembly requires at least one body; an image \
                  with no functions cannot decode into a runnable module",
@@ -718,7 +752,8 @@ impl BytecodeBackend {
         // records each block's byte offset and resets the per-function
         // peephole bookkeeping itself.
         let mut emitted: Vec<(DefId, Vec<u8>, Vec<usize>, usize, usize)> = Vec::new();
-        for (_symbol, body) in bodies {
+        for item in items {
+            let body = item.body();
             let (code, block_offsets) = self.generate_function_with_blocks(body)?;
             emitted.push((
                 body.owner,
@@ -759,9 +794,8 @@ impl BytecodeBackend {
         let mut slots: Vec<Option<glyim_bytecode_vm::Function>> = vec![None; fn_table.len()];
         let mut appended: Vec<glyim_bytecode_vm::Function> = Vec::new();
         let mut entry: Option<usize> = None;
-        for ((symbol, _body), (owner, code, block_offsets, n_locals, arg_count)) in
-            bodies.iter().zip(emitted)
-        {
+        for (item, (owner, code, block_offsets, n_locals, arg_count)) in items.iter().zip(emitted) {
+            let symbol = item.symbol().as_str();
             let function =
                 glyim_bytecode_vm::Function::with_blocks(code, n_locals, arg_count, block_offsets);
             let position = match fn_table
@@ -777,7 +811,7 @@ impl BytecodeBackend {
                     fn_table.len() + appended.len() - 1
                 }
             };
-            if symbol.as_str() == "main" && entry.is_none() {
+            if symbol == "main" && entry.is_none() {
                 entry = Some(position);
             }
         }
