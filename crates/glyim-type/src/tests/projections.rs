@@ -147,7 +147,7 @@ fn projection_with_param_self() {
 fn projection_with_error_self() {
     let (ctx, proj_ty) = with_fresh_ty_ctx(|ctx| {
         let trait_id = TraitDefId::from_usize(0);
-        let error_ty = Ty::ERROR;
+        let error_ty = Ty::UNKNOWN;
         make_projection(ctx, trait_id, error_ty, "Item")
     });
     let flags = ctx.ty_flags(proj_ty);
