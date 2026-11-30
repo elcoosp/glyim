@@ -39,18 +39,19 @@ fn body_with_return_ty(return_ty: Ty) -> thir::Body {
     }
 }
 
-/// Acceptance criterion (plan `M5.2`): the post-zonk `Ty::ERROR` sentinel —
-/// the folded form of an unbound inference variable, and the type the
-/// lowering `error_ty()` fallbacks historically fabricated — must make
-/// construction fail. A `TypedBody` cannot be built carrying it.
+/// Acceptance criterion (plan `M5.2`): the post-zonk unresolved forms —
+/// the token-carrying `TyKind::Error` and the tokenless `Ty::UNKNOWN`
+/// fill (the folded form of an unbound inference variable, and the type
+/// the lowering `error_ty()` fallbacks historically fabricated) — must
+/// make construction fail. A `TypedBody` cannot be built carrying them.
 #[test]
 fn typed_body_rejects_error_sentinel_slots() {
     let ctx_mut = test_ty_ctx();
     let frozen = ctx_mut.freeze();
-    let body = body_with_return_ty(Ty::ERROR);
+    let body = body_with_return_ty(Ty::UNKNOWN);
     let err = TypedBody::try_from_body(body, &frozen)
-        .expect_err("Ty::ERROR slots must never reach lowering (plan `M5.2`: no error types)");
-    assert_eq!(err.ty, Ty::ERROR);
+        .expect_err("unresolved slots must never reach lowering (plan `M5.2`: no error types)");
+    assert_eq!(err.ty, Ty::UNKNOWN);
     assert_eq!(err.span, Span::DUMMY);
 }
 
