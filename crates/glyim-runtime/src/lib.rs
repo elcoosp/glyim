@@ -26,7 +26,7 @@
 pub use glyim_core::abi::ALIGN_MAX;
 
 use std::alloc::{self, Layout};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
 use std::process::{Child, Command, Stdio};
@@ -133,7 +133,7 @@ pub unsafe extern "C" fn glyim_drop_in_place(ptr: *mut u8, drop_fn: Option<DropF
 /// Acquire `m`, recovering the guard if the mutex was poisoned.
 ///
 /// A poisoned mutex means some thread panicked while holding it. In a
-/// compiler runtime the data behind these locks is a plain `HashMap` of
+/// compiler runtime the data behind these locks is a plain `FxHashMap` of
 /// handles (TCP streams, UDP sockets, thread infos) — a mid-panic state can
 /// at worst be a missing or stale entry, never a torn allocation — so the
 /// safe response is to recover the guard and keep going rather than
@@ -598,14 +598,14 @@ fn dirs_home_dir() -> Option<String> {
 /// The handle is returned to the FFI caller and used to refer to the
 /// child in subsequent `wait`, `wait_output`, and `kill` calls.
 struct ProcessRegistry {
-    children: HashMap<usize, Child>,
+    children: FxHashMap<usize, Child>,
     next_handle: usize,
 }
 
 impl ProcessRegistry {
     fn new() -> Self {
         Self {
-            children: HashMap::new(),
+            children: FxHashMap::default(),
             next_handle: 1,
         }
     }
@@ -1080,20 +1080,20 @@ fn alloc_socket_id() -> SocketId {
 type SocketId = u32;
 
 struct TcpStreamStore {
-    streams: HashMap<SocketId, TcpStream>,
+    streams: FxHashMap<SocketId, TcpStream>,
 }
 struct TcpListenerStore {
-    listeners: HashMap<SocketId, TcpListener>,
+    listeners: FxHashMap<SocketId, TcpListener>,
 }
 struct UdpSocketStore {
-    sockets: HashMap<SocketId, UdpSocket>,
+    sockets: FxHashMap<SocketId, UdpSocket>,
 }
 
 fn tcp_streams() -> &'static Mutex<TcpStreamStore> {
     static STREAMS: OnceLock<Mutex<TcpStreamStore>> = OnceLock::new();
     STREAMS.get_or_init(|| {
         Mutex::new(TcpStreamStore {
-            streams: HashMap::new(),
+            streams: FxHashMap::default(),
         })
     })
 }
@@ -1101,7 +1101,7 @@ fn tcp_listeners() -> &'static Mutex<TcpListenerStore> {
     static LISTENERS: OnceLock<Mutex<TcpListenerStore>> = OnceLock::new();
     LISTENERS.get_or_init(|| {
         Mutex::new(TcpListenerStore {
-            listeners: HashMap::new(),
+            listeners: FxHashMap::default(),
         })
     })
 }
@@ -1109,7 +1109,7 @@ fn udp_sockets() -> &'static Mutex<UdpSocketStore> {
     static SOCKETS: OnceLock<Mutex<UdpSocketStore>> = OnceLock::new();
     SOCKETS.get_or_init(|| {
         Mutex::new(UdpSocketStore {
-            sockets: HashMap::new(),
+            sockets: FxHashMap::default(),
         })
     })
 }
@@ -1507,14 +1507,14 @@ struct ThreadInfo {
     thread: Arc<std::thread::Thread>,
 }
 struct ThreadStore {
-    infos: HashMap<ThreadId, ThreadInfo>,
+    infos: FxHashMap<ThreadId, ThreadInfo>,
 }
 
 fn threads() -> &'static Mutex<ThreadStore> {
     static THREADS: OnceLock<Mutex<ThreadStore>> = OnceLock::new();
     THREADS.get_or_init(|| {
         Mutex::new(ThreadStore {
-            infos: HashMap::new(),
+            infos: FxHashMap::default(),
         })
     })
 }
@@ -1971,13 +1971,13 @@ struct RtCondvar {
 }
 
 static RT_CONDVARS: std::sync::OnceLock<
-    std::sync::Mutex<std::collections::HashMap<usize, std::sync::Arc<RtCondvar>>>,
+    std::sync::Mutex<rustc_hash::FxHashMap<usize, std::sync::Arc<RtCondvar>>>,
 > = std::sync::OnceLock::new();
 static RT_NEXT_CONDVAR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
 
 fn rt_condvars()
--> &'static std::sync::Mutex<std::collections::HashMap<usize, std::sync::Arc<RtCondvar>>> {
-    RT_CONDVARS.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+-> &'static std::sync::Mutex<rustc_hash::FxHashMap<usize, std::sync::Arc<RtCondvar>>> {
+    RT_CONDVARS.get_or_init(|| std::sync::Mutex::new(rustc_hash::FxHashMap::default()))
 }
 
 /// T015-PATCHED-RUNTIME: allocate a fresh condvar and return its opaque id.
