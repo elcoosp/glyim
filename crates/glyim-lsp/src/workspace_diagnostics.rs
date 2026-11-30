@@ -38,7 +38,7 @@
 //! → error" case does not exist here).
 //!
 //! Order: reports are composed in ascending [`FileId`] order (the
-//! allocation order of the session). The recorded stores are `HashMap`s
+//! allocation order of the session). The recorded stores are `FxHashMap`s
 //! whose iteration order shifts run to run; sorting in the policy is
 //! what makes a client's repeated polls mutually comparable.
 //!
@@ -57,7 +57,7 @@ use lsp_types::{
     WorkspaceDiagnosticReportResult, WorkspaceDocumentDiagnosticReport,
     WorkspaceFullDocumentDiagnosticReport,
 };
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::path::PathBuf;
 use std::str::FromStr;
 use url::Url;
@@ -109,9 +109,9 @@ pub trait AnalysedSetSource {
 /// reports; the read guards live in the caller.
 pub struct RecordedAnalysedSource<'a> {
     file_map: &'a FileMap,
-    analysed: &'a HashMap<FileId, crate::database::SourceMap>,
-    versions: &'a HashMap<FileId, i64>,
-    recorded: &'a HashMap<FileId, Vec<Diagnostic>>,
+    analysed: &'a FxHashMap<FileId, crate::database::SourceMap>,
+    versions: &'a FxHashMap<FileId, i64>,
+    recorded: &'a FxHashMap<FileId, Vec<Diagnostic>>,
 }
 
 impl<'a> RecordedAnalysedSource<'a> {
@@ -120,9 +120,9 @@ impl<'a> RecordedAnalysedSource<'a> {
     #[must_use]
     pub fn new(
         file_map: &'a FileMap,
-        analysed: &'a HashMap<FileId, crate::database::SourceMap>,
-        versions: &'a HashMap<FileId, i64>,
-        recorded: &'a HashMap<FileId, Vec<Diagnostic>>,
+        analysed: &'a FxHashMap<FileId, crate::database::SourceMap>,
+        versions: &'a FxHashMap<FileId, i64>,
+        recorded: &'a FxHashMap<FileId, Vec<Diagnostic>>,
     ) -> Self {
         Self {
             file_map,
@@ -173,7 +173,7 @@ impl AnalysedSetSource for RecordedAnalysedSource<'_> {
 pub fn workspace_report(source: &dyn AnalysedSetSource) -> WorkspaceDiagnosticReport {
     let mut files = source.analysed_files();
     // Ascending file id (allocation order): the recorded stores are
-    // `HashMap`s whose iteration order shifts run to run, so the policy
+    // `FxHashMap`s whose iteration order shifts run to run, so the policy
     // — not the production source — owns the deterministic order.
     files.sort_by_key(|file| file.file_id.to_raw());
     let items = files
