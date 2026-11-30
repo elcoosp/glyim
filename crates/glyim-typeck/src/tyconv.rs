@@ -83,9 +83,9 @@ pub fn resolve_type_ref(
             ctx.mk_ty(TyKind::Infer(InferVar::Ty(var)))
         }
 
-                    // CT-2 M3.4: a parse-error type ref mints nothing here —
-            // tokenless unknown fill.
-            glyim_hir::TypeRef::Error => Ty::UNKNOWN,
+        // CT-2 M3.4: a parse-error type ref mints nothing here —
+        // tokenless unknown fill.
+        glyim_hir::TypeRef::Error => Ty::UNKNOWN,
 
         // Function pointer types: fn(T, U) -> R
         glyim_hir::TypeRef::Fn { params, ret } => {
@@ -870,7 +870,6 @@ pub fn resolve_path_type(
         format!("unresolved type `{path_str}`"),
     )
 }
-
 
 /// Plan §6 M3.4 / §5.2 CT-2: emit a type error and return its
 /// token-carrying error type, so a failed type-resolution leaf can never
