@@ -69,6 +69,10 @@ shell-words      = "1.1"
 rand             = "0.10"
 
 [[bench]]
+name = "mir_text"
+harness = false
+
+[[bench]]
 name = "metamorphic"
 harness = false
 
@@ -92,6 +96,7 @@ harness = false
 path = "benches/evidence.rs"
 
 [dev-dependencies]
+proptest = { workspace = true }
 tempfile = "3"
 # Inherit the workspace lint set (missing_docs + clippy::pedantic baseline).
 [lints]
