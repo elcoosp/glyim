@@ -15,8 +15,8 @@ use glyim_core::def_id::{
 };
 use glyim_core::interner::{Interner, Name};
 use glyim_core::primitives::{IntTy, Mutability, UintTy};
-use std::collections::HashMap;
-use std::collections::HashSet;
+use rustc_hash::FxHashMap;
+use rustc_hash::FxHashSet;
 
 /// `TyCtxMut`.
 pub struct TyCtxMut {
@@ -33,24 +33,24 @@ pub struct TyCtxMut {
     resolver: Interner,
     auto_trait_registry: AutoTraitRegistry,
     deref_registry: crate::deref::DerefRegistry,
-    adt_reprs: HashMap<AdtId, AdtRepr>,
-    opaque_hidden: HashMap<OpaqueTyId, Ty>,
-    interior_mutable_adt_ids: HashSet<AdtId>,
-    interior_mutability_cache: HashMap<AdtId, bool>,
+    adt_reprs: FxHashMap<AdtId, AdtRepr>,
+    opaque_hidden: FxHashMap<OpaqueTyId, Ty>,
+    interior_mutable_adt_ids: FxHashSet<AdtId>,
+    interior_mutability_cache: FxHashMap<AdtId, bool>,
     /// Bumped on every `register_adt`. The interior-mutability cache is invalidated
     /// (cleared) whenever the set of registered ADTs changes, so a query made before
     /// a `Cell`-containing field was registered cannot return a stale `false`.
     adt_generation: u64,
-    adt_defs: HashMap<AdtId, AdtDef>,
+    adt_defs: FxHashMap<AdtId, AdtDef>,
     /// Maps an ADT's (HIR-interned) name to its `AdtId`. Populated alongside
     /// `adt_defs` by `register_adt_with_name` so that ADT *type* resolution
     /// (`resolve_name_to_adt_ty`) can find user ADTs by name even though the
     /// HIR and def-map use distinct interners (the def-map scope is keyed by
     /// the def-map interner, which differs from the HIR/typeck interner).
     /// Plan unstub-5 P5.
-    adt_by_name: HashMap<Name, AdtId>,
+    adt_by_name: FxHashMap<Name, AdtId>,
 
-    pub(crate) trait_defs: HashMap<glyim_core::def_id::TraitDefId, crate::TraitDef>,
+    pub(crate) trait_defs: FxHashMap<glyim_core::def_id::TraitDefId, crate::TraitDef>,
     /// Maps a trait's (interned) name to its `TraitDefId`. Populated alongside
     /// `trait_defs` by `register_trait_with_name` so that trait *type*
     /// resolution (`resolve_impl_header`, `resolve_path_to_trait_def_id`) can
@@ -58,7 +58,7 @@ pub struct TyCtxMut {
     /// even though they are not declared in the user's source (plan:
     /// stdlib-compile). Without this, `impl Future for X` / `T: Clone` fail to
     /// resolve because the def-map only contains user-declared traits.
-    pub trait_by_name: HashMap<Name, glyim_core::def_id::TraitDefId>,
+    pub trait_by_name: FxHashMap<Name, glyim_core::def_id::TraitDefId>,
 
     /// Maps a type-alias name (`Result`, …) to its formal parameters
     /// `(index, name)` and a *template* `Ty` of the RHS with those formals
@@ -66,24 +66,24 @@ pub struct TyCtxMut {
     /// declarations during pipeline setup so `resolve_name_to_adt_ty` can
     /// expand 1-argument usages (`Result<usize>`) into the full RHS
     /// (`Result<usize, Error>`). stdlib-completion.
-    pub type_aliases: HashMap<Name, (Vec<(u32, Name)>, Ty)>,
+    pub type_aliases: FxHashMap<Name, (Vec<(u32, Name)>, Ty)>,
 
-    variant_types: HashMap<AdtId, Vec<Ty>>,
-    fn_sigs: HashMap<FnDefId, FnSig>,
+    variant_types: FxHashMap<AdtId, Vec<Ty>>,
+    fn_sigs: FxHashMap<FnDefId, FnSig>,
     /// Tracks whether a free function is declared `unsafe fn` (§3.5.30).
     /// Populated only by the `pre_register_fn_sigs_in_module` path today —
     /// impl methods and trait methods are not yet registered (MVP limitation,
     /// documented in `KNOWN_GAPS.md`). Lookups on unregistered `FnDefId`s
     /// return `false` ("safe by default").
-    is_unsafe_fn: HashMap<FnDefId, bool>,
+    is_unsafe_fn: FxHashMap<FnDefId, bool>,
     /// §3.5.30 framework: per-lint levels (from `Database::lints()`).
     /// Missing entries default to `Warn` in `lint_level`.
     lints: glyim_core::lint::LintMap,
-    const_tys: HashMap<ConstDefId, Ty>,
-    static_tys: HashMap<StaticDefId, Ty>,
-    static_is_mut: HashMap<StaticDefId, bool>,
-    closure_sigs: HashMap<ClosureId, FnSig>,
-    body_tys: HashMap<LocalDefId, Ty>,
+    const_tys: FxHashMap<ConstDefId, Ty>,
+    static_tys: FxHashMap<StaticDefId, Ty>,
+    static_is_mut: FxHashMap<StaticDefId, bool>,
+    closure_sigs: FxHashMap<ClosureId, FnSig>,
+    body_tys: FxHashMap<LocalDefId, Ty>,
     /// Registry of compiler-known builtin types/traits (Option, Range, Drop,
     /// …). The single source of truth that replaces scattered hardcoded
     /// AdtId/DefId constants across the compiler. See `lang_items.rs`.
@@ -98,13 +98,13 @@ pub struct TyCtxMut {
     /// field types from a `TyKind::Closure` value. Real closure types are
     /// `TyKind::Adt(closure_adt, _)`; this map also covers the `TyKind::Closure`
     /// representation used in tests and downstream reads.
-    closure_adt_map: HashMap<ClosureId, AdtId>,
+    closure_adt_map: FxHashMap<ClosureId, AdtId>,
     /// Concrete associated-type projection table: `(impl_self_ty, trait_def_id)`
     /// → `[(assoc_name, defining_ty)]`. Populated during the impl-registration
     /// loop from `HIR ImplItem.associated_types` so that `Self::Output` /
     /// `Type::Output` can be resolved to its defining type (plan unstub-5 P5).
     /// Resolved via `resolve_associated_type`.
-    pub(crate) impl_assoc_types: HashMap<(Ty, glyim_core::def_id::TraitDefId), Vec<(Name, Ty)>>,
+    pub(crate) impl_assoc_types: FxHashMap<(Ty, glyim_core::def_id::TraitDefId), Vec<(Name, Ty)>>,
 
     /// Parameter-name → trait-def-ids for generic params bound by
     /// `T: Trait` (inline `fn f<T: Trait>` or `where T: Trait`). Populated
@@ -117,16 +117,16 @@ pub struct TyCtxMut {
     /// method-dispatch fallback can match the HIR trait by *name* (avoiding
     /// the `TraitDefId`/`LocalDefId` interner misalignment that otherwise
     /// drops the candidate).
-    pub param_bounds: HashMap<Name, Vec<(Name, glyim_core::def_id::TraitDefId)>>,
+    pub param_bounds: FxHashMap<Name, Vec<(Name, glyim_core::def_id::TraitDefId)>>,
     /// Parenthesized `Fn`/`FnMut`/`FnOnce` bound signatures, keyed by the
     /// *bounded type parameter's* name. `fn call<F: FnOnce() -> i32>(f: F)`
     /// records `F -> fn() -> i32` here; the `Expr::Call` handler reads it to
     /// type `f()` without a concrete `FnDefId`.
-    pub fn_trait_sigs: HashMap<Name, crate::FnSig>,
+    pub fn_trait_sigs: FxHashMap<Name, crate::FnSig>,
 
     /// `AdtId`s with an explicit `Drop` impl (or owning builtins). Mirrors the
     /// `drop_impls` set on the frozen `TyCtx`, consulted by `needs_drop`.
-    drop_impls: HashSet<AdtId>,
+    drop_impls: FxHashSet<AdtId>,
     /// Concrete trait-method dispatch table (mirrors `TyCtx::impl_method_fns`).
     /// Populated during `typeck_crate` from `impl Trait for Type` items;
     /// carried into the frozen `TyCtx` for monomorphization / interpreter
@@ -136,7 +136,7 @@ pub struct TyCtxMut {
     /// representable — primitives have no `AdtId`. Primitive `Ty`s are stable
     /// const handles (`Ty::I32`, `Ty::U32`, …), so they key correctly.
     pub(crate) impl_method_fns:
-        HashMap<(glyim_core::def_id::TraitDefId, Ty), HashMap<Name, FnDefId>>,
+        FxHashMap<(glyim_core::def_id::TraitDefId, Ty), FxHashMap<Name, FnDefId>>,
 
     /// Builtin inherent-method table: `(receiver_adt_id, method_name)` →
     /// `(synthetic FnDefId, method FnSig)`. Populated in `register_builtin_ranges`
@@ -146,30 +146,30 @@ pub struct TyCtxMut {
     /// `TyKind::Param(i)` referring to the *receiver's* generic arguments
     /// (0 = `T`, 1 = `E` for `Result`); the call site instantiates them against
     /// the receiver's substitution. stdlib-completion.
-    pub builtin_method_fns: HashMap<(AdtId, Name), (FnDefId, FnSig)>,
+    pub builtin_method_fns: FxHashMap<(AdtId, Name), (FnDefId, FnSig)>,
     /// Inherent (non-trait) impl methods: `(Self AdtId, method name) -> FnDefId`.
     /// Populated during typeck's `impl` scan for `impl Type { fn foo() }`
     /// blocks (no `trait_ref`). Consulted by path-call resolution to turn
     /// `Type::foo(args)` into a real `FnRef` instead of an `Err` sentinel.
-    pub inherent_method_fns: HashMap<(AdtId, Name), FnDefId>,
+    pub inherent_method_fns: FxHashMap<(AdtId, Name), FnDefId>,
     /// By-name mirror of `inherent_method_fns`: `(TypeName, MethodName) -> FnDefId`.
     /// Needed because the same source ADT is sometimes canonicalized to a
     /// different `AdtId` at registration vs. lookup (or is a `TyKind::String`
     /// / slice primitive, not an ADT at all).
-    pub inherent_methods_by_name: HashMap<(Name, Name), FnDefId>,
+    pub inherent_methods_by_name: FxHashMap<(Name, Name), FnDefId>,
     /// Extern C symbol names for `extern` function declarations.
-    pub extern_fns: HashMap<FnDefId, String>,
+    pub extern_fns: FxHashMap<FnDefId, String>,
     /// CONST-FN-REGISTRY: free functions with a compiler-known value
     /// (`mem::size_of`, `align_of`, `needs_drop`, …), keyed by their
     /// `FnDefId`. Lowering folds a call to one of these into an integer
     /// constant using the call's generic substitution. Populated in
     /// `pre_register_fn_sigs_in_module` alongside `extern_fns`.
-    pub const_fns: HashMap<FnDefId, String>,
+    pub const_fns: FxHashMap<FnDefId, String>,
     /// Builtin inherent methods on *primitive* numeric receivers
     /// (`u64::checked_add`, `u32::saturating_sub`, …), keyed on the receiver's
     /// `Ty`. Primitive types are not ADTs, so they cannot share
     /// `builtin_method_fns`'s `AdtId` key.
-    pub primitive_method_fns: HashMap<(Ty, Name), (FnDefId, FnSig)>,
+    pub primitive_method_fns: FxHashMap<(Ty, Name), (FnDefId, FnSig)>,
     /// Counter for synthetic `FnDefId`s handed out to builtin methods. Seeded
     /// far above user/closure fn ids so it can never collide.
     next_builtin_fn_id: usize,
@@ -190,39 +190,39 @@ impl TyCtxMut {
             resolver,
             auto_trait_registry: AutoTraitRegistry::new(),
             deref_registry: crate::deref::DerefRegistry::new(),
-            adt_reprs: HashMap::new(),
-            opaque_hidden: HashMap::new(),
-            interior_mutable_adt_ids: HashSet::new(),
-            interior_mutability_cache: HashMap::new(),
+            adt_reprs: FxHashMap::default(),
+            opaque_hidden: FxHashMap::default(),
+            interior_mutable_adt_ids: FxHashSet::default(),
+            interior_mutability_cache: FxHashMap::default(),
             adt_generation: 0,
-            adt_defs: HashMap::new(),
-            adt_by_name: HashMap::new(),
-            trait_defs: HashMap::new(),
-            trait_by_name: HashMap::new(),
-            type_aliases: HashMap::new(),
-            variant_types: HashMap::new(),
-            fn_sigs: HashMap::new(),
-            is_unsafe_fn: HashMap::new(),
-            lints: glyim_core::lint::LintMap::new(),
-            const_tys: HashMap::new(),
-            static_tys: HashMap::new(),
-            static_is_mut: HashMap::new(),
-            closure_sigs: HashMap::new(),
-            closure_adt_map: HashMap::new(),
-            impl_assoc_types: HashMap::new(),
-            param_bounds: HashMap::new(),
-            fn_trait_sigs: HashMap::new(),
-            body_tys: HashMap::new(),
+            adt_defs: FxHashMap::default(),
+            adt_by_name: FxHashMap::default(),
+            trait_defs: FxHashMap::default(),
+            trait_by_name: FxHashMap::default(),
+            type_aliases: FxHashMap::default(),
+            variant_types: FxHashMap::default(),
+            fn_sigs: FxHashMap::default(),
+            is_unsafe_fn: FxHashMap::default(),
+            lints: glyim_core::lint::LintMap::default(),
+            const_tys: FxHashMap::default(),
+            static_tys: FxHashMap::default(),
+            static_is_mut: FxHashMap::default(),
+            closure_sigs: FxHashMap::default(),
+            closure_adt_map: FxHashMap::default(),
+            impl_assoc_types: FxHashMap::default(),
+            param_bounds: FxHashMap::default(),
+            fn_trait_sigs: FxHashMap::default(),
+            body_tys: FxHashMap::default(),
             lang_items: LangItems::default(),
             synthetic_adt_counter: 2_000_000,
-            drop_impls: HashSet::new(),
-            impl_method_fns: HashMap::new(),
-            builtin_method_fns: HashMap::new(),
-            inherent_method_fns: HashMap::new(),
-            inherent_methods_by_name: HashMap::new(),
-            extern_fns: HashMap::new(),
-            const_fns: HashMap::new(),
-            primitive_method_fns: HashMap::new(),
+            drop_impls: FxHashSet::default(),
+            impl_method_fns: FxHashMap::default(),
+            builtin_method_fns: FxHashMap::default(),
+            inherent_method_fns: FxHashMap::default(),
+            inherent_methods_by_name: FxHashMap::default(),
+            extern_fns: FxHashMap::default(),
+            const_fns: FxHashMap::default(),
+            primitive_method_fns: FxHashMap::default(),
             next_builtin_fn_id: 9_000,
             next_ctor_fn_id: 500_000,
         };
@@ -334,8 +334,8 @@ impl TyCtxMut {
     #[must_use]
     pub fn from_ty_ctx(ctx: &super::ty_ctx::TyCtx) -> Self {
         Self {
-            is_unsafe_fn: HashMap::new(),
-            lints: glyim_core::lint::LintMap::new(),
+            is_unsafe_fn: FxHashMap::default(),
+            lints: glyim_core::lint::LintMap::default(),
             arena: std::sync::Arc::clone(&ctx.arena),
             regions: ctx.regions.clone(),
             resolver: ctx.resolver.clone(),
@@ -344,13 +344,13 @@ impl TyCtxMut {
             adt_reprs: ctx.adt_reprs.clone(),
             opaque_hidden: ctx.opaque_hidden.clone(),
             interior_mutable_adt_ids: ctx.interior_mutable_adt_ids.clone(),
-            interior_mutability_cache: HashMap::new(),
+            interior_mutability_cache: FxHashMap::default(),
             adt_generation: 0,
             adt_defs: ctx.adt_defs.clone(),
             adt_by_name: ctx.adt_by_name.clone(),
             trait_defs: ctx.trait_defs.clone(),
             trait_by_name: ctx.trait_by_name.clone(),
-            type_aliases: HashMap::new(),
+            type_aliases: FxHashMap::default(),
             variant_types: ctx.variant_types.clone(),
             fn_sigs: ctx.fn_sigs.clone(),
             const_tys: ctx.const_tys.clone(),
@@ -359,19 +359,19 @@ impl TyCtxMut {
             closure_sigs: ctx.closure_sigs.clone(),
             closure_adt_map: ctx.closure_adt_map.clone(),
             impl_assoc_types: ctx.impl_assoc_types.clone(),
-            param_bounds: HashMap::new(),
-            fn_trait_sigs: HashMap::new(),
+            param_bounds: FxHashMap::default(),
+            fn_trait_sigs: FxHashMap::default(),
             body_tys: ctx.body_tys.clone(),
             lang_items: ctx.lang_items.clone(),
             synthetic_adt_counter: 2_000_000,
             drop_impls: ctx.drop_impls.clone(),
             impl_method_fns: ctx.impl_method_fns.clone(),
-            builtin_method_fns: HashMap::new(),
-            inherent_method_fns: HashMap::new(),
-            inherent_methods_by_name: HashMap::new(),
-            extern_fns: HashMap::new(),
-            const_fns: HashMap::new(),
-            primitive_method_fns: HashMap::new(),
+            builtin_method_fns: FxHashMap::default(),
+            inherent_method_fns: FxHashMap::default(),
+            inherent_methods_by_name: FxHashMap::default(),
+            extern_fns: FxHashMap::default(),
+            const_fns: FxHashMap::default(),
+            primitive_method_fns: FxHashMap::default(),
             next_builtin_fn_id: 9_000,
             next_ctor_fn_id: 500_000,
         }
@@ -437,13 +437,13 @@ impl TyCtxMut {
     /// type to build `subst`, and the return type is instantiated through it
     /// (plan unstub-5 P5: generic call instantiation).
     ///
-    /// Hasher-generic (`S: BuildHasher`) so hot-path callers may pass either
-    /// a `std`-seeded or an `FxHashMap`-seeded substitution map — the
-    /// substitution walk never inspects the hash.
-    pub fn subst_ty<S: std::hash::BuildHasher>(
+    /// Substitution maps are `FxHashMap`s (CT-9 M3.9): the walk never
+    /// inspects the hash, and the fixed Fx keys keep the compiler
+    /// deterministic by construction.
+    pub fn subst_ty(
         &mut self,
         ty: Ty,
-        subst: &std::collections::HashMap<u32, GenericArg, S>,
+        subst: &rustc_hash::FxHashMap<u32, GenericArg>,
     ) -> Ty {
         self.subst_ty_depth(ty, subst, 0)
     }
@@ -462,10 +462,10 @@ impl TyCtxMut {
     /// otherwise recurses forever and overflows the stack. 64 levels is
     /// deeper than any legitimate chain; returning the type unchanged at the
     /// limit preserves semantics for all valid inputs.
-    fn subst_ty_depth<S: std::hash::BuildHasher>(
+    fn subst_ty_depth(
         &mut self,
         ty: Ty,
-        subst: &std::collections::HashMap<u32, GenericArg, S>,
+        subst: &rustc_hash::FxHashMap<u32, GenericArg>,
         depth: u32,
     ) -> Ty {
         if depth >= 64 {
@@ -1327,8 +1327,8 @@ impl TyCtxMut {
         concrete_self: Ty,
         trait_def_id: glyim_core::def_id::TraitDefId,
         _assoc_name: Name,
-    ) -> std::collections::HashMap<u32, GenericArg> {
-        let mut map = std::collections::HashMap::new();
+    ) -> rustc_hash::FxHashMap<u32, GenericArg> {
+        let mut map = rustc_hash::FxHashMap::default();
         let concrete_args: Vec<GenericArg> = match self.ty_kind(concrete_self) {
             TyKind::Adt(_, substs) => self.substitution_args(*substs).to_vec(),
             TyKind::Tuple(substs) => self.substitution_args(*substs).to_vec(),
@@ -1526,8 +1526,8 @@ impl TyCtxMut {
             inherent_method_fns: self.inherent_method_fns.clone(),
             inherent_methods_by_name: self.inherent_methods_by_name.clone(),
             builtin_fn_index: {
-                let mut m: std::collections::HashMap<FnDefId, (AdtId, Name)> =
-                    std::collections::HashMap::new();
+                let mut m: rustc_hash::FxHashMap<FnDefId, (AdtId, Name)> =
+                    rustc_hash::FxHashMap::default();
                 for ((adt, name), (fn_id, _)) in &self.builtin_method_fns {
                     m.insert(*fn_id, (*adt, *name));
                 }
@@ -1572,8 +1572,8 @@ impl TyCtxMut {
             inherent_method_fns: self.inherent_method_fns.clone(),
             inherent_methods_by_name: self.inherent_methods_by_name.clone(),
             builtin_fn_index: {
-                let mut m: std::collections::HashMap<FnDefId, (AdtId, Name)> =
-                    std::collections::HashMap::new();
+                let mut m: rustc_hash::FxHashMap<FnDefId, (AdtId, Name)> =
+                    rustc_hash::FxHashMap::default();
                 for ((adt, name), (fn_id, _)) in &self.builtin_method_fns {
                     m.insert(*fn_id, (*adt, *name));
                 }
@@ -1679,7 +1679,7 @@ impl TyCtxMut {
     }
 
     fn compute_adt_interior_mutability_with_def(&mut self, adt_id: AdtId, def: &AdtDef) -> bool {
-        let mut visiting = HashSet::new();
+        let mut visiting = FxHashSet::default();
         self.compute_adt_interior_mutability_rec(adt_id, def, &mut visiting)
     }
 
@@ -1687,7 +1687,7 @@ impl TyCtxMut {
         &mut self,
         adt_id: AdtId,
         def: &AdtDef,
-        visiting: &mut HashSet<AdtId>,
+        visiting: &mut FxHashSet<AdtId>,
     ) -> bool {
         if visiting.contains(&adt_id) {
             // Already on the recursion stack: an infinitely-sized type
@@ -1708,7 +1708,7 @@ impl TyCtxMut {
             if let TyKind::Adt(child_adt_id, _) = self.ty_kind(field_ty) {
                 // Descend through the SAME `visiting` set. The previous code
                 // called `self.compute_adt_interior_mutability(child)`, which
-                // allocates a fresh `HashSet` — so the guard only covered a
+                // allocates a fresh `FxHashSet` — so the guard only covered a
                 // single ADT's own fields and the recursion looped forever on
                 // any cyclic type (`struct Node { next: Node }` overflowed the
                 // host stack, which is an uncatchable abort).
@@ -3384,7 +3384,7 @@ mod subst_ty_tests {
     use crate::const_val::*;
     use glyim_core::interner::Interner;
     use glyim_core::primitives::{IntTy, UintTy};
-    use std::collections::HashMap;
+    use rustc_hash::FxHashMap;
 
     /// Phase 2 (`GLYIM_DESTUB_PLAN)`: `subst_ty` must substitute the array
     /// element type. A `[T; 3]` with `T = Param(0)` substituted by `{0: i32}`
@@ -3405,7 +3405,7 @@ mod subst_ty_tests {
         };
         let arr = tcx.mk_ty(TyKind::Array(param0, len));
 
-        let subst = HashMap::from([(0u32, GenericArg::Ty(i32_ty))]);
+        let subst = FxHashMap::from_iter([(0u32, GenericArg::Ty(i32_ty))]);
         let result = tcx.subst_ty(arr, &subst);
 
         match tcx.ty_kind(result) {
@@ -3439,7 +3439,7 @@ mod subst_ty_tests {
             kind: ConstKind::Int(5),
             ty: usize_ty,
         };
-        let subst = HashMap::from([
+        let subst = FxHashMap::from_iter([
             (0u32, GenericArg::Ty(i32_ty)),
             (1u32, GenericArg::Const(concrete_len.clone())),
         ]);
