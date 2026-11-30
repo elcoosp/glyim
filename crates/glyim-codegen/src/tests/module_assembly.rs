@@ -69,6 +69,12 @@ fn call_body(owner_id: DefId, callee: FnDefId, dest: u32, target: u32) -> Arc<Bo
     Arc::new(body)
 }
 
+/// Pair a body with an extern-style symbol label (`main` for the entry,
+/// arbitrary unique labels otherwise — entry resolution is name-based).
+fn item(name: &str, body: Arc<Body>) -> CodegenItem {
+    CodegenItem::new(glyim_type::Symbol::extern_fn(name), body)
+}
+
 fn backend() -> BytecodeBackend {
     BytecodeBackend::with_ty_ctx(
         std::sync::Arc::new(glyim_type::TyCtxMut::new(glyim_core::Interner::default()).freeze()),
@@ -83,7 +89,7 @@ fn module_image_assembles_multi_function_modules() {
     // the fn table as the unclaimed body.
     let helper = return_body(owner(1), 1);
     let main = call_body(owner(0), FnDefId::from_usize(1), 0, 1);
-    let bodies = vec![("main".to_string(), main), ("helper".to_string(), helper)];
+    let bodies = vec![item("main", main), item("helper", helper)];
 
     let image = backend()
         .generate_module_image(&bodies)
@@ -131,7 +137,7 @@ fn module_image_entry_prefers_the_main_symbol() {
     // on it, not on the first body.
     let first = return_body(owner(2), 1);
     let entry = return_body(owner(0), 1);
-    let bodies = vec![("first".to_string(), first), ("main".to_string(), entry)];
+    let bodies = vec![item("first", first), item("main", entry)];
     let image = backend()
         .generate_module_image(&bodies)
         .expect("assembly must succeed");
@@ -170,10 +176,7 @@ fn module_image_carries_per_function_block_tables() {
         },
         is_cleanup: false,
     });
-    let bodies = vec![
-        ("main".to_string(), Arc::new(main_body)),
-        ("helper".to_string(), helper),
-    ];
+    let bodies = vec![item("main", Arc::new(main_body)), item("helper", helper)];
     let image = backend()
         .generate_module_image(&bodies)
         .expect("assembly must succeed");
@@ -192,7 +195,7 @@ fn module_image_refuses_optimized_block_tables() {
     // assembly at O1+ would ship wrong jump targets. The seam must refuse
     // loudly instead of silently assembling a broken image.
     let body = return_body(owner(0), 1);
-    let bodies = vec![("main".to_string(), body)];
+    let bodies = vec![item("main", body)];
     let err = backend()
         .with_opt_level(crate::OptLevel::O1)
         .generate_module_image(&bodies)
@@ -219,7 +222,7 @@ fn module_image_refuses_empty_body_sets() {
 fn module_image_version_is_the_supported_one() {
     let body = return_body(owner(0), 1);
     let image = backend()
-        .generate_module_image(&[("main".to_string(), body)])
+        .generate_module_image(&[item("main", body)])
         .expect("assembly must succeed");
     assert_eq!(
         u16::from_le_bytes([image[4], image[5]]),
