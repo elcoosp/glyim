@@ -48,9 +48,9 @@ fn build_def_map(interner: &mut Interner, krate: CrateId, type_names: &[&str]) -
         modules,
         krate,
         interner: interner.clone(),
-        variant_map: std::collections::HashMap::new(),
+        variant_map: rustc_hash::FxHashMap::default(),
         max_local_def_id: 0,
-        def_to_module: std::collections::HashMap::new(),
+        def_to_module: rustc_hash::FxHashMap::default(),
     }
 }
 
