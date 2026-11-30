@@ -27,7 +27,7 @@ use lsp_types::{
     CompletionContext, CompletionParams, CompletionResponse, CompletionTriggerKind, Position,
     TextDocumentIdentifier, TextDocumentPositionParams, Uri,
 };
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -172,7 +172,7 @@ fn main() {
     expr_spans.push(span_for(dot_pos, dot_pos + 1)); // receiver `x`
     expr_spans.push(span_for(dot_pos, dot_pos + 2)); // method-call span covers the `.`
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: main_owner,
         exprs,
         pats: IndexVec::new(),
@@ -260,20 +260,20 @@ fn main() {
     let mut ty_ctx_mut = TyCtxMut::new(interner.clone());
     let i32_ty: Ty = ty_ctx_mut.mk_ty(TyKind::Int(IntTy::I32));
     let ty_ctx = ty_ctx_mut.freeze();
-    let mut type_map: HashMap<ExprId, Ty> = HashMap::new();
+    let mut type_map: FxHashMap<ExprId, Ty> = FxHashMap::default();
     type_map.insert(receiver_id, i32_ty);
-    let mut expr_types: HashMap<LocalDefId, HashMap<ExprId, Ty>> = HashMap::new();
+    let mut expr_types: FxHashMap<LocalDefId, FxHashMap<ExprId, Ty>> = FxHashMap::default();
     expr_types.insert(main_owner, type_map);
     let typeck = TypeckResult {
         typed_bodies: vec![],
         diagnostics: vec![],
-        const_values: std::collections::HashMap::new(),
+        const_values: rustc_hash::FxHashMap::default(),
         expr_types,
-        unresolved_ty_var_spans: std::collections::HashMap::new(),
+        unresolved_ty_var_spans: rustc_hash::FxHashMap::default(),
         // TCK-SEAM: the single synthetic body is HIR BodyId 0 and its
         // typeck-side owner is `main_owner`; `type_at_offset` translates
         // through this map since the counters are independent.
-        body_owners: HashMap::from([(glyim_hir::BodyId::from_usize(0), main_owner)]),
+        body_owners: FxHashMap::from_iter([(glyim_hir::BodyId::from_usize(0), main_owner)]),
     };
     db.typeck
         .write()
@@ -374,7 +374,7 @@ fn main() {
     expr_spans.push(span_for(dot_pos, dot_pos + 1));
     expr_spans.push(span_for(dot_pos, dot_pos + 2));
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: main_owner,
         exprs,
         pats: IndexVec::new(),
@@ -446,20 +446,20 @@ fn main() {
     let mut ty_ctx_mut = TyCtxMut::new(interner.clone());
     let i32_ty: Ty = ty_ctx_mut.mk_ty(glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32));
     let ty_ctx = ty_ctx_mut.freeze();
-    let mut type_map: HashMap<ExprId, Ty> = HashMap::new();
+    let mut type_map: FxHashMap<ExprId, Ty> = FxHashMap::default();
     type_map.insert(receiver_id, i32_ty);
-    let mut expr_types: HashMap<LocalDefId, HashMap<ExprId, Ty>> = HashMap::new();
+    let mut expr_types: FxHashMap<LocalDefId, FxHashMap<ExprId, Ty>> = FxHashMap::default();
     expr_types.insert(main_owner, type_map);
     let typeck = TypeckResult {
         typed_bodies: vec![],
         diagnostics: vec![],
-        const_values: std::collections::HashMap::new(),
+        const_values: rustc_hash::FxHashMap::default(),
         expr_types,
-        unresolved_ty_var_spans: std::collections::HashMap::new(),
+        unresolved_ty_var_spans: rustc_hash::FxHashMap::default(),
         // TCK-SEAM: the single synthetic body is HIR BodyId 0 and its
         // typeck-side owner is `main_owner`; `type_at_offset` translates
         // through this map since the counters are independent.
-        body_owners: HashMap::from([(glyim_hir::BodyId::from_usize(0), main_owner)]),
+        body_owners: FxHashMap::from_iter([(glyim_hir::BodyId::from_usize(0), main_owner)]),
     };
     db.typeck
         .write()
