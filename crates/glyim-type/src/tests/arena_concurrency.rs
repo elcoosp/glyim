@@ -51,7 +51,7 @@ fn test_ctx() -> TyCtxMut {
 /// section. Predicate payload width, not scheduling luck, opens the window.
 fn wide_dynamic_kind() -> TyKind {
     let preds: Box<[Predicate]> = (0..50_000)
-        .map(|_| Predicate::Coerce(Ty::ERROR, Ty::ERROR))
+        .map(|_| Predicate::Coerce(Ty::UNKNOWN, Ty::UNKNOWN))
         .collect();
     TyKind::Dynamic(Binder::bind(preds, Box::new([])), Region::Erased)
 }
