@@ -389,10 +389,10 @@ pub struct SimpleLayoutComputer<'a> {
     /// `struct Node { next: Node }` or mutually recursive `struct A { b: B }` /
     /// `struct B { a: A }` — and must be reported as `LayoutError::Cycle`
     /// rather than recursing until the host stack overflows. `RefCell` (not
-    /// `Cell`/plain `HashSet`) because `layout_of` takes `&self` and is called
+    /// `Cell`/plain `FxHashSet`) because `layout_of` takes `&self` and is called
     /// re-entrantly through the field walk; the borrows are short-lived and
     /// never overlap.
-    in_progress: std::cell::RefCell<std::collections::HashSet<Ty>>,
+    in_progress: std::cell::RefCell<rustc_hash::FxHashSet<Ty>>,
 }
 
 impl<'a> SimpleLayoutComputer<'a> {
@@ -403,7 +403,7 @@ impl<'a> SimpleLayoutComputer<'a> {
         Self {
             ctx,
             target,
-            in_progress: std::cell::RefCell::new(std::collections::HashSet::new()),
+            in_progress: std::cell::RefCell::new(rustc_hash::FxHashSet::default()),
         }
     }
 
