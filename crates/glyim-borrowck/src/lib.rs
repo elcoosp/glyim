@@ -178,7 +178,7 @@ impl ReadVisitor for PlaceCollector<'_> {
 /// program point, meaning the reference is still in use and the borrow
 /// is still active.
 fn check_terminator_conflicts(
-    activation_cache: &std::collections::HashMap<usize, twophase::ReservationAnalysis>,
+    activation_cache: &rustc_hash::FxHashMap<usize, twophase::ReservationAnalysis>,
     ctx: &dyn BorrowckCtx,
     terminator: &glyim_mir::Terminator,
     active_loans: &[&Loan],
@@ -261,7 +261,7 @@ fn check_terminator_conflicts(
 }
 
 fn check_stmt_conflicts(
-    activation_cache: &std::collections::HashMap<usize, twophase::ReservationAnalysis>,
+    activation_cache: &rustc_hash::FxHashMap<usize, twophase::ReservationAnalysis>,
     ctx: &dyn BorrowckCtx,
     stmt: &glyim_mir::Statement,
     active_loans: &[&Loan],
@@ -400,8 +400,8 @@ pub fn check_borrows(ctx: &dyn BorrowckCtx, body: &Body) -> BorrowckResult {
     let loans = collect_loans(body);
     let liveness_result = liveness::compute_liveness(body);
     // Precompute two‑phase activation analysis for all loans
-    let mut activation_cache: std::collections::HashMap<usize, twophase::ReservationAnalysis> =
-        std::collections::HashMap::new();
+    let mut activation_cache: rustc_hash::FxHashMap<usize, twophase::ReservationAnalysis> =
+        rustc_hash::FxHashMap::default();
     for (loan_idx, loan) in loans.iter().enumerate() {
         if is_two_phase(&loan.kind) {
             let activation = twophase::ReservationAnalysis::compute(
