@@ -52,7 +52,7 @@
 
 use crate::AnalysisDatabase;
 use lsp_types::RenameFilesParams;
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 use std::path::{Path, PathBuf};
 use url::Url;
 
@@ -110,13 +110,13 @@ pub trait RenameSessionSource {
 /// set does not claim it.
 pub struct SessionRenameSource<'a> {
     file_map: &'a crate::database::FileMap,
-    watched: &'a HashSet<PathBuf>,
+    watched: &'a FxHashSet<PathBuf>,
 }
 
 impl<'a> SessionRenameSource<'a> {
     /// Bind the source to one session's file map and watched set.
     #[must_use]
-    pub fn new(file_map: &'a crate::database::FileMap, watched: &'a HashSet<PathBuf>) -> Self {
+    pub fn new(file_map: &'a crate::database::FileMap, watched: &'a FxHashSet<PathBuf>) -> Self {
         Self { file_map, watched }
     }
 }
