@@ -15,7 +15,7 @@ use crate::call_hierarchy::{
 };
 use crate::tests::helpers::make_span;
 use glyim_span::FileId;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// In-memory call-graph store: the policy-side test double. Mirrors the
 /// production `ReferenceGraphSource`: `fns` is the item-level function
@@ -310,8 +310,8 @@ fn responses_are_sorted_deterministically() {
 fn call_site_structs_are_hashable_for_grouping() {
     // The grouping keys derive Hash from the owner/callee pair; this
     // compiles only if the derived bounds hold (the wire layer groups
-    // with HashMap-like passes).
-    let mut map: HashMap<(u32, String), usize> = HashMap::new();
+    // with FxHashMap-like passes).
+    let mut map: FxHashMap<(u32, String), usize> = FxHashMap::default();
     let src = populated_source();
     for site in src.sites.iter() {
         *map.entry((site.owner_item_id, site.callee.clone()))
