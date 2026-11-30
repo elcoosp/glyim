@@ -22,13 +22,13 @@ use std::sync::Arc;
 /// Fixed-size layout provider so emitted offsets are deterministic regardless
 /// of the real layout computer.
 struct TestLayoutProvider {
-    sizes: std::collections::HashMap<Ty, u64>,
+    sizes: rustc_hash::FxHashMap<Ty, u64>,
 }
 
 impl TestLayoutProvider {
     fn new() -> Self {
         Self {
-            sizes: std::collections::HashMap::new(),
+            sizes: rustc_hash::FxHashMap::default(),
         }
     }
     fn with_size(mut self, ty: Ty, size: u64) -> Self {
@@ -45,7 +45,7 @@ impl LayoutProvider for TestLayoutProvider {
         *self.sizes.get(&ty).unwrap_or(&8)
     }
     fn variant_type(&self, _enum_ty: Ty, _variant_idx: VariantIdx) -> Ty {
-        Ty::ERROR
+        Ty::UNKNOWN
     }
     fn tag_offset(&self, _ty: Ty) -> u64 {
         0
