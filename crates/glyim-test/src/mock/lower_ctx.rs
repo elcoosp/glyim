@@ -5,8 +5,8 @@ use glyim_lower::{AdtDef, AdtKind, IteratorNextInfo, LowerCtx};
 use glyim_mir;
 use glyim_span::Span;
 use glyim_type::{FieldIdx, FnSig, Substitution, Ty, TyCtx};
-use std::cell::RefCell;
 use rustc_hash::FxHashMap;
+use std::cell::RefCell;
 
 /// Key for field index lookups: (`AdtId` raw, `variant_idx`, Name)
 type FieldKey = (u32, u32, Name);
