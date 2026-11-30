@@ -15,6 +15,7 @@ version.workspace = true
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
+rustc-hash = { workspace = true }
 socket2 = "0.6"
 libc = "0.2"
 mio = { version = "1.2", features = ["net", "os-poll"] }
