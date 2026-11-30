@@ -121,10 +121,10 @@ mod tests {
         SolverIteratorNextInfo {
             fn_def_id: FnDefId::from_usize(0),
             fn_substs: glyim_type::Substitution::empty(),
-            fn_ty: Ty::ERROR,
+            fn_ty: Ty::UNKNOWN,
             option_ty: Ty::UNIT,
             discr_ty: Ty::UNIT,
-            ref_iter_ty: Ty::ERROR,
+            ref_iter_ty: Ty::UNKNOWN,
         }
     }
 
