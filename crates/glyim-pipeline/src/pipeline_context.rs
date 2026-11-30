@@ -103,7 +103,7 @@ impl LowerCtx for PipelineLowerCtx<'_> {
                     let fields = s
                         .fields
                         .iter()
-                        .map(|_field| self.ty_ctx.error_ty())
+                        .map(|_field| self.ty_ctx.unknown_ty())
                         .collect();
                     AdtDef {
                         variants: vec![AdtVariant {
@@ -121,7 +121,7 @@ impl LowerCtx for PipelineLowerCtx<'_> {
                             fields: variant
                                 .fields
                                 .iter()
-                                .map(|_f| self.ty_ctx.error_ty())
+                                .map(|_f| self.ty_ctx.unknown_ty())
                                 .collect(),
                             // HIR `Variant.kind` is a `StructKind`; the
                             // styles map 1:1 onto `VariantStyle`.
@@ -210,7 +210,7 @@ impl LowerCtx for PipelineLowerCtx<'_> {
         let ty = self
             .ty_ctx
             .const_ty(def_id)
-            .unwrap_or_else(|| self.ty_ctx.error_ty());
+            .unwrap_or_else(|| self.ty_ctx.unknown_ty());
         let kind = self.cv_const(value, ty)?;
         Some(MirConst {
             kind,
@@ -267,7 +267,7 @@ impl LowerCtx for PipelineLowerCtx<'_> {
                 let option_ty = self
                     .ty_ctx
                     .fn_sig(fn_def_id)
-                    .map_or_else(|| self.ty_ctx.error_ty(), |s| s.output);
+                    .map_or_else(|| self.ty_ctx.unknown_ty(), |s| s.output);
                 let ref_iter_ty = self.ty_ctx.mk_ref(Region::Erased, iter_ty, Mutability::Mut);
                 let discr_ty = self.ty_ctx.mk_ty(TyKind::Uint(UintTy::U8));
                 return Some(glyim_lower::IteratorNextInfo {
@@ -503,7 +503,7 @@ impl PipelineLowerCtx<'_> {
                             glyim_type::GenericArg::Ty(t) => Some(*t),
                             _ => None,
                         })
-                        .unwrap_or_else(|| self.ty_ctx.error_ty()),
+                        .unwrap_or_else(|| self.ty_ctx.unknown_ty()),
                     _ => return None,
                 };
                 let bound = |b: &Option<Box<ConstValue>>| -> Option<glyim_mir::MirConstKind> {
