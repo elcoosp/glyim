@@ -15,7 +15,7 @@ use inkwell::debug_info::{
 #[cfg(test)]
 use inkwell::values::AsValueRef;
 use inkwell::values::FunctionValue;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// Walk back through macro expansions to find the original source location.
 pub(crate) fn resolve_span_to_location(mut span: Span, hygiene: &HygieneCtx) -> Span {
@@ -38,23 +38,23 @@ pub(crate) struct DebugInfoCtx<'ctx> {
     pub(crate) builder: DebugInfoBuilder<'ctx>,
     pub(crate) compile_unit_scope: DIScope<'ctx>,
     pub(crate) subprogram: Option<DISubprogram<'ctx>>,
-    files: HashMap<FileId, DIFile<'ctx>>,
-    source_map: HashMap<FileId, (String, String)>,
+    files: FxHashMap<FileId, DIFile<'ctx>>,
+    source_map: FxHashMap<FileId, (String, String)>,
     pub(crate) enabled: bool,
     hygiene: Option<HygieneCtx>,
-    line_tables: HashMap<FileId, Vec<usize>>, // line starts
+    line_tables: FxHashMap<FileId, Vec<usize>>, // line starts
     /// Resolved `DIType` cache; only the (test-only) `debug_type_for_ty`
     /// reads/writes it today, so it ships cfg(test) to stay out of the lib
     /// build's dead-code gate.
     #[cfg(test)]
-    type_cache: HashMap<glyim_type::Ty, DIType<'ctx>>,
+    type_cache: FxHashMap<glyim_type::Ty, DIType<'ctx>>,
 }
 
 impl<'ctx> DebugInfoCtx<'ctx> {
     pub(crate) fn new(
         _context: &'ctx Context,
         module: &inkwell::module::Module<'ctx>,
-        source_map: HashMap<FileId, (String, String)>,
+        source_map: FxHashMap<FileId, (String, String)>,
         enable: bool,
         hygiene: Option<HygieneCtx>,
     ) -> Self {
@@ -85,8 +85,8 @@ impl<'ctx> DebugInfoCtx<'ctx> {
             "",
         );
         let compile_unit_scope = compile_unit.as_debug_info_scope();
-        let mut files = HashMap::new();
-        let mut line_tables = HashMap::new();
+        let mut files = FxHashMap::default();
+        let mut line_tables = FxHashMap::default();
         for (file_id, (path, source)) in &source_map {
             let dir = std::path::Path::new(path)
                 .parent()
@@ -121,7 +121,7 @@ impl<'ctx> DebugInfoCtx<'ctx> {
             hygiene,
             line_tables,
             #[cfg(test)]
-            type_cache: HashMap::new(),
+            type_cache: FxHashMap::default(),
         }
     }
 
