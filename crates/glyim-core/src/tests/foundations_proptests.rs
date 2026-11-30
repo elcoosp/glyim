@@ -56,7 +56,7 @@ proptest! {
     }
 
     /// Equal handles hash equally (the `Hash`/`Eq` contract every
-    /// `HashMap<Idx, _>` in the compiler relies on).
+    /// `FxHashMap<Idx, _>` in the compiler relies on).
     #[test]
     fn idx_hash_follows_eq(a in any::<u32>(), b in any::<u32>()) {
         use std::hash::{DefaultHasher, Hash, Hasher};
@@ -314,7 +314,7 @@ proptest! {
         for s in &strs {
             handles.push(interner.intern(s));
         }
-        let distinct: std::collections::HashSet<&str> =
+        let distinct: rustc_hash::FxHashSet<&str> =
             strs.iter().map(String::as_str).collect();
         prop_assert_eq!(interner.len(), distinct.len());
         // Re-interning in the same order reproduces the same handles.
@@ -326,12 +326,12 @@ proptest! {
         }
     }
 
-    /// `Idx` handles key a `HashMap` faithfully: same raw -> same entry,
+    /// `Idx` handles key a `FxHashMap` faithfully: same raw -> same entry,
     /// different raw -> different entry (the `Eq`/`Hash` pair in action).
     #[test]
     fn idx_hashes_as_map_keys(a in any::<u32>(), b in any::<u32>()) {
-        use std::collections::HashMap;
-        let mut map: HashMap<Idx<u8>, u32> = HashMap::new();
+        use rustc_hash::FxHashMap;
+        let mut map: FxHashMap<Idx<u8>, u32> = FxHashMap::default();
         map.insert(Idx::<u8>::from_u32(a), 1);
         map.insert(Idx::<u8>::from_u32(b), 2);
         let expected_len = if a == b { 1 } else { 2 };
