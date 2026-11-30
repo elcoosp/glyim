@@ -102,10 +102,13 @@ impl FnCtxt<'_> {
             return field_ty;
         }
         // CT-2 M3.4: emit + carry the minted token.
-        let token = emit_error_diag(&mut self.diagnostics, GlyimDiagnostic::type_error(
+        let token = emit_error_diag(
+            &mut self.diagnostics,
+            GlyimDiagnostic::type_error(
                 span,
                 format!("no field `{}` in ADT", self.ctx.name_str(field)),
-            ),);
+            ),
+        );
         self.error_ty_from(token)
     }
 
@@ -115,7 +118,10 @@ impl FnCtxt<'_> {
         // Bind the last segment once; all uses below go through `last_seg`.
         let Some(last_seg) = path.segments.last() else {
             // CT-2 M3.4: emit + carry the minted token.
-            let token = emit_error_diag(&mut self.diagnostics, GlyimDiagnostic::type_error(span, "empty path in value position".to_string()),);
+            let token = emit_error_diag(
+                &mut self.diagnostics,
+                GlyimDiagnostic::type_error(span, "empty path in value position".to_string()),
+            );
             return (thir::Expr::err(span), self.error_ty_from(token));
         };
         // 1. Local variable (already bound in this scope).
@@ -456,14 +462,17 @@ impl FnCtxt<'_> {
                     .map(|s| self.ctx.name_str(s.name).to_string())
                     .collect();
                 // CT-2 M3.4: emit + carry the minted token.
-                let token = emit_error_diag(&mut self.diagnostics, GlyimDiagnostic::type_error(
+                let token = emit_error_diag(
+                    &mut self.diagnostics,
+                    GlyimDiagnostic::type_error(
                         span,
                         format!(
                             "enum-variant value paths are not yet supported: `{}` (local={:?})",
                             segs.join("::"),
                             local
                         ),
-                    ),);
+                    ),
+                );
                 return (thir::Expr::err(span), self.error_ty_from(token));
             }
         }
@@ -694,7 +703,10 @@ impl FnCtxt<'_> {
                             let concrete = match a {
                                 GenericArg::Ty(t) => !matches!(
                                     self.ctx.ty_kind(*t),
-                                    TyKind::Param(_) | TyKind::Infer(_) | TyKind::Error(_) | TyKind::Unknown
+                                    TyKind::Param(_)
+                                        | TyKind::Infer(_)
+                                        | TyKind::Error(_)
+                                        | TyKind::Unknown
                                 ),
                                 _ => true,
                             };
@@ -986,7 +998,7 @@ impl FnCtxt<'_> {
                 } else {
                     None
                 };
-                                let ty = match minted {
+                let ty = match minted {
                     Some(token) => self.error_ty_from(token),
                     None => self.ctx.unknown_ty(),
                 };
@@ -1120,10 +1132,10 @@ impl FnCtxt<'_> {
                 GlyimDiagnostic::type_error(span, "unresolved value path".to_string()),
             )
         };
-                        let ty = match minted {
-                    Some(token) => self.error_ty_from(token),
-                    None => self.ctx.unknown_ty(),
-                };
+        let ty = match minted {
+            Some(token) => self.error_ty_from(token),
+            None => self.ctx.unknown_ty(),
+        };
         (thir::Expr::err(span), ty)
     }
 
