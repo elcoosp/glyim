@@ -142,8 +142,8 @@ impl AnalysisDriver {
             // the client's version) and `None` for watched-file
             // re-analyses (LSP-WATCHED-FILES: no client version exists —
             // the analysis records none, never a fabricated 0).
-            use std::collections::HashMap;
-            let mut latest_changes: HashMap<PathBuf, (String, Option<i32>)> = HashMap::new();
+            use rustc_hash::FxHashMap;
+            let mut latest_changes: FxHashMap<PathBuf, (String, Option<i32>)> = FxHashMap::default();
             let mut closed_paths: Vec<PathBuf> = Vec::new();
             // LSP-FILE-RENAME: the in-place re-keys the route decided,
             // (old, new) pairs in decision order, duplicate old paths
@@ -479,9 +479,9 @@ impl AnalysisDriver {
         // dependency graph. Editing a function in one file can then
         // invalidate hover/completions/references in every file that
         // references it.
-        use std::collections::HashSet;
+        use rustc_hash::FxHashSet;
 
-        let mut used_names: HashSet<String> = HashSet::new();
+        let mut used_names: FxHashSet<String> = FxHashSet::default();
 
         // Function parameter and return types are often the most useful
         // dependency signal.
@@ -544,7 +544,7 @@ impl AnalysisDriver {
 fn collect_type_ref_names(
     t: &glyim_hir::TypeRef,
     interner: &glyim_core::Interner,
-    out: &mut std::collections::HashSet<String>,
+    out: &mut rustc_hash::FxHashSet<String>,
 ) {
     match t {
         glyim_hir::TypeRef::Path(p) => {
