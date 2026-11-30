@@ -25,7 +25,7 @@ fn emit_call() {
     ));
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -33,12 +33,12 @@ fn emit_call() {
         kind: TerminatorKind::Call {
             func: Operand::Constant(MirConst {
                 kind: MirConstKind::Int(0xdead),
-                ty: Ty::ERROR,
+                ty: Ty::UNKNOWN,
                 span: Span::DUMMY,
             }),
             args: vec![Operand::Constant(MirConst {
                 kind: MirConstKind::Int(7),
-                ty: Ty::ERROR,
+                ty: Ty::UNKNOWN,
                 span: Span::DUMMY,
             })],
             destination: Place::new(dest),
@@ -72,10 +72,10 @@ fn emit_switch_int() {
         kind: TerminatorKind::SwitchInt {
             discr: Operand::Constant(MirConst {
                 kind: MirConstKind::Int(1),
-                ty: Ty::ERROR,
+                ty: Ty::UNKNOWN,
                 span: Span::DUMMY,
             }),
-            switch_ty: Ty::ERROR,
+            switch_ty: Ty::UNKNOWN,
             targets,
         },
         source_info: SourceInfo::new(Span::DUMMY),
