@@ -12,19 +12,19 @@ use crate::{BytecodeBackend, LayoutProvider};
 
 /// A layout provider that returns fixed offsets for testing.
 struct TestLayoutProvider {
-    offsets: std::collections::HashMap<(Ty, FieldIdx), u64>,
-    sizes: std::collections::HashMap<Ty, u64>,
-    variant_types: std::collections::HashMap<(Ty, VariantIdx), Ty>,
-    tag_offsets: std::collections::HashMap<Ty, u64>,
+    offsets: rustc_hash::FxHashMap<(Ty, FieldIdx), u64>,
+    sizes: rustc_hash::FxHashMap<Ty, u64>,
+    variant_types: rustc_hash::FxHashMap<(Ty, VariantIdx), Ty>,
+    tag_offsets: rustc_hash::FxHashMap<Ty, u64>,
 }
 
 impl TestLayoutProvider {
     fn new() -> Self {
         Self {
-            offsets: std::collections::HashMap::new(),
-            sizes: std::collections::HashMap::new(),
-            variant_types: std::collections::HashMap::new(),
-            tag_offsets: std::collections::HashMap::new(),
+            offsets: rustc_hash::FxHashMap::default(),
+            sizes: rustc_hash::FxHashMap::default(),
+            variant_types: rustc_hash::FxHashMap::default(),
+            tag_offsets: rustc_hash::FxHashMap::default(),
         }
     }
 
@@ -62,7 +62,7 @@ impl LayoutProvider for TestLayoutProvider {
         *self
             .variant_types
             .get(&(enum_ty, variant_idx))
-            .unwrap_or(&Ty::ERROR)
+            .unwrap_or(&Ty::UNKNOWN)
     }
     fn tag_offset(&self, ty: Ty) -> u64 {
         *self.tag_offsets.get(&ty).unwrap_or(&0)
@@ -74,7 +74,7 @@ fn downcast_on_direct_tagged_enum_emits_tag_offset() {
     // A direct-tagged enum stores the discriminant in the leading `tag_size`
     // bytes, so downcasting to a variant must advance the address by that
     // offset before the field projections run (plan §20.1).
-    let enum_ty = Ty::ERROR;
+    let enum_ty = Ty::UNKNOWN;
     let variant_struct_ty = Ty::UNIT;
     let field_idx = FieldIdx::from_usize(0);
     let tag_offset = 4u64;
@@ -154,7 +154,7 @@ fn downcast_projection_no_extra_instruction() {
 
 #[test]
 fn downcast_with_field_emits_correct_offset() {
-    let enum_ty = Ty::ERROR;
+    let enum_ty = Ty::UNKNOWN;
     let variant_struct_ty = Ty::UNIT;
     let field_idx = FieldIdx::from_usize(0);
     let expected_offset = 16u64;
@@ -227,12 +227,12 @@ fn downcast_does_not_affect_pointer_arithmetic() {
 fn downcast_before_multiple_fields_no_extra_ops() {
     let field1 = FieldIdx::from_usize(0);
     let field2 = FieldIdx::from_usize(1);
-    let variant_ty = Ty::ERROR;
+    let variant_ty = Ty::UNKNOWN;
     let layout_provider = TestLayoutProvider::new()
         .with_field_offset(variant_ty, field1, 8)
         .with_field_offset(variant_ty, field2, 12)
         .with_size(variant_ty, 24)
-        .with_variant_type(Ty::ERROR, VariantIdx::from_usize(0), variant_ty);
+        .with_variant_type(Ty::UNKNOWN, VariantIdx::from_usize(0), variant_ty);
 
     let backend = BytecodeBackend::with_ty_ctx(std::sync::Arc::new(glyim_type::TyCtxMut::new(glyim_core::Interner::default()).freeze()), glyim_core::TargetInfo::default()).with_layout_provider(Box::new(layout_provider));
     let local = LocalIdx::from_usize(0);
@@ -245,7 +245,7 @@ fn downcast_before_multiple_fields_no_extra_ops() {
         ]),
     };
     let local_tys = IndexVec::from_vec(vec![LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     }]);
