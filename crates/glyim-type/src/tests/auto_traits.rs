@@ -201,7 +201,7 @@ fn never_type_has_all_auto_traits() {
 #[test]
 fn error_type_has_no_auto_traits() {
     let ctx = test_frozen_ty_ctx();
-    let flags = ctx.auto_trait_flags(Ty::ERROR);
+    let flags = ctx.auto_trait_flags(Ty::UNKNOWN);
     assert!(!flags.contains(AutoTraitFlags::SEND));
     assert!(!flags.contains(AutoTraitFlags::SYNC));
     assert!(!flags.contains(AutoTraitFlags::UNPIN));
@@ -500,7 +500,7 @@ fn adt_with_error_field_no_auto_traits() {
     let (ctx, ty) = with_fresh_ty_ctx(|c: &mut TyCtxMut| {
         let adt_id = AdtId::from_usize(893);
         let substs = c.intern_substitution(vec![]);
-        c.register_adt_repr(adt_id, vec![Ty::ERROR]);
+        c.register_adt_repr(adt_id, vec![Ty::UNKNOWN]);
         c.mk_adt(adt_id, substs)
     });
     let flags = ctx.auto_trait_flags(ty);
@@ -987,7 +987,7 @@ fn implements_auto_trait_convenience_method() {
     assert!(ctx.implements_auto_trait(Ty::BOOL, AutoTrait::Send));
     assert!(ctx.implements_auto_trait(Ty::BOOL, AutoTrait::Sync));
     assert!(ctx.implements_auto_trait(Ty::BOOL, AutoTrait::Unpin));
-    assert!(!ctx.implements_auto_trait(Ty::ERROR, AutoTrait::Send));
+    assert!(!ctx.implements_auto_trait(Ty::UNKNOWN, AutoTrait::Send));
 }
 
 #[test]
