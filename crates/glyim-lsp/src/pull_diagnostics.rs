@@ -179,12 +179,12 @@ pub fn pull_diagnostics(
     } else {
         Some(related.into_iter().collect())
     };
-    let report = DocumentDiagnosticReportResult::Report(
-        DocumentDiagnosticReport::Full(RelatedFullDocumentDiagnosticReport {
+    let report = DocumentDiagnosticReportResult::Report(DocumentDiagnosticReport::Full(
+        RelatedFullDocumentDiagnosticReport {
             related_documents,
             full_document_diagnostic_report: full,
-        }),
-    );
+        },
+    ));
     tracing::debug!(
         items = full_items,
         related = related_count,
