@@ -2,7 +2,7 @@
 
 use sha2::{Digest, Sha256};
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -59,7 +59,7 @@ impl Fingerprint {
 /// Persistent store of file fingerprints for incremental compilation.
 #[derive(Debug, Clone, Default)]
 pub struct FingerprintStore {
-    fingerprints: HashMap<PathBuf, Fingerprint>,
+    fingerprints: FxHashMap<PathBuf, Fingerprint>,
     /// Fingerprint of the build configuration recorded at the last successful
     /// build (opt-level, target, backend, release, LTO). Loaded from / saved to
     /// disk. When the *current* build config (set via [`FingerprintStore::
