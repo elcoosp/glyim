@@ -24,8 +24,11 @@ where
 /// token-carrying error types. The diagnostic goes into a scratch sink,
 /// exactly like a phase emitter would.
 pub fn test_token() -> glyim_diag::ErrorGuaranteed {
-    glyim_diag::emit_error_diag(&mut Vec::new(), glyim_diag::GlyimDiagnostic::type_error(
+    glyim_diag::emit_error_diag(
+        &mut Vec::new(),
+        glyim_diag::GlyimDiagnostic::type_error(
             glyim_span::Span::DUMMY,
             "test: synthetic error diagnostic",
-        ),)
+        ),
+    )
 }
