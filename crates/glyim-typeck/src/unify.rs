@@ -48,7 +48,7 @@ impl FnCtxt<'_> {
             Err(diags) => {
                 let mut token = None;
                 for diag in diags {
-                    if let Some(guar) = emit_diag(&mut self.diagnostics, diag) {
+                    if let Some(guar) = emit_diag(self.diagnostics, diag) {
                         token = Some(guar);
                     }
                 }
@@ -65,7 +65,7 @@ impl FnCtxt<'_> {
     /// is type-level proof that the diagnostic was emitted.
     pub fn error_ty(&mut self, span: Span, msg: impl Into<String>) -> Ty {
         let diag = GlyimDiagnostic::type_error(span, msg);
-        let token = emit_error_diag(&mut self.diagnostics, diag);
+        let token = emit_error_diag(self.diagnostics, diag);
         self.error_ty_from(token)
     }
 
@@ -103,7 +103,7 @@ impl FnCtxt<'_> {
         }
         // CT-2 M3.4: emit + carry the minted token.
         let token = emit_error_diag(
-            &mut self.diagnostics,
+            self.diagnostics,
             GlyimDiagnostic::type_error(
                 span,
                 format!("no field `{}` in ADT", self.ctx.name_str(field)),
@@ -119,7 +119,7 @@ impl FnCtxt<'_> {
         let Some(last_seg) = path.segments.last() else {
             // CT-2 M3.4: emit + carry the minted token.
             let token = emit_error_diag(
-                &mut self.diagnostics,
+                self.diagnostics,
                 GlyimDiagnostic::type_error(span, "empty path in value position".to_string()),
             );
             return (thir::Expr::err(span), self.error_ty_from(token));
@@ -463,7 +463,7 @@ impl FnCtxt<'_> {
                     .collect();
                 // CT-2 M3.4: emit + carry the minted token.
                 let token = emit_error_diag(
-                    &mut self.diagnostics,
+                    self.diagnostics,
                     GlyimDiagnostic::type_error(
                         span,
                         format!(
@@ -985,7 +985,7 @@ impl FnCtxt<'_> {
                 // tokenless unknown fill.
                 let minted = if !self.in_callee_position && first_is_trait {
                     emit_diag(
-                        &mut self.diagnostics,
+                        self.diagnostics,
                         GlyimDiagnostic::type_error(
                             span,
                             format!(
@@ -1120,7 +1120,7 @@ impl FnCtxt<'_> {
         // CT-2 M3.4: emit + carry whichever diagnostic fired.
         let minted = if let Some(name) = path.as_name() {
             emit_diag(
-                &mut self.diagnostics,
+                self.diagnostics,
                 GlyimDiagnostic::type_error(
                     span,
                     format!("unresolved name `{}`", self.ctx.name_str(name)),
@@ -1128,7 +1128,7 @@ impl FnCtxt<'_> {
             )
         } else {
             emit_diag(
-                &mut self.diagnostics,
+                self.diagnostics,
                 GlyimDiagnostic::type_error(span, "unresolved value path".to_string()),
             )
         };
