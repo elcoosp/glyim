@@ -2544,8 +2544,8 @@ impl<'tcx> Interpreter<'tcx> {
                     let drop_ty = self
                         .local_decls
                         .get(place.local.index())
-                        .map_or(Ty::ERROR, |d| d.ty);
-                    let drop_body = if drop_ty == Ty::ERROR {
+                        .map_or(Ty::UNKNOWN, |d| d.ty);
+                    let drop_body = if self.tcx.is_unresolved(drop_ty) {
                         None
                     } else {
                         self.tcx.drop_method_for(drop_ty).and_then(|fn_def_id| {
@@ -2688,7 +2688,7 @@ impl<'tcx> Interpreter<'tcx> {
             StatementKind::Assign(place, rvalue) => {
                 // MIR-13/14: the destination local's declared type drives
                 // width-correct arithmetic and casts.
-                let dest_ty = self.current_local_ty(place.local).unwrap_or(Ty::ERROR);
+                let dest_ty = self.current_local_ty(place.local).unwrap_or(Ty::UNKNOWN);
                 let val = self.eval_rvalue(rvalue, dest_ty)?;
                 self.write_place(place, val)?;
             }
@@ -3462,7 +3462,7 @@ impl<'tcx> Interpreter<'tcx> {
         let mut current_ty = self
             .local_decls
             .get(place.local.index())
-            .map_or(Ty::ERROR, |d| d.ty);
+            .map_or(Ty::UNKNOWN, |d| d.ty);
 
         // Walk the projection list. When a `Deref` resolves an
         // `InterpValue::Ref` that carries its *own* projection (see
@@ -3526,7 +3526,7 @@ impl<'tcx> Interpreter<'tcx> {
                             .decls_for_ref_frame(frame)
                             .and_then(|decls| decls.get(target))
                             .map(|decl| decl.ty);
-                        current_ty = decl_ty.unwrap_or(Ty::ERROR);
+                        current_ty = decl_ty.unwrap_or(Ty::UNKNOWN);
                         // §3.9: replay the ref's own projection before the
                         // reader's remaining steps (see the queue comment).
                         if !projection.is_empty() {
@@ -3663,7 +3663,7 @@ impl<'tcx> Interpreter<'tcx> {
                                 // But we can improve by using layout.
                                 current_ty = self.get_field_type(current_ty, *field_idx);
                             } else {
-                                current_ty = Ty::ERROR;
+                                current_ty = Ty::UNKNOWN;
                             }
                         }
                         _ => {
@@ -3768,7 +3768,7 @@ impl<'tcx> Interpreter<'tcx> {
                         // variant payload. Mark the type as non-enum (ERROR
                         // sentinel) so the subsequent `Field` projection indexes
                         // the payload directly instead of adding a +1 for the tag.
-                        current_ty = Ty::ERROR;
+                        current_ty = Ty::UNKNOWN;
                     }
                 }
                 ProjectionElem::ConstantIndex {
@@ -3914,7 +3914,7 @@ impl<'tcx> Interpreter<'tcx> {
         let base_ty = self
             .decls_for_ref_frame(frame)
             .and_then(|decls| decls.get(idx))
-            .map_or(Ty::ERROR, |d| d.ty);
+            .map_or(Ty::UNKNOWN, |d| d.ty);
         let frame_locals = self
             .write_target_locals_mut(frame)
             .ok_or_else(|| InterpError::Panic(format!("write to dead frame {frame}")))?;
@@ -4121,7 +4121,7 @@ impl<'tcx> Interpreter<'tcx> {
                             payload,
                             rest,
                             val,
-                            Ty::ERROR,
+                            Ty::UNKNOWN,
                         )?;
                         match written {
                             InterpValue::Aggregate(payload_fields) => {
@@ -4418,7 +4418,7 @@ impl<'tcx> Interpreter<'tcx> {
     fn get_element_type(&self, ty: Ty) -> Ty {
         match self.tcx.ty_kind(ty) {
             glyim_type::TyKind::Array(elem, _) | glyim_type::TyKind::Slice(elem) => *elem,
-            _ => Ty::ERROR,
+            _ => Ty::UNKNOWN,
         }
     }
 
@@ -4430,11 +4430,11 @@ impl<'tcx> Interpreter<'tcx> {
                 if let Some(glyim_type::GenericArg::Ty(t)) = args.get(field_idx.index()) {
                     *t
                 } else {
-                    Ty::ERROR
+                    Ty::UNKNOWN
                 }
             }
             glyim_type::TyKind::Adt(adt_id, _) => self.tcx.field_ty(*adt_id, field_idx.index()),
-            _ => Ty::ERROR,
+            _ => Ty::UNKNOWN,
         }
     }
 
