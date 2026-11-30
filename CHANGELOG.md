@@ -8,6 +8,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Single-mangler symbol seam (plan §6 M5.3 — "`MonoTy`, `Instance`,
+  `Symbol`: single mangler (injective + round-trip proptest); backends
+  consume `Vec<CodegenItem>`"; DoD "`String` symbols absent from
+  mid/back-end APIs")**: `glyim_type::Symbol` is the opaque,
+  linker-visible symbol newtype, minted only by one private formatter
+  behind `Instance::symbol()` (the `(FnDefId, Substitution)`
+  instantiation face) and the typed family constructors
+  (`Symbol::{closure, extern_fn, static_item, const_item, drop_glue}`).
+  Before this seam the codebase minted symbols in four places —
+  `mangle_fn_symbol`, the closure fallback in the lower phase, the
+  empty-CGU fallback in the emit phase, and a `format!("{item:?}")` Debug
+  fallback for non-function mono items whose spellings were not even
+  LLVM-safe — and every backend accepted raw
+  `(String, Arc<Body>)` pairs. `glyim-codegen::CodegenItem` replaces that
+  pair end to end: `CodegenBackend::generate`,
+  `BytecodeBackend::generate_module_image`, the LLVM backend's
+  `lower_bodies_to_module`/`emit_assembly`/`emit_thinlto_bitcode_files`,
+  the pipeline's `PreparedCompilation`/`CompileArtifacts`, and the
+  database's mono cache now all carry `Symbol`s (breaking; migration note
+  `docs/migrations/0001-codegen-item-symbol-seam.md`). Function-family
+  spellings keep the legacy byte-identical shape; closures move to a
+  dedicated `__glyim_closure_` namespace (the shared `__glyim_fn_` prefix
+  across two id spaces was a collision hazard) and the Debug fallbacks
+  become typed, parseable spellings. `Symbol::parse` round-trips every
+  glyim-mangled spelling; injectivity and round-trip are proptest-pinned
+  (`tests/symbol_proptests`), the M5.3 DoD grep is a CI test
+  (`glyim-codegen/tests/codegen_item_seam.rs`), a `benches/symbol_mangling`
+  harness pins the per-mangle/parse cost, and a consumer walkthrough
+  (`examples/codegen_item_walkthrough`) runs `Instance → Symbol →
+  CodegenItem → module image → decode → execute` end to end.
+- **CT-2 stale-fixture cleanup (pre-existing red at the base commit)**: 29
+  `glyim-type` tests still expected the pre-carrier sentinel semantics
+  (`Ty::UNKNOWN` carrying `HAS_ERROR`, displaying `<error>`, `is_error ==
+  true`) — the `set HAS_ERROR only for token-carrying errors` retype
+  (8054e8d2) shipped without updating them, so the suite was red on
+  `main`. The fixtures now mint a real `ErrorGuaranteed`-carrying error
+  type through the production face (`alloc_error_ty` helper) and assert
+  the unknown fill's honest non-error meaning alongside. Also fixes the
+  `glyim-core` `intern_seed` bench, which no longer compiled under the
+  current toolchain (missing `BuildHasher`/`Hasher` imports, a
+  non-primitive `NonZeroU32 as u64` cast) — benches were not compiled by
+  `--tests`, so the breakage was invisible to the lib/test gates.
+
+
+### Added
 - **Pilot task-queue seam (plan §6 M1.11 remainder — "`ledger next` feeds
   the orchestrator task queue; pilot run consumes queue end-to-end on a
   sample item")**: `tools/glyim-pilot/src/queue/` turns the ledger's
