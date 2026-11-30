@@ -20,7 +20,7 @@ fn test_local_decl_creation() {
 #[test]
 fn test_local_decl_mutable() {
     let decl = LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: glyim_core::primitives::Mutability::Mut,
         source_info: SourceInfo::new(Span::DUMMY),
     };
