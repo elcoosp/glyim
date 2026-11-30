@@ -916,6 +916,7 @@ dependencies = [
  "glyim-span",
  "glyim-test",
  "glyim-type",
+ "rustc-hash 2.1.3",
  "smallvec",
  "tracing",
 ]
@@ -928,6 +929,7 @@ dependencies = [
  "glyim-mir",
  "glyim-span",
  "glyim-type",
+ "rustc-hash 2.1.3",
  "tracing",
 ]
 
@@ -948,6 +950,7 @@ dependencies = [
  "glyim-proc-macro",
  "glyim-test",
  "glyim-type",
+ "rustc-hash 2.1.3",
  "serde_json",
  "tempfile",
  "tracing",
@@ -966,6 +969,7 @@ dependencies = [
  "glyim-span",
  "glyim-test",
  "glyim-type",
+ "rustc-hash 2.1.3",
  "tracing",
 ]
 
@@ -984,6 +988,7 @@ dependencies = [
  "glyim-type",
  "inkwell",
  "llvm-sys",
+ "rustc-hash 2.1.3",
  "tempfile",
  "tracing",
 ]
@@ -998,6 +1003,7 @@ dependencies = [
  "glyim-span",
  "glyim-test",
  "glyim-type",
+ "rustc-hash 2.1.3",
  "tracing",
 ]
 
@@ -1007,6 +1013,7 @@ version = "0.10.0"
 dependencies = [
  "lasso",
  "proptest",
+ "rustc-hash 2.1.3",
  "sha2",
  "smallvec",
 ]
@@ -1023,6 +1030,7 @@ dependencies = [
  "glyim-type",
  "glyim-vfs",
  "parking_lot 0.13.0",
+ "rustc-hash 2.1.3",
  "sha2",
  "tempfile",
  "tracing",
@@ -1039,6 +1047,7 @@ dependencies = [
  "glyim-syntax",
  "glyim-test",
  "indexmap",
+ "rustc-hash 2.1.3",
  "tracing",
 ]
 
@@ -1084,6 +1093,7 @@ dependencies = [
  "glyim-syntax",
  "glyim-test",
  "rowan",
+ "rustc-hash 2.1.3",
  "tracing",
 ]
 
@@ -1113,6 +1123,7 @@ dependencies = [
  "glyim-frontend",
  "glyim-span",
  "glyim-test",
+ "rustc-hash 2.1.3",
 ]
 
 [[package]]
@@ -1124,6 +1135,7 @@ dependencies = [
  "glyim-type",
  "proptest",
  "rand",
+ "rustc-hash 2.1.3",
 ]
 
 [[package]]
@@ -1189,6 +1201,7 @@ dependencies = [
  "lsp-types",
  "parking_lot 0.13.0",
  "rowan",
+ "rustc-hash 2.1.3",
  "serde",
  "serde_json",
  "tempfile",
@@ -1211,6 +1224,7 @@ dependencies = [
  "glyim-test",
  "glyim-vfs",
  "rowan",
+ "rustc-hash 2.1.3",
  "smol_str",
  "tempfile",
  "tracing",
@@ -1232,6 +1246,7 @@ dependencies = [
  "glyim-span",
  "glyim-test",
  "glyim-type",
+ "rustc-hash 2.1.3",
  "tracing",
 ]
 
@@ -1245,6 +1260,7 @@ dependencies = [
  "glyim-span",
  "glyim-test",
  "glyim-type",
+ "rustc-hash 2.1.3",
  "tracing",
 ]
 
@@ -1258,6 +1274,7 @@ dependencies = [
  "glyim-span",
  "glyim-test",
  "glyim-type",
+ "rustc-hash 2.1.3",
  "tracing",
 ]
 
@@ -1329,6 +1346,7 @@ dependencies = [
  "glyim-typeck",
  "glyim-vfs",
  "rand",
+ "rustc-hash 2.1.3",
  "serde_json",
  "tempfile",
  "tracing",
@@ -1340,6 +1358,7 @@ version = "0.10.0"
 dependencies = [
  "glyim-syntax",
  "libloading",
+ "rustc-hash 2.1.3",
 ]
 
 [[package]]
@@ -1362,6 +1381,7 @@ dependencies = [
  "glyim-core",
  "libc",
  "mio",
+ "rustc-hash 2.1.3",
  "socket2",
  "windows-sys 0.61.2",
 ]
@@ -1386,6 +1406,7 @@ dependencies = [
  "glyim-test",
  "glyim-type",
  "proptest",
+ "rustc-hash 2.1.3",
  "tracing",
 ]
 
@@ -1442,6 +1463,7 @@ dependencies = [
  "rand",
  "rayon",
  "regex",
+ "rustc-hash 2.1.3",
  "serde",
  "serde_json",
  "sha2",
@@ -1465,6 +1487,7 @@ dependencies = [
  "glyim-span",
  "glyim-test",
  "proptest",
+ "rustc-hash 2.1.3",
  "smallvec",
  "tracing",
 ]
@@ -1496,6 +1519,7 @@ dependencies = [
  "glyim-span",
  "glyim-test",
  "parking_lot 0.13.0",
+ "rustc-hash 2.1.3",
  "tempfile",
 ]
 
@@ -1520,6 +1544,7 @@ dependencies = [
  "glyim-vfs",
  "hex",
  "reqwest",
+ "rustc-hash 2.1.3",
  "semver",
  "serde",
  "serde_json",
