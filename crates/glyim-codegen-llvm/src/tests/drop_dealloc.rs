@@ -1889,14 +1889,17 @@ fn v15_t24_drop_mut_ref_with_cleanup_dealloc() {
     );
 }
 
-/// V15-T25: Drop of Error type → no drop needed.
+/// V15-T25: Drop of the unresolved fill type → no drop glue emitted.
+/// CT-2 M3.4: the `Ty::ERROR` sentinel became the tokenless
+/// `Ty::UNKNOWN` fill (minted, not a constant); `needs_drop` stays
+/// conservative for it, so lowering succeeds and emits no
+/// `glyim_drop_in_place` call.
 #[test]
-#[should_panic(expected = "Attempted to lower TyKind::Error to LLVM")]
 fn v15_t25_drop_error_type() {
     Target::initialize_all(&InitializationConfig::default());
 
     let (ctx, body) = with_fresh_ty_ctx(|ctx_mut| {
-        let error_ty = ctx_mut.error_ty();
+        let error_ty = ctx_mut.unknown_ty();
 
         let mut locals = IndexVec::<LocalIdx, LocalDecl>::new();
         locals.push(LocalDecl {
@@ -1952,7 +1955,7 @@ fn v15_t25_drop_error_type() {
     let ir = module.print_to_string().to_string();
     assert!(
         !ir.contains("call void @glyim_drop_in_place"),
-        "IR should NOT call glyim_drop_in_place for Error type, got:\n{ir}"
+        "IR should NOT call glyim_drop_in_place for the unresolved fill, got:\n{ir}"
     );
 }
 
