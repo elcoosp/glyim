@@ -167,7 +167,7 @@ pub struct BytecodeBackend {
     /// T190-PATCHED [BC-7]: side index for `string_table`, avoiding the
     /// previous O(n) linear scan on every string constant intern (which
     /// was O(consts^2) codegen time for a program with many literals).
-    string_index: RefCell<std::collections::HashMap<String, u32>>,
+    string_index: RefCell<rustc_hash::FxHashMap<String, u32>>,
     fn_table: RefCell<Vec<(FnDefId, Substitution)>>,
     layout_provider: Box<dyn LayoutProvider>,
     /// Shared handle to the pipeline-published `TyCtx`. Reading through the
@@ -187,7 +187,7 @@ impl BytecodeBackend {
     pub fn with_ty_ctx_handle(handle: TyCtxHandle, target: TargetInfo) -> Self {
         Self {
             string_table: RefCell::new(Vec::new()),
-            string_index: RefCell::new(std::collections::HashMap::new()),
+            string_index: RefCell::new(rustc_hash::FxHashMap::default()),
             fn_table: RefCell::new(Vec::new()),
             layout_provider: Box::new(GlyimLayoutProvider {
                 ty_ctx: handle.clone(),
@@ -518,7 +518,7 @@ impl BytecodeBackend {
     }
 
     fn intern_string(&self, s: &str) -> u32 {
-        // T190-PATCHED [BC-7]: side HashMap for O(1) lookup. The previous
+        // T190-PATCHED [BC-7]: side FxHashMap for O(1) lookup. The previous
         // linear scan was O(consts²) codegen time — every new string
         // literal rescanned every previously-interned one, so a program
         // with 10k distinct literals paid ~50M comparisons.
@@ -736,8 +736,8 @@ impl BytecodeBackend {
         // owner's local id.
         let fn_table = self.fn_table.borrow().clone();
         let local_of = |owner: DefId| owner.local_id.to_raw();
-        let mut interned_counts: std::collections::HashMap<u32, usize> =
-            std::collections::HashMap::new();
+        let mut interned_counts: rustc_hash::FxHashMap<u32, usize> =
+            rustc_hash::FxHashMap::default();
         for (def_id, _substs) in &fn_table {
             *interned_counts.entry(def_id.to_raw()).or_insert(0) += 1;
         }
