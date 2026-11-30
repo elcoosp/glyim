@@ -16,7 +16,7 @@
 
 use rustc_hash::FxHashMap;
 
-use crate::substitution::{GenericArg, Substitution, mangle_fn_symbol};
+use crate::substitution::{GenericArg, Substitution};
 use crate::{ParamTy, TyCtxMut, TyKind};
 use glyim_core::interner::Interner;
 
@@ -30,7 +30,7 @@ use proptest::prelude::*;
 /// The kinds a palette type can take: a fixed menu of param-free
 /// primitives the proptests substitute *with*.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PaletteTy {
+pub(crate) enum PaletteTy {
     I8,
     I32,
     U8,
@@ -44,7 +44,7 @@ enum PaletteTy {
 
 /// Build the palette kind in `ctx` (each call mints a fresh handle; the
 /// kinds themselves carry no parameters).
-fn palette_ty(ctx: &mut TyCtxMut, kind: PaletteTy) -> crate::Ty {
+pub(crate) fn palette_ty(ctx: &mut TyCtxMut, kind: PaletteTy) -> crate::Ty {
     use glyim_core::primitives::{FloatTy, IntTy, UintTy};
     match kind {
         PaletteTy::I8 => ctx.mk_ty(TyKind::Int(IntTy::I8)),
@@ -62,7 +62,7 @@ fn palette_ty(ctx: &mut TyCtxMut, kind: PaletteTy) -> crate::Ty {
     }
 }
 
-fn palette_strategy() -> impl Strategy<Value = PaletteTy> {
+pub(crate) fn palette_strategy() -> impl Strategy<Value = PaletteTy> {
     prop_oneof![
         2 => Just(PaletteTy::I8),
         2 => Just(PaletteTy::I32),
@@ -219,120 +219,4 @@ proptest! {
         prop_assert_eq!(once, twice);
     }
 
-    // ------------------------------------------------------------------
-    // mangle_fn_symbol: the (FnDefId, Substitution) -> symbol contract.
-    // ------------------------------------------------------------------
-
-    /// The mangler is deterministic (same pair, same symbol) and
-    /// injective over the sampled `(def_id, substs)` pairs: distinct
-    /// pairs get distinct symbols, so monomorphized instantiations cannot
-    /// collide in the object file.
-    #[test]
-    fn mangler_is_deterministic_and_injective(
-        def_a in any::<u32>(),
-        def_b in any::<u32>(),
-        kinds_a in proptest::collection::vec(palette_strategy(), 0..4),
-        kinds_b in proptest::collection::vec(palette_strategy(), 0..4),
-    ) {
-        let mut ctx = test_ctx();
-        let to_sub = |ctx: &mut TyCtxMut, kinds: &[PaletteTy]| {
-            let args = kinds
-                .iter()
-                .map(|k| GenericArg::Ty(palette_ty(ctx, *k)))
-                .collect();
-            ctx.intern_substitution(args)
-        };
-        let sub_a = to_sub(&mut ctx, &kinds_a);
-        let sub_b = to_sub(&mut ctx, &kinds_b);
-        let sym_a = mangle_fn_symbol(def_a, sub_a);
-        let sym_b = mangle_fn_symbol(def_b, sub_b);
-        // Deterministic: re-mangling the *same* pair repeats the symbol.
-        prop_assert_eq!(&sym_a, &mangle_fn_symbol(def_a, sub_a));
-        prop_assert_eq!(&sym_b, &mangle_fn_symbol(def_b, sub_b));
-        prop_assert_eq!(
-            sym_a == sym_b,
-            def_a == def_b && sub_a == sub_b,
-            "distinct pairs, distinct symbols"
-        );
-    }
-
-    /// An empty substitution keeps the un-suffixed legacy name and every
-    /// symbol is LLVM-safe: only `[A-Za-z0-9_]` (the assembler never sees
-    /// mangled characters outside that set).
-    #[test]
-    fn mangler_legacy_name_and_charset(
-        def_id in any::<u32>(),
-        kinds in proptest::collection::vec(palette_strategy(), 0..4),
-    ) {
-        let mut ctx = test_ctx();
-        let args = kinds
-            .iter()
-            .map(|k| GenericArg::Ty(palette_ty(&mut ctx, *k)))
-            .collect();
-        let sub = ctx.intern_substitution(args);
-        let symbol = mangle_fn_symbol(def_id, sub);
-        prop_assert!(
-            symbol.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'),
-            "LLVM-safe charset: {symbol}"
-        );
-        if sub.is_empty() {
-            prop_assert_eq!(symbol, format!("__glyim_fn_{def_id}"), "legacy name");
-        } else {
-            prop_assert_eq!(
-                symbol,
-                format!("__glyim_fn_{}_{}_{}", def_id, sub.index(), sub.len()),
-                "suffixed name carries the interned pair"
-            );
-        }
-    }
-}
-
-proptest! {
-    /// `subst_ty` rewrites through containers: a `Param` nested inside
-    /// `Ref`/`RawPtr`/`Slice`/`Array`/`Tuple` reaches the replacement —
-    /// the recursive arms the generic-call instantiation depends on.
-    #[test]
-    fn subst_rewrites_through_containers(
-        param_index in 0_u32..4,
-        kind in palette_strategy(),
-    ) {
-        let mut ctx = test_ctx();
-        let replacement = palette_ty(&mut ctx, kind);
-        let param_name = ctx.resolver().intern("T");
-        let param = ctx
-            .mk_ty(TyKind::Param(ParamTy { index: param_index, name: param_name }));
-        let mut subst = rustc_hash::FxHashMap::default();
-        subst.insert(param_index, GenericArg::Ty(replacement));
-        use crate::const_val::{Const, ConstKind};
-        use glyim_core::primitives::Mutability;
-        let elem_count = Const {
-            kind: ConstKind::Uint(4),
-            ty: replacement,
-        };
-        let containers = [
-            ctx.mk_ty(TyKind::Ref(crate::region::Region::Static, param, Mutability::Not)),
-            ctx.mk_ty(TyKind::RawPtr(param, Mutability::Mut)),
-            ctx.mk_ty(TyKind::Slice(param)),
-            ctx.mk_ty(TyKind::Array(param, elem_count)),
-            {
-                let args = ctx.intern_substitution(vec![GenericArg::Ty(param)]);
-                ctx.mk_ty(TyKind::Tuple(args))
-            },
-        ];
-        for container in containers {
-            let rewritten = ctx.subst_ty(container, &subst);
-            // The container type must no longer name the parameter: the
-            // rewritten head is either a fresh container over the
-            // replacement, or (for tuple) a fresh tuple whose inner
-            // resolves to the replacement.
-            let resolved = ctx.subst_ty(rewritten, &subst);
-            prop_assert_ne!(resolved, container, "rewrite must be visible");
-            prop_assert_ne!(
-                ctx.ty_kind(resolved).clone(),
-                ctx.ty_kind(param).clone(),
-                "the param must not resurface"
-            );
-            prop_assert_ne!(rewritten, container, "the rewrite must be visible");
-        }
-    }
 }
