@@ -1,3 +1,4 @@
+mod brute_force_layout;
 mod checked_arith;
 mod checked_layout_proptests;
 mod enum_layout;
