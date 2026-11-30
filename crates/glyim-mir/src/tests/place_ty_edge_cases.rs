@@ -10,14 +10,14 @@ fn ty_empty_projection_on_error_local() {
     let local = LocalIdx::from_usize(0);
     let mut locals: IndexVec<LocalIdx, LocalDecl> = IndexVec::new();
     locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
 
     let (ctx, _) = with_fresh_ty_ctx(|c: &mut TyCtxMut| c.bool_ty());
     let place = Place::new(local);
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
@@ -52,7 +52,7 @@ fn ty_deref_on_string_type_returns_error() {
         local,
         projection: Box::new([ProjectionElem::Deref]),
     };
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
@@ -71,7 +71,7 @@ fn ty_field_on_bool_returns_error() {
         local,
         projection: Box::new([ProjectionElem::Field(FieldIdx::from_usize(0))]),
     };
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
@@ -90,7 +90,7 @@ fn ty_field_on_int_returns_error() {
         local,
         projection: Box::new([ProjectionElem::Field(FieldIdx::from_usize(0))]),
     };
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
@@ -109,7 +109,7 @@ fn ty_index_on_bool_returns_error() {
         local,
         projection: Box::new([ProjectionElem::Index(LocalIdx::from_usize(1))]),
     };
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
@@ -218,7 +218,7 @@ fn ty_deref_on_slice_returns_error() {
         local,
         projection: Box::new([ProjectionElem::Deref]),
     };
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
@@ -245,7 +245,7 @@ fn ty_deref_on_array_returns_error() {
         local,
         projection: Box::new([ProjectionElem::Deref]),
     };
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
