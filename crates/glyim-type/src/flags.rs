@@ -49,7 +49,7 @@ pub fn compute_flags(kind: &TyKind, ctx: &dyn TypeLookup, depth: u32) -> TypeFla
     match kind {
         TyKind::Infer(_) => flags |= TypeFlags::HAS_TY_INFER,
         TyKind::Param(_) => flags |= TypeFlags::HAS_TY_PARAM,
-        TyKind::Error => flags |= TypeFlags::HAS_ERROR,
+        TyKind::Error(_) => flags |= TypeFlags::HAS_ERROR,
         TyKind::Bound(_, _) => flags |= TypeFlags::HAS_TY_PLACEHOLDER,
         TyKind::Ref(region, ty, _) => {
             flags |= ctx.ty_flags(*ty);
