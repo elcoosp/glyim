@@ -267,8 +267,8 @@ pub(crate) fn lower_pat(
             // as if it were a shorthand field — that produced spurious
             // extra fields (`a`, `b`), so typeck reported "no field `a`".
             // Record every node used as a sub-pattern and skip it.
-            let mut consumed: std::collections::HashSet<(u32, u32)> =
-                std::collections::HashSet::new();
+            let mut consumed: rustc_hash::FxHashSet<(u32, u32)> =
+                rustc_hash::FxHashSet::default();
 
             for child in node.children_with_tokens() {
                 match &child {
