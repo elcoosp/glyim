@@ -25,6 +25,7 @@ mod float_lowering;
 mod fn_sig_missing;
 mod helpers;
 mod integer_arith;
+mod layout_parity;
 mod len_lowering;
 mod llvm_backend_tests;
 mod llvm_module;
