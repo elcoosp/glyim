@@ -172,6 +172,7 @@ name = "document_color"
 harness = false
 
 [dependencies]
+rustc-hash = { workspace = true }
 # `notify` (and before it `crossbeam-channel`/`file_url`) were declared
 # here but never imported anywhere in the crate — the driver's watcher
 # was scaffolding that never constructed anything, and the watched-files
