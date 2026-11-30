@@ -27,7 +27,7 @@ fuzz_target!(|data: &[u8]| {
     };
     let mut db = glyim_db::Database::new(config);
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        glyim_pipeline::compile_file_to_mir(&mut db, &scratch)
+        glyim_pipeline::compile_file_to_mir(&mut db, &scratch, 0)
     }));
     if result.is_err() {
         // A panic escaped the pipeline: this is exactly the class of bug
