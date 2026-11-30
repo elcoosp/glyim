@@ -5,7 +5,7 @@ use glyim_core::primitives::Mutability;
 use glyim_span::Span;
 use glyim_type::Ty;
 use glyim_typeck::thir;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// Helper to build THIR expressions directly.
 pub struct ThirBuilder {
@@ -13,7 +13,7 @@ pub struct ThirBuilder {
     pub owner: DefId,
     interner: Interner,
     var_counter: u32,
-    pub var_names: HashMap<Name, thir::LocalVarId>,
+    pub var_names: FxHashMap<Name, thir::LocalVarId>,
 }
 
 impl ThirBuilder {
@@ -23,7 +23,7 @@ impl ThirBuilder {
             owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
             interner,
             var_counter: 0,
-            var_names: HashMap::new(),
+            var_names: FxHashMap::default(),
         }
     }
 
