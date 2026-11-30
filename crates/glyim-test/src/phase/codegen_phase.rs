@@ -4,16 +4,17 @@ use std::sync::Arc;
 pub struct CodegenTester;
 
 impl CodegenTester {
-    /// Generate an object/executable from a slice of `(symbol, body)` pairs.
-    /// The symbol is the mangled LLVM name the pipeline chose for that body
-    /// (`glyim_type::mangle_fn_symbol`); tests that don't care about
-    /// generics can pass the plain legacy form (`__glyim_fn_<id>`).
+    /// Generate an object/executable from emit-ready [`glyim_codegen::CodegenItem`]s
+    /// (plan M5.3: the typed `(Symbol, body)` seam that replaced the
+    /// `(String, Arc<Body>)` pairs). Build the items with
+    /// [`glyim_type::Symbol::fn_symbol`]/[`glyim_type::Instance::symbol`]
+    /// so the spelling matches what the pipeline's mono phase mints.
     pub fn generate(
         backend: &dyn glyim_codegen::CodegenBackend,
-        bodies: &[(String, Arc<glyim_mir::Body>)],
+        items: &[glyim_codegen::CodegenItem],
         output: &std::path::Path,
     ) -> glyim_diag::CompResult<()> {
-        backend.generate(bodies, output)
+        backend.generate(items, output)
     }
     /// `generate_function`.
     pub fn generate_function(
