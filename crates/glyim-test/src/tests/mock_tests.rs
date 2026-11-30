@@ -59,12 +59,16 @@ fn test_mock_codegen_generate() {
         glyim_core::def_id::CrateId::from_usize(0),
         glyim_core::def_id::LocalDefId::from_usize(0),
     )));
-    // `generate` now takes `(symbol, body)` pairs — the mangled FnDef
-    // symbol the pipeline threads through for per-instantiation uniqueness
-    // (see HANDOFF_SESSION_13_FINAL.md §2). This test doesn't exercise
-    // generic instantiations, so the plain legacy form is fine.
-    let symbol = format!("__glyim_fn_{}", body.owner.local_id.to_raw());
-    let result = mock.generate(&[(symbol, body)], std::path::Path::new("test.o"));
+    // `generate` takes `CodegenItem`s (plan M5.3) — the mangled FnDef
+    // symbol the pipeline threads through for per-instantiation
+    // uniqueness. This test doesn't exercise generic instantiations, so
+    // the empty-substitution spelling is fine.
+    let symbol = glyim_type::Symbol::fn_symbol(
+        glyim_core::def_id::FnDefId::from_usize(body.owner.local_id.index()),
+        glyim_type::Substitution::empty(),
+    );
+    let item = glyim_codegen::CodegenItem::new(symbol, body);
+    let result = mock.generate(&[item], std::path::Path::new("test.o"));
     assert!(result.is_ok());
     assert_eq!(mock.calls().len(), 1);
     assert_eq!(mock.calls()[0].body_count, 1);
