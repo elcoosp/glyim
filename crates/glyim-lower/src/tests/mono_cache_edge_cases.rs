@@ -182,10 +182,11 @@ fn symbol_names_generated() {
 
     let id = ctx.lookup(&item).expect("should find item");
     let symbol = &ctx.items()[id.to_raw() as usize].symbol;
-    assert!(!symbol.is_empty(), "symbol should not be empty");
+    assert!(!symbol.as_str().is_empty(), "symbol should not be empty");
     assert!(
-        symbol.contains("42"),
-        "symbol should contain the DefId index: got {symbol}"
+        symbol.as_str().contains("42"),
+        "symbol should contain the DefId index: got {}",
+        symbol.as_str()
     );
 }
 
