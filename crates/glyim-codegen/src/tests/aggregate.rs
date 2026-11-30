@@ -13,14 +13,14 @@ fn emit_aggregate_tuple() {
     ));
     let dest = LocalIdx::from_usize(1);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
     let operands = vec![
         Operand::Constant(MirConst {
             kind: MirConstKind::Int(1),
-            ty: Ty::ERROR,
+            ty: Ty::UNKNOWN,
             span: Span::DUMMY,
         }),
         Operand::Constant(MirConst {
