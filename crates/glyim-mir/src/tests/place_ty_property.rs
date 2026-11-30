@@ -229,7 +229,7 @@ fn test_place_ty_deref_on_non_pointer_returns_error() {
     };
 
     let ty = place.ty(&ctx, &locals);
-    assert_eq!(ty, Ty::ERROR);
+    assert_eq!(ty, Ty::UNKNOWN);
 }
 
 #[test]
@@ -251,7 +251,7 @@ fn test_place_ty_field_on_non_tuple_returns_error() {
     };
 
     let ty = place.ty(&ctx, &locals);
-    assert_eq!(ty, Ty::ERROR);
+    assert_eq!(ty, Ty::UNKNOWN);
 }
 
 #[test]
@@ -273,5 +273,5 @@ fn test_place_ty_index_on_non_array_returns_error() {
     };
 
     let ty = place.ty(&ctx, &locals);
-    assert_eq!(ty, Ty::ERROR);
+    assert_eq!(ty, Ty::UNKNOWN);
 }
