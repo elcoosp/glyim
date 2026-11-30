@@ -135,7 +135,7 @@ fn test_type_array_fixed() {
 #[test]
 fn test_type_nested_generic() {
     // Known: >> is lexed as Shr; nested generics need token splitting.
-    let _ = parse_to_syntax("fn f(x: HashMap<String, Vec<i32>>) {}", file_id());
+    let _ = parse_to_syntax("fn f(x: FxHashMap<String, Vec<i32>>) {}", file_id());
 }
 #[test]
 fn test_type_impl_trait() {
