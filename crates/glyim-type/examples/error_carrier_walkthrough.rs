@@ -31,12 +31,18 @@ fn main() {
 
     // ---- 1. Minting: a diagnostic is the only way in. ----
     let mut sink = Vec::new();
-    let token = emit_error_diag(&mut sink, GlyimDiagnostic::type_error(Span::DUMMY, "cannot infer type of `_`"),);
+    let token = emit_error_diag(
+        &mut sink,
+        GlyimDiagnostic::type_error(Span::DUMMY, "cannot infer type of `_`"),
+    );
     println!("emitted diagnostic: {}", sink[0].message);
 
     let mut ctx = TyCtxMut::new(Interner::default());
     let err_ty = ctx.alloc_error_ty(token);
-    println!("minted error type: {err_ty:?} kind = {:?}", ctx.ty_kind(err_ty));
+    println!(
+        "minted error type: {err_ty:?} kind = {:?}",
+        ctx.ty_kind(err_ty)
+    );
 
     // ---- 2. Extraction: propagation re-carries the original proof. ----
     let frozen = ctx.freeze();
@@ -44,7 +50,11 @@ fn main() {
         Some(recovered) => println!("token extracted again: {recovered:?}"),
         None => unreachable!("an error type always carries its token"),
     }
-    println!("is_error(err) = {}, is_unresolved(err) = {}", frozen.is_error(err_ty), frozen.is_unresolved(err_ty));
+    println!(
+        "is_error(err) = {}, is_unresolved(err) = {}",
+        frozen.is_error(err_ty),
+        frozen.is_unresolved(err_ty)
+    );
 
     // ---- 3. Unknown is the honest fill (no failure claim). ----
     let unknown = frozen.unknown_ty();
@@ -56,8 +66,8 @@ fn main() {
     );
 
     // ---- 4. The codegen boundary (CT-4 scaffold): what MonoTy accepts. ----
-    let unit_normalized = NormalizedTy::new(&frozen, frozen.unit_ty())
-        .expect("a primitive is normalized");
+    let unit_normalized =
+        NormalizedTy::new(&frozen, frozen.unit_ty()).expect("a primitive is normalized");
     match MonoTy::from_normalized(&frozen, unit_normalized) {
         Ok(mono) => println!("MonoTy accepted the primitive: {:?}", mono.ty()),
         Err(e) => unreachable!("primitives are monomorphic: {e:?}"),
