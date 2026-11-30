@@ -41,8 +41,8 @@ use glyim_lower::post_mono_checks::{
 };
 use glyim_mir::Body;
 use glyim_syntax::SyntaxNode;
-use rustc_hash::{FxHashMap};
-use std::collections::{BTreeMap};
+use rustc_hash::FxHashMap;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Output of [`MonoPhase`]: the monomorphized + deduplicated item set, ready
