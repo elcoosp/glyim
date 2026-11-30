@@ -186,7 +186,7 @@ pub enum AdtKind {
 /// and verified its signature slots. The *public* lowering entry point is
 /// [`lower_typed_body`], which accepts only
 /// [`TypedBody`](glyim_typeck::TypedBody) — the plan M5.2 seam that makes an
-/// unverified body (raw inference variables, the `Ty::ERROR` sentinel from
+/// unverified body (raw inference variables, the `Ty::UNKNOWN` sentinel from
 /// an unbound type variable) unrepresentable at the lowering boundary
 /// (constitution C3).
 pub(crate) fn lower_body(ctx: &dyn LowerCtx, thir: &thir::Body) -> LowerResult {
@@ -219,7 +219,7 @@ pub(crate) fn lower_body(ctx: &dyn LowerCtx, thir: &thir::Body) -> LowerResult {
 ///
 /// A [`TypedBody`](glyim_typeck::TypedBody) is constructible only through its
 /// checked constructor, which refuses any body whose parameter or return
-/// slots still carry an inference variable or the post-zonk `Ty::ERROR`
+/// slots still carry an inference variable or the post-zonk `Ty::UNKNOWN`
 /// sentinel. Bodies rejected at that boundary never arrive here: the
 /// pipeline reports them via the reachability-gated "type annotations
 /// needed" diagnostic instead of lowering them with fabricated sentinel
