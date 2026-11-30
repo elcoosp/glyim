@@ -157,8 +157,8 @@ pub fn rename_symbol(
         }
         return Some(WorkspaceEdit {
             // CT-9 M3.9: Fx-built map collected into the lsp-types std field at
-        // the wire boundary (the only std-map materialisation here).
-        changes: Some(changes.into_iter().collect()),
+            // the wire boundary (the only std-map materialisation here).
+            changes: Some(changes.into_iter().collect()),
             ..Default::default()
         });
     }
