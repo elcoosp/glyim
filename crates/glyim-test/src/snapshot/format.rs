@@ -2,7 +2,7 @@ use glyim_core::interner::Interner;
 use glyim_core::primitives::Mutability;
 use glyim_mir::{LocalDecl, LocalIdx, VarDebugInfoValue};
 use glyim_type::TyCtx;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::fmt::Write as _;
 use std::sync::OnceLock;
 
@@ -45,7 +45,7 @@ fn format_mir_body_impl(ctx: &TyCtx, body: &glyim_mir::Body, verbose: bool) -> S
     );
     out.push_str("  locals:\n");
     // Build a map from LocalIdx -> debug variable name for verbose annotation.
-    let debug_names: HashMap<LocalIdx, String> = if verbose {
+    let debug_names: FxHashMap<LocalIdx, String> = if verbose {
         body.var_debug_info
             .iter()
             .filter_map(|info| match &info.value {
@@ -60,7 +60,7 @@ fn format_mir_body_impl(ctx: &TyCtx, body: &glyim_mir::Body, verbose: bool) -> S
             })
             .collect()
     } else {
-        HashMap::new()
+        FxHashMap::default()
     };
     for (idx, local) in body.locals.iter_enumerated() {
         let mut_str = match local.mutability {
