@@ -71,10 +71,10 @@ fn test_complex_switch_targets() {
         kind: TerminatorKind::SwitchInt {
             discr: Operand::Constant(MirConst {
                 kind: MirConstKind::Int(25),
-                ty: Ty::ERROR,
+                ty: Ty::UNKNOWN,
                 span: Span::DUMMY,
             }),
-            switch_ty: Ty::ERROR,
+            switch_ty: Ty::UNKNOWN,
             targets,
         },
         source_info: SourceInfo::new(Span::DUMMY),
@@ -228,7 +228,7 @@ fn test_large_aggregate_construction() {
     for i in 0..100 {
         operands.push(Operand::Constant(MirConst {
             kind: MirConstKind::Int(i),
-            ty: Ty::ERROR,
+            ty: Ty::UNKNOWN,
             span: Span::DUMMY,
         }));
     }
