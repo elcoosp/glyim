@@ -10,7 +10,7 @@ use glyim_span::{FileId, HygieneCtx};
 use glyim_type::TyCtx;
 use inkwell::context::Context;
 use inkwell::targets::{InitializationConfig, Target, TargetTriple};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -29,7 +29,7 @@ pub struct LlvmBackend {
     ty_ctx_handle: Option<glyim_db::TyCtxHandle>,
     target_info: TargetInfo,
     debug_info: bool,
-    source_map: HashMap<FileId, (String, String)>,
+    source_map: FxHashMap<FileId, (String, String)>,
     opt_level: u8,
     opt_for_size: bool,
     hygiene_ctx: Option<HygieneCtx>,
@@ -66,7 +66,7 @@ impl LlvmBackend {
             ))))),
             target_info,
             debug_info: false,
-            source_map: HashMap::new(),
+            source_map: FxHashMap::default(),
             opt_level: 0,
             opt_for_size: false,
             hygiene_ctx: None,
@@ -89,7 +89,7 @@ impl LlvmBackend {
             ty_ctx_handle: Some(db.ty_ctx_handle()),
             target_info,
             debug_info: false,
-            source_map: HashMap::new(),
+            source_map: FxHashMap::default(),
             opt_level: 0,
             opt_for_size: false,
             hygiene_ctx: None,
@@ -170,7 +170,7 @@ impl LlvmBackend {
 
     /// `with_source_map`.
     #[must_use]
-    pub fn with_source_map(mut self, map: HashMap<FileId, (String, String)>) -> Self {
+    pub fn with_source_map(mut self, map: FxHashMap<FileId, (String, String)>) -> Self {
         self.source_map = map;
         self
     }
