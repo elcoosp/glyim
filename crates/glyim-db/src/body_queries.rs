@@ -33,8 +33,8 @@
 use glyim_core::Fingerprint;
 use glyim_diag::GlyimDiagnostic;
 use parking_lot::RwLock;
-use std::any::Any;
 use rustc_hash::FxHashMap;
+use std::any::Any;
 use std::sync::Arc;
 
 /// The kind of M6.4 body/signature query a cache entry holds. The cache is
