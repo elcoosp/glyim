@@ -70,12 +70,20 @@ fn main_body() -> Arc<Body> {
 fn main() {
     // 1. Mint symbols through the single mangler — never format a string
     //    yourself. A generic instantiation carries its substitutions;
-    //    two instantiations of the same fn get distinct spellings.
+    //    two instantiations of the same fn get distinct spellings. The
+    //    substitution handle is interned through a `TyCtxMut` (the same
+    //    public face the pipeline's mono phase uses; the raw
+    //    `(index, len)` parts are crate-internal).
+    let mut ty_ctx = test_ty_ctx();
+    let u8_ty = ty_ctx.mk_ty(glyim_type::TyKind::Uint(glyim_core::primitives::UintTy::U8));
+    let substs = ty_ctx.intern_substitution(vec![
+        glyim_type::GenericArg::Ty(u8_ty),
+        glyim_type::GenericArg::Ty(ty_ctx.unit_ty()),
+    ]);
     let plain = Instance::new(FnDefId::from_usize(7), Substitution::empty()).symbol();
-    let substs = Substitution::from_parts(3, 2);
     let instantiated = Instance::new(FnDefId::from_usize(7), substs).symbol();
-    println!("plain fn 7:          {plain}");
-    println!("fn 7 at (3,2):       {instantiated}");
+    println!("plain fn 7:          {}", plain.as_str());
+    println!("fn 7 at (3,2):       {}", instantiated.as_str());
     assert_ne!(plain.as_str(), instantiated.as_str(), "injective");
 
     // 2. Round-trip: parse inverts the mangling (the linker-facing
@@ -92,16 +100,20 @@ fn main() {
     }
 
     // 3. Family faces: closures, statics, consts and drop glue each own
-    //    their namespace; extern (ABI) names travel verbatim.
+    //    their namespace; extern (ABI) names travel verbatim. `Symbol` is
+    //    opaque — the spelling shows only through `as_str`/`parse`.
     println!(
         "closure 4:           {}",
-        Symbol::closure(glyim_core::def_id::ClosureId::from_usize(4))
+        Symbol::closure(glyim_core::def_id::ClosureId::from_usize(4)).as_str()
     );
     println!(
         "static 2:            {}",
-        Symbol::static_item(glyim_core::def_id::StaticDefId::from_usize(2))
+        Symbol::static_item(glyim_core::def_id::StaticDefId::from_usize(2)).as_str()
     );
-    println!("extern `malloc`:     {}", Symbol::extern_fn("malloc"));
+    println!(
+        "extern `malloc`:     {}",
+        Symbol::extern_fn("malloc").as_str()
+    );
 
     // 4. Build the items and assemble through the typed seam: the entry
     //    body carries the ABI name `main`, the callee the mangled
