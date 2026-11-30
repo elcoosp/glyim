@@ -53,7 +53,7 @@
 
 use crate::AnalysisDatabase;
 use lsp_types::{DidChangeWatchedFilesParams, FileChangeType};
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 use std::path::{Path, PathBuf};
 use url::Url;
 
@@ -116,13 +116,13 @@ pub trait WatchedSessionSource {
 /// it and the watched-path set does not claim it.
 pub struct SessionWatchedSource<'a> {
     file_map: &'a crate::database::FileMap,
-    watched: &'a HashSet<PathBuf>,
+    watched: &'a FxHashSet<PathBuf>,
 }
 
 impl<'a> SessionWatchedSource<'a> {
     /// Bind the source to one session's file map and watched set.
     #[must_use]
-    pub fn new(file_map: &'a crate::database::FileMap, watched: &'a HashSet<PathBuf>) -> Self {
+    pub fn new(file_map: &'a crate::database::FileMap, watched: &'a FxHashSet<PathBuf>) -> Self {
         Self { file_map, watched }
     }
 }
