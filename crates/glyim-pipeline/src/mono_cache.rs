@@ -15,7 +15,7 @@ use glyim_type::{
     TyKind,
 };
 use std::cell::RefCell;
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 use std::sync::Arc;
 
 pub(crate) struct PipelineMonoCache {
@@ -464,7 +464,7 @@ pub(crate) fn generate_drop_glue(ty: Ty, ty_ctx: &TyCtx) -> Arc<Body> {
     let place = Place::new(ptr_local);
 
     // Fast path: types that do not need dropping get a single `Return`.
-    if !type_needs_drop(ty, ty_ctx, &mut HashSet::new()) {
+    if !type_needs_drop(ty, ty_ctx, &mut FxHashSet::default()) {
         set_return_terminator(&mut body, BasicBlockIdx::from_usize(0));
         return Arc::new(body);
     }
@@ -489,7 +489,7 @@ pub(crate) fn generate_drop_glue(ty: Ty, ty_ctx: &TyCtx) -> Arc<Body> {
                 set_return_terminator(&mut body, BasicBlockIdx::from_usize(0));
             }
         }
-        TyKind::Array(elem_ty, len) if type_needs_drop(*elem_ty, ty_ctx, &mut HashSet::new()) => {
+        TyKind::Array(elem_ty, len) if type_needs_drop(*elem_ty, ty_ctx, &mut FxHashSet::default()) => {
             // For an `[T; N]` where `T` needs drop, drop every element in order.
             // The element type's own glue is registered by the collector (it scans
             // `Drop` terminators and enqueues the element type), so emitting a
@@ -499,7 +499,7 @@ pub(crate) fn generate_drop_glue(ty: Ty, ty_ctx: &TyCtx) -> Arc<Body> {
             // de-stubbing-plan §16.1 bug: it would skip every element's destructor.
             generate_array_drop_glue(&mut body, &place, *elem_ty, len, ty_ctx);
         }
-        TyKind::Slice(elem_ty) if type_needs_drop(*elem_ty, ty_ctx, &mut HashSet::new()) => {
+        TyKind::Slice(elem_ty) if type_needs_drop(*elem_ty, ty_ctx, &mut FxHashSet::default()) => {
             // For a `[T]` slice, the element count is the runtime fat-pointer
             // length (read via `Rvalue::Len`); the same per-element drop loop is
             // driven by that length instead of a compile-time constant.
@@ -529,7 +529,7 @@ fn set_return_terminator(body: &mut Body, block: BasicBlockIdx) {
 /// §0 rule 2 / §7.1) so there is exactly one source of truth for "does this type
 /// need dropping". The `visited` set is accepted for call-site compatibility but
 /// the canonical implementation performs its own cycle guard internally.
-fn type_needs_drop(ty: Ty, ty_ctx: &TyCtx, _visited: &mut HashSet<Ty>) -> bool {
+fn type_needs_drop(ty: Ty, ty_ctx: &TyCtx, _visited: &mut FxHashSet<Ty>) -> bool {
     ty_ctx.needs_drop(ty)
 }
 
@@ -546,7 +546,7 @@ fn generate_struct_drop_glue(body: &mut Body, place: &Place, adt_def: &AdtDef, t
         .fields
         .iter()
         .enumerate()
-        .filter(|(_, f)| type_needs_drop(f.ty, ty_ctx, &mut HashSet::new()))
+        .filter(|(_, f)| type_needs_drop(f.ty, ty_ctx, &mut FxHashSet::default()))
         .map(|(i, _)| i)
         .collect();
 
@@ -648,7 +648,7 @@ fn generate_enum_drop_glue(body: &mut Body, place: &Place, adt_def: &AdtDef, ty_
             .fields
             .iter()
             .enumerate()
-            .filter(|(_, f)| type_needs_drop(f.ty, ty_ctx, &mut HashSet::new()))
+            .filter(|(_, f)| type_needs_drop(f.ty, ty_ctx, &mut FxHashSet::default()))
             .map(|(i, _)| i)
             .collect();
 
