@@ -434,7 +434,8 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 // Mangle from the *same* `(FnDefId, Substitution)` pair the
                 // pipeline used to define the body, so the const operand's
                 // symbol matches the definition. See
-                // `glyim_type::mangle_fn_symbol`.
+                // `glyim_type::Symbol::fn_symbol` (plan M5.3: one
+                // mangler).
                 //
                 // CLOSURE special-case: a closure's `FnDefId` is a re-typed
                 // `ClosureId` (see `check_expr`'s closure arm). The
@@ -445,18 +446,21 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 // we mangled here, the stored fn-pointer would refer to a
                 // symbol that never gets defined ("Undefined symbols:
                 // ___glyim_fn_<id>_<idx>_<len>"). Detect the closure shape
-                // via `closure_sig` and use the plain name for those.
+                // via `closure_sig` and mangle through the closure family
+                // (plan M5.3: one mangler, typed families).
                 let is_closure = self
                     .ty_ctx
                     .closure_sig(glyim_core::def_id::ClosureId::from_usize(fn_def_id.index()))
                     .is_some();
                 let fn_name = match self.ty_ctx.extern_fn_name(*fn_def_id) {
-                    Some(ext) => ext.to_string(),
-                    None if is_closure => format!("__glyim_fn_{}", fn_def_id.to_raw()),
-                    None => glyim_type::mangle_fn_symbol(fn_def_id.to_raw(), *substs),
+                    Some(ext) => glyim_type::Symbol::extern_fn(ext),
+                    None if is_closure => glyim_type::Symbol::closure(
+                        glyim_core::def_id::ClosureId::from_usize(fn_def_id.index()),
+                    ),
+                    None => glyim_type::Symbol::fn_symbol(*fn_def_id, *substs),
                 };
                 let module = self.module;
-                let callee = if let Some(f) = module.get_function(&fn_name) {
+                let callee = if let Some(f) = module.get_function(fn_name.as_str()) {
                     f
                 } else {
                     // A closure's `FnDefId` is a re-typed `ClosureId`
@@ -498,7 +502,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     } else {
                         self.context.void_type().fn_type(&[], false)
                     };
-                    module.add_function(&fn_name, fn_type, None)
+                    module.add_function(fn_name.as_str(), fn_type, None)
                 };
                 Ok(callee
                     .as_global_value()
@@ -529,19 +533,22 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 init,
                 is_mut,
             } => {
-                // B.1: emit (or reuse) an LLVM global `__glyim_static_<id>`
-                // initialized with `init`, and return its **address** as an
-                // opaque pointer. By-value reads must subsequently load
-                // through a `Deref` projection; `&STATIC` uses this address
-                // directly (see `lower_rvalue`).
-                let global_name = format!("__glyim_static_{}", def_id.to_raw());
+                // B.1: emit (or reuse) an LLVM global named by the single
+                // mangler's static spelling (`__glyim_static_<id>`, the
+                // same `Symbol::static_item` form `MonoCtx::collect` mints
+                // for the item definition) initialized with `init`, and
+                // return its **address** as an opaque pointer. By-value
+                // reads must subsequently load through a `Deref`
+                // projection; `&STATIC` uses this address directly (see
+                // `lower_rvalue`).
+                let global_name = glyim_type::Symbol::static_item(*def_id);
                 let module = self.module;
-                if let Some(g) = module.get_global(&global_name) {
+                if let Some(g) = module.get_global(global_name.as_str()) {
                     return Ok(g.as_pointer_value().as_basic_value_enum());
                 }
                 let init_val = self.lower_const(init)?;
                 let llvm_ty = init_val.get_type();
-                let global = module.add_global(llvm_ty, None, &global_name);
+                let global = module.add_global(llvm_ty, None, global_name.as_str());
                 global.set_initializer(&init_val);
                 global.set_constant(!*is_mut);
                 // Internal linkage for non-`#[no_mangle]` statics; the
@@ -4015,15 +4022,15 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     // `glyim_drop_in_place` actually calls it.
                     let drop_fn_ptr: BasicValueEnum<'ctx> = match self.ty_ctx.drop_method_for(ty) {
                         Some(fn_def_id) => {
-                            let sym = glyim_type::mangle_fn_symbol(
-                                fn_def_id.to_raw(),
+                            let sym = glyim_type::Symbol::fn_symbol(
+                                fn_def_id,
                                 glyim_type::Substitution::empty(),
                             );
-                            let callee = self.module.get_function(&sym).or_else(|| {
+                            let callee = self.module.get_function(sym.as_str()).or_else(|| {
                                 self.ty_ctx.fn_sig(fn_def_id).cloned().and_then(|sig| {
                                     self.llvm_fn_type_from_sig(&sig)
                                         .ok()
-                                        .map(|t| self.module.add_function(&sym, t, None))
+                                        .map(|t| self.module.add_function(sym.as_str(), t, None))
                                 })
                             });
                             match callee {
@@ -6780,7 +6787,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         Some(t)
                             if !matches!(
                                 self.ty_ctx.ty_kind(t),
-                                TyKind::Error(_) | TyKind::Unknown | TyKind::Infer(_) | TyKind::Param(_)
+                                TyKind::Error(_)
+                                    | TyKind::Unknown
+                                    | TyKind::Infer(_)
+                                    | TyKind::Param(_)
                             ) =>
                         {
                             Some(t)
@@ -9001,12 +9011,13 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 // `MonoCtx::collect` used to define the body, so a call
                 // site and its definition agree on the symbol even when
                 // the generic fn is instantiated twice at different types
-                // (the nested `Option<Option<i32>>::unwrap` bug).
+                // (the nested `Option<Option<i32>>::unwrap` bug). One
+                // mangler mints both (plan M5.3).
                 let fn_name = match self.ty_ctx.extern_fn_name(def_id) {
-                    Some(ext) => ext.to_string(),
-                    None => glyim_type::mangle_fn_symbol(def_id.to_raw(), substs),
+                    Some(ext) => glyim_type::Symbol::extern_fn(ext),
+                    None => glyim_type::Symbol::fn_symbol(def_id, substs),
                 };
-                let fn_val = if let Some(v) = self.module.get_function(&fn_name) {
+                let fn_val = if let Some(v) = self.module.get_function(fn_name.as_str()) {
                     v
                 } else {
                     // Forward-declare the callee so the call can target it;
@@ -9015,7 +9026,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     // its body. This mirrors the `FnPtr` arm's tolerance
                     // for call-site-before-definition ordering.
                     let fn_type = self.llvm_fn_type_from_sig(&sig)?;
-                    self.module.add_function(&fn_name, fn_type, None)
+                    self.module.add_function(fn_name.as_str(), fn_type, None)
                 };
                 (sig, Some(fn_val), None)
             }
@@ -9061,7 +9072,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     }
                 }
                 let capture_count = (fn_sig.inputs.len() as usize) - args.len();
-                let fn_name = format!("__glyim_fn_{}", closure_id.to_raw());
+                let fn_name = glyim_type::Symbol::closure(closure_id);
                 // A closure body may be emitted *after* the call site: the
                 // pipeline puts `closure_bodies_codegen` at the end of
                 // `all_bodies` (see `prepare_compilation`), so a `main`
@@ -9075,7 +9086,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 // link time. Without this, the call arm saw `None` and
                 // bailed with "closure body function was not emitted
                 // before the call site".
-                let direct_fn_val = if let Some(f) = self.module.get_function(&fn_name) {
+                let direct_fn_val = if let Some(f) = self.module.get_function(fn_name.as_str()) {
                     Some(f)
                 } else {
                     // Build the LLVM fn type from the closure's
@@ -9084,7 +9095,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     // the capture + explicit-param + sret shape (the
                     // closure body lowering calls the same helper).
                     let fn_type = self.llvm_fn_type_from_sig(&fn_sig)?;
-                    Some(self.module.add_function(&fn_name, fn_type, None))
+                    Some(self.module.add_function(fn_name.as_str(), fn_type, None))
                 };
                 // The closure value is `{ fn_ptr, captures... }` — field 0 is
                 // the code pointer, fields 1..N the captures (see
@@ -9602,18 +9613,24 @@ pub(crate) fn lower_body<'ctx>(
     entry_main: Option<u32>,
     symbol: Option<&str>,
 ) -> CompResult<()> {
-    // When the pipeline supplies a symbol, it is the mangled name derived
-    // from this body's `(FnDefId, Substitution)` pair (see
-    // `glyim_type::mangle_fn_symbol`). That guarantees the definition's
-    // symbol matches what `lower_call`'s FnDef arm computes at each call
-    // site — which is what fixes nested `Option<Option<i32>>::unwrap`
-    // (the two instantiations of `Option::<T>::unwrap` otherwise collide
-    // on the plain `__glyim_fn_362`, so the second one's caller resolves
-    // against the first's ABI). Fall back to the legacy un-suffixed form
-    // when no symbol was threaded (test helpers, single-body emits).
+    // When the pipeline supplies a symbol, it is the mangled name minted
+    // by the single mangler for this body's `(FnDefId, Substitution)` pair
+    // (see `glyim_type::Symbol::fn_symbol`). That guarantees the
+    // definition's symbol matches what `lower_call`'s FnDef arm computes
+    // at each call site — which is what fixes nested
+    // `Option<Option<i32>>::unwrap` (the two instantiations of
+    // `Option::<T>::unwrap` otherwise collide on the plain
+    // `__glyim_fn_362`, so the second one's caller resolves against the
+    // first's ABI). Fall back to the legacy un-suffixed form when no
+    // symbol was threaded (test helpers, single-body emits).
     let fn_name = match symbol {
         Some(s) => s.to_string(),
-        None => format!("__glyim_fn_{}", body.owner.local_id.to_raw()),
+        None => glyim_type::Symbol::fn_symbol(
+            glyim_core::def_id::FnDefId::from_usize(body.owner.local_id.index()),
+            glyim_type::Substitution::empty(),
+        )
+        .as_str()
+        .to_string(),
     };
     let layout_computer = FullLayoutComputer::new(ty_ctx, target_info.clone());
     let fn_def_id = glyim_core::def_id::FnDefId::from_usize(body.owner.local_id.index());
@@ -9675,7 +9692,7 @@ pub(crate) fn lower_body<'ctx>(
             })?;
     let function = module
         .get_function(&fn_name)
-        .unwrap_or_else(|| module.add_function(&fn_name, fn_type, None));
+        .unwrap_or_else(|| module.add_function(fn_name.as_str(), fn_type, None));
     // Emit the calling convention for FFI functions (unstub-5 Phase 4.3).
     // `extern "C" fn` / `extern fn` compile to the platform C calling
     // convention so the symbol is callable from C; the default Glyim ABI uses
@@ -9767,7 +9784,8 @@ pub(crate) fn lower_body<'ctx>(
     let entry_block = context.append_basic_block(function, "entry");
     let builder = context.create_builder();
     builder.position_at_end(entry_block);
-    let mut bb_map: FxHashMap<BasicBlockIdx, inkwell::basic_block::BasicBlock<'ctx>> = FxHashMap::default();
+    let mut bb_map: FxHashMap<BasicBlockIdx, inkwell::basic_block::BasicBlock<'ctx>> =
+        FxHashMap::default();
     bb_map.insert(BasicBlockIdx::from_usize(0), entry_block);
     for (bb_idx, _bb_data) in body.basic_blocks.iter_enumerated() {
         if bb_idx != BasicBlockIdx::from_usize(0) {
