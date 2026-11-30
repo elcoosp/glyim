@@ -224,7 +224,7 @@ impl PassPlan {
     /// elimination of `Subslice` projections.
     #[must_use]
     pub fn from_passes(passes: &[BuiltinMirPass]) -> Option<Self> {
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = rustc_hash::FxHashSet::default();
         let mut ordered = Vec::with_capacity(passes.len());
         for p in passes {
             if !seen.insert(*p) {
