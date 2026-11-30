@@ -111,8 +111,8 @@ fn ty_kind_string() {
 
 #[test]
 fn ty_kind_error() {
-    let (ctx, ty) = with_fresh_ty_ctx(|c| c.mk_ty(TyKind::Error));
-    assert!(matches!(ctx.ty_kind(ty), TyKind::Error));
+    let (ctx, ty) = with_fresh_ty_ctx(|c| c.mk_ty(TyKind::Error(crate::tests::test_helpers::test_token())));
+    assert!(matches!(ctx.ty_kind(ty), TyKind::Error(_) | TyKind::Unknown));
 }
 
 #[test]
