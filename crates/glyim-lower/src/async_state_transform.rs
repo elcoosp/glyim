@@ -216,7 +216,7 @@ mod tests {
         let mut locals: IndexVec<LocalIdx, LocalDecl> = IndexVec::new();
         for _ in 0..n_locals.max(1) {
             locals.push(LocalDecl {
-                ty: Ty::ERROR,
+                ty: Ty::UNKNOWN,
                 mutability: Mutability::Not,
                 source_info: SourceInfo::new(Span::DUMMY),
             });
@@ -231,7 +231,7 @@ mod tests {
                 kind: TerminatorKind::Call {
                     func: Operand::Constant(MirConst {
                         kind: MirConstKind::Fn(FnDefId::from_usize(0), Substitution::empty()),
-                        ty: Ty::ERROR,
+                        ty: Ty::UNKNOWN,
                         span: Span::DUMMY,
                     }),
                     args: Vec::new(),
@@ -257,7 +257,7 @@ mod tests {
             basic_blocks: blocks,
             locals,
             arg_count: 0,
-            return_ty: Ty::ERROR,
+            return_ty: Ty::UNKNOWN,
             span: Span::DUMMY,
             var_debug_info: Vec::new(),
         }
