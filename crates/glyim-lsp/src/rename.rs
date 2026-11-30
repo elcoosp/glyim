@@ -57,7 +57,7 @@ pub fn rename_symbol(
     params: &RenameParams,
 ) -> Option<WorkspaceEdit> {
     use lsp_types::{Position, Range, Uri, WorkspaceEdit};
-    use std::collections::HashMap;
+    use rustc_hash::FxHashMap;
     use url::Url;
 
     let uri = &params.text_document_position.text_document.uri;
@@ -106,7 +106,7 @@ pub fn rename_symbol(
         };
 
         // We have semantic references, use them.
-        let mut changes: HashMap<Uri, Vec<TextEdit>> = HashMap::new();
+        let mut changes: FxHashMap<Uri, Vec<TextEdit>> = FxHashMap::default();
 
         for r in references {
             // T129: if the cursor landed on a scoped reference, filter
@@ -156,7 +156,9 @@ pub fn rename_symbol(
             return None;
         }
         return Some(WorkspaceEdit {
-            changes: Some(changes),
+            // CT-9 M3.9: Fx-built map collected into the lsp-types std field at
+        // the wire boundary (the only std-map materialisation here).
+        changes: Some(changes.into_iter().collect()),
             ..Default::default()
         });
     }
@@ -167,11 +169,13 @@ pub fn rename_symbol(
     // graph had no entries for `symbol_name` (e.g. a symbol used solely inside
     // a macro call, which the HIR lowering currently drops — tracked gap).
     let edits = rename_text_fallback(sm, file_id, symbol_name, &params.new_name)?;
-    let mut changes = HashMap::new();
+    let mut changes = FxHashMap::default();
 
     changes.insert(uri.clone(), edits);
     Some(WorkspaceEdit {
-        changes: Some(changes),
+        // CT-9 M3.9: Fx-built map collected into the lsp-types std field at
+        // the wire boundary (the only std-map materialisation here).
+        changes: Some(changes.into_iter().collect()),
         ..Default::default()
     })
 }
