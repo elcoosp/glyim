@@ -27,7 +27,7 @@ fn regression_opaque_with_infer_propagates_has_ty_infer() {
 #[test]
 fn regression_opaque_with_error_propagates_has_error() {
     let (frozen, ty) = with_fresh_ty_ctx(|c| {
-        let substs = c.intern_substitution(vec![GenericArg::Ty(Ty::ERROR)]);
+        let substs = c.intern_substitution(vec![GenericArg::Ty(Ty::UNKNOWN)]);
         c.mk_ty(TyKind::Opaque(OpaqueTyId::from_usize(1), substs))
     });
     assert!(
@@ -106,7 +106,7 @@ fn regression_double_borrow_pattern() {
 
 #[test]
 fn regression_sentinel_indices_stable() {
-    assert_eq!(Ty::ERROR.to_raw(), 0, "Ty::ERROR must be index 0");
+    assert_eq!(Ty::UNKNOWN.to_raw(), 0, "Ty::UNKNOWN must be index 0");
     assert_eq!(Ty::NEVER.to_raw(), 1, "Ty::NEVER must be index 1");
     assert_eq!(Ty::UNIT.to_raw(), 2, "Ty::UNIT must be index 2");
     assert_eq!(Ty::BOOL.to_raw(), 3, "Ty::BOOL must be index 3");
