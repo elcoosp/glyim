@@ -14,7 +14,7 @@ fn display_all_scalar_types() {
             ("bool", ctx.bool_ty()),
             ("!", ctx.never_ty()),
             ("()", ctx.unit_ty()),
-            ("<error>", ctx.error_ty()),
+            ("<error>", ctx.unknown_ty()),
             ("i8", ctx.mk_ty(TyKind::Int(IntTy::I8))),
             ("i16", ctx.mk_ty(TyKind::Int(IntTy::I16))),
             ("i32", ctx.mk_ty(TyKind::Int(IntTy::I32))),
@@ -318,7 +318,7 @@ fn depth_overflow_does_not_set_has_error() {
 
 #[test]
 fn ty_is_error_only_checks_has_error() {
-    let (ctx, error_ty) = with_fresh_ty_ctx(|ctx| ctx.error_ty());
+    let (ctx, error_ty) = with_fresh_ty_ctx(|ctx| ctx.unknown_ty());
     assert!(ctx.ty_is_error(error_ty));
     let (ctx, bool_ty) = with_fresh_ty_ctx(|ctx| ctx.bool_ty());
     assert!(!ctx.ty_is_error(bool_ty));
@@ -404,7 +404,7 @@ fn flags_propagate_through_substitution_types() {
 
 #[test]
 fn has_error_flag_independent_of_depth_overflow() {
-    let (ctx, error_ty) = with_fresh_ty_ctx(|ctx| ctx.error_ty());
+    let (ctx, error_ty) = with_fresh_ty_ctx(|ctx| ctx.unknown_ty());
     assert!(ctx.ty_flags(error_ty).contains(TypeFlags::HAS_ERROR));
     assert!(
         !ctx.ty_flags(error_ty)
