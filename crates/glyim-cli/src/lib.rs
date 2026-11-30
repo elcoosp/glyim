@@ -1196,7 +1196,16 @@ pub(crate) fn run_with_args(args: CliArgs) -> Result<i32, Vec<glyim_diag::GlyimD
             ))]
         })?;
         let bitcode_paths = llvm
-            .emit_thinlto_bitcode_files(&artifacts.mir_bodies, &bitcode_dir)
+            .emit_thinlto_bitcode_files(
+                &artifacts
+                    .mir_bodies
+                    .iter()
+                    .map(|(symbol, body)| {
+                        glyim_codegen::CodegenItem::new(symbol.clone(), body.clone())
+                    })
+                    .collect::<Vec<_>>(),
+                &bitcode_dir,
+            )
             .map_err(|e| {
                 vec![glyim_diag::GlyimDiagnostic::internal_error(format!(
                     "ThinLTO per-CGU bitcode emission failed: {e:?}"
