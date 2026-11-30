@@ -45,7 +45,8 @@ use glyim_diag::{CompResult, GlyimDiagnostic};
 use glyim_hir::CrateHir;
 use glyim_mir::Body;
 use glyim_typeck::TypedBody;
-use std::collections::{BTreeMap, HashMap};
+use rustc_hash::{FxHashMap};
+use std::collections::{BTreeMap};
 use std::sync::Arc;
 
 /// Output of [`LowerPhase`]: the optimized MIR body map, the pre-optimization
@@ -56,7 +57,7 @@ pub struct LowerOutput {
     pub mir_bodies_map: BTreeMap<DefId, Arc<Body>>,
     /// `DefId` → the same bodies *before* `glyim_opt::optimize`, so
     /// `--emit=mir` shows lowering artifacts DCE would otherwise erase.
-    pub pre_opt_bodies_map: HashMap<DefId, Arc<Body>>,
+    pub pre_opt_bodies_map: FxHashMap<DefId, Arc<Body>>,
     /// Per-pass optimization stats, one row per planned pass per optimized
     /// body (M5.11 `--opt-bisect-limit` observability). Populated only when
     /// the compile runs bisected (`LowerPhase::opt_bisect_limit` is
@@ -84,7 +85,7 @@ pub struct LowerPhase<'a> {
     /// The lowered HIR crate.
     pub hir: &'a CrateHir,
     /// Const values resolved by typeck (`typeck_result.const_values`).
-    pub const_values: &'a HashMap<ConstDefId, ConstValue>,
+    pub const_values: &'a FxHashMap<ConstDefId, ConstValue>,
     /// The caller's `--opt-level`, threaded into `glyim_opt::optimize_at_level`.
     pub opt_level: u8,
     /// The caller's `--opt-bisect-limit=N` (M5.11). `Some(n)` runs only the
@@ -102,7 +103,7 @@ impl CompilerPhase for LowerPhase<'_> {
     }
     fn run(&self, ctx: &mut PhaseCtx) -> CompResult<Self::Output> {
         let mut mir_bodies_map: BTreeMap<DefId, Arc<Body>> = BTreeMap::new();
-        let mut pre_opt_bodies_map: HashMap<DefId, Arc<Body>> = HashMap::new();
+        let mut pre_opt_bodies_map: FxHashMap<DefId, Arc<Body>> = FxHashMap::default();
         let mut closure_bodies_codegen: Vec<(String, Arc<Body>)> = Vec::new();
         let mut pass_stats: Vec<(DefId, glyim_opt::PassStats)> = Vec::new();
 
