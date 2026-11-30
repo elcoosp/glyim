@@ -19,6 +19,7 @@ name = "module_assembly"
 harness = false
 
 [dependencies]
+rustc-hash = { workspace = true }
 glyim-core = { workspace = true }
 glyim-diag = { workspace = true }
 glyim-mir = { workspace = true }
