@@ -8,7 +8,7 @@ fn test_property_generator_concrete() {
     let mut generator = property::arbitrary::Generator::new(42);
     let ty = generator.generate_ty(&mut ctx, 0);
     let frozen = ctx.freeze();
-    assert!(!matches!(frozen.ty_kind(ty), TyKind::Error));
+    assert!(!matches!(frozen.ty_kind(ty), TyKind::Error(_)));
     property::arbitrary::sentinel_invariant(&frozen);
 }
 
@@ -20,7 +20,7 @@ fn test_property_generator_with_infer() {
     let ty = generator.generate_ty_with_infer(&mut ctx, &mut infer, 0);
     let frozen = ctx.freeze();
     let kind = frozen.ty_kind(ty);
-    assert!(!matches!(kind, TyKind::Error));
+    assert!(!matches!(kind, TyKind::Error(_)));
 }
 
 #[test]
@@ -29,7 +29,7 @@ fn test_property_generator_depth_limit() {
     let mut generator = property::arbitrary::Generator::new(999).with_max_depth(0);
     let ty = generator.generate_ty(&mut ctx, 5);
     let frozen = ctx.freeze();
-    assert!(!matches!(frozen.ty_kind(ty), TyKind::Error));
+    assert!(!matches!(frozen.ty_kind(ty), TyKind::Error(_)));
 }
 
 #[test]
