@@ -54,8 +54,8 @@ fn s04_e07_layout_char() {
 fn s04_e08_error_type_is_unknown() {
     let ctx = test_frozen_ty_ctx();
     let computer = SimpleLayoutComputer::new(&ctx, TargetInfo::x86_64());
-    let result = computer.layout_of(Ty::ERROR);
-    assert!(matches!(result, Err(LayoutError::UnknownType(t)) if t == Ty::ERROR));
+    let result = computer.layout_of(Ty::UNKNOWN);
+    assert!(matches!(result, Err(LayoutError::UnknownType(t)) if t == Ty::UNKNOWN));
 }
 
 // ========== Unknown ADT type returns UnknownType ==========
