@@ -57,7 +57,7 @@ use lsp_types::{
     DocumentDiagnosticReportResult, FullDocumentDiagnosticReport,
     RelatedFullDocumentDiagnosticReport,
 };
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::str::FromStr;
 use url::Url;
 
@@ -83,14 +83,14 @@ pub trait DiagnosticSource {
 /// Borrowing (not cloning the map) keeps the request allocation-free
 /// apart from the returned items; the read guard lives in the caller.
 pub struct RecordedDiagnosticSource<'a> {
-    recorded: &'a HashMap<FileId, Vec<Diagnostic>>,
+    recorded: &'a FxHashMap<FileId, Vec<Diagnostic>>,
 }
 
 impl<'a> RecordedDiagnosticSource<'a> {
     /// Borrows the recorded-diagnostics map as the pull source for one
     /// request.
     #[must_use]
-    pub fn new(recorded: &'a HashMap<FileId, Vec<Diagnostic>>) -> Self {
+    pub fn new(recorded: &'a FxHashMap<FileId, Vec<Diagnostic>>) -> Self {
         Self { recorded }
     }
 }
@@ -168,22 +168,29 @@ pub fn pull_diagnostics(
         // an empty report rather than a panic.
         DocumentDiagnosticReportKind::Unchanged(_) => FullDocumentDiagnosticReport::default(),
     };
+    // CT-9 M3.9: `related` is Fx-built; lsp-types pins std RandomState on
+    // this wire field, so the only std-map materialisation happens here.
+    // Both report fields are moved into the wire struct below, so the log
+    // counts are captured first.
+    let full_items = full.items.len();
+    let related_count = related.len();
     let related_documents = if related.is_empty() {
         None
     } else {
-        Some(related)
+        Some(related.into_iter().collect())
     };
-    tracing::debug!(
-        items = full.items.len(),
-        related = related_documents.as_ref().map_or(0, |m| m.len()),
-        "pull diagnostics answered"
-    );
-    Some(DocumentDiagnosticReportResult::Report(
+    let report = DocumentDiagnosticReportResult::Report(
         DocumentDiagnosticReport::Full(RelatedFullDocumentDiagnosticReport {
             related_documents,
             full_document_diagnostic_report: full,
         }),
-    ))
+    );
+    tracing::debug!(
+        items = full_items,
+        related = related_count,
+        "pull diagnostics answered"
+    );
+    Some(report)
 }
 
 // -- Related-document fan-out (LSP-RELATED-DIAG) -------------------------------
@@ -259,11 +266,11 @@ pub fn related_reports(
     recorded: &dyn DiagnosticSource,
     file_map: &FileMap,
     origin: FileId,
-) -> HashMap<lsp_types::Uri, DocumentDiagnosticReportKind> {
+) -> FxHashMap<lsp_types::Uri, DocumentDiagnosticReportKind> {
     let mut ids = affected.affected_by(origin);
     ids.retain(|id| *id != origin);
     // Ascending file id (allocation order): the graph's traversal order
-    // is a HashSet walk, so the policy — not the production source —
+    // is a FxHashSet walk, so the policy — not the production source —
     // owns the deterministic order.
     ids.sort_by_key(|id| id.to_raw());
     ids.into_iter()
