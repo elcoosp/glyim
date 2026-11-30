@@ -13,7 +13,7 @@ use crate::database::FileMap;
 use crate::pull_diagnostics::{DiagnosticSource, pull_report};
 use glyim_span::FileId;
 use lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::path::PathBuf;
 
 struct MockSource {
@@ -117,7 +117,7 @@ impl crate::pull_diagnostics::AffectedFilesSource for MockAffectedSet {
 }
 
 struct MockSets {
-    sets: HashMap<FileId, Vec<Diagnostic>>,
+    sets: FxHashMap<FileId, Vec<Diagnostic>>,
 }
 
 impl crate::pull_diagnostics::DiagnosticSource for MockSets {
@@ -149,7 +149,7 @@ fn related_reports_carry_one_full_kind_per_affected_file() {
         affected: vec![dep_id],
     };
     let mock_sets = MockSets {
-        sets: HashMap::from([(dep_id, dep_diags)]),
+        sets: FxHashMap::from_iter([(dep_id, dep_diags)]),
     };
 
     let related =
@@ -187,7 +187,7 @@ fn related_reports_exclude_the_origin_file_itself() {
         affected: vec![origin, dep_id],
     };
     let mock_sets = MockSets {
-        sets: HashMap::from([(origin, vec![diag("pulled")]), (dep_id, Vec::new())]),
+        sets: FxHashMap::from_iter([(origin, vec![diag("pulled")]), (dep_id, Vec::new())]),
     };
 
     let related =
@@ -212,7 +212,7 @@ fn related_reports_answer_empty_without_dependents() {
         affected: Vec::new(),
     };
     let mock_sets = MockSets {
-        sets: HashMap::new(),
+        sets: FxHashMap::default(),
     };
     let file_map = FileMap::new();
 
