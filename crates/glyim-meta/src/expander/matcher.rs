@@ -3,7 +3,7 @@
 use super::token_tree::TokenTree;
 use glyim_syntax::SyntaxKind;
 use smol_str::SmolStr;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 #[derive(Clone, Debug)]
 pub(crate) enum PatternPiece {
@@ -59,7 +59,7 @@ pub(crate) struct Pattern {
 /// `e = [1, +, 2, 3]` (four "iterations"), so `$( let _ = $e; )*` expanded to
 /// four statements instead of two.
 pub(crate) enum MatchResult {
-    FullMatch(HashMap<SmolStr, Vec<Vec<TokenTree>>>),
+    FullMatch(FxHashMap<SmolStr, Vec<Vec<TokenTree>>>),
     PartialMatch,
     NoMatch,
 }
@@ -397,7 +397,7 @@ fn consume_fragment(
 }
 
 pub(crate) fn match_pattern(pattern: &Pattern, input: &[TokenTree]) -> MatchResult {
-    let mut bindings: HashMap<SmolStr, Vec<Vec<TokenTree>>> = HashMap::new();
+    let mut bindings: FxHashMap<SmolStr, Vec<Vec<TokenTree>>> = FxHashMap::default();
     match match_pieces(&pattern.pieces, input, 0, &mut bindings) {
         Ok((consumed, _)) if consumed == input.len() => MatchResult::FullMatch(bindings),
         Ok((_, _)) => MatchResult::PartialMatch,
@@ -409,7 +409,7 @@ fn match_pieces(
     pieces: &[PatternPiece],
     input: &[TokenTree],
     pos: usize,
-    bindings: &mut HashMap<SmolStr, Vec<Vec<TokenTree>>>,
+    bindings: &mut FxHashMap<SmolStr, Vec<Vec<TokenTree>>>,
 ) -> Result<(usize, usize), ()> {
     let mut i = pos;
     for piece in pieces {
@@ -489,9 +489,9 @@ fn match_pieces(
                 separator,
                 kind,
             } => {
-                let mut repetitions: Vec<HashMap<SmolStr, Vec<Vec<TokenTree>>>> = Vec::new();
+                let mut repetitions: Vec<FxHashMap<SmolStr, Vec<Vec<TokenTree>>>> = Vec::new();
                 loop {
-                    let mut rep_bindings: HashMap<SmolStr, Vec<Vec<TokenTree>>> = HashMap::new();
+                    let mut rep_bindings: FxHashMap<SmolStr, Vec<Vec<TokenTree>>> = FxHashMap::default();
                     match match_pieces(inner, input, i, &mut rep_bindings) {
                         Ok((new_i, _matched_count)) => {
                             // Stop when no progress was made — including the
