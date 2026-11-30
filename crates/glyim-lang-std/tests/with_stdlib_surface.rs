@@ -35,7 +35,7 @@ fn assembled_stdlib_contains_user_facing_types() {
 #[test]
 fn assembled_stdlib_declares_prelude_modules() {
     let src = glyim_lang_std::std_source_assembled();
-    let mut declared = std::collections::HashSet::new();
+    let mut declared = rustc_hash::FxHashSet::default();
     for line in src.lines() {
         let t = line.trim_start();
         if let Some(rest) = t.strip_prefix("pub mod ") {
