@@ -11,11 +11,12 @@
 //! cargo bench -p glyim-core --bench intern_seed
 //! ```
 
+use std::hash::{BuildHasher, Hasher};
 use std::hint::black_box;
 use std::time::Instant;
 
-use glyim_core::chaos::SeedBuildHasher;
 use glyim_core::Interner;
+use glyim_core::chaos::SeedBuildHasher;
 
 const ITERATIONS: u32 = 1 << 16;
 const SAMPLES: [&str; 8] = [
@@ -34,7 +35,9 @@ fn bench_face(name: &str, interner: Interner) -> u64 {
     let start = Instant::now();
     for i in 0..ITERATIONS {
         let s = SAMPLES[(i as usize) % SAMPLES.len()];
-        acc = acc.wrapping_add(black_box(interner.intern(s)).as_symbol().into_inner() as u64);
+        acc = acc.wrapping_add(u64::from(
+            black_box(interner.intern(s)).as_symbol().into_inner().get(),
+        ));
     }
     let elapsed = start.elapsed();
     println!(
