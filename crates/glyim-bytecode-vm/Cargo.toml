@@ -237,6 +237,7 @@ name = "vm_math"
 harness = false
 
 [dependencies]
+rustc-hash = { workspace = true }
 # The module-image seam (glyim.module-image/1) logs encode/decode events and
 # every decode rejection through the workspace-standard tracing layer, so a
 # mis-shipped image surfaces in the driver's subscriber output like the
