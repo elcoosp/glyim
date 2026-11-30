@@ -5,7 +5,7 @@ use rustc_hash::FxHashMap;
 use glyim_core::def_id::{AdtId, DefId, LocalDefId, TraitDefId};
 use glyim_core::interner::Name;
 use glyim_core::primitives::*;
-use glyim_diag::{emit_diag, GlyimDiagnostic};
+use glyim_diag::{GlyimDiagnostic, emit_error_diag};
 use glyim_solve::InferenceTable;
 use glyim_span::Span;
 use glyim_type::*;
@@ -13,19 +13,18 @@ use glyim_type::*;
 use crate::coherence::ResolvedImplHeader;
 
 /// `resolve_type_ref`.
-pub fn resolve_type_ref<S: std::hash::BuildHasher>(
+pub fn resolve_type_ref(
     ctx: &mut TyCtxMut,
     infer: &mut InferenceTable,
     def_map: &glyim_def_map::CrateDefMap,
     diagnostics: &mut Vec<GlyimDiagnostic>,
     ty_ref: &glyim_hir::TypeRef,
-    param_map: &std::collections::HashMap<Name, Ty, S>,
+    param_map: &FxHashMap<Name, Ty>,
     span: Span,
 ) -> Ty {
-    // The internal walk is keyed on the Fx-hashed map; callers may hold the
-    // table under any hasher, so re-key once at the boundary (cold path).
-    let fx_param_map: FxHashMap<Name, Ty> = param_map.iter().map(|(k, v)| (*k, *v)).collect();
-    let param_map = &fx_param_map;
+    // CT-9 M3.9: substitution maps are `FxHashMap`s everywhere, so the
+    // old hash-generic boundary (and its re-key copy) is gone — the walk
+    // consumes the caller's map directly.
     match ty_ref {
         glyim_hir::TypeRef::Path(path) => {
             resolve_path_type(ctx, infer, def_map, diagnostics, path, param_map, span)
@@ -882,8 +881,7 @@ fn emit_type_error(
     span: Span,
     msg: impl Into<String>,
 ) -> Ty {
-    let token = emit_diag(diagnostics, GlyimDiagnostic::type_error(span, msg))
-        .expect("an error-severity diagnostic mints a token");
+    let token = emit_error_diag(diagnostics, GlyimDiagnostic::type_error(span, msg));
     ctx.alloc_error_ty(token)
 }
 
