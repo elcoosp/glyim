@@ -1,13 +1,13 @@
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::path::{Path, PathBuf};
 
 /// Tracks dependencies between files. When a file changes, all files that depend on it
 /// must be re-analyzed.
 pub struct DependencyGraph {
     // Forward: file -> set of files it depends on (imports)
-    deps: HashMap<PathBuf, HashSet<PathBuf>>,
+    deps: FxHashMap<PathBuf, FxHashSet<PathBuf>>,
     // Reverse: file -> set of files that depend on it (reverse deps)
-    rev_deps: HashMap<PathBuf, HashSet<PathBuf>>,
+    rev_deps: FxHashMap<PathBuf, FxHashSet<PathBuf>>,
 }
 
 impl Default for DependencyGraph {
@@ -21,8 +21,8 @@ impl DependencyGraph {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            deps: HashMap::new(),
-            rev_deps: HashMap::new(),
+            deps: FxHashMap::default(),
+            rev_deps: FxHashMap::default(),
         }
     }
 
@@ -56,8 +56,8 @@ impl DependencyGraph {
 
     /// Get all files that need to be re-analyzed when `file` changes.
     #[must_use]
-    pub fn affected_files(&self, file: &Path) -> HashSet<PathBuf> {
-        let mut affected = HashSet::new();
+    pub fn affected_files(&self, file: &Path) -> FxHashSet<PathBuf> {
+        let mut affected = FxHashSet::default();
         let mut stack = vec![file.to_path_buf()];
         while let Some(f) = stack.pop() {
             if affected.insert(f.clone())
@@ -73,7 +73,7 @@ impl DependencyGraph {
 
     /// Get direct dependencies of a file (for debugging)
     #[must_use]
-    pub fn dependencies(&self, file: &PathBuf) -> Option<&HashSet<PathBuf>> {
+    pub fn dependencies(&self, file: &PathBuf) -> Option<&FxHashSet<PathBuf>> {
         self.deps.get(file)
     }
 
