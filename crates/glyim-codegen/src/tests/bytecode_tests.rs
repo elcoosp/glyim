@@ -248,7 +248,7 @@ fn assert_terminator_emits_op_assert() {
 fn string_constant_emits_load_const() {
     let constant = MirConst {
         kind: MirConstKind::Int(123),
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         span: Span::DUMMY,
     };
     let operand = Operand::Constant(constant);
@@ -283,7 +283,7 @@ fn string_constant_emits_load_const() {
 fn fn_constant_emits_load_const() {
     let constant = MirConst {
         kind: MirConstKind::Int(456),
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         span: Span::DUMMY,
     };
     let operand = Operand::Constant(constant);
