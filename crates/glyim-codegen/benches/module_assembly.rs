@@ -45,7 +45,7 @@ fn main_body(callee: FnDefId) -> Arc<Body> {
         kind: TerminatorKind::Call {
             func: Operand::Constant(MirConst {
                 kind: MirConstKind::Fn(callee, Substitution::empty()),
-                ty: glyim_type::Ty::ERROR,
+                ty: glyim_type::Ty::UNKNOWN,
                 span: Span::DUMMY,
             }),
             args: vec![],
