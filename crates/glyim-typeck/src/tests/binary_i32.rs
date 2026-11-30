@@ -25,7 +25,7 @@ fn binary_i32_add_ok() {
     exprs.push(Expr::Literal(glyim_hir::Literal::Unit));
 
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: exprs.clone(),
         pats: IndexVec::new(),
@@ -95,7 +95,7 @@ fn expr_ty_returns_resolved_type() {
     exprs.push(Expr::Literal(glyim_hir::Literal::Unit));
 
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: exprs.clone(),
         pats: IndexVec::new(),
@@ -157,5 +157,5 @@ fn expr_ty_returns_resolved_type() {
         glyim_type::TyKind::Int(IntTy::I32),
         "binary-add of two i32 literals should resolve to i32"
     );
-    assert_ne!(ty, glyim_type::Ty::ERROR);
+    assert_ne!(ty, glyim_type::Ty::UNKNOWN);
 }
