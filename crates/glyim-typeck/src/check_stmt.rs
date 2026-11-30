@@ -25,9 +25,9 @@ impl FnCtxt<'_> {
     /// function scope, before the arm binds `y` — it would spuriously report
     /// "unresolved name `y`". So we skip guard subtrees here and let the arm's
     /// own in-scope `check_expr(guard)` be their sole point of type-checking.
-    fn guard_subtree_ids(body: &glyim_hir::Body) -> std::collections::HashSet<glyim_hir::ExprId> {
+    fn guard_subtree_ids(body: &glyim_hir::Body) -> rustc_hash::FxHashSet<glyim_hir::ExprId> {
         use glyim_hir::{Expr, ExprId, MatchArm};
-        let mut skip = std::collections::HashSet::new();
+        let mut skip = rustc_hash::FxHashSet::default();
         let mut stack: Vec<ExprId> = Vec::new();
         for (_id, expr) in body.exprs.iter_enumerated() {
             if let Expr::Match { arms, .. } = expr {
@@ -137,7 +137,7 @@ impl FnCtxt<'_> {
     pub fn check(
         mut self,
         params: &[(Name, Ty, Span)],
-    ) -> (thir::Body, std::collections::HashMap<ExprId, Ty>) {
+    ) -> (thir::Body, rustc_hash::FxHashMap<ExprId, Ty>) {
         let mut thir_params = Vec::with_capacity(params.len());
         for (name, ty, span) in params {
             // CRITICAL: the THIR `Param.local` / `Param.pat.var_id` MUST use the
