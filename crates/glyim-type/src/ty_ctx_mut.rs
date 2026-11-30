@@ -228,9 +228,9 @@ impl TyCtxMut {
         };
         // sentinels
         assert_eq!(
-            ctx.alloc_ty_internal(TyKind::Error).to_raw(),
-            Ty::ERROR.to_raw(),
-            "Ty::ERROR sentinel mismatch"
+            ctx.alloc_ty_internal(TyKind::Unknown).to_raw(),
+            Ty::UNKNOWN.to_raw(),
+            "Ty::UNKNOWN sentinel mismatch"
         );
         assert_eq!(
             ctx.alloc_ty_internal(TyKind::Never).to_raw(),
@@ -685,10 +685,65 @@ impl TyCtxMut {
         self.mk_ty(TyKind::FnPtr(sig))
     }
 
-    /// `error_ty`.
+    /// `unknown_ty`.
+    ///
+    /// Plan §6 M3.4 / §5.2 CT-2: the tokenless fill kind. This is *not*
+    /// an error type — it asserts nothing about diagnostics. Failure
+    /// paths must mint an [`glyim_diag::ErrorGuaranteed`]
+    /// (`glyim-diag::emit_diag`) and call [`TyCtxMut::alloc_error_ty`]
+    /// instead.
     #[must_use]
-    pub fn error_ty(&self) -> Ty {
-        Ty::ERROR
+    pub fn unknown_ty(&self) -> Ty {
+        Ty::UNKNOWN
+    }
+
+    /// `alloc_error_ty`.
+    ///
+    /// Plan §6 M3.4 / §5.2 CT-2: the only way to build an error type.
+    /// The [`glyim_diag::ErrorGuaranteed`] must have been minted by an
+    /// emitted error-severity diagnostic (`glyim-diag::emit_diag` /
+    /// `DiagSink::emit`); interning is structural, and the token is
+    /// zero-sized, so every error type collapses to one canonical
+    /// arena slot exactly like the old `Ty::UNKNOWN` sentinel did — but
+    /// now the slot can only be reached with proof that a diagnostic
+    /// was reported.
+    pub fn alloc_error_ty(&mut self, guar: glyim_diag::ErrorGuaranteed) -> Ty {
+        self.alloc_ty_internal(TyKind::Error(guar))
+    }
+
+    /// `error_guar`.
+    ///
+    /// Extract the carried token from an error type, so propagation
+    /// sites (`if a == Ty::UNKNOWN || b == Ty::UNKNOWN { Ty::UNKNOWN }`
+    /// today) can re-carry the *original* failure proof instead of
+    /// fabricating a fresh error type. `None` for every non-error kind.
+    #[must_use]
+    pub fn error_guar(&self, ty: Ty) -> Option<glyim_diag::ErrorGuaranteed> {
+        match self.ty_kind(ty) {
+            TyKind::Error(guar) => Some(*guar),
+            _ => None,
+        }
+    }
+
+    /// `is_error`.
+    ///
+    /// Kind check replacing the old `ty == Ty::UNKNOWN` handle
+    /// comparisons: true only for token-carrying `TyKind::Error`,
+    /// never for the `Unknown` fill.
+    #[must_use]
+    pub fn is_error(&self, ty: Ty) -> bool {
+        matches!(self.ty_kind(ty), TyKind::Error(_))
+    }
+
+    /// `is_unresolved`.
+    ///
+    /// Plan §6 M3.4 / §5.2 CT-2: "no usable type here" — true for both
+    /// successor kinds of the old `Ty::UNKNOWN` sentinel (token-carrying
+    /// error and tokenless unknown fill). Guard comparisons migrate to
+    /// this face.
+    #[must_use]
+    pub fn is_unresolved(&self, ty: Ty) -> bool {
+        matches!(self.ty_kind(ty), TyKind::Error(_) | TyKind::Unknown)
     }
 
     /// `never_ty`.
@@ -1057,16 +1112,16 @@ impl TyCtxMut {
                 .fields
                 .as_slice()
                 .get(field_idx)
-                .map_or_else(|| self.error_ty(), |f| f.ty);
+                .map_or_else(|| self.unknown_ty(), |f| f.ty);
         }
         if let Some(repr) = self.adt_reprs.get(&adt_id) {
             return repr
                 .field_tys
                 .get(field_idx)
                 .copied()
-                .unwrap_or_else(|| self.error_ty());
+                .unwrap_or_else(|| self.unknown_ty());
         }
-        self.error_ty()
+        self.unknown_ty()
     }
 
     /// `register_fn_sig`.
@@ -3038,8 +3093,8 @@ impl TypeLookup for TyCtxMut {
     fn name_str(&self, name: Name) -> &str {
         self.resolver.resolve(name)
     }
-    fn error_ty(&self) -> Ty {
-        Ty::ERROR
+    fn unknown_ty(&self) -> Ty {
+        Ty::UNKNOWN
     }
     fn is_interior_mutable_adt(&self, adt_id: AdtId) -> bool {
         self.interior_mutable_adt_ids.contains(&adt_id)
@@ -3053,16 +3108,16 @@ impl TypeLookup for TyCtxMut {
                 .fields
                 .as_slice()
                 .get(field_idx)
-                .map_or_else(|| self.error_ty(), |f| f.ty);
+                .map_or_else(|| self.unknown_ty(), |f| f.ty);
         }
         if let Some(repr) = self.adt_reprs.get(&adt_id) {
             return repr
                 .field_tys
                 .get(field_idx)
                 .copied()
-                .unwrap_or_else(|| self.error_ty());
+                .unwrap_or_else(|| self.unknown_ty());
         }
-        self.error_ty()
+        self.unknown_ty()
     }
 }
 
