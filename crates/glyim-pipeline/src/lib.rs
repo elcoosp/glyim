@@ -1068,7 +1068,7 @@ fn ty_has_unmono(ty: glyim_type::Ty, ctx: &glyim_type::TyCtx) -> bool {
             return true;
         }
         match ctx.ty_kind(ty).clone() {
-            TyKind::Error
+            TyKind::Error(_) | TyKind::Unknown
             | TyKind::Param(_)
             | TyKind::Bound(_, _)
             | TyKind::Projection(_)
