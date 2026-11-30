@@ -14,12 +14,12 @@ fn emit_discriminant() {
     let src = LocalIdx::from_usize(1);
     let dest = LocalIdx::from_usize(2);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -46,12 +46,12 @@ fn emit_len() {
     let src = LocalIdx::from_usize(1);
     let dest = LocalIdx::from_usize(2);
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
     body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
