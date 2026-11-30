@@ -480,7 +480,7 @@ pub fn outgoing_calls(
 fn resolve_prepared_item(
     db: &AnalysisDatabase,
     file_map: &FileMap,
-    source_maps: &std::collections::HashMap<FileId, SourceMap>,
+    source_maps: &rustc_hash::FxHashMap<FileId, SourceMap>,
     item: &CallHierarchyItem,
 ) -> Option<ItemDefinition> {
     let path = Url::parse(item.uri.as_str()).ok()?.to_file_path().ok()?;
@@ -511,7 +511,7 @@ fn resolve_prepared_item(
 /// drops out).
 fn item_to_wire(
     file_map: &FileMap,
-    source_maps: &std::collections::HashMap<FileId, SourceMap>,
+    source_maps: &rustc_hash::FxHashMap<FileId, SourceMap>,
     def: &ItemDefinition,
 ) -> Option<CallHierarchyItem> {
     let path = file_map.path(def.file_id)?;
@@ -546,7 +546,7 @@ fn item_to_wire(
 /// Map a raw span in `file_id` to a wire [`Range`], skipping spans whose
 /// `SourceMap` disappeared mid-request (T131 tolerance).
 fn span_to_range(
-    source_maps: &std::collections::HashMap<FileId, SourceMap>,
+    source_maps: &rustc_hash::FxHashMap<FileId, SourceMap>,
     file_id: FileId,
     span: Span,
 ) -> Option<Range> {
