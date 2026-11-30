@@ -25,7 +25,7 @@ fn ty_field_on_unit_tuple() {
         projection: Box::new([ProjectionElem::Field(FieldIdx::from_usize(0))]),
     };
 
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
@@ -45,7 +45,7 @@ fn ty_deref_on_unit_type() {
         projection: Box::new([ProjectionElem::Deref]),
     };
 
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn ty_deref_on_int_type() {
         projection: Box::new([ProjectionElem::Deref]),
     };
 
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
@@ -88,7 +88,7 @@ fn ty_field_on_ref_returns_error() {
         projection: Box::new([ProjectionElem::Field(FieldIdx::from_usize(0))]),
     };
 
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn ty_index_on_tuple_returns_error() {
         projection: Box::new([ProjectionElem::Index(LocalIdx::from_usize(1))]),
     };
 
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
@@ -184,7 +184,7 @@ fn ty_multiple_locals() {
 
     let mut locals = IndexVec::new();
     locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -259,7 +259,7 @@ fn ty_ref_to_array_then_deref_then_field_fails() {
         ]),
     };
 
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
@@ -283,14 +283,14 @@ fn ty_error_local_no_projection() {
     let local = LocalIdx::from_usize(0);
     let mut locals = IndexVec::new();
     locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: SourceInfo::new(Span::DUMMY),
     });
 
     let (ctx, _) = with_fresh_ty_ctx(|c: &mut TyCtxMut| c.bool_ty());
     let place = Place::new(local);
-    assert_eq!(place.ty(&ctx, &locals), Ty::ERROR);
+    assert_eq!(place.ty(&ctx, &locals), Ty::UNKNOWN);
 }
 
 #[test]
