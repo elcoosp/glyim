@@ -22,6 +22,9 @@ pub mod flags;
 /// `fn_sig`.
 pub mod fn_sig;
 pub mod lang_items;
+/// Plan §6 M3.4 / §5.2 CT-4 — `MonoTy`/`NormalizedTy` codegen-boundary
+/// scaffolding (the type-level first step of M5.3's `CodegenItem` seam).
+pub mod mono;
 /// predicate.
 pub mod predicate;
 /// region.
@@ -38,6 +41,7 @@ pub mod ty_ctx_mut;
 pub mod type_arena;
 
 pub use lang_items::{LangItem, LangItemError, LangItems};
+pub use mono::{MonoError, MonoTy, NormalizedTy};
 
 pub use adt_def::*;
 pub use auto_trait::*;
