@@ -21,8 +21,13 @@ glyim-span = { workspace = true }
 glyim-diag = { workspace = true }
 tracing = { workspace = true }
 
+[[bench]]
+name = "reference_oracle"
+harness = false
+
 [dev-dependencies]
 glyim-test = { workspace = true }
+proptest = { workspace = true }
 # Inherit the workspace lint set (missing_docs + clippy::pedantic baseline).
 [lints]
 workspace = true
