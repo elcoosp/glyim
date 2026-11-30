@@ -3,7 +3,7 @@ use crate::driver::AnalysisMessage;
 use crate::driver::warn_dropped_send;
 use glyim_db::Database;
 use glyim_span::FileId;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -11,7 +11,7 @@ use std::sync::Arc;
 pub struct LspState {
     /// `Struct`.
     pub db: Database,
-    open_files: HashMap<PathBuf, (FileId, i32)>,
+    open_files: FxHashMap<PathBuf, (FileId, i32)>,
     analysis: Arc<AnalysisDatabase>,
     driver_tx: Option<tokio::sync::mpsc::Sender<AnalysisMessage>>,
 }
@@ -22,7 +22,7 @@ impl LspState {
         let analysis = Arc::new(AnalysisDatabase::new());
         Self {
             db,
-            open_files: HashMap::new(),
+            open_files: FxHashMap::default(),
             analysis,
             driver_tx: None,
         }
