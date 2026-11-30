@@ -6,7 +6,7 @@ use glyim_core::def_id::LocalDefId;
 use glyim_core::interner::Interner;
 use glyim_span::Span;
 use glyim_syntax::{SyntaxKind, SyntaxNode};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use crate::lower::is_expr_node;
 use crate::lower::lower_expr::lower_expr as lower_expr_fn;
@@ -40,7 +40,7 @@ fn parse_expr(src: &str) -> SyntaxNode {
 
 fn make_body() -> Body {
     Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: IndexVec::new(),
         pats: IndexVec::new(),
@@ -61,7 +61,7 @@ fn test_lower_closure_expr() {
         &mut interner,
         &mut body,
         &mut Vec::new(),
-        &HashMap::new(),
+        &FxHashMap::default(),
     )
     .unwrap();
     match &body.exprs[eid] {
@@ -94,7 +94,7 @@ fn test_lower_struct_expr() {
         &mut interner,
         &mut body,
         &mut Vec::new(),
-        &HashMap::new(),
+        &FxHashMap::default(),
     )
     .unwrap();
     match &body.exprs[eid] {
@@ -125,7 +125,7 @@ fn test_lower_range_expr() {
         &mut interner,
         &mut body,
         &mut Vec::new(),
-        &HashMap::new(),
+        &FxHashMap::default(),
     )
     .unwrap();
     match &body.exprs[eid] {
@@ -155,7 +155,7 @@ fn test_lower_cast_expr() {
         &mut interner,
         &mut body,
         &mut Vec::new(),
-        &HashMap::new(),
+        &FxHashMap::default(),
     )
     .unwrap();
     match &body.exprs[eid] {
@@ -182,7 +182,7 @@ fn test_string_unescape_backslash_before_n() {
         &mut interner,
         &mut body,
         &mut Vec::new(),
-        &HashMap::new(),
+        &FxHashMap::default(),
     )
     .unwrap();
     match &body.exprs[eid] {
@@ -208,7 +208,7 @@ fn test_string_unescape_newline() {
         &mut interner,
         &mut body,
         &mut Vec::new(),
-        &HashMap::new(),
+        &FxHashMap::default(),
     )
     .unwrap();
     match &body.exprs[eid] {
