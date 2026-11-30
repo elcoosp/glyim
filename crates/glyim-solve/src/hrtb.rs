@@ -336,7 +336,7 @@ fn ty_struct_eq(a: Ty, b: Ty, ctx: &TyCtx, depth: usize) -> bool {
         (TyKind::Unit, TyKind::Unit) => true,
         (TyKind::Param(a), TyKind::Param(b)) => a == b,
         (TyKind::Infer(_), TyKind::Infer(_)) => false,
-        (TyKind::Error, TyKind::Error) => true,
+        (TyKind::Error(_), TyKind::Error(_)) | (TyKind::Unknown, TyKind::Unknown) => true,
         (TyKind::Bound(_, _), TyKind::Bound(_, _)) => false,
         _ => false,
     }
