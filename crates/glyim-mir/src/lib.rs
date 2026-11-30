@@ -1,6 +1,6 @@
 //! Mid-Level IR — CFG form.
 //!
-//! [F2] Uses `Ty::ERROR` instead of `Ty::from_raw(0)`.
+//! [F2] Uses `Ty::UNKNOWN` instead of `Ty::from_raw(0)`.
 //! [F9] `Place::ty()` matches on `&TyKind` and extracts `Copy`
 //! fields (`Ty`, `Substitution`) without cloning the entire `TyKind`.
 #![warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -212,12 +212,12 @@ impl Place {
                         let args = ctx.substitution_args(*substs);
                         match args.first() {
                             Some(glyim_type::GenericArg::Ty(t)) => ctx.intern_ty(TyKind::Slice(*t)),
-                            _ => ctx.error_ty(),
+                            _ => ctx.unknown_ty(),
                         }
                     }
                     _ => {
                         tracing::error!("Place::ty(): Deref on non-pointer type");
-                        ctx.error_ty()
+                        ctx.unknown_ty()
                     }
                 },
                 ProjectionElem::Field(idx) => match ctx.ty_kind(ty) {
@@ -258,7 +258,7 @@ impl Place {
                                     idx.to_raw(),
                                     args.len()
                                 );
-                                ctx.error_ty()
+                                ctx.unknown_ty()
                             }
                         }
                     }
@@ -268,7 +268,7 @@ impl Place {
                             *field_ty
                         } else {
                             tracing::error!("Place::ty(): Field index out of bounds for tuple");
-                            ctx.error_ty()
+                            ctx.unknown_ty()
                         }
                     }
                     TyKind::Adt(adt_id, substs) => {
@@ -323,13 +323,13 @@ impl Place {
                     // here is benign — the polymorphize pass calls `Place::ty`
                     // on every place to recover parameter references, and any
                     // place whose base is `()` or `!` will land here. Return
-                    // `error_ty()` silently; do NOT log (the log fires on every
+                    // `unknown_ty()` silently; do NOT log (the log fires on every
                     // `Vec::new() + push` build via the call at
                     // `polymorphize::mark_used_params_in_place`).
-                    TyKind::Unit | TyKind::Never => ctx.error_ty(),
+                    TyKind::Unit | TyKind::Never => ctx.unknown_ty(),
                     _ => {
                         tracing::error!("Place::ty(): Field projection on non-tuple/ADT type");
-                        ctx.error_ty()
+                        ctx.unknown_ty()
                     }
                 },
                 ProjectionElem::Index(_) => match ctx.ty_kind(ty) {
@@ -340,7 +340,7 @@ impl Place {
                     // data-pointer GEP + `i8` load, so the element type
                     // here must be `u8`. Without this arm, `"abc"[0]`
                     // tripped the "Index on non-array/slice type"
-                    // invariant and returned `Ty::ERROR`.
+                    // invariant and returned `Ty::UNKNOWN`.
                     TyKind::String => Ty::U8,
                     // `Vec<T>` (AdtId 1020) indexes like `[T]`; typeck
                     // accepts it (`get_index_info`), so the MIR element type
@@ -353,10 +353,10 @@ impl Place {
                             glyim_type::GenericArg::Ty(t) => Some(*t),
                             _ => None,
                         })
-                        .unwrap_or(Ty::ERROR),
+                        .unwrap_or(Ty::UNKNOWN),
                     _ => {
                         tracing::error!("Place::ty(): Index on non-array/slice type");
-                        ctx.error_ty()
+                        ctx.unknown_ty()
                     }
                 },
                 ProjectionElem::Downcast(variant_idx) => {
@@ -377,7 +377,7 @@ impl Place {
                         TyKind::String => Ty::U8,
                         _ => {
                             tracing::error!("Place::ty(): ConstantIndex on non-array/slice type");
-                            ctx.error_ty()
+                            ctx.unknown_ty()
                         }
                     }
                 }
@@ -398,7 +398,7 @@ impl Place {
                         TyKind::Array(inner, _) => *inner,
                         _ => {
                             tracing::error!("Place::ty(): Subslice on non-array/slice type");
-                            ctx.error_ty()
+                            ctx.unknown_ty()
                         }
                     }
                 }
@@ -431,12 +431,12 @@ impl Place {
                         let args = ctx.substitution_args(*substs);
                         match args.first() {
                             Some(glyim_type::GenericArg::Ty(t)) => ctx.intern_ty(TyKind::Slice(*t)),
-                            _ => ctx.error_ty(),
+                            _ => ctx.unknown_ty(),
                         }
                     }
                     _ => {
                         tracing::error!("Place::ty_mut(): Deref on non-pointer type");
-                        ctx.error_ty()
+                        ctx.unknown_ty()
                     }
                 },
                 ProjectionElem::Field(idx) => match ctx.ty_kind(ty) {
@@ -449,7 +449,7 @@ impl Place {
                             *field_ty
                         } else {
                             tracing::error!("Place::ty_mut(): Field index out of bounds for tuple");
-                            ctx.error_ty()
+                            ctx.unknown_ty()
                         }
                     }
                     TyKind::Adt(adt_id, substs) => {
@@ -458,7 +458,7 @@ impl Place {
                     }
                     _ => {
                         tracing::error!("Place::ty_mut(): Field projection on non-tuple/ADT type");
-                        ctx.error_ty()
+                        ctx.unknown_ty()
                     }
                 },
                 ProjectionElem::Index(_) => match ctx.ty_kind(ty) {
@@ -472,10 +472,10 @@ impl Place {
                             glyim_type::GenericArg::Ty(t) => Some(*t),
                             _ => None,
                         })
-                        .unwrap_or_else(|| ctx.alloc_ty(TyKind::Error)),
+                        .unwrap_or_else(|| ctx.alloc_ty(TyKind::Unknown)),
                     _ => {
                         tracing::error!("Place::ty_mut(): Index on non-array/slice type");
-                        ctx.error_ty()
+                        ctx.unknown_ty()
                     }
                 },
                 ProjectionElem::Downcast(_variant_idx) => ty,
@@ -488,7 +488,7 @@ impl Place {
                     TyKind::String => ctx.alloc_ty(TyKind::Uint(UintTy::U8)),
                     _ => {
                         tracing::error!("Place::ty_mut(): ConstantIndex on non-array/slice type");
-                        ctx.error_ty()
+                        ctx.unknown_ty()
                     }
                 },
                 ProjectionElem::Subslice { from, to, from_end } => match ctx.ty_kind(ty) {
@@ -525,7 +525,7 @@ impl Place {
                     }
                     _ => {
                         tracing::error!("Place::ty_mut(): Subslice on non-array/slice type");
-                        ctx.error_ty()
+                        ctx.unknown_ty()
                     }
                 },
             };
