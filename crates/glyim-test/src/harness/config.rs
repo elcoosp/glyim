@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::path::PathBuf;
 use std::str::FromStr;
 
@@ -88,7 +88,7 @@ pub struct TestConfig {
     /// Named revision blocks (`[rev]` headers) declared by the fixture.
     pub revisions: Vec<String>,
     /// Per-revision compile flags (`[rev NAME] compile-flags:`).
-    pub revision_compile_flags: HashMap<String, Vec<String>>,
+    pub revision_compile_flags: FxHashMap<String, Vec<String>>,
     /// Extra flags passed to the compiler for every revision.
     pub compile_flags: Vec<String>,
     /// Diagnostic substrings a `compile-fail` fixture must produce.
@@ -165,7 +165,7 @@ impl Default for TestConfig {
         Self {
             mode: TestMode::CompilePass,
             revisions: Vec::new(),
-            revision_compile_flags: HashMap::new(),
+            revision_compile_flags: FxHashMap::default(),
             compile_flags: Vec::new(),
             error_patterns: Vec::new(),
             error_codes: Vec::new(),
@@ -348,7 +348,7 @@ pub fn parse_test_config(source: &str) -> Result<ParsedConfig, TestConfigError> 
     let mut config = TestConfig::default();
     let mut has_explicit_mode = false;
     // Legacy keys seen, for canonical-vs-legacy conflict detection.
-    let mut legacy_seen: HashSet<&'static str> = HashSet::new();
+    let mut legacy_seen: FxHashSet<&'static str> = FxHashSet::default();
 
     for line in source.lines() {
         let trimmed = line.trim();
