@@ -308,7 +308,7 @@ my_crate = { git = "https://github.com/example/my_crate", tag = "v0.3.0" }
 
 ### Library Usage
 
-Twenty-one of the workspace's thirty-nine crates ship runnable examples demonstrating their public APIs (136 example programs across `crates/*/examples/` and `tools/*/examples/`):
+Twenty-nine of the workspace's forty-one members ship runnable examples demonstrating their public APIs (139 example programs across `crates/*/examples/` and `tools/*/examples/`):
 
 ```bash
 cargo run -p glyim-pipeline --example hello_pipeline
