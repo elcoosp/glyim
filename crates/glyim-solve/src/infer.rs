@@ -1,7 +1,17 @@
 use glyim_core::arena::IndexVec;
-use glyim_diag::GlyimDiagnostic;
+use glyim_diag::{emit_diag, GlyimDiagnostic};
 use glyim_span::Span;
 use glyim_type::*;
+
+/// CT-2 M3.4: does `ty` stand for "no usable type here"?
+///
+/// The former `== Ty::ERROR` handle test caught the one sentinel slot;
+/// its two successor kinds are the token-carrying `TyKind::Error` (a
+/// diagnosed failure) and the tokenless `TyKind::Unknown` fill. Both
+/// make a registered signature output unusable for further unification.
+fn is_unresolved_output(ctx: &dyn TypeLookup, ty: Ty) -> bool {
+    matches!(ctx.ty_kind(ty), TyKind::Error(_) | TyKind::Unknown)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 /// `VariableKind`.
@@ -285,7 +295,7 @@ impl InferenceTable {
         let a_is_int = matches!(a_kind, TyKind::Infer(InferVar::Int(_)));
         let a_is_float = matches!(a_kind, TyKind::Infer(InferVar::Float(_)));
         match (a_kind, b_kind) {
-            (TyKind::Error, _) | (_, TyKind::Error) => Ok(Vec::new()),
+            (TyKind::Error(_), _) | (_, TyKind::Error(_)) | (TyKind::Unknown, _) | (_, TyKind::Unknown) => Ok(Vec::new()),
             (TyKind::Never, _) | (_, TyKind::Never) => Ok(Vec::new()),
             (TyKind::Param(_), TyKind::Infer(InferVar::Int(_var)))
             | (TyKind::Infer(InferVar::Int(_var)), TyKind::Param(_)) => {
@@ -328,7 +338,8 @@ impl InferenceTable {
                     TyKind::Int(_)
                     | TyKind::Uint(_)
                     | TyKind::Infer(InferVar::Int(_))
-                    | TyKind::Error => {
+                    | TyKind::Error(_)
+                    | TyKind::Unknown => {
                         self.int_vars[var].value = Some(other_ty);
                         Ok(Vec::new())
                     }
@@ -357,7 +368,7 @@ impl InferenceTable {
                 }
                 let other = ctx.ty_kind(other_ty).clone();
                 match &other {
-                    TyKind::Float(_) | TyKind::Infer(InferVar::Float(_)) | TyKind::Error => {
+                    TyKind::Float(_) | TyKind::Infer(InferVar::Float(_)) | TyKind::Error(_) | TyKind::Unknown => {
                         self.float_vars[var].value = Some(other_ty);
                         Ok(Vec::new())
                     }
@@ -423,7 +434,7 @@ impl InferenceTable {
                         Ok(Vec::new())
                     }
                     VariableKind::Integer => match &other {
-                        TyKind::Int(_) | TyKind::Error => {
+                        TyKind::Int(_) | TyKind::Error(_) | TyKind::Unknown => {
                             if self.occurs(ctx, var, other_ty) {
                                 return Err(vec![GlyimDiagnostic::type_error(
                                     span,
@@ -460,7 +471,7 @@ impl InferenceTable {
                         )]),
                     },
                     VariableKind::Float => match &other {
-                        TyKind::Float(_) | TyKind::Error => {
+                        TyKind::Float(_) | TyKind::Error(_) | TyKind::Unknown => {
                             if self.occurs(ctx, var, other_ty) {
                                 return Err(vec![GlyimDiagnostic::type_error(
                                     span,
@@ -981,12 +992,12 @@ impl InferenceTable {
                 for (ity, fty) in item_inputs.iter().zip(fn_inputs.iter()) {
                     constraints.extend(self.unify_tys(ctx, *ity, *fty, span)?);
                 }
-                let item_output = if item_sig.output == Ty::ERROR {
+                let item_output = if is_unresolved_output(ctx, item_sig.output) {
                     item_sig.output
                 } else {
                     ctx.subst_ty(item_sig.output, &subst_map)
                 };
-                if item_output != Ty::ERROR && sig.output != Ty::ERROR {
+                if !is_unresolved_output(ctx, item_output) && !is_unresolved_output(ctx, sig.output) {
                     constraints.extend(self.unify_tys(ctx, item_output, sig.output, span)?);
                 }
                 Ok(constraints)
@@ -1023,7 +1034,7 @@ impl InferenceTable {
                         constraints.extend(self.unify_tys(ctx, *cty, *fty, span)?);
                     }
                 }
-                if closure_sig.output != Ty::ERROR && sig.output != Ty::ERROR {
+                if !is_unresolved_output(ctx, closure_sig.output) && !is_unresolved_output(ctx, sig.output) {
                     constraints.extend(self.unify_tys(
                         ctx,
                         closure_sig.output,
@@ -1295,8 +1306,9 @@ impl InferenceTable {
         // SOLVE-3: this is the first thing every `unify()` runs, so a var cycle
         // (`Ia := Ib`, `Ib := Ia`) would otherwise recurse without bound and
         // abort the process. Guard with both a depth limit and a visited set;
-        // on either, degrade to `Ty::ERROR` (which `unify_tys` treats as a
-        // no-op) instead of spinning.
+        // on either, degrade to `Ty::UNKNOWN` (a tokenless fill, which
+        // `unify_tys` treats as a no-op) instead of spinning. Nothing was
+        // diagnosed here, so CT-2 (M3.4) forbids an error-typed answer.
         let mut seen = std::collections::HashSet::new();
         self.resolve_preserve_int_inner(ctx, ty, &mut seen, 0)
     }
@@ -1309,11 +1321,11 @@ impl InferenceTable {
         depth: u32,
     ) -> Ty {
         if depth > MAX_RESOLVE_DEPTH {
-            return Ty::ERROR;
+            return Ty::UNKNOWN;
         }
         if !seen.insert(ty) {
             // Cycle: the var chain loops back on itself.
-            return Ty::ERROR;
+            return Ty::UNKNOWN;
         }
         match ctx.ty_kind(ty) {
             TyKind::Infer(InferVar::Int(var)) => {
@@ -1353,8 +1365,14 @@ impl InferenceTable {
                 glyim_span::Span::DUMMY,
                 "resolution depth limit exceeded".to_string(),
             );
-            self.diagnostics.borrow_mut().push(diag);
-            return Ty::ERROR;
+            // CT-2 M3.4: the returned error type carries the proof that
+            // this diagnostic was emitted.
+            let token = emit_diag(&mut self.diagnostics.borrow_mut(), diag)
+                .expect("an error-severity diagnostic mints a token");
+            // Interned through the lookup face so the handle is a real
+            // arena entry; production callers pass a frozen `TyCtx`,
+            // whose `intern_ty` is the real interner (CT-2 M3.4).
+            return ctx.intern_ty(TyKind::Error(token));
         }
         match ctx.ty_kind(ty) {
             TyKind::Infer(InferVar::Ty(var)) => {
@@ -1364,8 +1382,11 @@ impl InferenceTable {
                         "infinite type cycle detected while resolving inference variables"
                             .to_string(),
                     );
-                    self.diagnostics.borrow_mut().push(diag);
-                    return Ty::ERROR;
+                    // CT-2 M3.4: the returned error type carries the proof
+                    // that this diagnostic was emitted.
+                    let token = emit_diag(&mut self.diagnostics.borrow_mut(), diag)
+                        .expect("an error-severity diagnostic mints a token");
+                    return ctx.intern_ty(TyKind::Error(token));
                 }
                 visited.insert(*var);
                 if let Some(value) = self.ty_vars.get(*var).and_then(|v| v.value) {
@@ -1616,10 +1637,9 @@ fn test_unify_swapped_int_var_tuples_no_cycle() {
     // Must terminate (pre-fix: unbounded recursion in resolve).
     let frozen = ctx.freeze();
     let resolved = infer.resolve_ty_shallow_preserve_int(&frozen, ia_ty);
-    assert_ne!(
-        resolved,
-        Ty::ERROR,
-        "int-var cycle collapsed to Error; got {resolved:?}"
+    assert!(
+        !matches!(frozen.ty_kind(resolved), TyKind::Error(_) | TyKind::Unknown),
+        "int-var cycle collapsed to Error/Unknown; got {resolved:?}"
     );
 }
 
@@ -1655,7 +1675,7 @@ fn test_unify_swapped_int_var_tuples_then_concrete() {
 }
 
 /// SOLVE-3 regression: a deliberately-constructed var cycle must resolve to
-/// `Ty::ERROR` (terminate) instead of recursing without bound.
+/// a tokenless fill (terminate) instead of recursing without bound.
 #[test]
 fn test_resolve_preserve_int_cycle_terminates() {
     use glyim_core::interner::Interner;
