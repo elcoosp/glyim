@@ -94,7 +94,7 @@ pub fn desugar_async(hir: &mut crate::CrateHir, diags: &mut Vec<GlyimDiagnostic>
             let root = root_expr_id(&hir.bodies[b]);
             let mut sps = Vec::new();
             collect_suspend_points(&hir.bodies[b], root, &mut sps);
-            let mut loop_desc = std::collections::HashSet::new();
+            let mut loop_desc = rustc_hash::FxHashSet::default();
             collect_loop_body_descendants(&hir.bodies[b], &mut loop_desc);
             let found = sps.iter().find(|sp| loop_desc.contains(&sp.await_expr));
             found.map(|sp| sp.await_expr)
@@ -306,7 +306,7 @@ fn collect_suspend_points(body: &Body, root: ExprId, out: &mut Vec<SuspendPoint>
 /// the ancestor of the loop in the HIR tree — e.g. when the function body is a
 /// `while` whose surrounding block is not the returned root). This makes the
 /// detection root-independent and unable to silently miss a nested await.
-fn collect_loop_body_descendants(body: &Body, set: &mut std::collections::HashSet<ExprId>) {
+fn collect_loop_body_descendants(body: &Body, set: &mut rustc_hash::FxHashSet<ExprId>) {
     // First, gather every loop node's body so we can descend into each.
     let loops: Vec<ExprId> = (0..body.exprs.len())
         .map(|i| ExprId::from_usize(i))
@@ -319,7 +319,7 @@ fn collect_loop_body_descendants(body: &Body, set: &mut std::collections::HashSe
         .collect();
     // Recursively add every descendant of each loop body. `add_subtree` itself
     // recurses into nested loops, so deeply nested awaits are covered.
-    fn add_subtree(body: &Body, id: ExprId, set: &mut std::collections::HashSet<ExprId>) {
+    fn add_subtree(body: &Body, id: ExprId, set: &mut rustc_hash::FxHashSet<ExprId>) {
         set.insert(id);
         let e = body.exprs[id].clone();
         match e {
@@ -513,8 +513,8 @@ fn desugar_one_async_fn(hir: &mut crate::CrateHir, item_id: ItemId) {
     // `f1`, ...). Inside `poll(&mut self)` the parameters are only reachable
     // via `self.f0`, so every reference to a parameter in the poll body is
     // rewritten to a field access on `self`.
-    let mut param_fields: std::collections::HashMap<crate::Name, crate::Name> =
-        std::collections::HashMap::new();
+    let mut param_fields: rustc_hash::FxHashMap<crate::Name, crate::Name> =
+        rustc_hash::FxHashMap::default();
     for (i, p) in original_params.iter().enumerate() {
         let field_name = interner.intern(&format!("f{i}"));
         param_fields.insert(p.name, field_name);
@@ -523,7 +523,7 @@ fn desugar_one_async_fn(hir: &mut crate::CrateHir, item_id: ItemId) {
     let mut poll_body = {
         let original_body = &hir.bodies[original_body_id];
         let mut b = Body {
-            unsafe_blocks: std::collections::HashSet::new(),
+            unsafe_blocks: rustc_hash::FxHashSet::default(),
             owner: original_body.owner,
             exprs: original_body.exprs.clone(),
             pats: IndexVec::new(),
@@ -605,7 +605,7 @@ fn desugar_one_async_fn(hir: &mut crate::CrateHir, item_id: ItemId) {
 
     // ---- 4. Wrapper fn body: `FooFuture { f0: a0, .. }` ----
     let mut wrapper_body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: original_body_owner,
         exprs: IndexVec::new(),
         pats: IndexVec::new(),
@@ -667,7 +667,7 @@ fn desugar_one_async_fn(hir: &mut crate::CrateHir, item_id: ItemId) {
 fn rewrite_for_poll(
     interner: &Interner,
     body: &mut Body,
-    param_fields: &std::collections::HashMap<crate::Name, crate::Name>,
+    param_fields: &rustc_hash::FxHashMap<crate::Name, crate::Name>,
     self_name: crate::Name,
     ready_id: crate::Name,
     pending_id: crate::Name,
@@ -1072,7 +1072,7 @@ fn desugar_multi_async_fn(
 
     // 3. Build the poll body. Each `S_k` arm re-drives `fut_k`.
     let mut poll_body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: original_body_owner,
         exprs: IndexVec::new(),
         pats: IndexVec::new(),
@@ -1102,9 +1102,9 @@ fn desugar_multi_async_fn(
         .map(|(k, _)| interner.intern(&format!("v{k}")))
         .collect();
     let ready_value_name = interner.intern("__v");
-    let arm_rename = |k: usize| -> std::collections::HashMap<crate::Name, crate::Name> {
-        let mut m: std::collections::HashMap<crate::Name, crate::Name> =
-            std::collections::HashMap::new();
+    let arm_rename = |k: usize| -> rustc_hash::FxHashMap<crate::Name, crate::Name> {
+        let mut m: rustc_hash::FxHashMap<crate::Name, crate::Name> =
+            rustc_hash::FxHashMap::default();
         for (i, p) in original_params.iter().enumerate() {
             m.insert(p.name, interner.intern(&format!("f{i}")));
         }
@@ -1649,7 +1649,7 @@ fn desugar_multi_async_fn(
     let interner = &hir.interner;
     // 5. Wrapper fn: `fn foo(args) -> fooFuture { fooFuture { state: fooState::Start(args) } }`.
     let mut wrapper_body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: original_body_owner,
         exprs: IndexVec::new(),
         pats: IndexVec::new(),
@@ -1718,7 +1718,7 @@ fn copy_expr_renamed(
     src: &Body,
     dst: &mut Body,
     eid: ExprId,
-    rename: &std::collections::HashMap<crate::Name, crate::Name>,
+    rename: &rustc_hash::FxHashMap<crate::Name, crate::Name>,
     interner: &Interner,
 ) -> ExprId {
     // Fully recursive copy. Every variant that owns `ExprId`/`PatId` children
@@ -1937,7 +1937,7 @@ fn copy_pat_renamed(
     src: &Body,
     dst: &mut Body,
     pid: PatId,
-    rename: &std::collections::HashMap<crate::Name, crate::Name>,
+    rename: &rustc_hash::FxHashMap<crate::Name, crate::Name>,
     interner: &Interner,
 ) -> PatId {
     let pat = match &src.pats[pid] {
@@ -2010,7 +2010,7 @@ fn copy_expr_subst_await(
     src: &Body,
     dst: &mut Body,
     eid: ExprId,
-    rename: &std::collections::HashMap<crate::Name, crate::Name>,
+    rename: &rustc_hash::FxHashMap<crate::Name, crate::Name>,
     interner: &Interner,
     await_eid: ExprId,
     subst_name: crate::Name,
@@ -2415,7 +2415,7 @@ fn find_and_normalize_loop_stmt(
 
     // Fresh synthetic iterator name: never collide with a binding already
     // present in the body.
-    let existing: std::collections::HashSet<crate::Name> = work_body
+    let existing: rustc_hash::FxHashSet<crate::Name> = work_body
         .pats
         .iter()
         .filter_map(|p| binding_name(p))
@@ -2435,8 +2435,8 @@ fn find_and_normalize_loop_stmt(
     // Snapshot copy: `copy_expr_renamed` needs distinct src/dst arenas, so
     // clone the scratch body once and copy out of the snapshot.
     let snap = work_body.clone();
-    let no_rename = std::collections::HashMap::new();
-    let rename: std::collections::HashMap<crate::Name, crate::Name> =
+    let no_rename = rustc_hash::FxHashMap::default();
+    let rename: rustc_hash::FxHashMap<crate::Name, crate::Name> =
         [(pat_binding, fresh)].into_iter().collect();
 
     let start_copy = copy_expr_renamed(&snap, work_body, start, &no_rename, interner);
@@ -3275,8 +3275,8 @@ fn desugar_loop_async_fn(
     });
 
     // Renames: params -> fN. Loop locals and the await result stay local.
-    let mut base_rename: std::collections::HashMap<crate::Name, crate::Name> =
-        std::collections::HashMap::new();
+    let mut base_rename: rustc_hash::FxHashMap<crate::Name, crate::Name> =
+        rustc_hash::FxHashMap::default();
     for (i, p) in original_params.iter().enumerate() {
         base_rename.insert(p.name, interner.intern(&format!("f{i}")));
     }
@@ -3295,7 +3295,7 @@ fn desugar_loop_async_fn(
     };
 
     let mut poll_body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: original_body_owner,
         exprs: IndexVec::new(),
         pats: IndexVec::new(),
@@ -3336,7 +3336,7 @@ fn desugar_loop_async_fn(
                            loop_local_names: &[crate::Name],
                            fut_local_name: crate::Name,
                            inner: ExprId,
-                           base_rename: &std::collections::HashMap<crate::Name, crate::Name>,
+                           base_rename: &rustc_hash::FxHashMap<crate::Name, crate::Name>,
                            cond: ExprId| {
         let mut stmts: Vec<ExprId> = Vec::new();
         // let fut = <inner>  (re-drive the next iteration's future)
@@ -3787,7 +3787,7 @@ fn desugar_loop_async_fn(
 
     // Wrapper fn: fn foo(args) -> fooFuture { fooFuture { state: fooState::Start(args) } }
     let mut wrapper_body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: original_body_owner,
         exprs: IndexVec::new(),
         pats: IndexVec::new(),
@@ -4272,7 +4272,7 @@ fn rewrite_expr(
     interner: &Interner,
     body: &mut Body,
     expr: Expr,
-    param_fields: &std::collections::HashMap<crate::Name, crate::Name>,
+    param_fields: &rustc_hash::FxHashMap<crate::Name, crate::Name>,
     self_name: crate::Name,
     ready_id: crate::Name,
     pending_id: crate::Name,
@@ -4475,7 +4475,7 @@ fn rewrite_in_body(
     interner: &Interner,
     body: &mut Body,
     eid: ExprId,
-    param_fields: &std::collections::HashMap<crate::Name, crate::Name>,
+    param_fields: &rustc_hash::FxHashMap<crate::Name, crate::Name>,
     self_name: crate::Name,
     ready_id: crate::Name,
     pending_id: crate::Name,
@@ -4516,7 +4516,7 @@ fn copy_gsx_holes(
     src: &Body,
     dst: &mut Body,
     g: &mut GsxExpr,
-    rename: &std::collections::HashMap<crate::Name, crate::Name>,
+    rename: &rustc_hash::FxHashMap<crate::Name, crate::Name>,
     interner: &Interner,
 ) {
     for attr in &mut g.attrs {
