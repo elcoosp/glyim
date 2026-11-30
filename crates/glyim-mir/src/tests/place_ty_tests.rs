@@ -31,7 +31,7 @@ fn place_ty_deref_then_field_on_tuple() {
             basic_blocks: IndexVec::new(),
             locals,
             arg_count: 0,
-            return_ty: glyim_type::Ty::ERROR,
+            return_ty: glyim_type::Ty::UNKNOWN,
             span: glyim_span::Span::DUMMY,
             var_debug_info: Vec::new(),
         }
@@ -71,7 +71,7 @@ fn place_ty_field_on_tuple() {
             basic_blocks: IndexVec::new(),
             locals,
             arg_count: 0,
-            return_ty: glyim_type::Ty::ERROR,
+            return_ty: glyim_type::Ty::UNKNOWN,
             span: glyim_span::Span::DUMMY,
             var_debug_info: Vec::new(),
         }
