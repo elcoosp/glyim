@@ -1,7 +1,7 @@
 use glyim_core::IndexVec;
 use glyim_mir::*;
 use glyim_type::TyCtx;
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 /// Eliminates basic blocks that are not reachable from the start block.
 pub(crate) fn run(_ctx: &TyCtx, body: &mut Body) {
@@ -29,8 +29,8 @@ pub(crate) fn run(_ctx: &TyCtx, body: &mut Body) {
     body.basic_blocks = IndexVec::from_vec(new_blocks);
 }
 
-fn reachable_set(blocks: &[BasicBlockData]) -> HashSet<usize> {
-    let mut visited = HashSet::new();
+fn reachable_set(blocks: &[BasicBlockData]) -> FxHashSet<usize> {
+    let mut visited = FxHashSet::default();
     let mut stack = vec![0usize];
     while let Some(i) = stack.pop() {
         if visited.insert(i) {
