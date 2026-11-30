@@ -16,6 +16,10 @@ use std::sync::Arc;
 
 mod abi;
 mod debug;
+/// CO-9a layout-parity oracle (plan M4.9): the public, reusable face that
+/// compares the canonical `glyim-layout` results against the production
+/// LLVM lowering measured with LLVM's own `TargetData`.
+pub mod layout_oracle;
 mod lower;
 /// passes.
 pub mod passes;
