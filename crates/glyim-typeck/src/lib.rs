@@ -360,10 +360,8 @@ pub fn typeck_crate(
     let mut all_obligations: Vec<Obligation> = Vec::new();
     let trait_ctx = TraitContext::new();
     let mut thir_bodies: Vec<(LocalDefId, thir::Body)> = Vec::new();
-    let mut all_expr_types: rustc_hash::FxHashMap<
-        LocalDefId,
-        rustc_hash::FxHashMap<ExprId, Ty>,
-    > = rustc_hash::FxHashMap::default();
+    let mut all_expr_types: rustc_hash::FxHashMap<LocalDefId, rustc_hash::FxHashMap<ExprId, Ty>> =
+        rustc_hash::FxHashMap::default();
     let mut all_const_values: rustc_hash::FxHashMap<ConstDefId, glyim_const_eval::ConstValue> =
         rustc_hash::FxHashMap::default();
 
@@ -1213,10 +1211,8 @@ pub fn typeck_crate(
 
     // Resolve inference variables in the collected per-expression types so the
     // public `expr_ty` query returns concrete types, not `TyKind::Infer(..)`.
-    let mut expr_types: rustc_hash::FxHashMap<
-        LocalDefId,
-        rustc_hash::FxHashMap<ExprId, Ty>,
-    > = rustc_hash::FxHashMap::default();
+    let mut expr_types: rustc_hash::FxHashMap<LocalDefId, rustc_hash::FxHashMap<ExprId, Ty>> =
+        rustc_hash::FxHashMap::default();
     for (body_id, raw) in &all_expr_types {
         let mut resolved: rustc_hash::FxHashMap<ExprId, Ty> = rustc_hash::FxHashMap::default();
         for (eid, ty) in raw {
@@ -1498,10 +1494,7 @@ fn check_fn_items_in_module(
     hir: &glyim_hir::CrateHir,
     local_krate: CrateId,
     trait_ctx: &TraitContext,
-    all_expr_types: &mut rustc_hash::FxHashMap<
-        LocalDefId,
-        rustc_hash::FxHashMap<ExprId, Ty>,
-    >,
+    all_expr_types: &mut rustc_hash::FxHashMap<LocalDefId, rustc_hash::FxHashMap<ExprId, Ty>>,
     thir_bodies: &mut Vec<(LocalDefId, thir::Body)>,
     all_const_values: &mut rustc_hash::FxHashMap<ConstDefId, glyim_const_eval::ConstValue>,
     item_ids: &[ItemId],
