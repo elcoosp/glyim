@@ -13,6 +13,7 @@ mod local_decl;
 mod local_decl_property;
 mod mir_const;
 mod mir_const_edge_cases;
+mod mir_text;
 mod operand;
 mod place_equality;
 mod place_ty;
