@@ -5,7 +5,7 @@ use glyim_core::{BinOp, CrateId, DefId, LocalDefId, UnOp, primitives::TargetInfo
 use glyim_layout::{LayoutComputer, SimpleLayoutComputer};
 use glyim_mir::*;
 use glyim_type::{AdtKind, FieldIdx, Substitution, Ty, TyCtx, TyKind};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 mod interp_error;
 mod interp_value;
@@ -42,7 +42,7 @@ pub struct Interpreter<'tcx> {
     /// T140-PATCHED-IO: bytes captured from FFI writes.
     stdout_buf: Vec<u8>,
     stderr_buf: Vec<u8>,
-    function_table: HashMap<DefId, Body>,
+    function_table: FxHashMap<DefId, Body>,
     current_body_owner: Option<DefId>,
     current_arg_count: usize,
     current_body: Option<Body>,
@@ -76,7 +76,7 @@ pub struct Interpreter<'tcx> {
     /// `read_place` / `write_place`. Mirrors the LLVM backend's
     /// `__glyim_static_<id>` globals.
     globals:
-        std::cell::RefCell<std::collections::HashMap<glyim_core::def_id::StaticDefId, InterpValue>>,
+        std::cell::RefCell<rustc_hash::FxHashMap<glyim_core::def_id::StaticDefId, InterpValue>>,
     /// Frames that were popped while their return value still held a
     /// `Ref { frame: <this depth> }`. §3.9 of `KNOWN_GAPS.md`: the stdlib's
     /// `impl Iterator for &[T]` binds the slice to a callee-local (`let cur:
@@ -160,7 +160,7 @@ impl<'tcx> Interpreter<'tcx> {
             recursion_depth: 0,
             stdout_buf: Vec::new(),
             stderr_buf: Vec::new(),
-            function_table: HashMap::new(),
+            function_table: FxHashMap::default(),
             current_body_owner: None,
             current_arg_count: 0,
             current_body: None,
@@ -172,7 +172,7 @@ impl<'tcx> Interpreter<'tcx> {
             frame_generations: Vec::new(),
             next_frame_gen: 0,
             pending_unwind: None,
-            globals: std::cell::RefCell::new(std::collections::HashMap::new()),
+            globals: std::cell::RefCell::new(rustc_hash::FxHashMap::default()),
             dead_frames: std::collections::VecDeque::new(),
             observer: None,
         }
