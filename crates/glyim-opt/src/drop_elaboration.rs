@@ -9,7 +9,7 @@
 //! single `Aggregate` rvalue) stay on the unconditional fast path (no per-element
 //! flags, no perf regression).
 
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use glyim_core::BinOp;
 use glyim_core::IndexVec;
@@ -118,13 +118,13 @@ struct DropFlags {
     /// map `arr_local -> (flag_array_local, len)`. The flag array is a
     /// `bool[len]` local; element `i` is set when `arr[i]` is assigned and
     /// consulted when dropping element `i`.
-    per_element: HashMap<LocalIdx, (LocalIdx, u64)>,
+    per_element: FxHashMap<LocalIdx, (LocalIdx, u64)>,
 }
 
 impl DropFlags {
     fn new(ctx: &TyCtx, body: &Body, _analysis: &MaybeInitialized) -> Self {
         let mut flags = vec![None; body.locals.len()];
-        let mut per_element: HashMap<LocalIdx, (LocalIdx, u64)> = HashMap::new();
+        let mut per_element: FxHashMap<LocalIdx, (LocalIdx, u64)> = FxHashMap::default();
 
         // Detect arrays built element-by-element via a loop: any assignment
         // `arr[i] = ...` (a `ProjectionElem::Index` onto the array local).
@@ -135,7 +135,7 @@ impl DropFlags {
         // an element-wise assignment to the array behind the reference, so we
         // key on the place's base local (the local the projection is rooted at,
         // after stripping a leading `Deref`) — that is `place.local` itself.
-        let mut loop_built: HashSet<LocalIdx> = HashSet::new();
+        let mut loop_built: FxHashSet<LocalIdx> = FxHashSet::default();
         for block in body.basic_blocks.iter() {
             for stmt in &block.statements {
                 if let StatementKind::Assign(place, _) = &stmt.kind {
