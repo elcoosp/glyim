@@ -190,7 +190,7 @@ impl<'a> PipelineChain<'a> {
         &mut self,
         typed_bodies: &[(glyim_core::def_id::LocalDefId, glyim_typeck::TypedBody)],
         hir: &glyim_hir::CrateHir,
-        const_values: &std::collections::HashMap<
+        const_values: &rustc_hash::FxHashMap<
             glyim_core::def_id::ConstDefId,
             glyim_const_eval::ConstValue,
         >,
@@ -232,7 +232,7 @@ impl<'a> PipelineChain<'a> {
         &mut self,
         lower: &phase::lower::LowerOutput,
         mono: &phase::mono::MonoOutput,
-        unresolved_ty_var_spans: &std::collections::HashMap<
+        unresolved_ty_var_spans: &rustc_hash::FxHashMap<
             glyim_core::def_id::LocalDefId,
             Vec<glyim_span::Span>,
         >,
@@ -665,8 +665,8 @@ impl Pipeline {
 pub struct MirCompilation {
     /// All monomorphized MIR bodies, keyed by their owning `DefId`.
     ///
-    /// `BTreeMap` (not `HashMap`) so iteration is deterministic under the
-    /// constitution C6 "no `HashMap` iteration in compiler core" rule
+    /// `BTreeMap` (not `FxHashMap`) so iteration is deterministic under the
+    /// constitution C6 "no `FxHashMap` iteration in compiler core" rule
     /// (CT-9): every consumer that walks the map (`--emit=run`, `glyip`,
     /// the M4.7 metamorphic runner) sees the same DefId-ascending order
     /// across runs and machines.
