@@ -1,7 +1,7 @@
 //! Tests for `CrateIndex` loading from and saving to directory — S23.
 
 use crate::dep::{CrateIndex, IndexEntry};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use tempfile::TempDir;
 
 #[test]
@@ -22,20 +22,20 @@ fn crate_index_save_and_load_roundtrip() {
     let dir = TempDir::new().unwrap();
     let mut index = CrateIndex::new();
     index.insert(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "test-crate".to_string(),
         versions: vec!["1.0.0".to_string(), "0.9.0".to_string()],
         checksums: {
-            let mut m = HashMap::new();
+            let mut m = FxHashMap::default();
             m.insert("1.0.0".to_string(), "sha256:abc".to_string());
             m
         },
     });
     index.insert(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "other-crate".to_string(),
         versions: vec!["2.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     });
 
     index.save_to_dir(dir.path()).unwrap();
@@ -58,10 +58,10 @@ fn crate_index_save_creates_json_files() {
     let dir = TempDir::new().unwrap();
     let mut index = CrateIndex::new();
     index.insert(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "mylib".to_string(),
         versions: vec!["1.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     });
 
     index.save_to_dir(dir.path()).unwrap();
@@ -72,10 +72,10 @@ fn crate_index_save_creates_json_files() {
 fn crate_index_load_ignores_non_json_files() {
     let dir = TempDir::new().unwrap();
     let entry = IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "valid".to_string(),
         versions: vec!["1.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     };
     std::fs::write(
         dir.path().join("valid.json"),
@@ -117,19 +117,19 @@ fn crate_index_save_overwrites_existing() {
 
     let mut index1 = CrateIndex::new();
     index1.insert(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "lib".to_string(),
         versions: vec!["1.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     });
     index1.save_to_dir(dir.path()).unwrap();
 
     let mut index2 = CrateIndex::new();
     index2.insert(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "lib".to_string(),
         versions: vec!["2.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     });
     index2.save_to_dir(dir.path()).unwrap();
 
@@ -145,19 +145,19 @@ fn crate_index_len_and_is_empty() {
     assert_eq!(index.len(), 0);
 
     index.insert(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "foo".to_string(),
         versions: vec!["1.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     });
     assert!(!index.is_empty());
     assert_eq!(index.len(), 1);
 
     index.insert(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "bar".to_string(),
         versions: vec!["1.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     });
     assert_eq!(index.len(), 2);
 }
