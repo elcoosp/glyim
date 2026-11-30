@@ -82,6 +82,11 @@ harness = false
 path = "benches/annotations.rs"
 
 [[bench]]
+name = "mir_pass_throughput"
+harness = false
+path = "benches/mir_pass_throughput.rs"
+
+[[bench]]
 name = "evidence"
 harness = false
 path = "benches/evidence.rs"
