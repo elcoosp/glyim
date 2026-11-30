@@ -3,8 +3,8 @@
 use crate::visitor::{LocalReadChecker, successor_blocks, walk_rvalue_reads};
 use fixedbitset::FixedBitSet as BitSet;
 use glyim_mir::{BasicBlockIdx, Body, LocalIdx, StatementKind};
-use rustc_hash::{FxHashSet};
-use std::collections::{VecDeque};
+use rustc_hash::FxHashSet;
+use std::collections::VecDeque;
 
 pub struct ReservationAnalysis {
     per_block: Vec<BitSet>,
