@@ -71,7 +71,7 @@ fn build_async_hir(n_awaits: usize) -> CrateHir {
     let _ = block;
 
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: exprs.clone(),
         pats: IndexVec::new(),
@@ -294,7 +294,7 @@ fn build_async_hir_while_loop_await() -> CrateHir {
     let _ = block;
 
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: exprs.clone(),
         pat_spans: {
@@ -515,7 +515,7 @@ fn build_async_hir_for_loop_await(shape: ForLoopAwaitShape) -> CrateHir {
     let _ = block;
 
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: exprs.clone(),
         pat_spans: {
@@ -798,7 +798,7 @@ fn build_async_hir_loop_await() -> CrateHir {
     let _ = block;
 
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: exprs.clone(),
         pat_spans: {
