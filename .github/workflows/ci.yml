@@ -476,3 +476,34 @@ jobs:
           cargo mutants -p glyim-type -p glyim-solve --no-times | tee /tmp/mut.txt || true
           echo "## Mutation" >> "$GITHUB_STEP_SUMMARY"
           grep -E 'kill rate|mutants tested' /tmp/mut.txt >> "$GITHUB_STEP_SUMMARY" || true
+
+  fuzz-smoke:
+    name: Fuzz smoke (M4.6 — structured targets, 2-min budget)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the runtime staticlib
+        run: cargo build -p glyim-runtime
+      - name: Install LLVM 23
+        run: |
+          wget -q https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+          sudo apt-get install -y llvm-23-dev libpolly-23-dev
+          echo "LLVM_SYS_231_PREFIX=/usr/lib/llvm-23" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      # Plan M4.6: "smoke tier 2 min in PR CI" — each structured target
+      # (token-level parser, random-valid-MIR through the pass pipeline,
+      # smith-mutated compile) runs a fixed small budget per PR. A crash is
+      # an ICE the farm triages; the farm itself (continuous, RG-24) stays
+      # the nightly/weekly tier.
+      - name: Smoke the structured fuzz targets
+        run: |
+          cargo fuzz build -s none
+          cargo fuzz run -s none fuzz_parse_tokens -- -runs=5000 -max_len=4096
+          cargo fuzz run -s none fuzz_mir_passes -- -runs=2000 -max_len=64
+          cargo fuzz run -s none fuzz_compile_smith -- -runs=500 -max_len=64
