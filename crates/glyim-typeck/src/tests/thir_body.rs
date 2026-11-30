@@ -19,7 +19,7 @@ fn thir_body_constructed() {
     exprs.push(Expr::Literal(glyim_hir::Literal::Unit));
 
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: exprs.clone(),
         pats: IndexVec::new(),
