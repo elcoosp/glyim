@@ -11,6 +11,7 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
+rustc-hash = { workspace = true }
 lasso = { workspace = true, features = ["multi-threaded"] }
 smallvec = { workspace = true }
 # M6.1 stable identity: `StableHasher`/`DefPathHash` reuse the workspace
@@ -34,3 +35,7 @@ proptest = { workspace = true }
 
 [lints]
 workspace = true
+
+[[bench]]
+name = "intern_seed"
+harness = false
