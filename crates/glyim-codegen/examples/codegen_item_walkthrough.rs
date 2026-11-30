@@ -1,0 +1,132 @@
+//! `CodegenItem`/`Symbol` consumer walkthrough (plan M5.3 seam).
+//!
+//! The path every backend consumer takes after the seam swap:
+//! `Instance → Symbol → CodegenItem → generate_module_image → decode →
+//! execute`. The walkthrough also shows the single mangler's contract
+//! faces — injectivity (two instantiations never collide), round-trip
+//! (`Symbol::parse` inverts the spelling), and the extern-name boundary —
+//! so a consumer can verify their symbols before handing them to a
+//! backend. Run with:
+//!
+//! ```text
+//! cargo run -p glyim-codegen --example codegen_item_walkthrough
+//! ```
+
+use glyim_bytecode_vm::decode_module;
+use glyim_codegen::{BytecodeBackend, CodegenItem, OptLevel};
+use glyim_core::TargetInfo;
+use glyim_core::def_id::{CrateId, DefId, FnDefId, LocalDefId};
+use glyim_mir::{
+    BasicBlockData, BasicBlockIdx, Body, LocalIdx, MirConst, MirConstKind, Operand, Place,
+    SourceInfo, Terminator, TerminatorKind,
+};
+use glyim_span::Span;
+use glyim_test::test_ty_ctx;
+use glyim_type::{Instance, ParsedSymbol, Substitution, Symbol, Ty};
+use std::sync::Arc;
+
+/// `leaf` (local def id 1): a body whose single block returns.
+fn leaf_body() -> Arc<Body> {
+    let owner = DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(1));
+    let mut body = Body::dummy(owner);
+    body.basic_blocks[BasicBlockIdx::from_usize(0)].terminator = Terminator {
+        kind: TerminatorKind::Return,
+        source_info: SourceInfo::new(Span::DUMMY),
+    };
+    Arc::new(body)
+}
+
+/// `main` (local def id 0): calls the fn-table slot the call interned for
+/// `leaf` (fn-const with local id 1), stores into local 1, resumes at block
+/// 1, and returns that local.
+fn main_body() -> Arc<Body> {
+    let owner = DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0));
+    let mut body = Body::dummy(owner);
+    body.basic_blocks[BasicBlockIdx::from_usize(0)].terminator = Terminator {
+        kind: TerminatorKind::Call {
+            func: Operand::Constant(MirConst {
+                kind: MirConstKind::Fn(FnDefId::from_usize(1), Substitution::empty()),
+                ty: Ty::UNKNOWN,
+                span: Span::DUMMY,
+            }),
+            args: vec![],
+            destination: Place::new(LocalIdx::from_usize(1)),
+            target: Some(BasicBlockIdx::from_usize(1)),
+            cleanup: None,
+        },
+        source_info: SourceInfo::new(Span::DUMMY),
+    };
+    body.basic_blocks.push(BasicBlockData {
+        statements: Vec::new(),
+        terminator: Terminator {
+            kind: TerminatorKind::Return,
+            source_info: SourceInfo::new(Span::DUMMY),
+        },
+        is_cleanup: false,
+    });
+    Arc::new(body)
+}
+
+fn main() {
+    // 1. Mint symbols through the single mangler — never format a string
+    //    yourself. A generic instantiation carries its substitutions;
+    //    two instantiations of the same fn get distinct spellings.
+    let plain = Instance::new(FnDefId::from_usize(7), Substitution::empty()).symbol();
+    let substs = Substitution::from_parts(3, 2);
+    let instantiated = Instance::new(FnDefId::from_usize(7), substs).symbol();
+    println!("plain fn 7:          {plain}");
+    println!("fn 7 at (3,2):       {instantiated}");
+    assert_ne!(plain.as_str(), instantiated.as_str(), "injective");
+
+    // 2. Round-trip: parse inverts the mangling (the linker-facing
+    //    contract the proptests pin).
+    match Symbol::parse(instantiated.as_str()) {
+        Some(ParsedSymbol::Fn {
+            def_id,
+            subst_index,
+            subst_len,
+        }) => {
+            println!("parsed back:         fn {def_id} at ({subst_index}, {subst_len})");
+        }
+        other => panic!("round-trip failed: {other:?}"),
+    }
+
+    // 3. Family faces: closures, statics, consts and drop glue each own
+    //    their namespace; extern (ABI) names travel verbatim.
+    println!(
+        "closure 4:           {}",
+        Symbol::closure(glyim_core::def_id::ClosureId::from_usize(4))
+    );
+    println!(
+        "static 2:            {}",
+        Symbol::static_item(glyim_core::def_id::StaticDefId::from_usize(2))
+    );
+    println!("extern `malloc`:     {}", Symbol::extern_fn("malloc"));
+
+    // 4. Build the items and assemble through the typed seam: the entry
+    //    body carries the ABI name `main`, the callee the mangled
+    //    instantiation it was collected under.
+    let backend =
+        BytecodeBackend::with_ty_ctx(Arc::new(test_ty_ctx().freeze()), TargetInfo::default())
+            .with_opt_level(OptLevel::O0);
+    let items = vec![
+        CodegenItem::new(Symbol::extern_fn("main"), main_body()),
+        CodegenItem::new(
+            Instance::new(FnDefId::from_usize(1), Substitution::empty()).symbol(),
+            leaf_body(),
+        ),
+    ];
+    let image = backend
+        .generate_module_image(&items)
+        .expect("two-item module must assemble");
+    println!(
+        "assembled {} item(s) into {} image bytes",
+        items.len(),
+        image.len()
+    );
+
+    // 5. Load and run the artifact (the consumer's path).
+    let module = decode_module(&image).expect("assembled image must decode");
+    let result = module.run().expect("decoded module must execute");
+    println!("entry returned {result:?} (leaf's unit return surfaces as Int(0))");
+}
