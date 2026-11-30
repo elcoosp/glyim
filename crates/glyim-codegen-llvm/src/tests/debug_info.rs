@@ -14,7 +14,7 @@ use glyim_span::{
 };
 use glyim_type::{TyCtxMut, TyKind};
 use inkwell::context::Context;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -103,8 +103,8 @@ fn make_test_body(ctx: &TyCtxMut, var_name: Name) -> Body {
     body
 }
 
-fn make_source_map(source: &str) -> HashMap<FileId, (String, String)> {
-    let mut map = HashMap::new();
+fn make_source_map(source: &str) -> FxHashMap<FileId, (String, String)> {
+    let mut map = FxHashMap::default();
     map.insert(
         FileId::from_usize(0),
         ("test.g".to_string(), source.to_string()),
@@ -249,7 +249,7 @@ fn test_debug_info_multiple_files() {
     let source_main = "fn main() {}\n";
     let source_lib = "fn helper() -> bool { true }\n";
 
-    let mut source_map = HashMap::new();
+    let mut source_map = FxHashMap::default();
     source_map.insert(
         FileId::from_usize(0),
         ("main.g".to_string(), source_main.to_string()),
@@ -418,7 +418,7 @@ fn test_debug_info_no_source_map_no_crash() {
 
     let backend = LlvmBackend::new()
         .with_debug_info(true)
-        .with_source_map(HashMap::new());
+        .with_source_map(FxHashMap::default());
 
     let llvm_ctx = Context::create();
     let result = backend.lower_body_to_module(&llvm_ctx, &body);
@@ -593,7 +593,7 @@ fn macro_defined_function_has_correct_line_numbers_in_ir() {
         ByteIdx::from_usize(15),
         macro_ctx,
     );
-    let mut source_map = HashMap::new();
+    let mut source_map = FxHashMap::default();
     source_map.insert(file_id, ("test.g".to_string(), source.clone()));
 
     let ctx_mut = TyCtxMut::new(Interner::default());
@@ -711,7 +711,7 @@ fn nested_macro_expansions_produce_correct_inline_locations() {
         ByteIdx::from_usize(25),
         inner_ctx,
     );
-    let mut source_map = HashMap::new();
+    let mut source_map = FxHashMap::default();
     source_map.insert(file_id, ("test.g".to_string(), source.clone()));
 
     let ctx_mut = TyCtxMut::new(Interner::default());
@@ -781,7 +781,7 @@ fn tier5_2_reference_debug_type_is_real_pointer() {
 
     let context = Context::create();
     let module = context.create_module("tier5_2_debug_types");
-    let source_map: HashMap<FileId, (String, String)> = HashMap::from([(
+    let source_map: FxHashMap<FileId, (String, String)> = FxHashMap::from_iter([(
         FileId::from_usize(0),
         ("test.g".to_string(), "fn main() {}".to_string()),
     )]);
@@ -881,7 +881,7 @@ fn phase6_2_closure_debug_type_has_capture_members() {
 
     let context = Context::create();
     let module = context.create_module("phase6_2_closure_dbg");
-    let source_map: HashMap<FileId, (String, String)> = HashMap::from([(
+    let source_map: FxHashMap<FileId, (String, String)> = FxHashMap::from_iter([(
         FileId::from_usize(0),
         ("test.g".to_string(), "fn main() {}".to_string()),
     )]);
