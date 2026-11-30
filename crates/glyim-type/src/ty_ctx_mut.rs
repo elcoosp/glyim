@@ -440,11 +440,7 @@ impl TyCtxMut {
     /// Substitution maps are `FxHashMap`s (CT-9 M3.9): the walk never
     /// inspects the hash, and the fixed Fx keys keep the compiler
     /// deterministic by construction.
-    pub fn subst_ty(
-        &mut self,
-        ty: Ty,
-        subst: &rustc_hash::FxHashMap<u32, GenericArg>,
-    ) -> Ty {
+    pub fn subst_ty(&mut self, ty: Ty, subst: &rustc_hash::FxHashMap<u32, GenericArg>) -> Ty {
         self.subst_ty_depth(ty, subst, 0)
     }
 
