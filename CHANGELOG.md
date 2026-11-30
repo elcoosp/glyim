@@ -8,6 +8,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **M4.11 reference oracles remainder (plan §6 M4.11 — "Reference
+  oracles prototypes: Datalog borrowck core, naive unifier,
+  brute-force layout (CO-10)"; DoD "differential tests run in nightly
+  tier")**: the two missing thirds of the CO-10 oracle trio join the
+  naive unifier (`cbeed724`). `glyim_borrowck::oracle` is the
+  Datalog-style borrowck core: the same loan/liveness/
+  reservation/conflict rules `check_borrows` implements with bitsets,
+  RPO worklists and reservation caches, restated as flat facts over
+  plain `Vec` grids with full-sweep fixpoints (deliberately quadratic,
+  CO-10's "readily checkable"). `glyim_layout::brute_force` is the
+  layout core: minimal valid layouts derived by exhaustive search over
+  byte offsets (reorderable lower bound, DFS-pruned), the exact
+  fixed-order sequential minimum, the direct-tag enum scan and the
+  array-stride scan. Both run their differentials in the PR tier (12 +
+  9 tests: a curated rule-shape palette plus properties over random
+  borrow bodies / random field tables, seed space scaled by
+  `GLYIM_ORACLE_CASES`) and the nightly `nightly-reference-oracles`
+  job widens the seed space to 4096 and runs the two watch benches.
+  The borrowck differential's first red runs exposed three production
+  semantics the tests now pin: the two-phase reservation grid marks
+  the reservation *at* the activating read (insert-before-kill), the
+  write-conflict arm compares the full projected destination place,
+  and dead-storage use is move-analysis territory outside the conflict
+  core (the property palette therefore never touches storage-dead
+  locals). The layout differential pinned that production layouts are
+  declaration-order sequential (field reordering is the plan's PF-22 /
+  M11.2, so the reorderable brute-force minimum is a lower bound, not
+  an equality contract) and that unions are judged by the union rules
+  (member maxima, offsets 0). Consumer walkthroughs:
+  `examples/borrowck_oracle_walkthrough` and
+  `examples/brute_force_layout_walkthrough`.
+- **M5.7 textual MIR (plan §6 M5.7 — "Textual MIR `.gmir` +
+  `glyim-mir-opt` + FileCheck-style tests; migrate pass unit tests to
+  data-driven fixtures (CO-2)"; DoD "round-trip on 100% fixtures +
+  random valid MIR")**: `glyim_mir::text` is the `.gmir` face —
+  `render_body`/`parse_body` round-trip a line-oriented grammar over
+  the full statement/rvalue/operand/terminator surface, and
+  `bodies_equal` answers CO-2's `parse(print(m)) == m` kind-wise (Ty
+  handles are arena-allocated, so equality decomposes through the
+  context's `TyKind`s, never raw handles). v1 is span-free and rejects
+  interner-bound payloads (`Name`-bearing kinds, non-empty
+  `var_debug_info`) with a typed `TextError::Unsupported` on both
+  faces — the schema-generated format of M5.6 carries those. The
+  property runs in the PR tier over the M4.6 generator's random valid
+  MIR (multi-block + well-formed, `GLYIM_ORACLE_CASES`-scaled, nightly
+  `nightly-textual-mir` widens to 4096) plus 7 hand-built unit
+  round-trips; `glyim-opt/tests/data_driven.rs` runs 4 `; CHECK:` /
+  `; CHECK-NOT:` fixtures (dce, constant_prop+dce, unreachable_elim,
+  cfg_simplify) through the M5.11 pass manager — the FileCheck-style
+  data-driven shape the plan names; the `glyim-mir-opt` bin runs
+  chosen passes on a `.gmir` file (`--passes dce,constant_prop
+  in.gmir`, `--list-passes`); `benches/mir_text` pins the render/parse
+  cycle (~7.4 µs/body render, ~10.6 µs/body parse over 32 generated
+  bodies) and `examples/textual_mir_walkthrough` runs render → parse →
+  compare → optimize end to end.
+- **README example inventory refresh (docs drift)**: the "Library
+  Usage" paragraph claimed twenty-one of thirty-nine crates shipping
+  136 examples — the tree ships twenty-nine of forty-one members with
+  139 examples; the sentence now matches `ls`.
 - **CO-9a layout-parity oracle (plan §6 M4.9 — "Compare `glyim-layout`
   against LLVM `DataLayout` for generated types"; DoD "layout
   disagreements = 0 or witnessed")**: `glyim_codegen_llvm::layout_oracle`
