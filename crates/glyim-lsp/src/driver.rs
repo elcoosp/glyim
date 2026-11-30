@@ -143,7 +143,8 @@ impl AnalysisDriver {
             // re-analyses (LSP-WATCHED-FILES: no client version exists —
             // the analysis records none, never a fabricated 0).
             use rustc_hash::FxHashMap;
-            let mut latest_changes: FxHashMap<PathBuf, (String, Option<i32>)> = FxHashMap::default();
+            let mut latest_changes: FxHashMap<PathBuf, (String, Option<i32>)> =
+                FxHashMap::default();
             let mut closed_paths: Vec<PathBuf> = Vec::new();
             // LSP-FILE-RENAME: the in-place re-keys the route decided,
             // (old, new) pairs in decision order, duplicate old paths
