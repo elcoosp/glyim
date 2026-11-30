@@ -9,7 +9,7 @@
 //! instead of inventing a number.
 
 use glyim_core::def_id::DefId;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// The set of compiler-known items. Each variant names one builtin the
 /// language/stdlib depends on. Add variants here as new builtins are required.
@@ -158,7 +158,7 @@ pub enum LangItemError {
 /// that parser support lands).
 #[derive(Default, Clone)]
 pub struct LangItems {
-    map: HashMap<LangItem, DefId>,
+    map: FxHashMap<LangItem, DefId>,
 }
 
 impl LangItems {
