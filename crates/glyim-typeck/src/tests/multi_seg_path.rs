@@ -63,9 +63,9 @@ fn nested_def_map(interner: &mut glyim_core::interner::Interner) -> CrateDefMap 
         modules,
         krate: CrateId::from_usize(0),
         interner: interner.clone(),
-        variant_map: std::collections::HashMap::new(),
+        variant_map: rustc_hash::FxHashMap::default(),
         max_local_def_id: 0,
-        def_to_module: std::collections::HashMap::new(),
+        def_to_module: rustc_hash::FxHashMap::default(),
     }
 }
 
@@ -125,9 +125,9 @@ fn single_segment_struct_pattern_still_resolves() {
         modules,
         krate: CrateId::from_usize(0),
         interner: interner.clone(),
-        variant_map: std::collections::HashMap::new(),
+        variant_map: rustc_hash::FxHashMap::default(),
         max_local_def_id: 0,
-        def_to_module: std::collections::HashMap::new(),
+        def_to_module: rustc_hash::FxHashMap::default(),
     };
     let ctx = TyCtxMut::new(interner.clone());
 
