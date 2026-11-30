@@ -3,8 +3,8 @@
 use crate::config::{Dependency, DependencyDetail, GlyipToml, PackageConfig};
 use crate::dep::{CrateIndex, DependencyResolver, IndexDependency, IndexEntry, RegistryClient};
 use crate::lockfile::CrateSource;
-use rustc_hash::{FxHashMap};
-use std::collections::{BTreeMap};
+use rustc_hash::FxHashMap;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
