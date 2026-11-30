@@ -1,6 +1,6 @@
 use glyim_mir::*;
 use glyim_type::TyCtx;
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 /// Dead‑code elimination: removes assignments to locals that are never read.
 pub(crate) fn run(_ctx: &TyCtx, body: &mut Body) {
@@ -18,8 +18,8 @@ pub(crate) fn run(_ctx: &TyCtx, body: &mut Body) {
     }
 }
 
-fn collect_used_locals(body: &Body) -> HashSet<LocalIdx> {
-    let mut used = HashSet::new();
+fn collect_used_locals(body: &Body) -> FxHashSet<LocalIdx> {
+    let mut used = FxHashSet::default();
     // The return place (_0) and function arguments are always considered used
     // because they communicate values to/from the caller.
     used.insert(LocalIdx::from_usize(0));
@@ -46,7 +46,7 @@ fn collect_used_locals(body: &Body) -> HashSet<LocalIdx> {
     used
 }
 
-fn collect_operand_uses(op: &Operand, used: &mut HashSet<LocalIdx>) {
+fn collect_operand_uses(op: &Operand, used: &mut FxHashSet<LocalIdx>) {
     match op {
         Operand::Copy(place) | Operand::Move(place) => {
             // A projection (e.g. `p.a`) still reads the base local, so the
@@ -70,7 +70,7 @@ fn collect_operand_uses(op: &Operand, used: &mut HashSet<LocalIdx>) {
 ///
 /// `ProjectionElem::Index(l)` reads local `l`; `ConstantIndex` and `Subslice`
 /// carry constants, not locals. `Deref`/`Field`/`Downcast` name nothing.
-fn collect_projection_locals(proj: &[ProjectionElem], used: &mut HashSet<LocalIdx>) {
+fn collect_projection_locals(proj: &[ProjectionElem], used: &mut FxHashSet<LocalIdx>) {
     for p in proj {
         if let ProjectionElem::Index(l) = p {
             used.insert(*l);
@@ -78,7 +78,7 @@ fn collect_projection_locals(proj: &[ProjectionElem], used: &mut HashSet<LocalId
     }
 }
 
-fn collect_uses_in_rvalue(rv: &Rvalue, used: &mut HashSet<LocalIdx>) {
+fn collect_uses_in_rvalue(rv: &Rvalue, used: &mut FxHashSet<LocalIdx>) {
     match rv {
         Rvalue::Use(op) => collect_operand_uses(op, used),
         Rvalue::BinaryOp(_, ops) => {
@@ -108,7 +108,7 @@ fn collect_uses_in_rvalue(rv: &Rvalue, used: &mut HashSet<LocalIdx>) {
     }
 }
 
-fn collect_uses_in_terminator(term: &Terminator, used: &mut HashSet<LocalIdx>) {
+fn collect_uses_in_terminator(term: &Terminator, used: &mut FxHashSet<LocalIdx>) {
     match &term.kind {
         TerminatorKind::Call {
             func,
