@@ -7,8 +7,8 @@ use glyim_lower::{AdtDef, AdtKind, AdtVariant, LowerCtx};
 use glyim_mir::{Body, LocalDecl, LocalIdx, MirConst, MirConstKind};
 use glyim_span::Span;
 use glyim_type::{FieldIdx, GenericArg, Region, Ty, TyCtx, TyKind};
-use std::cell::RefCell;
 use rustc_hash::FxHashMap;
+use std::cell::RefCell;
 use tracing::warn;
 
 pub(crate) struct PipelineLowerCtx<'a> {
