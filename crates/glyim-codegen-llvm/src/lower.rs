@@ -291,6 +291,25 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             return Ok(());
         }
         let ty = local_ty(self.body, local);
+        // CT-2/F10 policy (the same one the `Drop` terminator and
+        // `place_ptr` apply to unresolved fills): a local whose type never
+        // resolved is a spurious error-recovery fill — log it and hand out
+        // a null slot instead of failing the whole lowering. The slot is
+        // never legitimately read (any real use re-enters the unresolved
+        // diagnostics at `place_ptr`/`place_ty`), and the drop glue skips
+        // unresolved types by construction, so nothing reads garbage.
+        if self.ty_ctx.is_unresolved(ty) {
+            tracing::error!(
+                "alloc_local: local {:?} has an unresolved fill type; emitting a null slot",
+                local
+            );
+            let ptr = self
+                .context
+                .ptr_type(inkwell::AddressSpace::default())
+                .const_null();
+            self.locals[local] = Some(ptr);
+            return Ok(());
+        }
         let llvm_ty = self.llvm_type_for_ty(ty)?;
         let name = format!("local_{}", local.index());
         let is_zero_sized = ty == Ty::UNIT
