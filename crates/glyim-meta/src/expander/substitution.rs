@@ -1,7 +1,7 @@
 use super::token_tree::TokenTree;
 use glyim_syntax::SyntaxKind;
 use smol_str::SmolStr;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// Substitute metavariables (`$x`) in `template` using `bindings`.
 ///
@@ -17,7 +17,7 @@ use std::collections::HashMap;
 /// fragment such as `1 + 2` split into three bogus iterations.
 pub(crate) fn substitute(
     template: &[TokenTree],
-    bindings: &HashMap<SmolStr, Vec<Vec<TokenTree>>>,
+    bindings: &FxHashMap<SmolStr, Vec<Vec<TokenTree>>>,
 ) -> Result<Vec<TokenTree>, SmolStr> {
     let mut result = Vec::new();
     let mut i = 0;
@@ -205,11 +205,11 @@ fn find_all_metavars(trees: &[TokenTree]) -> Vec<SmolStr> {
 /// map so the recursive `substitute` call for one repetition body splices
 /// exactly that iteration's tokens.
 fn extract_repetition_bindings(
-    bindings: &HashMap<SmolStr, Vec<Vec<TokenTree>>>,
+    bindings: &FxHashMap<SmolStr, Vec<Vec<TokenTree>>>,
     var_names: &[SmolStr],
     index: usize,
-) -> HashMap<SmolStr, Vec<Vec<TokenTree>>> {
-    let mut result = HashMap::new();
+) -> FxHashMap<SmolStr, Vec<Vec<TokenTree>>> {
+    let mut result = FxHashMap::default();
     for name in var_names {
         if let Some(iterations) = bindings.get(name)
             && index < iterations.len()
@@ -289,7 +289,7 @@ mod hir3_tests {
         ];
 
         // Two iterations, each a multi-token `$e`.
-        let mut bindings: HashMap<SmolStr, Vec<Vec<TokenTree>>> = HashMap::new();
+        let mut bindings: FxHashMap<SmolStr, Vec<Vec<TokenTree>>> = FxHashMap::default();
         bindings.insert(
             SmolStr::from("e"),
             vec![
