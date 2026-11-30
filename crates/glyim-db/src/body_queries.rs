@@ -34,7 +34,7 @@ use glyim_core::Fingerprint;
 use glyim_diag::GlyimDiagnostic;
 use parking_lot::RwLock;
 use std::any::Any;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
 /// The kind of M6.4 body/signature query a cache entry holds. The cache is
@@ -79,7 +79,7 @@ pub struct ErasedQueryEntry {
 /// The M6.4 query cache: `(QueryKind, u64)` → `ErasedQueryEntry`. Stored on
 /// `Database` as a `RwLock` so concurrent readers don't block (the salsa-backed
 /// `Database` that replaces this later keeps the same storage shape).
-pub type QueryCache = RwLock<HashMap<(QueryKind, u64), ErasedQueryEntry>>;
+pub type QueryCache = RwLock<FxHashMap<(QueryKind, u64), ErasedQueryEntry>>;
 
 /// `Database` M6.4 query-cache storage accessors.
 ///
