@@ -11,7 +11,7 @@ pub(crate) struct FullLayoutComputer<'a> {
     /// T123-PATCHED [LL-22]: per-instance layout cache. `layout_of` is
     /// field-offset query in the codegen backend; without memoization
     /// the same recursive layout is recomputed for every operand.
-    cache: std::cell::RefCell<std::collections::HashMap<Ty, Layout>>,
+    cache: std::cell::RefCell<rustc_hash::FxHashMap<Ty, Layout>>,
 }
 
 impl<'a> FullLayoutComputer<'a> {
@@ -19,7 +19,7 @@ impl<'a> FullLayoutComputer<'a> {
         Self {
             simple: SimpleLayoutComputer::new(ctx, target),
             ctx,
-            cache: std::cell::RefCell::new(std::collections::HashMap::new()),
+            cache: std::cell::RefCell::new(rustc_hash::FxHashMap::default()),
         }
     }
 
