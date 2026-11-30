@@ -203,7 +203,7 @@ fn s15_t07_lower_function_call() {
 
     let func = thir::Expr {
         kind: thir::ExprKind::FnRef(FnDefId::from_usize(0)),
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         span: Span::DUMMY,
     };
 
@@ -240,7 +240,7 @@ fn s15_t08_lower_reference() {
             mutability: Mutability::Not,
             operand: Box::new(var_ref),
         },
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         span: Span::DUMMY,
     };
 
