@@ -55,7 +55,7 @@ pub(crate) fn substitute_body(body: &Body, substs: &Substitution, ty_ctx: &TyCtx
                 if let Some(GenericArg::Ty(t)) = args.get(index as usize) {
                     *t
                 } else {
-                    frozen.error_ty()
+                    frozen.unknown_ty()
                 }
             }
             TyKind::Ref(r, inner, m) => {
@@ -621,7 +621,7 @@ fn generate_enum_drop_glue(body: &mut Body, place: &Place, adt_def: &AdtDef, ty_
     // covers every variant (de-stubbing plan §13.1 / §7.1). This matches
     // `glyim-layout::discriminant_info` and the `U8`/`U16`/`U32` tag scheme in
     // `glyim-codegen-llvm/abi.rs`, so the drop-glue discriminant type agrees with the
-    // layout/codegen tag type instead of being an `error_ty()` placeholder.
+    // layout/codegen tag type instead of being an `unknown_ty()` placeholder.
     let n_variants = variants.len();
     let discr_ty = if n_variants <= 256 {
         glyim_type::Ty::U8
