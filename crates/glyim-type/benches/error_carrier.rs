@@ -25,17 +25,13 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use glyim_core::interner::Interner;
-use glyim_diag::{emit_diag, GlyimDiagnostic};
+use glyim_diag::{GlyimDiagnostic, emit_error_diag};
 use glyim_span::Span;
 use glyim_type::mono::{MonoTy, NormalizedTy};
 use glyim_type::TyCtxMut;
 
 fn mint_token() -> glyim_diag::ErrorGuaranteed {
-    emit_diag(
-        &mut Vec::new(),
-        GlyimDiagnostic::type_error(Span::DUMMY, "bench: synthetic error"),
-    )
-    .expect("an error-severity diagnostic mints a token")
+    emit_error_diag(&mut Vec::new(), GlyimDiagnostic::type_error(Span::DUMMY, "bench: synthetic error"),)
 }
 
 fn main() {
@@ -78,7 +74,7 @@ fn main() {
     let normalized = NormalizedTy::new(&frozen, err_ty).expect("error type is normalized");
     let start = Instant::now();
     for _ in 0..100_000 {
-        black_box(MonoTy::from_normalized(&frozen, black_box(normalized)));
+        let _ = black_box(MonoTy::from_normalized(&frozen, black_box(normalized)));
     }
     let mono_check = start.elapsed();
 
