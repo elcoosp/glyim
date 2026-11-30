@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ee842069822c88ac3d49fff3824e338c95666ac4bf5ba981fa2f1508daee4d1c # shrinks to ops = [(false, StorageDead(1)), (false, CopyUse { dest: 0, src: 1 })], second_block = false
+cc 6841e717ccbbb7d7295c1e85668ded90a5ed38bf59f323b99f9b4b2932aa3d3e # shrinks to ops = [(false, Borrow { dest: 1, borrowed: 1, kind: 2 }), (false, CopyUse { dest: 0, src: 1 })], second_block = false
+cc 51dd99aa3b3736e9d7e2595e3eedb84800a36b177959b6dc48e9218d1fcf3b52 # shrinks to ops = [(true, Borrow { dest: 0, borrowed: 0, kind: 0 }), (false, StorageDead(0))], second_block = true
