@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use glyim_core::def_id::{ImplDefId, TraitDefId};
 use glyim_core::interner::Name;
@@ -69,7 +69,7 @@ pub enum SolverResult {
 pub struct TraitContext {
     trait_defs: Vec<TraitDef>,
     impl_defs: Vec<ImplDef>,
-    lang_traits: HashMap<TraitDefId, BuiltinTrait>,
+    lang_traits: FxHashMap<TraitDefId, BuiltinTrait>,
     pub(crate) builtin_next_fn_id: Option<glyim_core::def_id::FnDefId>,
 }
 
@@ -104,7 +104,7 @@ impl TraitContext {
         Self {
             trait_defs: Vec::new(),
             impl_defs: Vec::new(),
-            lang_traits: HashMap::new(),
+            lang_traits: FxHashMap::default(),
             builtin_next_fn_id: None,
         }
     }
