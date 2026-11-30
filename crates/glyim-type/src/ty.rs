@@ -7,10 +7,10 @@ use crate::substitution::Substitution;
 // Plan §6 M3.4 / §5.2 CT-2: `TyKind::Error` carries the unforgeable
 // proof token minted by `glyim-diag`'s diagnostic emitters (M3.3(a)).
 // glyim-diag does not depend on glyim-type, so the edge stays acyclic.
-use glyim_diag::ErrorGuaranteed;
 use glyim_core::def_id::*;
 use glyim_core::interner::Name;
 use glyim_core::primitives::*;
+use glyim_diag::ErrorGuaranteed;
 use std::fmt;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
