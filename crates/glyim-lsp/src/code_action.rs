@@ -2,12 +2,12 @@ use crate::AnalysisDatabase;
 use crate::database::FileMap;
 use glyim_diag::{GlyimDiagnostic, StructuredDiagnosticData};
 use lsp_types::*;
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 use std::fmt::Write as _;
 
 use url::Url;
 
-fn collect_unused_imports(source: &str, used_names: &HashSet<String>) -> Vec<(String, Range)> {
+fn collect_unused_imports(source: &str, used_names: &FxHashSet<String>) -> Vec<(String, Range)> {
     let lines: Vec<&str> = source.lines().collect();
     let mut imports = Vec::new();
 
@@ -174,9 +174,12 @@ pub fn provide_code_actions(
             kind: Some(CodeActionKind::QUICKFIX),
             edit: Some(WorkspaceEdit {
                 changes: Some({
-                    let mut map = std::collections::HashMap::new();
+                    let mut map = rustc_hash::FxHashMap::default();
                     map.insert(uri.clone(), vec![edit]);
-                    map
+                    // CT-9 M3.9: the Fx map is the deterministic source; lsp-types
+                    // pins std RandomState on this wire field, so the only std-map
+                    // materialisation happens here at the boundary.
+                    map.into_iter().collect()
                 }),
                 ..Default::default()
             }),
@@ -274,9 +277,12 @@ pub fn provide_code_actions(
                             kind: Some(CodeActionKind::QUICKFIX),
                             edit: Some(WorkspaceEdit {
                                 changes: Some({
-                                    let mut map = std::collections::HashMap::new();
+                                    let mut map = rustc_hash::FxHashMap::default();
                                     map.insert(uri.clone(), vec![edit]);
-                                    map
+                                    // CT-9 M3.9: the Fx map is the deterministic source; lsp-types
+                                    // pins std RandomState on this wire field, so the only std-map
+                                    // materialisation happens here at the boundary.
+                                    map.into_iter().collect()
                                 }),
                                 ..Default::default()
                             }),
@@ -311,9 +317,12 @@ pub fn provide_code_actions(
                         kind: Some(CodeActionKind::QUICKFIX),
                         edit: Some(WorkspaceEdit {
                             changes: Some({
-                                let mut map = std::collections::HashMap::new();
+                                let mut map = rustc_hash::FxHashMap::default();
                                 map.insert(uri.clone(), vec![edit]);
-                                map
+                                // CT-9 M3.9: the Fx map is the deterministic source; lsp-types
+                                // pins std RandomState on this wire field, so the only std-map
+                                // materialisation happens here at the boundary.
+                                map.into_iter().collect()
                             }),
                             ..Default::default()
                         }),
@@ -335,20 +344,20 @@ pub fn provide_code_actions(
 #[cfg(test)]
 mod tests {
     use super::collect_unused_imports;
-    use std::collections::HashSet;
+    use rustc_hash::FxHashSet;
 
-    fn names(set: &[&str]) -> HashSet<String> {
+    fn names(set: &[&str]) -> FxHashSet<String> {
         set.iter().map(std::string::ToString::to_string).collect()
     }
 
     #[test]
     fn test_unused_import_flagged_when_no_reference() {
-        // `HashMap` is imported but never referenced anywhere in the HIR.
-        let src = "use std::collections::HashMap;\nfn main() { let x = 42; }\n";
+        // `FxHashMap` is imported but never referenced anywhere in the HIR.
+        let src = "use rustc_hash::FxHashMap;\nfn main() { let x = 42; }\n";
         let used = names(&[]); // empty reference graph
         let unused = collect_unused_imports(src, &used);
         assert_eq!(unused.len(), 1, "import with no references must be flagged");
-        assert_eq!(unused[0].0, "HashMap");
+        assert_eq!(unused[0].0, "FxHashMap");
     }
 
     #[test]
