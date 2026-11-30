@@ -104,10 +104,17 @@ fn evaluate_rvalue_to_const(
             let right = operand_to_const(&ops[1], locals)?;
             match (left.kind, right.kind) {
                 (MirConstKind::Int(l), MirConstKind::Int(r)) => {
+                    // C4 (no host panics on compiler input): the foldable
+                    // arithmetic uses `checked_*` and *declines to fold* on
+                    // overflow instead of panicking (the `i128` wrap class
+                    // the M4.6 random-MIR driver caught in the `Uint` arm
+                    // here) or silently substituting a wrong value. Only
+                    // the GAP-0009 `Div`/`Rem` arms keep their witnessed
+                    // (registered) fold-to-zero behaviour.
                     let result = match op {
-                        glyim_core::primitives::BinOp::Add => l + r,
-                        glyim_core::primitives::BinOp::Sub => l - r,
-                        glyim_core::primitives::BinOp::Mul => l * r,
+                        glyim_core::primitives::BinOp::Add => l.checked_add(r)?,
+                        glyim_core::primitives::BinOp::Sub => l.checked_sub(r)?,
+                        glyim_core::primitives::BinOp::Mul => l.checked_mul(r)?,
                         glyim_core::primitives::BinOp::Div => {
                             // GAP-0009 (ledger/gaps/known/0009-const-prop-div-zero.toml):
                             // `unwrap_or(0)` fires exactly when the divisor
@@ -130,10 +137,14 @@ fn evaluate_rvalue_to_const(
                     })
                 }
                 (MirConstKind::Uint(l), MirConstKind::Uint(r)) => {
+                    // Same C4 contract as the `Int` arm: overflow declines
+                    // the fold (the raw `l - r` here was a host panic on
+                    // generated `Uint(0) - Uint(1)` MIR — found by the
+                    // M4.6 random-valid-MIR driver).
                     let result = match op {
-                        glyim_core::primitives::BinOp::Add => l + r,
-                        glyim_core::primitives::BinOp::Sub => l - r,
-                        glyim_core::primitives::BinOp::Mul => l * r,
+                        glyim_core::primitives::BinOp::Add => l.checked_add(r)?,
+                        glyim_core::primitives::BinOp::Sub => l.checked_sub(r)?,
+                        glyim_core::primitives::BinOp::Mul => l.checked_mul(r)?,
                         glyim_core::primitives::BinOp::Div => {
                             // GAP-0009 (ledger/gaps/known/0009-const-prop-div-zero.toml):
                             // `unwrap_or(0)` fires exactly when the divisor
