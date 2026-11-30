@@ -61,8 +61,7 @@ fn all_trait_ids_are_unique_and_in_the_reserved_range() {
 
 #[test]
 fn trait_ids_are_disjoint_from_builtin_adt_ids() {
-    let adt_ids: rustc_hash::FxHashSet<u32> =
-        BuiltinAdt::ALL.iter().map(|b| b.adt_id()).collect();
+    let adt_ids: rustc_hash::FxHashSet<u32> = BuiltinAdt::ALL.iter().map(|b| b.adt_id()).collect();
     for t in BuiltinTraitDef::ALL {
         assert!(
             !adt_ids.contains(&t.trait_id()),
