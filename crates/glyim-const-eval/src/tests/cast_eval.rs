@@ -24,7 +24,7 @@ fn interner() -> &'static Interner {
 
 fn test_body() -> Body {
     Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: glyim_core::def_id::LocalDefId::from_usize(0),
         exprs: glyim_core::arena::IndexVec::new(),
         pats: glyim_core::arena::IndexVec::new(),
