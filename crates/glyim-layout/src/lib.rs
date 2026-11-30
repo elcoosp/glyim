@@ -1231,7 +1231,13 @@ impl SimpleLayoutComputer<'_> {
             TyKind::Infer(_) => {
                 return Err(LayoutError::UnknownType(ty));
             }
-            TyKind::Error => {
+            // CT-2 M3.4: both the diagnosed error kind and the unknown
+            // fill have no layout — the caller reports the carried
+            // token (or the missing-type gap) itself.
+            TyKind::Error(_) => {
+                return Err(LayoutError::UnknownType(ty));
+            }
+            TyKind::Unknown => {
                 return Err(LayoutError::UnknownType(ty));
             }
             TyKind::Param(_) | TyKind::Bound(_, _) => {
