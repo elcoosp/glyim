@@ -3,7 +3,8 @@
 use crate::config::*;
 use crate::dep::*;
 use crate::lockfile::{CrateSource, LockedCrate, Lockfile};
-use std::collections::{BTreeMap, HashMap};
+use rustc_hash::{FxHashMap};
+use std::collections::{BTreeMap};
 use tempfile::TempDir;
 
 fn make_config_with_deps(
@@ -31,10 +32,10 @@ fn resolve_dev_dependencies() {
     let dir = TempDir::new().expect("temp dir");
     let mut index = CrateIndex::new();
     index.insert(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "test-util".to_string(),
         versions: vec!["0.1.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     });
 
     let dev_deps = {
@@ -60,21 +61,21 @@ fn resolve_multiple_dependencies() {
     let dir = TempDir::new().expect("temp dir");
     let mut index = CrateIndex::new();
     index.insert(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "dep-a".to_string(),
         versions: vec!["1.0.0".to_string()],
         checksums: {
-            let mut m = HashMap::new();
+            let mut m = FxHashMap::default();
             m.insert("1.0.0".to_string(), "sha256:aaa".to_string());
             m
         },
     });
     index.insert(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "dep-b".to_string(),
         versions: vec!["2.0.0".to_string()],
         checksums: {
-            let mut m = HashMap::new();
+            let mut m = FxHashMap::default();
             m.insert("2.0.0".to_string(), "sha256:bbb".to_string());
             m
         },
@@ -99,10 +100,10 @@ fn resolve_deduplicates_same_dep() {
     let dir = TempDir::new().expect("temp dir");
     let mut index = CrateIndex::new();
     index.insert(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "shared".to_string(),
         versions: vec!["1.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     });
 
     // Both dependencies and dev_dependencies list "shared"
@@ -129,10 +130,10 @@ fn resolve_deduplicates_same_dep() {
 fn crate_index_insert_and_get() {
     let mut index = CrateIndex::new();
     index.insert(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "mylib".to_string(),
         versions: vec!["3.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     });
 
     let entry = index.get("mylib").expect("find");
@@ -150,10 +151,10 @@ fn crate_index_missing_entry() {
 fn resolve_version_no_match_is_not_found() {
     let mut index = CrateIndex::new();
     index.insert(IndexEntry {
-        dependencies: HashMap::default(),
+        dependencies: FxHashMap::default(),
         name: "foo".to_string(),
         versions: vec!["5.0.0".to_string(), "4.0.0".to_string()],
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     });
 
     // "99" parses as `^99.0.0` but no such version exists → real SemVer
