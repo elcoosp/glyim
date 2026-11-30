@@ -375,7 +375,7 @@ impl LayoutProvider for ZeroSizeLayoutProvider {
     }
 
     fn variant_type(&self, _enum_ty: Ty, _variant_idx: VariantIdx) -> Ty {
-        Ty::ERROR
+        Ty::UNKNOWN
     }
     fn tag_offset(&self, _ty: Ty) -> u64 {
         0
