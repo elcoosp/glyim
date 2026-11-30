@@ -31,7 +31,7 @@ fn type_ref_to_ty(
             let name = p.as_name().or_else(|| p.segments.first().map(|s| s.name));
             let name = match name {
                 Some(n) => n,
-                None => return Ty::ERROR,
+                None => return Ty::UNKNOWN,
             };
             let is_generic = false; // self-type params aren't expressed here
             let _ = is_generic;
@@ -41,7 +41,7 @@ fn type_ref_to_ty(
                 // Generic ADT: `Name<Arg1, Arg2, ...>`.
                 let adt_id = match def_map.modules[def_map.root].scope.resolve(name) {
                     Some(res) => glyim_core::def_id::AdtId::from_usize(res.0.index()),
-                    None => return Ty::ERROR,
+                    None => return Ty::UNKNOWN,
                 };
                 let generic_args: Vec<glyim_type::GenericArg> = args
                     .iter()
@@ -70,11 +70,11 @@ fn type_ref_to_ty(
                     "f32" => ctx.mk_ty(TyKind::Float(FloatTy::F32)),
                     "f64" => ctx.mk_ty(TyKind::Float(FloatTy::F64)),
                     "bool" => Ty::BOOL,
-                    _ => Ty::ERROR,
+                    _ => Ty::UNKNOWN,
                 }
             }
         }
-        _ => Ty::ERROR,
+        _ => Ty::UNKNOWN,
     }
 }
 
@@ -171,9 +171,9 @@ fn build_def_map(
         modules,
         krate,
         interner: interner.clone(),
-        variant_map: std::collections::HashMap::new(),
+        variant_map: rustc_hash::FxHashMap::default(),
         max_local_def_id: 0,
-        def_to_module: std::collections::HashMap::new(),
+        def_to_module: rustc_hash::FxHashMap::default(),
     }
 }
 
