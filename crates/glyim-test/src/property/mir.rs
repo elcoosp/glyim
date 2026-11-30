@@ -8,10 +8,10 @@
 //! rubber-stamping generated bodies.
 
 use glyim_core::def_id::DefId;
-use glyim_core::primitives::Mutability;
+use glyim_core::primitives::{BinOp, Mutability};
 use glyim_mir::{
-    BasicBlockData, BasicBlockIdx, Body, LocalDecl, LocalIdx, Operand, Place, Rvalue, SourceInfo,
-    Statement, StatementKind, Terminator, TerminatorKind,
+    BasicBlockData, BasicBlockIdx, Body, LocalDecl, LocalIdx, MirConst, MirConstKind, Operand,
+    Place, Rvalue, SourceInfo, Statement, StatementKind, Terminator, TerminatorKind,
 };
 use glyim_span::Span;
 use glyim_type::Ty;
@@ -193,6 +193,170 @@ impl MirBodyGenerator {
                 Rvalue::Use(Operand::Copy(Place::new(local))),
             ),
             _ => StatementKind::Nop,
+        }
+    }
+
+    /// Generate a **multi-block** body that is valid by construction and
+    /// *optimizable*: a linear chain of 2..=6 basic blocks over
+    /// integer-typed locals whose statements are constant-only `BinaryOp`
+    /// assignments (const-prop fodder), copy assignments, dead stores
+    /// (DCE fodder) and balanced `StorageLive`/`StorageDead` pairs, with
+    /// every block terminated (`Goto` down the chain, `Return` at the
+    /// tail).
+    ///
+    /// This is the "random *valid* MIR through the builder" face of plan
+    /// M4.6: unlike [`Self::generate_well_formed_body`] (single block,
+    /// unit-typed, declaredness-only), these bodies exercise the whole
+    /// pass pipeline — [`glyim_opt::optimize`] runs the validator after
+    /// every pass — and the reference interpreter executes them to the
+    /// pinned exit. Only non-trapping operators (`Add`/`Sub`/`Mul` and
+    /// the comparisons) are emitted, so no body can trip the
+    /// divide-by-zero class the ledger tracks as GAP-0009.
+    ///
+    /// `int_ty` is the local type the whole body uses (pass the target's
+    /// `i32`/`i64`); locals the body never reads stay declared, so the
+    /// declaredness oracle accepts the result too.
+    pub fn generate_multi_block_body(&mut self, owner: DefId, int_ty: Ty) -> Body {
+        let decl = |ty: Ty| LocalDecl {
+            ty,
+            mutability: Mutability::Mut,
+            source_info: SourceInfo::new(Span::DUMMY),
+        };
+        // Locals: 0 = return place, 1..=2 = arguments, 3..=8 temps.
+        // Everything is written by a constant in block 0 before any read,
+        // so def-before-use holds by construction.
+        let mut locals = glyim_core::arena::IndexVec::new();
+        for _ in 0..9 {
+            locals.push(decl(int_ty));
+        }
+        let temp = |i: usize| LocalIdx::from_usize(i);
+
+        let block_count = self.rng.random_range(2usize..=6usize);
+        let mut blocks: Vec<BasicBlockData> = Vec::with_capacity(block_count);
+        for b in 0..block_count {
+            let mut statements: Vec<Statement> = Vec::new();
+            if b == 0 {
+                // Block 0 defines every local the body will ever read.
+                for i in 0..9 {
+                    statements.push(Statement {
+                        kind: StatementKind::Assign(
+                            Place::new(temp(i)),
+                            Rvalue::Use(Operand::Constant(MirConst {
+                                kind: MirConstKind::Uint(u128::from(i as u64)),
+                                ty: int_ty,
+                                span: Span::DUMMY,
+                            })),
+                        ),
+                        source_info: SourceInfo::new(Span::DUMMY),
+                    });
+                }
+            }
+            let stmts = self.rng.random_range(0usize..=4usize);
+            for _ in 0..stmts {
+                let dst = temp(self.rng.random_range(3usize..9usize));
+                let kind = match self.rng.random_range(0..4) {
+                    // Constant-only arithmetic: const-prop folds it.
+                    0 => StatementKind::Assign(
+                        Place::new(dst),
+                        Rvalue::binary_op(
+                            self.arith_op(),
+                            Operand::Constant(MirConst {
+                                kind: MirConstKind::Uint(u128::from(
+                                    self.rng.random_range(0u64..64u64),
+                                )),
+                                ty: int_ty,
+                                span: Span::DUMMY,
+                            }),
+                            Operand::Constant(MirConst {
+                                kind: MirConstKind::Uint(u128::from(
+                                    self.rng.random_range(1u64..64u64),
+                                )),
+                                ty: int_ty,
+                                span: Span::DUMMY,
+                            }),
+                        ),
+                    ),
+                    // Copy chain between temps.
+                    1 => {
+                        let src = temp(self.rng.random_range(0usize..9usize));
+                        StatementKind::Assign(
+                            Place::new(dst),
+                            Rvalue::Use(Operand::Copy(Place::new(src))),
+                        )
+                    }
+                    // Mixed const/const arithmetic through a temp.
+                    2 => {
+                        let lhs = temp(self.rng.random_range(0usize..9usize));
+                        let rhs = temp(self.rng.random_range(0usize..9usize));
+                        StatementKind::Assign(
+                            Place::new(dst),
+                            Rvalue::binary_op(
+                                self.arith_op(),
+                                Operand::Copy(Place::new(lhs)),
+                                Operand::Copy(Place::new(rhs)),
+                            ),
+                        )
+                    }
+                    // Balanced storage pair around a no-op write.
+                    _ => {
+                        let live = temp(self.rng.random_range(3usize..9usize));
+                        statements.push(Statement {
+                            kind: StatementKind::StorageLive(live),
+                            source_info: SourceInfo::new(Span::DUMMY),
+                        });
+                        StatementKind::StorageDead(live)
+                    }
+                };
+                statements.push(Statement {
+                    kind,
+                    source_info: SourceInfo::new(Span::DUMMY),
+                });
+            }
+            let terminator = if b + 1 == block_count {
+                Terminator {
+                    kind: TerminatorKind::Return,
+                    source_info: SourceInfo::new(Span::DUMMY),
+                }
+            } else {
+                Terminator {
+                    kind: TerminatorKind::Goto {
+                        target: BasicBlockIdx::from_usize(b + 1),
+                    },
+                    source_info: SourceInfo::new(Span::DUMMY),
+                }
+            };
+            blocks.push(BasicBlockData {
+                statements,
+                terminator,
+                is_cleanup: false,
+            });
+        }
+
+        let mut basic_blocks = glyim_core::arena::IndexVec::new();
+        for block in blocks {
+            basic_blocks.push(block);
+        }
+        Body {
+            owner,
+            basic_blocks,
+            locals,
+            arg_count: 2,
+            return_ty: int_ty,
+            span: Span::DUMMY,
+            var_debug_info: Vec::new(),
+        }
+    }
+
+    /// A non-trapping, type-consistent arithmetic operator for generated
+    /// bodies: the divide/remainder family is excluded on purpose
+    /// (GAP-0009 tracks a known opt-level divergence there; generated MIR
+    /// must not depend on it), and the comparisons are excluded because
+    /// they produce `Bool` values the single-typed body cannot carry.
+    fn arith_op(&mut self) -> BinOp {
+        match self.rng.random_range(0..3) {
+            0 => BinOp::Add,
+            1 => BinOp::Sub,
+            _ => BinOp::Mul,
         }
     }
 }
