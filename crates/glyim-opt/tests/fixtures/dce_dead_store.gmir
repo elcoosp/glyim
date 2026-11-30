@@ -1,0 +1,14 @@
+; passes: dce
+; A dead store (never read) must be eliminated; the live one stays.
+fn 0.0 -> i32 {
+args 0
+local _0 not i32
+local _1 not i32
+bb0 {
+    _1 := use const uint 7 i32
+    _0 := use const uint 3 i32
+    ret
+}
+}
+; CHECK: _0 := use const uint 3 i32
+; CHECK-NOT: _1 :=
