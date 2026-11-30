@@ -20,7 +20,7 @@ fn multiple_functions() {
         let mut exprs: IndexVec<ExprId, Expr> = IndexVec::new();
         exprs.push(Expr::Literal(glyim_hir::Literal::Unit));
         Body {
-            unsafe_blocks: std::collections::HashSet::new(),
+            unsafe_blocks: rustc_hash::FxHashSet::default(),
             owner: LocalDefId::from_usize(0),
             exprs: exprs.clone(),
             pats: IndexVec::new(),
@@ -123,7 +123,7 @@ fn multiple_params() {
     exprs.push(Expr::Literal(glyim_hir::Literal::Unit));
 
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: exprs.clone(),
         pats,
@@ -205,7 +205,7 @@ fn binary_multiply() {
     exprs.push(Expr::Literal(glyim_hir::Literal::Unit));
 
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: exprs.clone(),
         pats: IndexVec::new(),
@@ -272,7 +272,7 @@ fn binary_comparison() {
     exprs.push(Expr::Literal(glyim_hir::Literal::Unit));
 
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: exprs.clone(),
         pats: IndexVec::new(),
@@ -340,7 +340,7 @@ fn if_expression() {
     exprs.push(Expr::Literal(glyim_hir::Literal::Unit));
 
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: exprs.clone(),
         pats: IndexVec::new(),
@@ -407,7 +407,7 @@ fn block_expression() {
     exprs.push(Expr::Literal(glyim_hir::Literal::Unit));
 
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: exprs.clone(),
         pats: IndexVec::new(),
@@ -470,7 +470,7 @@ fn unresolved_variable() {
     exprs.push(Expr::Literal(glyim_hir::Literal::Unit));
 
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: exprs.clone(),
         pats: IndexVec::new(),
