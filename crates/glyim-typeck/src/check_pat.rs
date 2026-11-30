@@ -4,7 +4,7 @@ use glyim_core::def_id::AdtId;
 use glyim_core::def_id::LocalDefId;
 use glyim_core::interner::Name;
 use glyim_core::primitives::Mutability;
-use glyim_diag::{emit_diag, GlyimDiagnostic};
+use glyim_diag::{GlyimDiagnostic, emit_error_diag};
 use glyim_hir::{Pat, PatId};
 use glyim_span::Span;
 use glyim_type::{Ty, TyKind};
@@ -18,7 +18,7 @@ impl FnCtxt<'_> {
     fn collect_binding_names(
         pats: &glyim_core::arena::IndexVec<PatId, Pat>,
         pat_id: PatId,
-        out: &mut std::collections::HashSet<Name>,
+        out: &mut rustc_hash::FxHashSet<Name>,
     ) {
         match &pats[pat_id] {
             Pat::Binding {
@@ -657,10 +657,10 @@ impl FnCtxt<'_> {
                 // as a binding that only exists on one branch. Collect each
                 // alternative's binding names (and the HIR `Name` from the
                 // pattern) before recursing so we can diff them.
-                let mut alt_bindings: Vec<std::collections::HashSet<Name>> =
+                let mut alt_bindings: Vec<rustc_hash::FxHashSet<Name>> =
                     Vec::with_capacity(pats.len());
                 for p_id in pats {
-                    let mut names = std::collections::HashSet::new();
+                    let mut names = rustc_hash::FxHashSet::default();
                     Self::collect_binding_names(&self.body.pats, *p_id, &mut names);
                     alt_bindings.push(names);
                 }
@@ -745,14 +745,10 @@ impl FnCtxt<'_> {
                     TyKind::Array(ety, _) | TyKind::Slice(ety) => *ety,
                     _ => {
                         // CT-2 M3.4: emit + carry the minted token.
-                        let token = emit_diag(
-                            &mut self.diagnostics,
-                            GlyimDiagnostic::type_error(
+                        let token = emit_error_diag(&mut self.diagnostics, GlyimDiagnostic::type_error(
                                 span,
                                 "slice pattern requires array or slice type",
-                            ),
-                        )
-                        .expect("an error-severity diagnostic mints a token");
+                            ),);
                         self.error_ty_from(token)
                     }
                 };
