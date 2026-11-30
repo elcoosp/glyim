@@ -25,8 +25,8 @@
 
 pub use glyim_core::abi::ALIGN_MAX;
 
-use std::alloc::{self, Layout};
 use rustc_hash::FxHashMap;
+use std::alloc::{self, Layout};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
 use std::process::{Child, Command, Stdio};
