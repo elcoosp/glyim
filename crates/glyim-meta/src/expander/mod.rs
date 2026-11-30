@@ -11,8 +11,8 @@ use glyim_span::{
 use glyim_syntax::{GlyimLang, GreenNode, SyntaxKind, SyntaxNode};
 use glyim_vfs::Vfs;
 use rowan::Language;
-use smol_str::SmolStr;
 use rustc_hash::FxHashMap;
+use smol_str::SmolStr;
 
 use glyim_proc_macro::Registry;
 use matcher::{MatchResult, Pattern, match_pattern};
