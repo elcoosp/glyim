@@ -2952,13 +2952,13 @@ fn t99_cross_backend_execution_computes_value() {
     // Body computes: l1 = 3; l2 = 4; l3 = l1 + l2; l4 = 2; l5 = l3 * l4;
     // (i.e. (3 + 4) * 2 == 14, stored in local 5). Straight-line, no control
     // flow, so a single-function `Chunk` is sufficient for the VM.
-    let locals: Vec<LocalDecl> = (0..6).map(|_| local_decl(Ty::ERROR)).collect();
+    let locals: Vec<LocalDecl> = (0..6).map(|_| local_decl(Ty::UNKNOWN)).collect();
     let stmts = vec![
         stmt(StatementKind::Assign(
             Place::new(LocalIdx::from_usize(1)),
             Rvalue::Use(Operand::Constant(MirConst {
                 kind: MirConstKind::Int(3),
-                ty: Ty::ERROR,
+                ty: Ty::UNKNOWN,
                 span: Span::DUMMY,
             })),
         )),
@@ -2966,7 +2966,7 @@ fn t99_cross_backend_execution_computes_value() {
             Place::new(LocalIdx::from_usize(2)),
             Rvalue::Use(Operand::Constant(MirConst {
                 kind: MirConstKind::Int(4),
-                ty: Ty::ERROR,
+                ty: Ty::UNKNOWN,
                 span: Span::DUMMY,
             })),
         )),
@@ -2984,7 +2984,7 @@ fn t99_cross_backend_execution_computes_value() {
             Place::new(LocalIdx::from_usize(4)),
             Rvalue::Use(Operand::Constant(MirConst {
                 kind: MirConstKind::Int(2),
-                ty: Ty::ERROR,
+                ty: Ty::UNKNOWN,
                 span: Span::DUMMY,
             })),
         )),
