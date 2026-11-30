@@ -137,7 +137,8 @@ fn test_error_unifies_with_anything() {
     let mut ctx = test_ty_ctx();
     let mut infer = InferenceTable::new();
     let i32_ty = ctx.mk_ty(TyKind::Int(IntTy::I32));
-    let result = infer.unify(&mut ctx, Ty::ERROR, i32_ty, glyim_span::Span::DUMMY);
+    let err_ty = super::test_error_ty(&mut ctx);
+    let result = infer.unify(&mut ctx, err_ty, i32_ty, glyim_span::Span::DUMMY);
     assert!(result.is_ok());
 }
 
@@ -385,8 +386,9 @@ fn test_error_does_not_bind_variable() {
     let mut infer = InferenceTable::new();
     let var = infer.new_ty_var(&mut ctx);
     let var_ty = ctx.mk_ty(TyKind::Infer(InferVar::Ty(var)));
+    let err_ty = super::test_error_ty(&mut ctx);
     infer
-        .unify(&mut ctx, Ty::ERROR, var_ty, glyim_span::Span::DUMMY)
+        .unify(&mut ctx, err_ty, var_ty, glyim_span::Span::DUMMY)
         .unwrap();
     assert!(infer.probe_ty_var(var).is_none());
 }
@@ -1056,7 +1058,8 @@ fn test_unify_never_with_unit() {
 fn test_unify_error_vs_never() {
     let mut ctx = test_ty_ctx();
     let mut infer = InferenceTable::new();
-    let result = infer.unify(&mut ctx, Ty::ERROR, Ty::NEVER, glyim_span::Span::DUMMY);
+    let err_ty = super::test_error_ty(&mut ctx);
+    let result = infer.unify(&mut ctx, err_ty, Ty::NEVER, glyim_span::Span::DUMMY);
     assert!(result.is_ok());
 }
 
@@ -1086,11 +1089,17 @@ fn test_resolve_ty_shallow_recursive_does_not_loop() {
     // Create a mutual cycle: ?T1 = ?T2, ?T2 = ?T1
     infer.set_ty_var_value(var1, ty2);
     infer.set_ty_var_value(var2, ty1);
-    let resolved = infer.resolve_ty_shallow(&ctx, ty1);
-    assert_eq!(
-        resolved,
-        Ty::ERROR,
-        "Mutual variable cycle should resolve to ERROR"
+    // CT-2 M3.4: the cycle resolves to a *token-carrying* error type —
+    // the removed `Ty::ERROR` sentinel became `TyKind::Error(guar)`. The
+    // error type is interned through the lookup face, so the assertion
+    // uses the frozen `TyCtx` (the production face whose `intern_ty` is
+    // the real interner; a bare `TyCtxMut` degrades to the tokenless
+    // unknown fill by the trait default).
+    let frozen = ctx.freeze();
+    let resolved = infer.resolve_ty_shallow(&frozen, ty1);
+    assert!(
+        frozen.is_error(resolved),
+        "Mutual variable cycle should resolve to a token-carrying error type"
     );
     let diags = infer.take_diagnostics();
     assert!(!diags.is_empty(), "Should emit a diagnostic for the cycle");
@@ -1153,7 +1162,8 @@ fn test_unify_identical_never_types() {
 fn test_unify_identical_error_types() {
     let mut ctx = test_ty_ctx();
     let mut infer = InferenceTable::new();
-    let result = infer.unify(&mut ctx, Ty::ERROR, Ty::ERROR, glyim_span::Span::DUMMY);
+    let err_ty = super::test_error_ty(&mut ctx);
+    let result = infer.unify(&mut ctx, err_ty, err_ty, glyim_span::Span::DUMMY);
     assert!(result.is_ok());
 }
 
@@ -1864,8 +1874,9 @@ fn test_unify_error_replaces_variable_binding() {
     infer
         .unify(&mut ctx, var_ty, i32_ty, glyim_span::Span::DUMMY)
         .unwrap();
-    // Now unify with Error - Error dominates but does not overwrite
-    let result = infer.unify(&mut ctx, var_ty, Ty::ERROR, glyim_span::Span::DUMMY);
+    // Now unify with an error type - Error dominates but does not overwrite
+    let err_ty = super::test_error_ty(&mut ctx);
+    let result = infer.unify(&mut ctx, var_ty, err_ty, glyim_span::Span::DUMMY);
     assert!(result.is_ok());
     // Var should still be bound to i32 (error doesn't erase)
     assert_eq!(infer.probe_ty_var(var), Some(i32_ty));
@@ -2083,9 +2094,10 @@ fn test_unify_error_with_never_on_both_sides() {
     let mut ctx = test_ty_ctx();
     let mut infer = InferenceTable::new();
     // Error and Never should both unify with each other regardless of order
-    let r1 = infer.unify(&mut ctx, Ty::ERROR, Ty::NEVER, glyim_span::Span::DUMMY);
+    let err_ty = super::test_error_ty(&mut ctx);
+    let r1 = infer.unify(&mut ctx, err_ty, Ty::NEVER, glyim_span::Span::DUMMY);
     assert!(r1.is_ok());
-    let r2 = infer.unify(&mut ctx, Ty::NEVER, Ty::ERROR, glyim_span::Span::DUMMY);
+    let r2 = infer.unify(&mut ctx, Ty::NEVER, err_ty, glyim_span::Span::DUMMY);
     assert!(r2.is_ok());
 }
 
@@ -2095,8 +2107,9 @@ fn test_unify_error_with_int_var_does_not_bind() {
     let mut infer = InferenceTable::new();
     let ivar = infer.new_int_var(&mut ctx);
     let ivar_ty = ctx.mk_ty(TyKind::Infer(InferVar::Int(ivar)));
-    // Unify Error with int var -> Ok, but var should stay unbound
-    let result = infer.unify(&mut ctx, Ty::ERROR, ivar_ty, glyim_span::Span::DUMMY);
+    // Unify an error type with int var -> Ok, but var should stay unbound
+    let err_ty = super::test_error_ty(&mut ctx);
+    let result = infer.unify(&mut ctx, err_ty, ivar_ty, glyim_span::Span::DUMMY);
     assert!(result.is_ok());
     assert!(infer.probe_int_var(ivar).is_none());
 }
@@ -2107,7 +2120,8 @@ fn test_unify_error_with_float_var_does_not_bind() {
     let mut infer = InferenceTable::new();
     let fvar = infer.new_float_var(&mut ctx);
     let fvar_ty = ctx.mk_ty(TyKind::Infer(InferVar::Float(fvar)));
-    let result = infer.unify(&mut ctx, Ty::ERROR, fvar_ty, glyim_span::Span::DUMMY);
+    let err_ty = super::test_error_ty(&mut ctx);
+    let result = infer.unify(&mut ctx, err_ty, fvar_ty, glyim_span::Span::DUMMY);
     assert!(result.is_ok());
     assert!(infer.probe_float_var(fvar).is_none());
 }
@@ -2749,7 +2763,8 @@ fn test_unify_error_with_opaque() {
     let opaque_id = glyim_core::def_id::OpaqueTyId::from_usize(1);
     let subst = ctx.intern_substitution(Vec::new());
     let op_ty = ctx.mk_ty(TyKind::Opaque(opaque_id, subst));
-    let result = infer.unify(&mut ctx, Ty::ERROR, op_ty, glyim_span::Span::DUMMY);
+    let err_ty = super::test_error_ty(&mut ctx);
+    let result = infer.unify(&mut ctx, err_ty, op_ty, glyim_span::Span::DUMMY);
     assert!(result.is_ok());
 }
 
@@ -2763,7 +2778,8 @@ fn test_unify_error_with_dynamic() {
         bound_vars: Box::new([]),
     };
     let dyn_ty = ctx.mk_ty(TyKind::Dynamic(binder, Region::Erased));
-    let result = infer.unify(&mut ctx, Ty::ERROR, dyn_ty, glyim_span::Span::DUMMY);
+    let err_ty = super::test_error_ty(&mut ctx);
+    let result = infer.unify(&mut ctx, err_ty, dyn_ty, glyim_span::Span::DUMMY);
     assert!(result.is_ok());
 }
 
@@ -3205,11 +3221,12 @@ fn test_fully_resolve_nested_fn_ptr_no_vars() {
 fn test_unify_error_ignores_all_other_errors() {
     let mut ctx = test_ty_ctx();
     let mut infer = InferenceTable::new();
-    // Error unifies with any type, so it should succeed even with mismatched types
-    let result = infer.unify(&mut ctx, Ty::ERROR, Ty::UNIT, glyim_span::Span::DUMMY);
+    // An error type unifies with any type, so it should succeed even with mismatched types
+    let err_ty = super::test_error_ty(&mut ctx);
+    let result = infer.unify(&mut ctx, err_ty, Ty::UNIT, glyim_span::Span::DUMMY);
     assert!(result.is_ok());
     let i32_ty = ctx.mk_ty(TyKind::Int(IntTy::I32));
-    let result2 = infer.unify(&mut ctx, Ty::ERROR, i32_ty, glyim_span::Span::DUMMY);
+    let result2 = infer.unify(&mut ctx, err_ty, i32_ty, glyim_span::Span::DUMMY);
     assert!(result2.is_ok());
 }
 
@@ -3232,19 +3249,20 @@ fn test_unify_error_never_chain() {
     // Never -> Error should be ok
     // Error -> Error ok
     // Never -> Never ok
+    let err_ty = super::test_error_ty(&mut ctx);
     assert!(
         infer
-            .unify(&mut ctx, Ty::ERROR, Ty::NEVER, glyim_span::Span::DUMMY)
+            .unify(&mut ctx, err_ty, Ty::NEVER, glyim_span::Span::DUMMY)
             .is_ok()
     );
     assert!(
         infer
-            .unify(&mut ctx, Ty::NEVER, Ty::ERROR, glyim_span::Span::DUMMY)
+            .unify(&mut ctx, Ty::NEVER, err_ty, glyim_span::Span::DUMMY)
             .is_ok()
     );
     assert!(
         infer
-            .unify(&mut ctx, Ty::ERROR, Ty::ERROR, glyim_span::Span::DUMMY)
+            .unify(&mut ctx, err_ty, err_ty, glyim_span::Span::DUMMY)
             .is_ok()
     );
     assert!(
