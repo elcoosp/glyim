@@ -5,9 +5,9 @@
 use glyim_mir::*;
 use glyim_span::Span;
 use glyim_type::{Ty, TyCtx};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
-type BlockMap = HashMap<LocalIdx, Option<MirConst>>;
+type BlockMap = FxHashMap<LocalIdx, Option<MirConst>>;
 
 fn const_eq(a: &MirConst, b: &MirConst) -> bool {
     if std::mem::discriminant(&a.kind) != std::mem::discriminant(&b.kind) {
@@ -410,7 +410,7 @@ pub(crate) fn run(ctx: &TyCtx, body: &mut Body) {
         changed = false;
         iteration += 1;
         for bb_idx in 0..num_blocks {
-            let mut incoming = BlockMap::new();
+            let mut incoming = BlockMap::default();
             for &pred_idx in &preds[bb_idx] {
                 if let Some(ref pred_out) = in_maps[pred_idx] {
                     incoming = merge_maps(incoming, pred_out);
@@ -433,7 +433,7 @@ pub(crate) fn run(ctx: &TyCtx, body: &mut Body) {
             // phi (e.g. `match { A(v) => v, B => 0 }` → `move(local1)`) into a
             // wrong constant -- a silent miscompile (constant-propagation over
             // a divergent merge).
-            let mut defined: std::collections::HashSet<LocalIdx> = std::collections::HashSet::new();
+            let mut defined: rustc_hash::FxHashSet<LocalIdx> = rustc_hash::FxHashSet::default();
             for stmt in &block.statements {
                 if let StatementKind::Assign(place, rvalue) = &stmt.kind {
                     out.remove(&place.local);
@@ -546,7 +546,7 @@ mod tests {
     use super::*;
     use glyim_core::primitives::IntTy;
     use glyim_test::with_fresh_ty_ctx;
-    use std::collections::HashMap;
+    use rustc_hash::FxHashMap;
 
     #[test]
     fn folds_all_constant_tuple_to_aggregate_const() {
@@ -569,7 +569,7 @@ mod tests {
                 }),
             ],
         );
-        let result = evaluate_rvalue_to_const(&rv, &HashMap::new(), &ctx, int_ty);
+        let result = evaluate_rvalue_to_const(&rv, &FxHashMap::default(), &ctx, int_ty);
         let c = result.expect("tuple of constants must fold to an aggregate const");
         assert_eq!(
             ctx.ty_kind(c.ty),
@@ -603,7 +603,7 @@ mod tests {
                 Operand::Copy(Place::new(LocalIdx::from_usize(0))),
             ],
         );
-        let result = evaluate_rvalue_to_const(&rv, &HashMap::new(), &ctx, int_ty);
+        let result = evaluate_rvalue_to_const(&rv, &FxHashMap::default(), &ctx, int_ty);
         assert!(
             result.is_none(),
             "aggregate with a non-constant operand must not fold"
