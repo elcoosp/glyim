@@ -14,11 +14,11 @@
 //! - `Deny` promotes it to `Error` and, via the pipeline's existing
 //!   `has_errors()` check, aborts compilation.
 //!
-//! The MVP flag surface is a flat `HashMap<LintId, LintLevel>`. Attribute
+//! The MVP flag surface is a flat `FxHashMap<LintId, LintLevel>`. Attribute
 //! resolution (`allow` attributes etc.) is deferred; see
 //! `KNOWN_GAPS.md §3.5.30`.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// A named compiler lint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -76,7 +76,7 @@ pub enum LintLevel {
 /// Flat map from lint id to level. Missing entries default to `Warn` (see
 /// `TyCtxMut::lint_level`), so an empty map is equivalent to the pre-framework
 /// behaviour.
-pub type LintMap = HashMap<LintId, LintLevel>;
+pub type LintMap = FxHashMap<LintId, LintLevel>;
 
 /// Convenience: apply a sequence of `(name, level)` pairs to `map`, ignoring
 /// unknown lint names.
@@ -110,7 +110,7 @@ mod tests {
 
     #[test]
     fn apply_overrides() {
-        let mut m = LintMap::new();
+        let mut m = LintMap::default();
         apply_named(&mut m, &["unsafe".into()], LintLevel::Allow);
         assert_eq!(m.get(&LintId::UnsafeFnCall), Some(&LintLevel::Allow));
         apply_named(&mut m, &["unsafe".into()], LintLevel::Deny);
