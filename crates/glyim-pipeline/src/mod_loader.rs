@@ -41,7 +41,7 @@
 
 use glyim_diag::{DiagSeverity, ErrorCategory, ErrorCode, GlyimDiagnostic, MultiSpan};
 use glyim_span::Span;
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -59,7 +59,7 @@ pub fn flatten_modules(
     file_id: glyim_span::FileId,
 ) -> (String, Vec<GlyimDiagnostic>) {
     let mut diags = Vec::new();
-    let mut active: HashSet<PathBuf> = HashSet::new();
+    let mut active: FxHashSet<PathBuf> = FxHashSet::default();
     let canonical = source_path
         .canonicalize()
         .unwrap_or_else(|_| source_path.to_path_buf());
@@ -82,7 +82,7 @@ struct LoadCtx {
 fn flatten(
     source: &str,
     source_path: &Path,
-    active: &mut HashSet<PathBuf>,
+    active: &mut FxHashSet<PathBuf>,
     diags: &mut Vec<GlyimDiagnostic>,
     ctx: &mut LoadCtx,
 ) -> String {
