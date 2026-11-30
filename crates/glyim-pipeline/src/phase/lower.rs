@@ -45,8 +45,8 @@ use glyim_diag::{CompResult, GlyimDiagnostic};
 use glyim_hir::CrateHir;
 use glyim_mir::Body;
 use glyim_typeck::TypedBody;
-use rustc_hash::{FxHashMap};
-use std::collections::{BTreeMap};
+use rustc_hash::FxHashMap;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Output of [`LowerPhase`]: the optimized MIR body map, the pre-optimization
@@ -68,7 +68,7 @@ pub struct LowerOutput {
     pub pass_stats: Vec<(DefId, glyim_opt::PassStats)>,
     /// Closure bodies captured while lowering, each paired with its
     /// `__glyim_fn_{closure_id}` codegen symbol.
-    pub closure_bodies_codegen: Vec<(String, Arc<Body>)>,
+    pub closure_bodies_codegen: Vec<(glyim_type::Symbol, Arc<Body>)>,
 }
 
 /// Lower every type-checked THIR body to MIR, borrow-check it, optimize it,
@@ -104,7 +104,7 @@ impl CompilerPhase for LowerPhase<'_> {
     fn run(&self, ctx: &mut PhaseCtx) -> CompResult<Self::Output> {
         let mut mir_bodies_map: BTreeMap<DefId, Arc<Body>> = BTreeMap::new();
         let mut pre_opt_bodies_map: FxHashMap<DefId, Arc<Body>> = FxHashMap::default();
-        let mut closure_bodies_codegen: Vec<(String, Arc<Body>)> = Vec::new();
+        let mut closure_bodies_codegen: Vec<(glyim_type::Symbol, Arc<Body>)> = Vec::new();
         let mut pass_stats: Vec<(DefId, glyim_opt::PassStats)> = Vec::new();
 
         let ty_ctx_guard = ty_ctx_after_analysis(ctx.db, "lowering")?;
@@ -213,7 +213,13 @@ impl CompilerPhase for LowerPhase<'_> {
                 })?;
                 pass_stats.extend(c_stats.into_iter().map(|s| (c_owner, s)));
                 let c_body = c_opt.body;
-                let c_sym = format!("__glyim_fn_{}", c_body.owner.local_id.to_raw());
+                // The closure body's owner local id is the re-typed
+                // `ClosureId` the call sites carry in `MirConstKind::Fn`
+                // (see the LLVM backend's closure arm), so the mangler
+                // mints the same spelling here and at every call site.
+                let c_sym = glyim_type::Symbol::closure(glyim_core::def_id::ClosureId::from_usize(
+                    c_body.owner.local_id.to_raw() as usize,
+                ));
                 closure_bodies_codegen.push((c_sym, Arc::new(c_body)));
             }
         }
