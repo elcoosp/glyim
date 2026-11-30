@@ -4,7 +4,7 @@ use glyim_core::def_id::AdtId;
 use glyim_core::def_id::LocalDefId;
 use glyim_core::interner::Name;
 use glyim_core::primitives::Mutability;
-use glyim_diag::GlyimDiagnostic;
+use glyim_diag::{emit_diag, GlyimDiagnostic};
 use glyim_hir::{Pat, PatId};
 use glyim_span::Span;
 use glyim_type::{Ty, TyKind};
@@ -116,7 +116,7 @@ impl FnCtxt<'_> {
         };
         let base_kind = self.ctx.ty_kind(base_ty).clone();
         match &base_kind {
-            TyKind::Error => return true,
+            TyKind::Error(_) | TyKind::Unknown => return true,
             TyKind::Infer(glyim_type::InferVar::Ty(_)) => return true,
             TyKind::Param(_) => return true,
             _ => {}
@@ -639,7 +639,7 @@ impl FnCtxt<'_> {
             }
             Pat::Literal(lit) => {
                 let thir_lit = crate::unify::thir_literal(lit);
-                if expected_ty != Ty::ERROR {
+                if !self.ctx.is_unresolved(expected_ty) {
                     let lit_ty = crate::unify::literal_ty(self.ctx, self.infer, lit);
                     self.unify(lit_ty, expected_ty, span);
                 }
@@ -719,7 +719,7 @@ impl FnCtxt<'_> {
                 let start_opt = start.as_ref().map(crate::unify::thir_literal);
                 let end_opt = end.as_ref().map(crate::unify::thir_literal);
                 let ty = expected_ty;
-                if ty != Ty::ERROR {
+                if !self.ctx.is_unresolved(ty) {
                     if let Some(lit) = start.as_ref() {
                         let lit_ty = crate::unify::literal_ty(self.ctx, self.infer, lit);
                         self.unify(lit_ty, ty, span);
@@ -744,14 +744,19 @@ impl FnCtxt<'_> {
                 let elem_ty = match self.ctx.ty_kind(expected_ty) {
                     TyKind::Array(ety, _) | TyKind::Slice(ety) => *ety,
                     _ => {
-                        self.diagnostics.push(GlyimDiagnostic::type_error(
-                            span,
-                            "slice pattern requires array or slice type",
-                        ));
-                        Ty::ERROR
+                        // CT-2 M3.4: emit + carry the minted token.
+                        let token = emit_diag(
+                            &mut self.diagnostics,
+                            GlyimDiagnostic::type_error(
+                                span,
+                                "slice pattern requires array or slice type",
+                            ),
+                        )
+                        .expect("an error-severity diagnostic mints a token");
+                        self.error_ty_from(token)
                     }
                 };
-                if elem_ty == Ty::ERROR {
+                if self.ctx.is_unresolved(elem_ty) {
                     return thir::Pattern::err(span);
                 }
                 let mut prefix = Vec::new();
