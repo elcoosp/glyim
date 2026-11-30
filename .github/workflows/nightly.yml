@@ -101,6 +101,54 @@ jobs:
   # + generated programs"): the PR tier keeps a small sample in budget
   # (`crates/glyim-test/tests/metamorphic.rs`); the nightly widens the
   # workload through the same relations. Interpreter-only — no LLVM setup.
+  # Plan M4.11 ("Reference oracles prototypes: Datalog borrowck core,
+  # naive unifier, brute-force layout (CO-10) | DoD: differential tests
+  # run in nightly tier"): the PR tier runs both differential suites at
+  # the default 256-case seed space; the nightly widens the seed space
+  # through GLYIM_ORACLE_CASES (the same scaling the naive unifier uses)
+  # and runs the two watch benches.
+  nightly-reference-oracles:
+    name: Nightly — reference-oracle differentials (borrowck + layout), seeds widened
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GLYIM_ORACLE_CASES: "4096"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - name: Borrowck differential (production vs Datalog-style core)
+        run: cargo test -p glyim-borrowck --lib borrowck_oracle
+      - name: Layout differential (production vs brute-force core)
+        run: cargo test -p glyim-layout --lib brute_force
+      - name: Watch benches
+        run: |
+          cargo bench -p glyim-borrowck --bench reference_oracle
+          cargo bench -p glyim-layout --bench brute_force_layout
+
+  # Plan M5.7 ("Textual MIR `.gmir` + `glyim-mir-opt` + FileCheck-style
+  # tests | DoD: round-trip on 100% fixtures + random MIR"): the PR tier
+  # runs the fixtures, unit round-trips and the property at the default
+  # 256-case seed space; the nightly widens the seed space through
+  # GLYIM_ORACLE_CASES and runs the round-trip throughput bench.
+  nightly-textual-mir:
+    name: Nightly — textual MIR (.gmir) round-trip, seeds widened
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GLYIM_ORACLE_CASES: "4096"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - name: Round-trip property + fixtures + unit tests
+        run: |
+          cargo test -p glyim-test --test mir_text_roundtrip
+          cargo test -p glyim-opt --test data_driven
+          cargo test -p glyim-mir --lib mir_text
+      - name: Round-trip throughput (nightly budget input)
+        run: cargo bench -p glyim-test --bench mir_text
+
   nightly-metamorphic:
     name: Nightly — metamorphic relations over fixtures + generated programs
     runs-on: ubuntu-latest
