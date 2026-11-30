@@ -43,7 +43,7 @@ use crate::flags::TypeFlags;
 use crate::substitution::*;
 use crate::ty::*;
 use smallvec::SmallVec;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::sync::{Mutex, RwLock};
 
 /// A single compilation's canonical type table.
@@ -66,13 +66,13 @@ pub struct TypeArena {
     /// `RwLock` (§1.1): readers (`TyCtx` queries) take `read()` locks; writers
     /// (`alloc_ty`) take the write lock. This lets `&self` reads proceed
     /// without blocking behind writer serialization.
-    type_index: RwLock<HashMap<TyKind, Ty>>,
+    type_index: RwLock<FxHashMap<TyKind, Ty>>,
     /// Parallel de-duplication table for substitutions (plan §2.1). `RwLock`
     /// (§1.1) for the same reader/writer split. The old linear
     /// `data.iter().position(...)` re-scan under the write gate (§1.2) has
-    /// been removed — the `HashMap` alone is the single source of truth under
+    /// been removed — the `FxHashMap` alone is the single source of truth under
     /// the write gate.
-    subst_index: RwLock<HashMap<SmallVec<[GenericArg; 4]>, Substitution>>,
+    subst_index: RwLock<FxHashMap<SmallVec<[GenericArg; 4]>, Substitution>>,
     /// Serializes the multi-table append + index insert of one `alloc`/
     /// `intern` step. Storage pushes are individually atomic (boxcar), but
     /// the *pair* (entry + flag / entry + index) must become visible
@@ -87,8 +87,8 @@ impl TypeArena {
             types: boxcar::Vec::new(),
             type_flags: boxcar::Vec::new(),
             substitution_data: boxcar::Vec::new(),
-            type_index: RwLock::new(HashMap::new()),
-            subst_index: RwLock::new(HashMap::new()),
+            type_index: RwLock::new(FxHashMap::default()),
+            subst_index: RwLock::new(FxHashMap::default()),
             write_gate: Mutex::new(()),
         }
     }
@@ -110,7 +110,7 @@ impl TypeArena {
         // (`PoisonError::into_inner`) would let this writer proceed over
         // inconsistent state — unsound. Panicking keeps the failure loud and
         // local, which is the correct trade for an invariant this strong.
-        // (Contrast the runtime's handle maps, which are plain `HashMap`s and
+        // (Contrast the runtime's handle maps, which are plain `FxHashMap`s and
         // *do* recover — see `lock_recover` in `glyim-runtime`.)
         let _gate = self.write_gate.lock().unwrap();
         // Re-check under the gate: a racer may have interned `kind` between
@@ -146,7 +146,7 @@ impl TypeArena {
     /// §1.2 fix (retained): the old code did an O(n) linear re-scan
     /// (`data.iter().position(...)`) after taking the write gate. With
     /// `subst_index` in place (plan §2.1), the write-gate path can trust the
-    /// `HashMap` — after the gate re-check, no other racer is inserting this
+    /// `FxHashMap` — after the gate re-check, no other racer is inserting this
     /// list — so substitution interning is O(1) amortized instead of O(n) per
     /// call → O(n²) across a compilation.
     pub fn intern_substitution(&self, args: Vec<GenericArg>) -> Substitution {
