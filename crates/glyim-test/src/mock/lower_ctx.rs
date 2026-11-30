@@ -6,7 +6,7 @@ use glyim_mir;
 use glyim_span::Span;
 use glyim_type::{FieldIdx, FnSig, Substitution, Ty, TyCtx};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// Key for field index lookups: (`AdtId` raw, `variant_idx`, Name)
 type FieldKey = (u32, u32, Name);
@@ -19,11 +19,11 @@ pub struct MockLowerCtx<'a> {
     ty_ctx: &'a TyCtx,
     span_stack: RefCell<Vec<Span>>,
     /// Map from (`AdtId` raw, `variant_idx`, `field_name`) to field index
-    field_indices: HashMap<FieldKey, FieldIdx>,
+    field_indices: FxHashMap<FieldKey, FieldIdx>,
     /// Map from (`AdtId` raw, `variant_name`) to variant index
-    variant_indices: HashMap<VariantKey, u32>,
+    variant_indices: FxHashMap<VariantKey, u32>,
     /// ADT definitions keyed by `AdtId` raw
-    adt_defs: HashMap<u32, AdtDef>,
+    adt_defs: FxHashMap<u32, AdtDef>,
     /// Explicitly-registered function signatures. `LowerCtx::fn_sig` is a
     /// *registry query*, not a "guaranteed answer" — the production ctx
     /// pulls real signatures from typeck; the mock has no such source. The
@@ -36,12 +36,12 @@ pub struct MockLowerCtx<'a> {
     /// Post-fix contract: `fn_sig` returns `Some` only for ids explicitly
     /// registered here, and `panic!`s otherwise. A test that needs a
     /// signature must be explicit about which one it needs.
-    registered_fn_sigs: HashMap<FnDefId, FnSig>,
+    registered_fn_sigs: FxHashMap<FnDefId, FnSig>,
     /// Explicitly-registered const values. Same reasoning as
     /// `registered_fn_sigs`: the old arm returned `Some(Unit)` for any
     /// `ConstDefId`, which made any const-eval lowering test pass against
     /// a value that would never appear in real compilation.
-    registered_const_values: HashMap<ConstDefId, glyim_mir::MirConst>,
+    registered_const_values: FxHashMap<ConstDefId, glyim_mir::MirConst>,
     /// Optional override for `iterator_next_fn` so tests can simulate
     /// "solver resolved `Iterator::next`" vs "solver didn't" in isolation.
     iterator_next_override: Option<Box<dyn Fn(Ty, Ty) -> Option<IteratorNextInfo> + 'a>>,
@@ -62,11 +62,11 @@ impl<'a> MockLowerCtx<'a> {
         Self {
             ty_ctx,
             span_stack: RefCell::new(Vec::new()),
-            field_indices: HashMap::new(),
-            variant_indices: HashMap::new(),
-            adt_defs: HashMap::new(),
-            registered_fn_sigs: HashMap::new(),
-            registered_const_values: HashMap::new(),
+            field_indices: FxHashMap::default(),
+            variant_indices: FxHashMap::default(),
+            adt_defs: FxHashMap::default(),
+            registered_fn_sigs: FxHashMap::default(),
+            registered_const_values: FxHashMap::default(),
             iterator_next_override: None,
         }
     }
