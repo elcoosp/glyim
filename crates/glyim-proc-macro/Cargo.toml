@@ -11,6 +11,7 @@ edition = "2024"
 description = "Procedural macro bridge: C-compatible TokenStream ABI, in-process registry, and dlopen-based cdylib loader (Phase 9.2 MVP)"
 
 [dependencies]
+rustc-hash = { workspace = true }
 glyim-syntax = { workspace = true }
 libloading = { workspace = true }
 # Inherit the workspace lint set (missing_docs + clippy::pedantic baseline).
