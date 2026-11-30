@@ -70,7 +70,7 @@ fn mir_const_unit() {
 fn mir_const_error() {
     let c = MirConst {
         kind: MirConstKind::Error,
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         span: Span::DUMMY,
     };
     assert!(matches!(c.kind, MirConstKind::Error));
