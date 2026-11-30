@@ -76,7 +76,7 @@ fn const_unit_kind() {
 fn const_error_kind() {
     let c = Const {
         kind: ConstKind::Error,
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
     };
     assert!(matches!(c.kind, ConstKind::Error));
 }
