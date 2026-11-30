@@ -1,0 +1,15 @@
+; passes: cfg_simplify
+; A single-predecessor empty middle block collapses into its successor.
+fn 0.0 -> i32 {
+args 0
+local _0 not i32
+bb0 {
+    _0 := use const uint 1 i32
+    goto bb1
+}
+bb1 {
+    ret
+}
+}
+; CHECK: bb0 {
+; CHECK: ret
