@@ -276,7 +276,7 @@ impl TestCompiler for PipelineCompiler {
         let mut db = Database::new(config);
         // §3.5.30 framework: forward `-A/-W/-D <lint>`.
         {
-            let mut lint_map = glyim_core::lint::LintMap::new();
+            let mut lint_map = glyim_core::lint::LintMap::default();
             glyim_core::lint::apply_named(
                 &mut lint_map,
                 &lint_allow,
