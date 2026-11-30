@@ -816,7 +816,7 @@ pub(crate) fn run_with_args(args: CliArgs) -> Result<i32, Vec<glyim_diag::GlyimD
     let mut db = Database::new(config);
     // §3.5.30 framework: translate `-A/-W/-D <lint>`.
     {
-        let mut lint_map = glyim_core::lint::LintMap::new();
+        let mut lint_map = glyim_core::lint::LintMap::default();
         glyim_core::lint::apply_named(
             &mut lint_map,
             &args.allow,
