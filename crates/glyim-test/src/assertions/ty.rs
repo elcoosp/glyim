@@ -30,7 +30,7 @@ impl<'a, L: TypeLookup> TyAssert<'a, L> {
     /// `is_error`.
     #[must_use]
     pub fn is_error(self) -> Self {
-        if !matches!(self.kind, TyKind::Error) {
+        if !matches!(self.kind, TyKind::Error(_) | TyKind::Unknown) {
             self.fail("error type");
         }
         self
@@ -38,7 +38,7 @@ impl<'a, L: TypeLookup> TyAssert<'a, L> {
     /// `is_not_error`.
     #[must_use]
     pub fn is_not_error(self) -> Self {
-        if matches!(self.kind, TyKind::Error) {
+        if matches!(self.kind, TyKind::Error(_) | TyKind::Unknown) {
             panic!("expected non-error");
         }
         self
@@ -189,7 +189,7 @@ impl<'a, L: TypeLookup> TyCheck<'a, L> {
     /// `is_error`.
     #[must_use]
     pub fn is_error(mut self) -> Self {
-        if !matches!(self.kind, TyKind::Error) {
+        if !matches!(self.kind, TyKind::Error(_) | TyKind::Unknown) {
             self.push_failure("error type");
         }
         self
@@ -197,7 +197,7 @@ impl<'a, L: TypeLookup> TyCheck<'a, L> {
     /// `is_not_error`.
     #[must_use]
     pub fn is_not_error(mut self) -> Self {
-        if matches!(self.kind, TyKind::Error) {
+        if matches!(self.kind, TyKind::Error(_) | TyKind::Unknown) {
             self.push_failure("non-error");
         }
         self
