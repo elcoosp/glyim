@@ -112,11 +112,11 @@ impl LayoutProvider for GlyimLayoutProvider {
     fn variant_type(&self, enum_ty: Ty, variant_idx: VariantIdx) -> Ty {
         use glyim_type::TyKind;
         let Some(ctx) = self.ctx() else {
-            return Ty::ERROR;
+            return Ty::UNKNOWN;
         };
         match ctx.ty_kind(enum_ty) {
             TyKind::Adt(adt_id, _substs) => ctx.variant_type(*adt_id, variant_idx.to_raw()),
-            _ => Ty::ERROR,
+            _ => Ty::UNKNOWN,
         }
     }
 
@@ -232,7 +232,7 @@ impl BytecodeBackend {
 
     /// Map a cast's target type onto the VM's [`glyim_bytecode_vm::CastTarget`]
     /// primitive code — the second `OP_CAST` operand byte. Non-primitive or
-    /// unresolvable targets (no published `TyCtx`, `Ty::ERROR`) map to
+    /// unresolvable targets (no published `TyCtx`, `Ty::UNKNOWN`) map to
     /// [`glyim_bytecode_vm::CastTarget::Unknown`], over which the VM's casts
     /// are the identity (the interpreter's own value-level fallback).
     fn cast_target_of(&self, ty: Ty) -> glyim_bytecode_vm::CastTarget {
@@ -306,10 +306,10 @@ impl BytecodeBackend {
                         match ctx.ty_kind(current_ty) {
                             glyim_type::TyKind::Ref(_, inner, _)
                             | glyim_type::TyKind::RawPtr(inner, _) => *inner,
-                            _ => Ty::ERROR,
+                            _ => Ty::UNKNOWN,
                         }
                     } else {
-                        Ty::ERROR
+                        Ty::UNKNOWN
                     };
                 }
                 ProjectionElem::Field(idx) => {
@@ -380,10 +380,10 @@ impl BytecodeBackend {
                         match ctx.ty_kind(current_ty) {
                             glyim_type::TyKind::Array(elem, _)
                             | glyim_type::TyKind::Slice(elem) => *elem,
-                            _ => Ty::ERROR,
+                            _ => Ty::UNKNOWN,
                         }
                     } else {
-                        Ty::ERROR
+                        Ty::UNKNOWN
                     };
                 }
                 ProjectionElem::Downcast(_) => {
@@ -446,10 +446,10 @@ impl BytecodeBackend {
                                 current_ty = if let Some(ctx) = self.resolve_ty_ctx() {
                                     match ctx.ty_kind(current_ty) {
                                         TyKind::Slice(elem) => *elem,
-                                        _ => Ty::ERROR,
+                                        _ => Ty::UNKNOWN,
                                     }
                                 } else {
-                                    Ty::ERROR
+                                    Ty::UNKNOWN
                                 };
                                 continue;
                             }
@@ -463,7 +463,7 @@ impl BytecodeBackend {
                     bc.push(OP_LOAD_CONST);
                     bc.extend_from_slice(&(byte_offset as i64).to_le_bytes());
                     bc.push(OP_ADD);
-                    current_ty = Ty::ERROR;
+                    current_ty = Ty::UNKNOWN;
                 }
                 ProjectionElem::Subslice {
                     from,
