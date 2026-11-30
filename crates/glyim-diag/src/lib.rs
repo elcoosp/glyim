@@ -647,6 +647,33 @@ pub fn emit_diag(
     guaranteed
 }
 
+/// Record an *error-severity* diagnostic and mint its token — the
+/// infallible face for call sites whose diagnostic severity is known at
+/// the source (`GlyimDiagnostic::type_error` and friends).
+///
+/// [`emit_diag`] encodes "severity unknown at the call site" as
+/// `Option`; this face exists because the CT-2 (M3.4) emit-and-carry
+/// migration produced two dozen `emit_diag(..).expect(..)` call sites
+/// whose `None` arm is unreachable by construction — each one a compiler
+/// panic on its own invariant, exactly the class CT-8 (M3.5) ratchets to
+/// zero. Here the token is minted **after** the diagnostic is recorded,
+/// so "a token exists ⇒ a diagnostic was recorded" stays airtight; the
+/// stronger "a token exists ⇒ the diagnostic was error-severity" is
+/// pinned by the `debug_assert` at this one audited face (release builds
+/// trust the call-site contract, test builds catch misuse).
+pub fn emit_error_diag(
+    diagnostics: &mut Vec<GlyimDiagnostic>,
+    diag: GlyimDiagnostic,
+) -> ErrorGuaranteed {
+    debug_assert!(
+        diag.is_error(),
+        "emit_error_diag requires an error-severity diagnostic; use emit_diag"
+    );
+    let guaranteed = ErrorGuaranteed::new();
+    diagnostics.push(diag);
+    guaranteed
+}
+
 /// `DiagSink`.
 pub struct DiagSink {
     diagnostics: Vec<GlyimDiagnostic>,
