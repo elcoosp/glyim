@@ -182,7 +182,7 @@ fn test_cross_block_reservation_extends() {
         source_info: dummy_source_info(),
     });
     let local_ref = body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: dummy_source_info(),
     });
@@ -245,7 +245,7 @@ fn test_cross_block_reservation_ends_on_activation() {
         source_info: dummy_source_info(),
     });
     let local_ref = body.locals.push(LocalDecl {
-        ty: Ty::ERROR,
+        ty: Ty::UNKNOWN,
         mutability: Mutability::Not,
         source_info: dummy_source_info(),
     });
@@ -334,7 +334,7 @@ fn test_move_analysis_adt_field_count() {
     let mut ctx = TestCtx::new(frozen_ctx);
     let mut body = empty_body();
     let local_data = add_local_to_both(&mut ctx, &mut body, ty, "data");
-    let local_ref = add_local_to_both(&mut ctx, &mut body, Ty::ERROR, "ref");
+    let local_ref = add_local_to_both(&mut ctx, &mut body, Ty::UNKNOWN, "ref");
 
     let block0 = BasicBlockData {
         statements: vec![
