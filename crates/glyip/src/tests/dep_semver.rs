@@ -4,7 +4,7 @@
 //! requirements, plus the historical unparseable-req → latest fallback.
 
 use crate::dep::{CrateIndex, IndexEntry};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 fn index_with(name: &str, _unused: &[&str]) -> CrateIndex {
     let versions: Vec<String> = [
@@ -16,10 +16,10 @@ fn index_with(name: &str, _unused: &[&str]) -> CrateIndex {
     .collect();
     let mut index = CrateIndex::new();
     index.insert(IndexEntry {
-        dependencies: HashMap::new(),
+        dependencies: FxHashMap::default(),
         name: name.to_string(),
         versions,
-        checksums: HashMap::new(),
+        checksums: FxHashMap::default(),
     });
     index
 }
