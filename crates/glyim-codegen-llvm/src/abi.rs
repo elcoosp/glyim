@@ -222,177 +222,19 @@ impl FullLayoutComputer<'_> {
                     is_unsized: false,
                 })
             }
-            TyKind::Adt(adt_id, substs) => {
-                let substs = self.ctx.substitution_args(*substs);
-                if let Some(adt_def) = self.ctx.adt_def(*adt_id) {
-                    if adt_def.variants.len() > 1 {
-                        let mut variant_layouts = Vec::with_capacity(adt_def.variants.len());
-                        for variant in &adt_def.variants {
-                            let mut field_layouts = Vec::with_capacity(variant.fields.len());
-                            for field in variant.fields.iter() {
-                                field_layouts
-                                    .push(self.layout_of(self.subst_params(field.ty, substs))?);
-                            }
-                            let mut size = Size::ZERO;
-                            let mut align = Align::ONE;
-                            let mut offsets = glyim_core::arena::IndexVec::new();
-                            let mut cursor = glyim_layout::Offset::ZERO;
-                            for layout in &field_layouts {
-                                let offset = cursor
-                                    .checked_align_to(layout.align)
-                                    .ok_or(LayoutError::SizeOverflow(ty))?;
-                                offsets.push(offset.to_size());
-                                size = offset
-                                    .checked_add(layout.size)
-                                    .ok_or(LayoutError::SizeOverflow(ty))?
-                                    .to_size();
-                                cursor = offset
-                                    .checked_add(layout.size)
-                                    .ok_or(LayoutError::SizeOverflow(ty))?;
-                                align = align.max(layout.align);
-                            }
-                            size = size
-                                .checked_align_to(align)
-                                .ok_or(LayoutError::SizeOverflow(ty))?;
-                            variant_layouts.push(Layout {
-                                size,
-                                align,
-                                fields: FieldsShape::Arbitrary { offsets },
-                                variants: VariantsShape::Single { index: 0 },
-                                is_unsized: false,
-                            });
-                        }
-
-                        let max_size = variant_layouts
-                            .iter()
-                            .map(|l| l.size)
-                            .max()
-                            .unwrap_or(Size::ZERO);
-                        let max_align_raw = variant_layouts
-                            .iter()
-                            .map(|l| l.align.as_u64())
-                            .max()
-                            .unwrap_or(1);
-                        let max_align = Align::from_bytes(max_align_raw)
-                            .ok_or(LayoutError::SizeOverflow(ty))?;
-
-                        let n_variants = adt_def.variants.len() as u64;
-                        let tag_bits = if n_variants <= 1 {
-                            1
-                        } else {
-                            64 - (n_variants - 1).leading_zeros()
-                        };
-                        let tag_size_bytes = u64::from(tag_bits.div_ceil(8));
-                        let tag_size = Size::bytes(tag_size_bytes);
-                        let tag_align = Align::from_bytes(tag_size_bytes)
-                            .ok_or(LayoutError::SizeOverflow(ty))?;
-
-                        let tag_ty = if n_variants <= 256 {
-                            glyim_type::Ty::U8
-                        } else if n_variants <= 65536 {
-                            glyim_type::Ty::U16
-                        } else {
-                            glyim_type::Ty::U32
-                        };
-
-                        let data_start = tag_size
-                            .checked_align_to(tag_align)
-                            .ok_or(LayoutError::SizeOverflow(ty))?
-                            .checked_align_to(max_align)
-                            .ok_or(LayoutError::SizeOverflow(ty))?;
-                        let mut untagged_offsets: glyim_core::arena::IndexVec<
-                            glyim_type::ty::FieldIdx,
-                            glyim_layout::Size,
-                        > = glyim_core::arena::IndexVec::new();
-                        if let Some(layout) = variant_layouts.first() {
-                            if let FieldsShape::Arbitrary { offsets } = &layout.fields {
-                                for offset in offsets.iter() {
-                                    untagged_offsets.push(
-                                        offset
-                                            .checked_add(data_start)
-                                            .ok_or(LayoutError::SizeOverflow(ty))?,
-                                    );
-                                }
-                            }
-                        }
-
-                        let total_size = max_size
-                            .checked_add(data_start)
-                            .ok_or(LayoutError::SizeOverflow(ty))?
-                            .checked_align_to(max_align)
-                            .ok_or(LayoutError::SizeOverflow(ty))?;
-
-                        let variants_shape = VariantsShape::Multiple {
-                            tag: tag_ty,
-                            tag_field: 0,
-                            tag_encoding: glyim_layout::TagEncoding::Direct,
-                            tag_size,
-                            tag_align,
-                            variants: variant_layouts,
-                        };
-
-                        // `offsets` must place the discriminant tag at byte 0
-                        // (matching `direct_tag_encoding` in glyim-layout, which
-                        // `build_layout_aggregate` uses for the WRITE path) and
-                        // the variant data immediately after it. Omitting the
-                        // tag byte here made `block_on` read the discriminant at
-                        // `data_start` instead of 0 -- a silent miscompile
-                        // (e.g. `match f.poll() { Ready(v) => v }` reads the
-                        // wrong byte and hangs).
-                        let mut field_offsets = glyim_core::arena::IndexVec::new();
-                        field_offsets.push(Size::ZERO);
-                        for o in untagged_offsets.iter() {
-                            field_offsets.push(*o);
-                        }
-
-                        return Ok(Layout {
-                            size: total_size,
-                            align: max_align,
-                            fields: FieldsShape::Arbitrary {
-                                offsets: field_offsets,
-                            },
-                            variants: variants_shape,
-                            is_unsized: false,
-                        });
-                    } else if let Some(variant) = adt_def.variants.first() {
-                        let mut field_layouts = Vec::with_capacity(variant.fields.len());
-                        for field in variant.fields.iter() {
-                            field_layouts
-                                .push(self.layout_of(self.subst_params(field.ty, substs))?);
-                        }
-                        if field_layouts.is_empty() {
-                            return Ok(Layout::unit());
-                        }
-                        let mut size = Size::ZERO;
-                        let mut align = Align::ONE;
-                        let mut offsets = glyim_core::arena::IndexVec::new();
-                        let mut cursor = glyim_layout::Offset::ZERO;
-                        for layout in &field_layouts {
-                            let offset = cursor
-                                .checked_align_to(layout.align)
-                                .ok_or(LayoutError::SizeOverflow(ty))?;
-                            offsets.push(offset.to_size());
-                            size = offset
-                                .checked_add(layout.size)
-                                .ok_or(LayoutError::SizeOverflow(ty))?
-                                .to_size();
-                            cursor = offset
-                                .checked_add(layout.size)
-                                .ok_or(LayoutError::SizeOverflow(ty))?;
-                            align = align.max(layout.align);
-                        }
-                        size = size
-                            .checked_align_to(align)
-                            .ok_or(LayoutError::SizeOverflow(ty))?;
-                        return Ok(Layout {
-                            size,
-                            align,
-                            fields: FieldsShape::Arbitrary { offsets },
-                            variants: VariantsShape::Single { index: 0 },
-                            is_unsized: false,
-                        });
-                    }
-                }
+            TyKind::Adt(..) => {
+                // Plan CO-9a / M4.9: the backend consumes the *canonical*
+                // glyim-layout encoding — niche-capable enums, unions laid
+                // out from `AdtDef.fields` — instead of a private duplicate.
+                // The duplicate silently disagreed with the canonical face
+                // the interpreter and the bytecode backend share: niche
+                // enums were direct-tagged to 16 bytes here where the
+                // canonical face niches them to 8, and every union collapsed
+                // to `Layout::unit()` because the single-variant walk reads
+                // `variants[0].fields`, which is empty for unions (their
+                // members live in `AdtDef.fields`). One layout source of
+                // truth; the memoization wrapper and the FnAbi classifier
+                // remain the reason this type exists.
                 self.simple.layout_of(ty)
             }
             TyKind::Projection(proj) => {
@@ -416,64 +258,6 @@ impl FullLayoutComputer<'_> {
                 self.simple.layout_of(ty)
             }
             _ => self.simple.layout_of(ty),
-        }
-    }
-}
-
-/// Recursively substitute generic `Param(i)` with `substs[i]` so that a
-/// monomorphized ADT whose field/variant types still reference the generic
-/// params (e.g. `Poll<T>`'s `Ready(T)` variant) lays out correctly instead of
-/// `ICEing` on a bare `Param`. Shared with `SimpleLayoutComputer::subst_params`.
-impl FullLayoutComputer<'_> {
-    fn subst_params(&self, ty: Ty, substs: &[glyim_type::GenericArg]) -> Ty {
-        if substs.is_empty() {
-            return ty;
-        }
-        match self.ctx.ty_kind(ty) {
-            TyKind::Param(p) => match substs.get(p.index as usize) {
-                Some(glyim_type::GenericArg::Ty(t)) => *t,
-                _ => ty,
-            },
-            TyKind::Ref(region, inner, mutbl) => {
-                let new_inner = self.subst_params(*inner, substs);
-                self.ctx
-                    .mk_ty(TyKind::Ref(region.clone(), new_inner, *mutbl))
-            }
-            TyKind::RawPtr(inner, mutbl) => {
-                let new_inner = self.subst_params(*inner, substs);
-                self.ctx.mk_ty(TyKind::RawPtr(new_inner, *mutbl))
-            }
-            TyKind::Adt(adt_id, s) => {
-                let new_args: Vec<glyim_type::GenericArg> = self
-                    .ctx
-                    .substitution_args(*s)
-                    .iter()
-                    .map(|a| match a {
-                        glyim_type::GenericArg::Ty(t) => {
-                            glyim_type::GenericArg::Ty(self.subst_params(*t, substs))
-                        }
-                        other => other.clone(),
-                    })
-                    .collect();
-                let new_s = self.ctx.intern_substitution(new_args);
-                self.ctx.mk_ty(TyKind::Adt(*adt_id, new_s))
-            }
-            TyKind::Tuple(s) => {
-                let new_args: Vec<glyim_type::GenericArg> = self
-                    .ctx
-                    .substitution_args(*s)
-                    .iter()
-                    .map(|a| match a {
-                        glyim_type::GenericArg::Ty(t) => {
-                            glyim_type::GenericArg::Ty(self.subst_params(*t, substs))
-                        }
-                        other => other.clone(),
-                    })
-                    .collect();
-                let new_s = self.ctx.intern_substitution(new_args);
-                self.ctx.mk_ty(TyKind::Tuple(new_s))
-            }
-            _ => ty,
         }
     }
 }
