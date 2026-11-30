@@ -51,8 +51,11 @@ pub struct MonoItemData {
     pub item: MonoItem,
     /// `Struct`.
     pub body: Arc<glyim_mir::Body>,
-    /// `Struct`.
-    pub symbol: String,
+    /// The linker symbol this item is emitted under: a
+    /// `glyim_type::Symbol` minted by the single mangler (plan M5.3),
+    /// derived from the *same* `(FnDefId, Substitution)` pair (or family
+    /// identity) that produced the item.
+    pub symbol: Symbol,
     /// `Struct`.
     pub source_module: u32,
 }
@@ -215,17 +218,22 @@ impl<'a> MonoCtx<'a> {
             self.devirtualize(&mut body);
 
             self.scan_body_for_refs(&body);
-            // Mangle the symbol from the *same* `(FnDefId, Substitution)`
-            // pair that produced this MonoItem. That pair uniquely
-            // identifies an instantiation, so the definition and every
-            // call site that constructed the same `MirConstKind::Fn(def,
-            // substs)` resolve to the same symbol — while two distinct
-            // instantiations of the same generic fn (e.g. `Option<i32>::
-            // unwrap` vs `Option<Option<i32>>::unwrap`) get distinct
-            // symbols and no longer collide on the plain `__glyim_fn_<id>`.
+            // Mangle the symbol from the *same* identity that produced this
+            // MonoItem. For functions that is the `(FnDefId, Substitution)`
+            // pair: it uniquely identifies an instantiation, so the
+            // definition and every call site that constructed the same
+            // `MirConstKind::Fn(def, substs)` resolve to the same symbol —
+            // while two distinct instantiations of the same generic fn
+            // (e.g. `Option<i32>::unwrap` vs `Option<Option<i32>>::unwrap`)
+            // get distinct symbols and no longer collide on the plain
+            // `__glyim_fn_<id>`. The other families mint through their own
+            // typed spellings (plan M5.3: one mangler, no
+            // `format!("{item:?}")` Debug fallback).
             let symbol = match &item {
-                MonoItem::Fn { def_id, substs } => mangle_fn_symbol(def_id.to_raw(), *substs),
-                _ => format!("{item:?}"),
+                MonoItem::Fn { def_id, substs } => Symbol::fn_symbol(*def_id, *substs),
+                MonoItem::Const { def_id, substs } => Symbol::const_item(*def_id, *substs),
+                MonoItem::Static { def_id } => Symbol::static_item(*def_id),
+                MonoItem::DropGlue { ty } => Symbol::drop_glue(*ty),
             };
             let id = self.items.push(MonoItemData {
                 item: item.clone(),
