@@ -69,7 +69,7 @@ fn fn_def_with_infer_propagates_flags() {
 #[test]
 fn closure_with_error_propagates_flags() {
     let (frozen, ty) = with_fresh_ty_ctx(|c| {
-        let substs = c.intern_substitution(vec![GenericArg::Ty(Ty::ERROR)]);
+        let substs = c.intern_substitution(vec![GenericArg::Ty(Ty::UNKNOWN)]);
         c.mk_ty(TyKind::Closure(ClosureId::from_usize(1), substs))
     });
     assert!(frozen.ty_flags(ty).contains(TypeFlags::HAS_ERROR));
@@ -127,7 +127,7 @@ fn array_with_infer_elem_propagates_flags() {
 
 #[test]
 fn slice_with_error_propagates_flags() {
-    let (frozen, ty) = with_fresh_ty_ctx(|c| c.mk_ty(TyKind::Slice(Ty::ERROR)));
+    let (frozen, ty) = with_fresh_ty_ctx(|c| c.mk_ty(TyKind::Slice(Ty::UNKNOWN)));
     assert!(frozen.ty_flags(ty).contains(TypeFlags::HAS_ERROR));
 }
 
@@ -203,7 +203,7 @@ fn region_vid_sequential() {
 #[test]
 fn sentinel_indices_are_stable() {
     // These must be stable across all compilations
-    assert_eq!(Ty::ERROR.to_raw(), 0);
+    assert_eq!(Ty::UNKNOWN.to_raw(), 0);
     assert_eq!(Ty::NEVER.to_raw(), 1);
     assert_eq!(Ty::UNIT.to_raw(), 2);
     assert_eq!(Ty::BOOL.to_raw(), 3);
