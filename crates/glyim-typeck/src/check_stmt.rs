@@ -253,7 +253,9 @@ impl FnCtxt<'_> {
                                 &self.param_map,
                                 span,
                             );
-                            if !self.ctx.is_unresolved(annotation) && !self.ctx.is_unresolved(value_ty) {
+                            if !self.ctx.is_unresolved(annotation)
+                                && !self.ctx.is_unresolved(value_ty)
+                            {
                                 self.unify(value_ty, annotation, span);
                             }
                             annotation
@@ -355,7 +357,8 @@ impl FnCtxt<'_> {
                             &self.param_map,
                             span,
                         );
-                        if !self.ctx.is_unresolved(annotation) && !self.ctx.is_unresolved(value_ty) {
+                        if !self.ctx.is_unresolved(annotation) && !self.ctx.is_unresolved(value_ty)
+                        {
                             self.unify(value_ty, annotation, span);
                         }
                         annotation
