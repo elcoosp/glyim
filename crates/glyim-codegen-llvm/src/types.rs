@@ -179,7 +179,7 @@ pub(crate) fn llvm_type_for_ty<'ctx>(
                 // Apply the ADT's substitution to each field type (generic
                 // structs). `subst_ty` handles Param/Tuple/Adt/Ref/RawPtr.
                 let mut local_ctx = glyim_type::TyCtxMut::from_ty_ctx(ctx);
-                let subst_map: std::collections::HashMap<u32, glyim_type::GenericArg> = ctx
+                let subst_map: rustc_hash::FxHashMap<u32, glyim_type::GenericArg> = ctx
                     .substitution_args(*subst)
                     .iter()
                     .enumerate()
