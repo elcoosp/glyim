@@ -6,13 +6,13 @@
 
 use glyim_span::{FileId, MAX_SOURCE_LEN};
 use parking_lot::RwLock;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 struct VfsInner {
     files: Vec<VfsFile>,
-    path_to_id: HashMap<PathBuf, FileId>,
+    path_to_id: FxHashMap<PathBuf, FileId>,
     next_id: u32,
 }
 
@@ -101,7 +101,7 @@ impl Vfs {
         Self {
             inner: RwLock::new(VfsInner {
                 files: Vec::new(),
-                path_to_id: HashMap::new(),
+                path_to_id: FxHashMap::default(),
                 next_id: 0,
             }),
         }
