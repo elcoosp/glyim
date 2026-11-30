@@ -13,7 +13,7 @@ use glyim_core::interner::{Interner, Name};
 use glyim_diag::GlyimDiagnostic;
 use glyim_span::{ByteIdx, FileId, Span, SyntaxContext};
 use glyim_syntax::{SyntaxKind, SyntaxNode};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use crate::{Body, BodyId, CrateHir, Item, ItemId};
 
@@ -179,7 +179,7 @@ fn lower_extern_imports(
     bodies: &mut IndexVec<BodyId, Body>,
     body_owners: &mut IndexVec<BodyId, LocalDefId>,
     diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &HashMap<Name, Vec<Name>>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
     items: &mut IndexVec<ItemId, Item>,
 ) {
     for child in node.children() {
@@ -273,7 +273,7 @@ pub(crate) fn lower_crate_raw(
     let mut item_id_counter = 0usize;
 
     // First pass: collect all struct definitions for field ordering
-    let mut struct_field_map = std::collections::HashMap::new();
+    let mut struct_field_map = rustc_hash::FxHashMap::default();
     for child in root.children() {
         if child.kind() == SyntaxKind::StructDef
             && let Some((name, fields)) = lower_item::collect_struct_fields(&child, interner)
