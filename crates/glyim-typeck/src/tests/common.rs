@@ -58,7 +58,7 @@ pub fn check_function_body(
         def_map,
         current_module: glyim_def_map::ModuleId::from_usize(0),
         capture_log: Vec::new(),
-        body_owner_map: &std::collections::HashMap::default(),
+        body_owner_map: &rustc_hash::FxHashMap::default(),
         param_map: FxHashMap::default(),
         pending_closure_expectation: None,
         in_callee_position: false,
@@ -100,7 +100,7 @@ pub fn make_single_body_hir(
     };
     expr_vec.push(block_expr);
     let body = Body {
-        unsafe_blocks: std::collections::HashSet::new(),
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
         owner: LocalDefId::from_usize(0),
         exprs: expr_vec,
         pats: IndexVec::new(),
@@ -161,9 +161,9 @@ pub fn empty_def_map() -> glyim_def_map::CrateDefMap {
         modules,
         krate: CrateId::from_usize(0),
         interner,
-        variant_map: std::collections::HashMap::new(),
+        variant_map: rustc_hash::FxHashMap::default(),
         max_local_def_id: 0,
-        def_to_module: std::collections::HashMap::new(),
+        def_to_module: rustc_hash::FxHashMap::default(),
     }
 }
 
