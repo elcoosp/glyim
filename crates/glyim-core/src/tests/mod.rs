@@ -1,4 +1,5 @@
 mod alignment;
+mod chaos;
 mod def_id;
 mod define_idx_macro;
 mod foundations_proptests;
