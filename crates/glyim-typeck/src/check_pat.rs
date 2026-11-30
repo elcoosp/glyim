@@ -745,10 +745,13 @@ impl FnCtxt<'_> {
                     TyKind::Array(ety, _) | TyKind::Slice(ety) => *ety,
                     _ => {
                         // CT-2 M3.4: emit + carry the minted token.
-                        let token = emit_error_diag(&mut self.diagnostics, GlyimDiagnostic::type_error(
+                        let token = emit_error_diag(
+                            &mut self.diagnostics,
+                            GlyimDiagnostic::type_error(
                                 span,
                                 "slice pattern requires array or slice type",
-                            ),);
+                            ),
+                        );
                         self.error_ty_from(token)
                     }
                 };
