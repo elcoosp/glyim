@@ -97,7 +97,8 @@ impl Expr {
     pub fn err(span: Span) -> Self {
         Self {
             kind: ExprKind::Err,
-            ty: Ty::ERROR,
+            // CT-2 M3.4: marker node, no diagnostic minted here.
+            ty: Ty::UNKNOWN,
             span,
         }
     }
@@ -429,7 +430,8 @@ impl Pattern {
     pub fn err(span: Span) -> Self {
         Self {
             kind: PatternKind::Error,
-            ty: Ty::ERROR,
+            // CT-2 M3.4: marker node, no diagnostic minted here.
+            ty: Ty::UNKNOWN,
             span,
         }
     }
