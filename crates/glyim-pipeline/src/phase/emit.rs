@@ -49,11 +49,13 @@ use std::sync::Arc;
 /// Output of [`EmitPhase`]: the emit-ready body maps.
 pub struct EmitOutput {
     /// Monomorphized + optimized + raw-generic-filtered MIR bodies, each
-    /// paired with its mangled symbol, ready for codegen.
-    pub all_bodies: Vec<(String, Arc<Body>)>,
+    /// paired with its mangler-minted [`glyim_type::Symbol`], ready for
+    /// codegen (plan M5.3: `CodegenItem` inputs, no hand-formatted
+    /// strings).
+    pub all_bodies: Vec<(glyim_type::Symbol, Arc<Body>)>,
     /// The same bodies as `all_bodies`, but **before** `glyim_opt::optimize`
     /// (`--emit=mir` reads this so the dump shows lowering artifacts).
-    pub pre_opt_bodies: Vec<(String, Arc<Body>)>,
+    pub pre_opt_bodies: Vec<(glyim_type::Symbol, Arc<Body>)>,
 }
 
 /// The post-mono emit-prep tail. Extracted verbatim from
@@ -142,7 +144,7 @@ impl CompilerPhase for EmitPhase<'_> {
         // `MonoCtx::collect`), so the CGU path just reads it; the empty-CGU
         // fallback (no mono roots) uses the legacy plain form since those
         // bodies were never substituted.
-        let mut all_bodies: Vec<(String, Arc<Body>)> = if cgus.is_empty() {
+        let mut all_bodies: Vec<(glyim_type::Symbol, Arc<Body>)> = if cgus.is_empty() {
             // P2-A4: library crate (no entry points). The primary mono pass
             // above ran with an empty root set, so `mono_items` is empty and
             // `cgus` is empty. Emitting pre-substitution bodies under plain
@@ -162,7 +164,7 @@ impl CompilerPhase for EmitPhase<'_> {
             // (`compile_file_to_mir` etc.) are unaffected — monomorphizing
             // the full stdlib surface is not legal for those
             // (`stdlib_full_probe` regression, KNOWN_GAPS §3.5.20).
-            let synthesized: Option<Vec<(String, Arc<Body>)>> = if self.emit_object {
+            let synthesized: Option<Vec<(glyim_type::Symbol, Arc<Body>)>> = if self.emit_object {
                 let _guard = ctx.recorder.enter(Phase::Mono);
                 let ty_ctx_guard = ty_ctx_after_analysis(ctx.db, "monomorphization")?;
                 let ty_ctx_ref = ty_ctx_guard.as_ref();
@@ -208,7 +210,13 @@ impl CompilerPhase for EmitPhase<'_> {
                     .values()
                     .cloned()
                     .map(|body| {
-                        let sym = format!("__glyim_fn_{}", body.owner.local_id.to_raw());
+                        // The legacy plain form: an empty substitution
+                        // mangles to exactly `__glyim_fn_<owner>` (see
+                        // `glyim_type::Symbol::fn_symbol`).
+                        let sym = glyim_type::Symbol::fn_symbol(
+                            FnDefId::from_usize(body.owner.local_id.to_raw() as usize),
+                            Substitution::empty(),
+                        );
                         (sym, body)
                     })
                     .collect(),
@@ -241,7 +249,7 @@ impl CompilerPhase for EmitPhase<'_> {
         {
             let ty_ctx_guard = ty_ctx_after_analysis(ctx.db, "raw-generic filtering")?;
             let ty_ctx_ref = ty_ctx_guard.as_ref();
-            let mut kept: Vec<(String, Arc<Body>)> = Vec::new();
+            let mut kept: Vec<(glyim_type::Symbol, Arc<Body>)> = Vec::new();
             for (sym, body) in std::mem::take(&mut all_bodies) {
                 if crate::body_is_raw_generic(&body, ty_ctx_ref) {
                     dropped += 1;
@@ -259,7 +267,7 @@ impl CompilerPhase for EmitPhase<'_> {
         // the mono/opt body (generic fns have no pre-opt non-generic
         // template in `pre_opt_bodies_map`, so fall back to the codegen
         // version — still useful and consistent with codegen).
-        let pre_opt_bodies: Vec<(String, Arc<Body>)> = all_bodies
+        let pre_opt_bodies: Vec<(glyim_type::Symbol, Arc<Body>)> = all_bodies
             .iter()
             .map(|(sym, b)| {
                 let pre = self
