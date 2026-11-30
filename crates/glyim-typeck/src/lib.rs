@@ -2432,7 +2432,7 @@ fn process_where_clauses(
             &param_map,
             wc.span,
         );
-        if ty == Ty::ERROR {
+        if ctx.is_unresolved(ty) {
             continue;
         }
 
