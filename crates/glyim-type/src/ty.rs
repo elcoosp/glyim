@@ -4,6 +4,10 @@ use crate::fn_sig::FnSig;
 use crate::predicate::Predicate;
 use crate::region::Region;
 use crate::substitution::Substitution;
+// Plan §6 M3.4 / §5.2 CT-2: `TyKind::Error` carries the unforgeable
+// proof token minted by `glyim-diag`'s diagnostic emitters (M3.3(a)).
+// glyim-diag does not depend on glyim-type, so the edge stays acyclic.
+use glyim_diag::ErrorGuaranteed;
 use glyim_core::def_id::*;
 use glyim_core::interner::Name;
 use glyim_core::primitives::*;
@@ -44,8 +48,14 @@ impl Ty {
         self.raw as usize
     }
 
-    /// `ERROR`.
-    pub const ERROR: Ty = Ty::from_usize(0);
+    /// `UNKNOWN`.
+    ///
+    /// Plan §6 M3.4 / §5.2 CT-2: the old `Ty::UNKNOWN` sentinel doubled as
+    /// "an error was reported" and "no type known". The error half now
+    /// requires a minted [`glyim_diag::ErrorGuaranteed`] (see
+    /// `TyKind::Error`), so the reserved slot 0 keeps only the fill
+    /// meaning under its honest name.
+    pub const UNKNOWN: Ty = Ty::from_usize(0);
     /// `NEVER`.
     pub const NEVER: Ty = Ty::from_usize(1);
     /// `UNIT`.
@@ -160,8 +170,27 @@ pub enum TyKind {
     Param(ParamTy),
     /// `Bound`.
     Bound(u32, BoundTy),
-    /// `Variant`.
-    Error,
+    /// `Unknown`.
+    ///
+    /// Plan §6 M3.4 / §5.2 CT-2: the explicit "no type known here" fill.
+    /// This is the only tokenless error-adjacent form: it asserts
+    /// nothing about diagnostics, so it can never masquerade as "an
+    /// error was reported". Every former `Ty::UNKNOWN` use site that was
+    /// a plain fill (missing fields, absent locals, placeholder
+    /// layouts) carries this kind; use sites that actually report a
+    /// failure must instead mint a token and build `TyKind::Error`.
+    Unknown,
+    /// `Error`.
+    ///
+    /// Plan §6 M3.4 / §5.2 CT-2: the typed error carrier. The
+    /// [`ErrorGuaranteed`] token is minted exclusively by
+    /// `glyim-diag`'s `DiagSink::emit`/`emit_diag` when an
+    /// error-severity diagnostic was reported, so a value of this kind
+    /// is type-level proof that a diagnostic exists upstream. The
+    /// token is extracted again through `TyCtx::error_guar` to re-carry
+    /// the failure through propagation sites, and `MonoTy` (CT-4)
+    /// rejects this kind at the codegen boundary.
+    Error(ErrorGuaranteed),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
