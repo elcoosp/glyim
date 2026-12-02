@@ -9,7 +9,12 @@ publish = false
 # Typed CLI errors (`MetricsCliError`) with `help()` — the same diagnostic
 # seam `glyim-test` uses for evidence/fixture-header failures.
 miette = { workspace = true }
+serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+# M3.6 unsafe policy: `ledger/unsafe-allowlist.toml` is parsed with the
+# same `deny_unknown_fields` discipline as the ledger registries (plan
+# §5.2 CT-8); the allow-list gates the CT-8 ratchet in `tests/`.
+toml = "1.2.1"
 
 [lib]
 name = "glyim_metrics"
@@ -23,6 +28,14 @@ path = "src/main.rs"
 name = "scan_bench"
 harness = false
 path = "benches/scan_bench.rs"
+
+# M3.6 unsafe-allowlist ratchet: measures the cost of
+# `count_unsafe_outside_allowlist` (the witness the CT-8 ratchet test
+# asserts against) so the ratchet's CI runtime stays visible.
+[[bench]]
+name = "unsafe_outside_bench"
+harness = false
+path = "benches/unsafe_outside_bench.rs"
 
 [lints]
 workspace = true
