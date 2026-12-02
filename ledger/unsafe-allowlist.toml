@@ -1,0 +1,64 @@
+# M3.6 unsafe policy — `ledger/unsafe-allowlist.toml` (plan §5.2 CT-8).
+#
+# The single registry of crates permitted to contain `unsafe`. Every
+# other compiler crate compiles under the workspace `forbid(unsafe_code)`
+# default (installed in this milestone); the `tools/glyim-metrics`
+# `ct8_unsafe_allowlist_ratchet` test counts `unsafe` items outside this
+# list and fails CI if any reappear — the witness side of the gate.
+#
+# Constitution (plan §2 C3): prefer types > constructors > validators >
+# lints > tests > docs, in that order. Here the order is enforced in
+# reverse: the `forbid` lint refuses new `unsafe` at the keystroke, this
+# registry names the crates exempt from that lint, and the ratchet test
+# is the witness that the boundary has not drifted. Widening the boundary
+# (adding a crate) requires (a) the rationale below, (b) updating the
+# `ct8_allowlist_registers_only_ffi_boundary_crates` test's expected
+# count in the same PR, and (c) `cargo test -p glyim-metrics` green —
+# gates never weaken (plan C9).
+#
+# Schema: `glyim.unsafe-allowlist/1` (`deny_unknown_fields`); the loader
+# in `tools/glyim-metrics/src/lib.rs` (`UnsafeAllowlist::load`) rejects
+# any unknown key, a missing/empty `crate`, a missing `rationale`, a
+# duplicate entry, or a wrong schema tag at load time.
+
+schema = "glyim.unsafe-allowlist/1"
+
+# The plan's CT-8 target (§5.2): "Target: `glyim-runtime` FFI + a tiny
+# LLVM-FFI shim only". The proc-macro C-ABI host is the third FFI
+# boundary the plan's §5.2 CT-10 names (proc-macro isolation is a
+# separate work item; its `unsafe` is the C-ABI shim, still FFI).
+
+[[allow]]
+crate = "glyim-runtime"
+rationale = """
+The process/FFI boundary: allocator hooks, libc calls (getrusage, fs, io, \
+threads), and stack setup. Raw-pointer casts and C-ABI entry points are \
+the domain language of this crate; the defences are the Miri job and \
+this allow-list, not pointer-cast spelling (per the workspace-lints \
+comment in the root Cargo.toml)."""
+
+[[allow]]
+crate = "glyim-codegen-llvm"
+rationale = """
+The LLVM FFI shim: inkwell/llvm-sys bindings, module/context/context \
+construction, and the pass-manager C API. The `unsafe` is the LLVM \
+C-ABI surface; the type-arena raw pointers were removed in M3.4/PF-7 \
+(the plan's "type-arena raw pointers disappear" target)."""
+
+[[allow]]
+crate = "glyim-proc-macro"
+rationale = """
+The proc-macro C-ABI host: `pm_to_tokens` and the token-stream shim \
+marshal proc-macro token trees across the Rust/C ABI boundary. The \
+`unsafe` is the C-ABI surface; out-of-process isolation (plan CT-10, \
+ADR-007) is a separate work item that will move this behind RPC."""
+
+[[allow]]
+crate = "glyim-bench"
+rationale = """
+The perf-measurement FFI tool: a `GlobalAlloc` impl (the counting \
+allocator that backs `GLYIM_ALLOC_STATS=1`) and `libc::getrusage` for \
+child-process RSS. Both are C-ABI surfaces; this is a tool, not a \
+compiler crate — the plan's CT-8 FFI boundary target names the \
+compiler, and the perf harness is the tool-side FFI the gate must \
+allow for the workspace `forbid(unsafe_code)` default to build."""
