@@ -13,6 +13,8 @@
 
 use std::path::Path;
 
+use serde::Deserialize;
+
 /// A snapshot of the workspace's measurable health properties.
 ///
 /// Every field is a plain count so the JSON baseline is diffable and the
@@ -276,6 +278,17 @@ fn is_test_file(path: &Path) -> bool {
     path.components().any(|c| c.as_os_str() == "tests")
 }
 
+/// Whether `name` is a `.rs` source file, compared case-insensitively so
+/// `FOO.RS` (a stray Windows artifact) is still picked up. The CT-8
+/// ratchet walks the whole tree, so the extension check must be the
+/// `case_sensitive_file_extension_comparisons`-clean form.
+#[must_use]
+fn is_rust_file_name(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("rs"))
+}
+
 /// The IR crates whose public-struct fields the M5.4 ratchet counts.
 fn is_ir_file(path: &Path) -> bool {
     path.components()
@@ -488,6 +501,347 @@ pub fn count_unsafe_items(source: &str) -> usize {
         .iter()
         .map(|kw| count_word(&code, kw))
         .sum()
+}
+
+// ===========================================================================
+// M3.6 — the unsafe-allowlist ratchet (plan §5.2 CT-8, §6 M3.6)
+// ===========================================================================
+//
+// `forbid(unsafe_code)` (the workspace-level lint this milestone installs)
+// refuses new `unsafe` in the compiler at compile time, but a ratchet's
+// job is the *witness* side: this module counts the production `unsafe`
+// items that survive outside the allow-listed FFI boundary crates and
+// fails CI if any reappear. The plan's CT-8 target is "`glyim-runtime`
+// FFI + a tiny LLVM-FFI shim only", so `ledger/unsafe-allowlist.toml`
+// names exactly those crates; every other compiler crate must keep a
+// zero `unsafe` surface. The two layers compose: the lint stops the
+// regression at the keystroke, the ratchet stops it at the merge (a
+// crate that slips an `allow(unsafe_code)` wedge past review still
+// fails the ratchet — the registry, not the lint, owns the boundary).
+
+/// Schema tag pinned for the unsafe-allowlist file shape (mirrors the
+/// `glyim.ledger-*` schema tags the ledger registries use).
+pub const UNSAFE_ALLOWLIST_SCHEMA: &str = "glyim.unsafe-allowlist/1";
+
+/// `ledger/unsafe-allowlist.toml` — the registry of crates permitted to
+/// contain `unsafe` (plan §5.2 CT-8: "`ledger/unsafe-allowlist.toml`:
+/// crate+module"). `deny_unknown_fields` keeps the file honest: a typo'd
+/// key is rejected at load time, never silently ignored into an empty
+/// allow-list that would then fail every crate.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnsafeAllowlist {
+    /// Schema version tag — must equal [`UNSAFE_ALLOWLIST_SCHEMA`].
+    schema: String,
+    /// The allow-listed crates, each with a one-line `rationale` (the
+    /// review artifact the plan's C9 "gates never weaken" demands when
+    /// the FFI boundary widens).
+    #[serde(rename = "allow")]
+    allows: Vec<AllowEntry>,
+}
+
+/// One allow-listed crate entry.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AllowEntry {
+    /// The crate name as it appears in the workspace `members` list
+    /// (e.g. `glyim-runtime`), not the directory path. `crate` is a Rust
+    /// keyword so the TOML key is `crate` and the field is `crate_name`;
+    /// `#[serde(rename = "crate")]` bridges them.
+    #[serde(rename = "crate")]
+    crate_name: String,
+    /// Why this crate's `unsafe` is load-bearing and cannot be removed
+    /// (the FFI boundary it guards). The ratchet does not validate the
+    /// prose; it only requires a non-empty string so an entry without a
+    /// stated reason is rejected at load.
+    rationale: String,
+}
+
+impl UnsafeAllowlist {
+    /// Load and validate `ledger/unsafe-allowlist.toml`. A missing file,
+    /// a malformed TOML, a wrong schema tag, a duplicate crate, or any
+    /// `deny_unknown_fields` violation is a hard error — the ratchet
+    /// refuses to run against an absent or malformed registry rather
+    /// than silently treating the whole workspace as allow-listed.
+    ///
+    /// # Errors
+    ///
+    /// Returns a single-line diagnostic string (the ratchet test wraps
+    /// it in `.expect(...)` with the plan `DoD`, so the failure names the
+    /// remedy: create or fix `ledger/unsafe-allowlist.toml`).
+    pub fn load(path: &Path) -> Result<Self, String> {
+        let raw = std::fs::read_to_string(path)
+            .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        let parsed: Self = toml::from_str(&raw).map_err(|e| {
+            format!(
+                "{} is not valid TOML for the unsafe-allowlist schema: {e}",
+                path.display(),
+            )
+        })?;
+        if parsed.schema != UNSAFE_ALLOWLIST_SCHEMA {
+            return Err(format!(
+                "{} schema tag is `{}` but the ratchet pins `{}` — regenerate the file \
+                 from the schema in `tools/glyim-metrics/src/lib.rs`",
+                path.display(),
+                parsed.schema,
+                UNSAFE_ALLOWLIST_SCHEMA,
+            ));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for entry in &parsed.allows {
+            if entry.crate_name.is_empty() {
+                return Err(format!(
+                    "{}: an `[[allow]]` entry has an empty `crate` — the FFI boundary \
+                     crate must be named",
+                    path.display(),
+                ));
+            }
+            if entry.rationale.trim().is_empty() {
+                return Err(format!(
+                    "{}: `[[allow]]` entry `{}` has no `rationale` — plan C9 requires a \
+                     stated reason when the FFI boundary widens",
+                    path.display(),
+                    entry.crate_name,
+                ));
+            }
+            if !seen.insert(&entry.crate_name) {
+                return Err(format!(
+                    "{}: `[[allow]]` entry `{}` is declared twice — the allow-list is a \
+                     set, duplicates widen the boundary silently",
+                    path.display(),
+                    entry.crate_name,
+                ));
+            }
+        }
+        Ok(parsed)
+    }
+
+    /// The sorted list of allow-listed crate names (the FFI boundary).
+    /// Sorted so the ratchet's failure message and the registry's
+    /// `allowed_crates()` stay byte-identical across runs (plan C6:
+    /// deterministic by construction).
+    #[must_use]
+    pub fn allowed_crates(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = self.allows.iter().map(|e| e.crate_name.as_str()).collect();
+        names.sort_unstable();
+        names
+    }
+
+    /// Whether `crate_name` (the workspace member name, e.g.
+    /// `glyim-runtime`) is on the allow-list.
+    #[must_use]
+    pub fn allows_crate(&self, crate_name: &str) -> bool {
+        self.allows.iter().any(|e| e.crate_name == crate_name)
+    }
+}
+
+/// The crate name a `.rs` file lives in, read off its path: the path
+/// component after `crates/` (compiler crates) or `tools/` (tool crates).
+/// Files outside those roots (e.g. `build.rs`, `fuzz/`) yield `None` and
+/// are excluded from the ratchet — the plan's CT-8 targets the compiler
+/// and its tooling, not the build harness or fuzz farm.
+///
+/// Only `Component::Normal` segments are matched, so a `..`-bearing root
+/// (e.g. `tools/glyim-metrics/../..` as the test sees it) does not trip
+/// the `tools` arm on the *rel prefix* and report every file as
+/// `glyim-metrics`.
+#[must_use]
+fn crate_name_of(path: &Path) -> Option<String> {
+    use std::path::Component;
+    let mut it = path.components();
+    while let Some(c) = it.next() {
+        let Component::Normal(seg) = c else {
+            continue;
+        };
+        let s = seg.to_string_lossy();
+        if s == "crates" || s == "tools" {
+            for next in it {
+                if let Component::Normal(name) = next {
+                    return Some(name.to_string_lossy().to_string());
+                }
+                // Skip `CurDir`/`ParentDir`/`RootDir` after the marker
+                // (a `crates/../tools/..`-style path would otherwise
+                // return the wrong segment).
+            }
+            return None;
+        }
+    }
+    None
+}
+
+/// One `unsafe` item the ratchet found outside the allow-list: the file,
+/// the line, the crate, and the matched keyword. Sorted by (crate, path,
+/// line) so the ratchet's failure render is deterministic.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnsafeOutsideEntry {
+    /// The crate name (workspace member) the file lives in.
+    pub crate_name: String,
+    /// The file path, relative to the scanned root.
+    pub path: String,
+    /// 1-based line number of the `unsafe` item.
+    pub line: usize,
+    /// The matched keyword (`"unsafe fn"` / `"unsafe impl"` /
+    /// `"unsafe trait"` / `"unsafe {"`).
+    pub keyword: &'static str,
+}
+
+/// The result of counting `unsafe` outside the allow-list across a tree:
+/// the total count and the per-site entries (sorted, deterministic).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnsafeOutsideCount {
+    /// Total production `unsafe` items in non-allow-listed crates.
+    pub total: usize,
+    /// The per-site entries, sorted by (crate, path, line).
+    pub entries: Vec<UnsafeOutsideEntry>,
+}
+
+/// Count production `unsafe` items outside the allow-listed crates across
+/// the scanned tree. Walks `root` deterministically (sorted directory
+/// traversal), skips `target/`, dot-dirs, and `tests/` files, strips
+/// `#[cfg(test)]` regions and line comments per file, and counts the four
+/// `unsafe` item shapes — but only in crates NOT on the allow-list.
+///
+/// The plan's `CT-8` `DoD` is "`unsafe` outside allow-list = 0": this is the
+/// function the ratchet test calls; its `total` field must be zero.
+///
+/// `root` is canonicalized first so a `..`-bearing caller path (the
+/// ratchet test's `CARGO_MANIFEST_DIR/../..` is exactly that) does not
+/// trip `crate_name_of`'s `crates`/`tools` matcher on the rel prefix —
+/// without canonicalization, `tools/glyim-metrics/../..` would label
+/// every file `glyim-metrics`.
+#[must_use]
+pub fn count_unsafe_outside_allowlist(
+    root: &Path,
+    allowlist: &UnsafeAllowlist,
+) -> UnsafeOutsideCount {
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let keywords: [&str; 4] = ["unsafe fn", "unsafe impl", "unsafe trait", "unsafe {"];
+    let mut entries: Vec<UnsafeOutsideEntry> = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(dir) = stack.pop() {
+        let Ok(read) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut listed: Vec<_> = read.filter_map(Result::ok).collect();
+        listed.sort_by_key(std::fs::DirEntry::file_name);
+        for e in listed {
+            let path = e.path();
+            let name = e.file_name().to_string_lossy().to_string();
+            if path.is_dir() {
+                if name == "target" || name.starts_with('.') {
+                    continue;
+                }
+                stack.push(path);
+                continue;
+            }
+            if !is_rust_file_name(&name) || is_test_file(&path) {
+                continue;
+            }
+            let Some(crate_name) = crate_name_of(&path) else {
+                continue;
+            };
+            if allowlist.allows_crate(&crate_name) {
+                continue;
+            }
+            let Ok(src) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            // Strip test regions, then string-literal contents (so the
+            // `"unsafe {"` keyword array in `count_unsafe_items` and
+            // doc examples are not counted), then line comments: the
+            // ratchet must not count its own string-literal `unsafe` as
+            // production `unsafe`.
+            let stripped = strip_line_comments(&strip_string_literals(&strip_test_regions(&src)));
+            for (idx, line) in stripped.lines().enumerate() {
+                for kw in keywords {
+                    if line_contains_word(line, kw) {
+                        entries.push(UnsafeOutsideEntry {
+                            crate_name: crate_name.clone(),
+                            path: path
+                                .strip_prefix(&root)
+                                .unwrap_or(&path)
+                                .display()
+                                .to_string(),
+                            line: idx + 1,
+                            keyword: kw,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    // Deterministic order: (crate, path, line) — the ratchet's failure
+    // message is the review artifact, so it must be byte-stable across
+    // runs and machines (plan C6).
+    entries.sort_by(|a, b| {
+        a.crate_name
+            .cmp(&b.crate_name)
+            .then(a.path.cmp(&b.path))
+            .then(a.line.cmp(&b.line))
+    });
+    let total = entries.len();
+    UnsafeOutsideCount { total, entries }
+}
+
+/// Whether `line` contains `needle` at a word boundary (so `is_unsafe`
+/// does not match `unsafe`). A single-line slice of the already
+/// comment-stripped source, so no string-tracking is needed here.
+fn line_contains_word(line: &str, needle: &str) -> bool {
+    let Some(pos) = line.find(needle) else {
+        return false;
+    };
+    let before_ok = pos == 0
+        || !line[..pos]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_');
+    let end = pos + needle.len();
+    let ends_on_word = needle
+        .chars()
+        .next_back()
+        .is_some_and(|c| c.is_alphanumeric() || c == '_');
+    let after_ok = !ends_on_word
+        || line[end..]
+            .chars()
+            .next()
+            .is_none_or(|c| !(c.is_alphanumeric() || c == '_'));
+    before_ok && after_ok
+}
+
+/// Replace the contents of every `"..."` string literal with empty,
+/// honouring `\"` escapes, so the ratchet does not count the string
+/// `"unsafe {` (an array-literal entry in `count_unsafe_items`'s own
+/// keyword list, or a doc example) as a production `unsafe` item. A
+/// string opened on one line is closed on the same line — Rust string
+/// literals do not span lines without a continuation, and the comment
+/// stripper has already removed the `//` that would have hidden a
+/// closing quote. The result is line-count-preserving so the ratchet's
+/// reported line numbers still index into the source.
+fn strip_string_literals(source: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    for line in source.lines() {
+        let mut in_string = false;
+        let mut chars = line.chars().peekable();
+        while let Some(c) = chars.next() {
+            if in_string {
+                if c == '\\' {
+                    // Skip the escaped char (e.g. `\"`, `\\`).
+                    chars.next();
+                } else if c == '"' {
+                    in_string = false;
+                    out.push('"');
+                }
+                // Drop the in-string content.
+                continue;
+            }
+            out.push(c);
+            if c == '"' {
+                in_string = true;
+            }
+        }
+        out.push('\n');
+    }
+    out
 }
 
 /// Count `from_raw(` call sites outside comments and test regions. Only
@@ -1169,5 +1523,170 @@ mod tests {
             "fn take(m: &HashMap<u8, u8>) {}\n",
         );
         assert_eq!(count_hashmap_sites(src), 4);
+    }
+
+    // ------------------------------------------------------------------
+    // M3.6 — UnsafeAllowlist loader / count_unsafe_outside_allowlist
+    // ------------------------------------------------------------------
+
+    fn write_tmp(name: &str, contents: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("glyim-metrics-m36-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, contents).unwrap();
+        path
+    }
+
+    #[test]
+    fn allowlist_loads_a_valid_registry() {
+        let toml = concat!(
+            "schema = \"glyim.unsafe-allowlist/1\"\n\n",
+            "[[allow]]\n",
+            "crate = \"glyim-runtime\"\n",
+            "rationale = \"FFI boundary\"\n",
+            "\n",
+            "[[allow]]\n",
+            "crate = \"glyim-codegen-llvm\"\n",
+            "rationale = \"LLVM FFI shim\"\n",
+        );
+        let path = write_tmp("valid.toml", toml);
+        let al = UnsafeAllowlist::load(&path).expect("valid allow-list parses");
+        // allowed_crates is sorted (plan C6: deterministic).
+        assert_eq!(
+            al.allowed_crates(),
+            vec!["glyim-codegen-llvm", "glyim-runtime"]
+        );
+        assert!(al.allows_crate("glyim-runtime"));
+        assert!(al.allows_crate("glyim-codegen-llvm"));
+        assert!(!al.allows_crate("glyim-mir"));
+    }
+
+    #[test]
+    fn allowlist_rejects_a_missing_file() {
+        let path = std::env::temp_dir().join("glyim-metrics-m36-nope-999.toml");
+        let err = UnsafeAllowlist::load(&path).unwrap_err();
+        assert!(
+            err.contains("cannot read"),
+            "missing-file error names the path: {err}"
+        );
+    }
+
+    #[test]
+    fn allowlist_rejects_a_wrong_schema_tag() {
+        let toml = concat!(
+            "schema = \"glyim.unsafe-allowlist/0\"\n\n",
+            "[[allow]]\n",
+            "crate = \"glyim-runtime\"\n",
+            "rationale = \"x\"\n",
+        );
+        let path = write_tmp("wrong-schema.toml", toml);
+        let err = UnsafeAllowlist::load(&path).unwrap_err();
+        assert!(
+            err.contains("schema tag") && err.contains(UNSAFE_ALLOWLIST_SCHEMA),
+            "wrong-schema error names the pinned schema: {err}",
+        );
+    }
+
+    #[test]
+    fn allowlist_rejects_an_empty_crate_name() {
+        let toml = concat!(
+            "schema = \"glyim.unsafe-allowlist/1\"\n\n",
+            "[[allow]]\n",
+            "crate = \"\"\n",
+            "rationale = \"x\"\n",
+        );
+        let path = write_tmp("empty-crate.toml", toml);
+        let err = UnsafeAllowlist::load(&path).unwrap_err();
+        assert!(
+            err.contains("empty"),
+            "empty-crate error is explicit: {err}"
+        );
+    }
+
+    #[test]
+    fn allowlist_rejects_a_missing_rationale() {
+        let toml = concat!(
+            "schema = \"glyim.unsafe-allowlist/1\"\n\n",
+            "[[allow]]\n",
+            "crate = \"glyim-runtime\"\n",
+            "rationale = \"\"\n",
+        );
+        let path = write_tmp("no-rationale.toml", toml);
+        let err = UnsafeAllowlist::load(&path).unwrap_err();
+        assert!(
+            err.contains("rationale") && err.contains("C9"),
+            "missing-rationale error cites plan C9: {err}",
+        );
+    }
+
+    #[test]
+    fn allowlist_rejects_a_duplicate_crate() {
+        let toml = concat!(
+            "schema = \"glyim.unsafe-allowlist/1\"\n\n",
+            "[[allow]]\n",
+            "crate = \"glyim-runtime\"\n",
+            "rationale = \"first\"\n",
+            "\n",
+            "[[allow]]\n",
+            "crate = \"glyim-runtime\"\n",
+            "rationale = \"second\"\n",
+        );
+        let path = write_tmp("dup.toml", toml);
+        let err = UnsafeAllowlist::load(&path).unwrap_err();
+        assert!(err.contains("twice"), "duplicate error is explicit: {err}");
+    }
+
+    #[test]
+    fn allowlist_rejects_an_unknown_field() {
+        // deny_unknown_fields: a typo'd key fails at load, not silently.
+        let toml = concat!(
+            "schema = \"glyim.unsafe-allowlist/1\"\n\n",
+            "[[allow]]\n",
+            "crate = \"glyim-runtime\"\n",
+            "rationale = \"x\"\n",
+            "reasoanle = \"typo\"\n",
+        );
+        let path = write_tmp("unknown-field.toml", toml);
+        assert!(UnsafeAllowlist::load(&path).is_err());
+    }
+
+    #[test]
+    fn line_contains_word_respects_word_boundaries() {
+        assert!(line_contains_word("let v = unsafe { *ptr };", "unsafe {"));
+        assert!(line_contains_word("unsafe fn raw() {}", "unsafe fn"));
+        assert!(line_contains_word(
+            "unsafe impl Send for T {}",
+            "unsafe impl"
+        ));
+        assert!(!line_contains_word("if is_unsafe {", "unsafe {"));
+        assert!(!line_contains_word("let unsafe_block = 1;", "unsafe {"));
+        assert!(!line_contains_word("notunsafe {", "unsafe {"));
+    }
+
+    #[test]
+    fn strip_string_literals_removes_unsafe_keywords_inside_strings() {
+        // The keyword array in count_unsafe_items must not be counted as
+        // production `unsafe` — strip_string_literals empties the string
+        // bodies so the ratchet sees no `unsafe {` there.
+        let src = r#"    ["unsafe fn", "unsafe impl", "unsafe trait", "unsafe {"]
+fn real() { unsafe { *ptr }; }
+"#;
+        let stripped = strip_string_literals(src);
+        // The string-literal `unsafe {` is gone; the real block stays.
+        assert!(!stripped.contains(r#""unsafe {""#));
+        assert!(stripped.contains("fn real() { unsafe {"));
+    }
+
+    #[test]
+    fn strip_string_literals_handles_escaped_quotes() {
+        let src = r#"let s = "he said \"unsafe {\" aloud";
+unsafe { real() };
+"#;
+        let stripped = strip_string_literals(src);
+        // The escaped `\"unsafe {\"` inside the string is consumed; the
+        // closing `\"` correctly ends the string so the real block on
+        // the next line survives.
+        assert!(stripped.contains("unsafe { real() }"));
+        assert!(!stripped.contains(r#""he said"#));
     }
 }
