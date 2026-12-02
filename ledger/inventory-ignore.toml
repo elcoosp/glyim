@@ -1182,3 +1182,7 @@ reason = "compiler-internal or inference-only type form; no user-facing LANG-TY-
 [[ignore]]
 item = "ty.TyKind.Unit"
 reason = "compiler-internal or inference-only type form; no user-facing LANG-TY-* entry exists"
+
+[[ignore]]
+item = "ty.TyKind.Unknown"
+reason = "compiler-internal or inference-only type form; no user-facing LANG-TY-* entry exists"
