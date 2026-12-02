@@ -1236,7 +1236,9 @@ name = "glyim-metrics"
 version = "0.10.0"
 dependencies = [
  "miette",
+ "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]
