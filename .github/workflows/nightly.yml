@@ -169,6 +169,31 @@ jobs:
   # const-eval leg to every pair (`GLYIM_EXHAUSTIVE_CONST=1`) and runs
   # the sweep-throughput bench. The native LLVM leg rides the existing
   # LLVM-evidence job's toolchain where `real-llvm` is available.
+  # Full Miri suites for the pure-Rust analysis crates. The PR tier
+  # (ci.yml `miri-check`) runs only a smoke subset: under interpretation
+  # glyim-type's 632 lib tests take ~4.5h (measured 2026-12-10), so the
+  # full suites are nightly-tier by the compute-budget rule (AGENTS.md
+  # §2.9) — one matrix leg per crate, in parallel, with the miri
+  # sysroot served from the shared rust-cache. `+nightly` is required
+  # because rust-toolchain.toml pins stable. Miri can't run LLVM-heavy
+  # crates; glyim-type/glyim-borrowck/glyim-solve are the pure-Rust set.
+  nightly-miri:
+    name: Nightly — Miri full suite (${{ matrix.crate }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [glyim-type, glyim-borrowck, glyim-solve]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri, rust-src
+      - uses: Swatinem/rust-cache@v2
+      - name: Run Miri on ${{ matrix.crate }}
+        run: cargo +nightly miri test -p ${{ matrix.crate }} --lib
+
   nightly-exhaustive:
     name: Nightly — per-operator exhaustive oracle, const leg widened
     runs-on: ubuntu-latest

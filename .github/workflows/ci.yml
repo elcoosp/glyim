@@ -231,7 +231,7 @@ jobs:
   miri-check:
     name: Miri (nightly, type/check crates)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       # Miri ships as a rustup component, not a cargo-binstall tool
@@ -241,16 +241,25 @@ jobs:
         with:
           components: miri, rust-src
       - uses: Swatinem/rust-cache@v2
-      - name: Run Miri on type-checking crates
+      - name: Run Miri smoke subset on type-checking crates
         # Miri can't run LLVM-heavy crates; exercise the pure-Rust
         # analysis crates (glyim-type, glyim-borrowck, glyim-solve).
         # `+nightly` is required: the repo's rust-toolchain.toml pins
         # stable, and the rustup proxy would otherwise resolve
         # `cargo miri` against stable (where the component is absent).
+        #
+        # PR-tier smoke only: the full lib suites under interpretation
+        # take ~4.5h for glyim-type alone (measured 2026-12-10: 208/632
+        # tests in 88 min), which cannot live in the PR tier (20-min
+        # budget, AGENTS.md §2.9). The full suites run nightly in
+        # .github/workflows/nightly.yml (`nightly-miri` matrix); this
+        # job keeps a bounded subset that exercises the unsafe-heavy
+        # internals (type interning arena, borrowck/solve oracles) on
+        # every PR.
         run: |
-          cargo +nightly miri test -p glyim-type
-          cargo +nightly miri test -p glyim-borrowck
-          cargo +nightly miri test -p glyim-solve
+          cargo +nightly miri test -p glyim-type --lib -- intern
+          cargo +nightly miri test -p glyim-borrowck --lib -- oracle
+          cargo +nightly miri test -p glyim-solve --lib -- oracle
 
   lint:
     name: Format + Clippy (-D warnings)
