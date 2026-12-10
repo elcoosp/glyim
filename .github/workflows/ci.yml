@@ -250,16 +250,23 @@ jobs:
         #
         # PR-tier smoke only: the full lib suites under interpretation
         # take ~4.5h for glyim-type alone (measured 2026-12-10: 208/632
-        # tests in 88 min), which cannot live in the PR tier (20-min
-        # budget, AGENTS.md §2.9). The full suites run nightly in
-        # .github/workflows/nightly.yml (`nightly-miri` matrix); this
-        # job keeps a bounded subset that exercises the unsafe-heavy
-        # internals (type interning arena, borrowck/solve oracles) on
-        # every PR.
+        # tests in 88 min), and even the `intern` filter (40 tests)
+        # burned ~26 min before hitting `getcwd`. That cannot live in
+        # the PR tier (20-min budget, AGENTS.md §2.9). The full suites
+        # run nightly in .github/workflows/nightly.yml (`nightly-miri`
+        # matrix); this job keeps one targeted test per crate that
+        # exercises the unsafe-heavy internals (type interning arena,
+        # borrowck palette core, solve occurs-check) on every PR.
+        #
+        # Isolation is disabled because the tests call
+        # `std::env::current_dir` (`getcwd`), which Miri isolation
+        # rejects before any UB-detecting code runs.
+        env:
+          MIRIFLAGS: "-Zmiri-disable-isolation"
         run: |
-          cargo +nightly miri test -p glyim-type --lib -- intern
-          cargo +nightly miri test -p glyim-borrowck --lib -- oracle
-          cargo +nightly miri test -p glyim-solve --lib -- oracle
+          cargo +nightly miri test -p glyim-type --lib -- error_types_intern_to_one_slot
+          cargo +nightly miri test -p glyim-borrowck --lib -- palette_field_disjointness
+          cargo +nightly miri test -p glyim-solve --lib -- oracle_refuses_occurs_in_both_orders
 
   lint:
     name: Format + Clippy (-D warnings)

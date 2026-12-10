@@ -192,6 +192,10 @@ jobs:
           components: miri, rust-src
       - uses: Swatinem/rust-cache@v2
       - name: Run Miri on ${{ matrix.crate }}
+        # Isolation disabled: oracle tests call `getcwd`, which Miri
+        # isolation rejects before UB detection runs (see ci.yml).
+        env:
+          MIRIFLAGS: "-Zmiri-disable-isolation"
         run: cargo +nightly miri test -p ${{ matrix.crate }} --lib
 
   nightly-exhaustive:
