@@ -1285,7 +1285,7 @@ impl SimpleLayoutComputer<'_> {
                 let mut size = cursor_start.to_size();
                 offsets.push(fn_ptr_slot.to_size());
                 align = align.max(ptr_align);
-                let cursor = cursor_start;
+                let mut cursor = cursor_start;
                 for arg in args {
                     if let glyim_type::GenericArg::Ty(t) = arg {
                         let l = self.layout_of(*t)?;
@@ -1293,10 +1293,10 @@ impl SimpleLayoutComputer<'_> {
                             .checked_align_to(l.align)
                             .ok_or(LayoutError::SizeOverflow(ty))?;
                         offsets.push(offset.to_size());
-                        size = offset
+                        cursor = offset
                             .checked_add(l.size)
-                            .ok_or(LayoutError::SizeOverflow(ty))?
-                            .to_size();
+                            .ok_or(LayoutError::SizeOverflow(ty))?;
+                        size = cursor.to_size();
                         align = align.max(l.align);
                     }
                 }

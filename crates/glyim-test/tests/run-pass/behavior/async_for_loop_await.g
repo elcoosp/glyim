@@ -18,15 +18,16 @@
 // dies by signal while the interpreter exits 3 — the class-b differential
 // disagreement filed in ledger/gaps/known/0007-differential-await-loop.toml
 // (the canonical strict-xfail witness is
-// `async_for_loop_await_differential_gap.g`). The `//@ known-gap:` header
-// makes this fixture a corroborating witness: the pinned exit holds on the
-// gam side, the native failure is the declared gap state, and a native run
-// that starts passing must retire the witness (GAP-0007 closed).
+// `async_for_loop_await_differential_gap.g`). The `//@ known-gap-backend-divergence:` header makes this fixture a
+// corroborating divergence witness (same contract as the canonical
+// `async_for_loop_await_differential_gap.g`): the pinned exit holds on
+// the gam side, the native failure is the declared gap state, and a
+// native run that starts passing must retire the witness (GAP-0007 closed).
 //@ mode: run-pass
 //@ expect-exit: 3
 //@ feature: LANG-ASYNC-AWAIT, TOOL-TEST-RUN-PASS
-//@ backends: gam
-//@ known-gap: GAP-0007
+//@ backends: gam, llvm
+//@ known-gap-backend-divergence: GAP-0007
 enum Poll<T> { Ready(T), Pending }
 trait Future {
     type Output;
