@@ -244,10 +244,13 @@ jobs:
       - name: Run Miri on type-checking crates
         # Miri can't run LLVM-heavy crates; exercise the pure-Rust
         # analysis crates (glyim-type, glyim-borrowck, glyim-solve).
+        # `+nightly` is required: the repo's rust-toolchain.toml pins
+        # stable, and the rustup proxy would otherwise resolve
+        # `cargo miri` against stable (where the component is absent).
         run: |
-          cargo miri test -p glyim-type
-          cargo miri test -p glyim-borrowck
-          cargo miri test -p glyim-solve
+          cargo +nightly miri test -p glyim-type
+          cargo +nightly miri test -p glyim-borrowck
+          cargo +nightly miri test -p glyim-solve
 
   lint:
     name: Format + Clippy (-D warnings)
