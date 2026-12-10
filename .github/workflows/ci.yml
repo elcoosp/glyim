@@ -256,7 +256,9 @@ jobs:
         # run nightly in .github/workflows/nightly.yml (`nightly-miri`
         # matrix); this job keeps one targeted test per crate that
         # exercises the unsafe-heavy internals (type interning arena,
-        # borrowck palette core, solve occurs-check) on every PR.
+        # borrowck palette core, solve occurs-check unit test — the
+        # naive-unifier oracle tests each take >25 min under
+        # interpretation, measured 2026-12-10) on every PR.
         #
         # Isolation is disabled because the tests call
         # `std::env::current_dir` (`getcwd`), which Miri isolation
@@ -266,7 +268,7 @@ jobs:
         run: |
           cargo +nightly miri test -p glyim-type --lib -- error_types_intern_to_one_slot
           cargo +nightly miri test -p glyim-borrowck --lib -- palette_field_disjointness
-          cargo +nightly miri test -p glyim-solve --lib -- oracle_refuses_occurs_in_both_orders
+          cargo +nightly miri test -p glyim-solve --lib -- test_occurs_check_prevents_infinite_type
 
   lint:
     name: Format + Clippy (-D warnings)
