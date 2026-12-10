@@ -479,28 +479,42 @@ pub fn check_const_leg(
             boundaries.push((a, b));
         }
     }
-    let mut expected: i64 = 0;
-    for &(a, b) in &safe {
-        if let PairValue::Value(v) = pair_value(sweep.op, sweep.signed, a, b) {
-            expected += v;
+    // Chunked sums: the widened nightly leg folds the full 65536-pair
+    // space, and one 65k-const program both takes minutes to compile and
+    // exceeds frontend name-resolution capacity (`FnDef9000` mismatches
+    // past ~9000 consts). Chunking into `CONST_CHUNK`-pair programs keeps
+    // exhaustive coverage with bounded, fast programs; the exit-byte
+    // comparison is per chunk, which is strictly stronger than one total.
+    const CONST_CHUNK: usize = 256;
+    for chunk in safe.chunks(CONST_CHUNK) {
+        let mut expected: i64 = 0;
+        for &(a, b) in chunk {
+            if let PairValue::Value(v) = pair_value(sweep.op, sweep.signed, a, b) {
+                expected += v;
+            }
+        }
+        let expected_exit = exit_byte(expected);
+        let source = const_sum_source(sweep, chunk);
+        match runner.exit_code(&source, 0) {
+            Err(diagnostics) => {
+                return ConstOutcome::Invalid {
+                    diagnostics,
+                    source,
+                };
+            }
+            Ok(observed) if observed != expected_exit => {
+                return ConstOutcome::SumMismatch {
+                    expected: expected_exit,
+                    observed,
+                    source,
+                };
+            }
+            Ok(_) => {}
         }
     }
-    let expected_exit = exit_byte(expected);
-    let source = const_sum_source(sweep, &safe);
-    let sum_check = match runner.exit_code(&source, 0) {
-        Err(diagnostics) => Some(ConstOutcome::Invalid {
-            diagnostics,
-            source,
-        }),
-        Ok(observed) if observed != expected_exit => Some(ConstOutcome::SumMismatch {
-            expected: expected_exit,
-            observed,
-            source,
-        }),
-        Ok(_) => None,
-    };
-    if let Some(outcome) = sum_check {
-        return outcome;
+    if safe.is_empty() {
+        // No safe pairs (every pair is a boundary pair): the sum leg is
+        // vacuous and the boundary probe below carries the check.
     }
     // One probe per probed boundary family: the first boundary pair the
     // pinned `[C0001]` contract covers must keep its rejection.

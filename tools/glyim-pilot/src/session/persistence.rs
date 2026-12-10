@@ -144,7 +144,7 @@ impl StatePersistence {
             // Evict the oldest sessions by last-activity; the exact
             // retention policy is a follow-up but 200 is generous and
             // bounded.
-            let mut ids: Vec<(String, chrono::DateTime<chrono::Utc>)> = p
+            let mut ids: Vec<(String, time::OffsetDateTime)> = p
                 .state
                 .sessions
                 .iter()

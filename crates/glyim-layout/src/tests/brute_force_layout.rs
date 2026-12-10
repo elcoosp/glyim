@@ -136,7 +136,7 @@ fn array_ty(ctx: &mut glyim_type::TyCtxMut, elem: Ty, count: u64) -> Ty {
     ctx.mk_ty(TyKind::Array(elem, count_const))
 }
 
-/// The production layout of `ty` under the x86_64 target.
+/// The production layout of `ty` under the `x86_64` target.
 fn production(ctx: &glyim_type::TyCtx, ty: Ty) -> Layout {
     SimpleLayoutComputer::new(ctx, TargetInfo::x86_64())
         .layout_of(ty)

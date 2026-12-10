@@ -54,6 +54,45 @@ fn errno_of(e: &std::io::Error) -> i32 {
     e.raw_os_error().unwrap_or(libc::EIO)
 }
 
+/// Borrow `fd` as a `File` without taking ownership (the `ManuallyDrop`
+/// keeps the underlying fd/handle open for the real owner).
+///
+/// The `.g` stdio surface speaks POSIX fds (0/1/2). On Windows there are no
+/// fds: map 0/1/2 onto the standard handles and treat any other value as a
+/// raw `HANDLE` bit pattern.
+#[cfg(any(unix, windows))]
+fn file_from_fd(fd: i32) -> std::mem::ManuallyDrop<std::fs::File> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::io::FromRawFd;
+        // SAFETY: the caller guarantees `fd` is a valid open fd (the FFI
+        // contract); ManuallyDrop prevents closing it.
+        unsafe { std::mem::ManuallyDrop::new(std::fs::File::from_raw_fd(fd)) }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::FromRawHandle;
+        const STD_INPUT_HANDLE: u32 = 0xFFFF_FFF6;
+        const STD_OUTPUT_HANDLE: u32 = 0xFFFF_FFF5;
+        const STD_ERROR_HANDLE: u32 = 0xFFFF_FFF4;
+        unsafe extern "system" {
+            fn GetStdHandle(which: u32) -> *mut std::ffi::c_void;
+        }
+        // SAFETY: GetStdHandle only reads the process's standard-handle
+        // table; the returned handle is borrowed via ManuallyDrop below.
+        let handle = unsafe {
+            match fd {
+                0 => GetStdHandle(STD_INPUT_HANDLE),
+                1 => GetStdHandle(STD_OUTPUT_HANDLE),
+                2 => GetStdHandle(STD_ERROR_HANDLE),
+                _ => (fd as u32 as usize) as *mut std::ffi::c_void,
+            }
+        };
+        // SAFETY: as above; ManuallyDrop prevents closing the handle.
+        unsafe { std::mem::ManuallyDrop::new(std::fs::File::from_raw_handle(handle)) }
+    }
+}
+
 /// Read up to `len` bytes from `fd` into `buf`.
 ///
 /// # Safety
@@ -63,7 +102,7 @@ pub unsafe extern "C" fn glyim_stdin_read(fd: i32, buf: *mut u8, len: usize) -> 
     let Some(dst) = (unsafe { as_mut_slice(buf, len) }) else {
         return -(libc::EINVAL as isize);
     };
-    let mut file = unsafe { std::mem::ManuallyDrop::new(std::fs::File::from_raw_fd(fd)) };
+    let mut file = file_from_fd(fd);
     match file.read(dst) {
         Ok(n) => n as isize,
         Err(e) => -(errno_of(&e) as isize),
@@ -79,7 +118,7 @@ pub unsafe extern "C" fn glyim_stdout_write(fd: i32, buf: *const u8, len: usize)
     let Some(src) = (unsafe { as_slice(buf, len) }) else {
         return -(libc::EINVAL as isize);
     };
-    let mut file = unsafe { std::mem::ManuallyDrop::new(std::fs::File::from_raw_fd(fd)) };
+    let mut file = file_from_fd(fd);
     match file.write(src) {
         Ok(n) => n as isize,
         Err(e) => -(errno_of(&e) as isize),
@@ -95,7 +134,7 @@ pub unsafe extern "C" fn glyim_stderr_write(fd: i32, buf: *const u8, len: usize)
     let Some(src) = (unsafe { as_slice(buf, len) }) else {
         return -(libc::EINVAL as isize);
     };
-    let mut file = unsafe { std::mem::ManuallyDrop::new(std::fs::File::from_raw_fd(fd)) };
+    let mut file = file_from_fd(fd);
     match file.write(src) {
         Ok(n) => n as isize,
         Err(e) => -(errno_of(&e) as isize),
@@ -118,6 +157,3 @@ pub extern "C" fn glyim_stdout_flush(_fd: i32) -> i32 {
 pub extern "C" fn glyim_errno() -> i32 {
     std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
 }
-
-#[cfg(unix)]
-use std::os::unix::io::FromRawFd;

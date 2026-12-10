@@ -5,12 +5,12 @@
 //! > **layout disagreements = 0 or witnessed**
 //!
 //! and its source rule (CO-9a): *"Compare `glyim-layout` against LLVM
-//! `DataLayout` for generated types"*. The first test asserts the DoD over
+//! `DataLayout` for generated types"*. The first test asserts the `DoD` over
 //! the full [`glyim_codegen_llvm::layout_oracle::parity_corpus`]; the
 //! shape-specific tests below give reviewers a per-shape verdict when the
 //! aggregate fails. A disagreement printed by a failure is one of the two
 //! faces disagreeing about store size or ABI alignment — the exact
-//! "layout disagreement" the DoD forbids.
+//! "layout disagreement" the `DoD` forbids.
 
 use crate::layout_oracle::{
     Disagreement, DisagreementKind, collect_layout_disagreements, collect_layout_disagreements_for,
@@ -19,38 +19,39 @@ use crate::layout_oracle::{
 use glyim_core::primitives::TargetInfo;
 use glyim_test::with_fresh_ty_ctx;
 
-/// The canonical target every backend test uses (matches the CI matrix
-/// and `TargetInfo::x86_64()`'s triple).
-fn x86_64() -> TargetInfo {
-    TargetInfo::x86_64()
-}
-
 /// Format the disagreement list the way test failures and the walkthrough
 /// example print it (stable order, one line per disagreement).
 fn format_disagreements(disagreements: &[Disagreement]) -> String {
+    use std::fmt::Write as _;
     let mut out = String::new();
     for d in disagreements {
-        out.push_str(&match &d.kind {
+        match &d.kind {
             DisagreementKind::GlyimLayoutRejected(e) => {
-                format!("{}: canonical glyim-layout rejected: {e}\n", d.label)
+                let _ = writeln!(out, "{}: canonical glyim-layout rejected: {e}", d.label);
             }
             DisagreementKind::LlvmLoweringRejected(e) => {
-                format!("{}: LLVM lowering rejected: {e}\n", d.label)
+                let _ = writeln!(out, "{}: LLVM lowering rejected: {e}", d.label);
             }
-            DisagreementKind::Size { glyim, llvm } => format!(
-                "{}: store size glyim-layout={} vs llvm TargetData={}\n",
-                d.label, glyim, llvm
-            ),
-            DisagreementKind::Align { glyim, llvm } => format!(
-                "{}: ABI align glyim-layout={} vs llvm TargetData={}\n",
-                d.label, glyim, llvm
-            ),
-        });
+            DisagreementKind::Size { glyim, llvm } => {
+                let _ = writeln!(
+                    out,
+                    "{}: store size glyim-layout={} vs llvm TargetData={}",
+                    d.label, glyim, llvm
+                );
+            }
+            DisagreementKind::Align { glyim, llvm } => {
+                let _ = writeln!(
+                    out,
+                    "{}: ABI align glyim-layout={} vs llvm TargetData={}",
+                    d.label, glyim, llvm
+                );
+            }
+        }
     }
     out
 }
 
-/// Plan M4.9 DoD over the full corpus: zero disagreements between the
+/// Plan M4.9 `DoD` over the full corpus: zero disagreements between the
 /// canonical `glyim-layout` face and the LLVM `TargetData` face.
 #[test]
 fn m04_09_zero_layout_disagreements_vs_llvm_datalayout() {
@@ -158,7 +159,7 @@ fn m04_09_pointer_and_fat_pointer_parity() {
 
 /// The corpus itself is a stable surface: labels are unique and the scalar
 /// anchors pin the exact sizes the rest of the compiler leans on
-/// (`usize` = 8/8, `bool` = 1/1, `f64` = 8/8 on x86_64). Guards the
+/// (`usize` = 8/8, `bool` = 1/1, `f64` = 8/8 on `x86_64`). Guards the
 /// oracle against a corpus edit silently dropping coverage.
 #[test]
 fn m04_09_corpus_pins_anchors_and_unique_labels() {

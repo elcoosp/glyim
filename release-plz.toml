@@ -1,0 +1,81 @@
+[workspace]
+git_release_enable = true
+git_tag_enable = true
+git_tag_name = "v{{ version }}"
+pr_labels = ["release"]
+semver_check = false
+dependencies_update = false
+release_always = false
+git_only = true
+publish_timeout = "2m"
+
+[changelog]
+header = """
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+"""
+body = """
+{% if version %}\
+## [{{ version | trim_start_matches(pat="v") }}] - {{ timestamp | date(format="%Y-%m-%d") }}
+{% else %}\
+## [Unreleased]
+{% endif %}\
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | striptags | trim }}
+{% for commit in commits %}\
+- {% if commit.remote.pr_title -%}
+    {%- set commit_message = commit.remote.pr_title -%}
+  {%- else -%}
+    {%- set commit_message = commit.message | split(pat="\n") | first | trim -%}
+  {%- endif -%}
+  {{ commit_message }}{% if commit.remote.username %} by @{{ commit.remote.username }}{% endif %}{% if commit.remote.pr_number %} in [#{{ commit.remote.pr_number }}]({{ remote.link }}/pull/{{ commit.remote.pr_number }}){% endif %} ([{{ commit.id | truncate(length=7, end="") }}]({{ remote.link }}/commit/{{ commit.id }}))
+{% endfor %}\
+{% endfor %}\
+{% if remote.contributors | filter(attribute="is_first_time", value=true) | length != 0 -%}
+### New Contributors
+{% for contributor in remote.contributors | filter(attribute="is_first_time", value=true) %}
+- @{{ contributor.username }} made their first contribution in [#{{ contributor.pr_number }}]({{ remote.link }}/pull/{{ contributor.pr_number }})
+{% endfor %}\
+{% endif -%}
+{% if release_link -%}
+**Full Changelog**: {{ release_link }}
+{% endif -%}
+"""
+trim = true
+
+commit_parsers = [
+  { message = "^feat", group = "Features" },
+  { message = "^fix", group = "Bug Fixes" },
+  { message = "^perf", group = "Performance" },
+  { message = "^refactor", group = "Refactor" },
+  { message = "^doc", group = "Documentation" },
+  { message = "^test", group = "Testing" },
+  { message = "^ci", group = "CI" },
+  { message = "^chore\\(release\\)", skip = true },
+  { message = "^chore\\(deps\\)", group = "Dependencies" },
+  { message = "^chore", group = "Miscellaneous" },
+  { message = "^revert", group = "Revert" },
+]
+
+# Packages first added after the manually-created baseline tag `v0.10.0`
+# (723f2b15, 2026-11-12) do not exist in that tag's tree, so release-plz's
+# workspace-tag lookup (`v{{ version }}`) fails with
+# `cannot find package "glyim-smith" in workspace ...` when it checks the
+# tag out. A per-package tag pattern gives them their own (not-yet-existing)
+# tags, so they are treated as new packages — the same treatment any
+# post-release crate gets. Remove these once `glyim-smith-v<version>` /
+# `glyim-reduce-v<version>` tags exist and the workspace tag is cut from a
+# tree that contains them.
+[[package]]
+name = "glyim-smith"
+git_tag_name = "glyim-smith-v{{ version }}"
+git_release_enable = true
+
+[[package]]
+name = "glyim-reduce"
+git_tag_name = "glyim-reduce-v{{ version }}"
+git_release_enable = true

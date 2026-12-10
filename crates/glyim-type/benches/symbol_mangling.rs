@@ -16,7 +16,7 @@ use std::time::Instant;
 use glyim_core::def_id::{FnDefId, StaticDefId};
 use glyim_core::interner::Interner;
 use glyim_core::primitives::UintTy;
-use glyim_type::{Instance, ParsedSymbol, Substitution, Symbol, TyCtxMut, TyKind};
+use glyim_type::{Instance, ParsedSymbol, Symbol, TyCtxMut, TyKind};
 
 const ITERATIONS: u32 = 1 << 16;
 

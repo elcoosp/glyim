@@ -159,7 +159,7 @@ fn corpus() -> Vec<Body> {
             })
             .collect();
         let second: Vec<StatementKind> = (0..loan_count)
-            .map(|i| copy_use(3 + (i % 2), if i % 2 == 0 { 0 } else { 1 }))
+            .map(|i| copy_use(3 + (i % 2), usize::from(i % 2 != 0)))
             .collect();
         bodies.push(body_from(vec![first, second]));
     }

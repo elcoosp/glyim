@@ -2,11 +2,65 @@ name: Release Plz
 on:
   push:
     branches: [main]
+
+# Inlined from elcoosp/docs-toolkit's reusable release-plz workflow because
+# that workflow always fetches the *canonical* config from docs-toolkit and
+# ignores both its own `config_url` input and any repo-local
+# `release-plz.toml`. Glyim needs repo-local per-package tag overrides for
+# the crates added after the v0.10.0 baseline tag (see release-plz.toml);
+# with the reusable workflow those overrides could never take effect and
+# every run failed with `cannot find package "glyim-smith"`.
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
 jobs:
-  release-plz:
+  release-pr:
+    name: Release PR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: release-plz-pr-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: release-plz
+      - name: release-plz release-pr
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN }}
+          RUST_LOG: info,release_plz_core=debug
+        run: release-plz release-pr --config release-plz.toml --forge github --git-token "$GH_TOKEN"
+
+  release:
+    name: Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
-      pull-requests: write
       id-token: write
-    uses: elcoosp/docs-toolkit/.github/workflows/release-plz.yml@main
-    secrets: inherit
+    concurrency:
+      group: release-plz-release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: release-plz
+      - name: release-plz release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || github.token }}
+          RUST_LOG: info,release_plz_core=debug
+        run: release-plz release --config release-plz.toml --forge github --git-token "$GH_TOKEN"

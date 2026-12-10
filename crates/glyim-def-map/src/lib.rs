@@ -1436,6 +1436,26 @@ fn use_line_path(trimmed: &str) -> Option<String> {
     }
 }
 
+/// Leaf names of a group path `head::{a, b}` (trimmed, `as` aliases dropped
+/// to their source name); `None` for a plain path.
+fn group_leaf_names(path: &str) -> Option<Vec<String>> {
+    let open = path.find("::{")?;
+    let close = path.rfind('}')?;
+    if close <= open {
+        return None;
+    }
+    Some(
+        path[open + 3..close]
+            .split(',')
+            .map(|part| {
+                let part = part.trim();
+                part.split_whitespace().next().unwrap_or(part).to_string()
+            })
+            .filter(|part| !part.is_empty())
+            .collect(),
+    )
+}
+
 /// Plan §22.6 auto-import: compute where to insert a `use <import_path>;`
 /// statement into `source` and what to insert, returning the byte offset at which
 /// to place the insertion and the exact text (newline-terminated) to insert.
@@ -1463,6 +1483,28 @@ pub fn insert_use_edit(source: &str, import_path: &str) -> Option<(usize, String
             if p == import_path {
                 return None;
             }
+        }
+    }
+
+    // Group dedup: `use a::{X, Y}` already brings `X`/`Y` into scope, so
+    // requesting the same leaf names under a different head
+    // (`use b::{X, Y}`) would only re-import the same names and shadow /
+    // clash. Treat a group request as satisfied when every requested leaf
+    // is already imported by some existing top-level group (or plain use).
+    if let Some(requested) = group_leaf_names(import_path) {
+        let mut imported: Vec<String> = Vec::new();
+        for &i in &use_lines {
+            if let Some(p) = use_line_path(lines[i].trim_start()) {
+                if let Some(leaves) = group_leaf_names(&p) {
+                    imported.extend(leaves);
+                } else {
+                    // A plain (non-group) path contributes its last segment.
+                    imported.push(p.rsplit("::").next().unwrap_or(&p).to_string());
+                }
+            }
+        }
+        if !requested.is_empty() && requested.iter().all(|leaf| imported.contains(leaf)) {
+            return None;
         }
     }
 

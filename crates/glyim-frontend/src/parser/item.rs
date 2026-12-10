@@ -1098,8 +1098,14 @@ impl Parser<'_> {
         if self.current_kind() == SyntaxKind::LBrace {
             self.bump(); // {
             while self.current_kind() != SyntaxKind::RBrace && self.current().is_some() {
+                // Progress guarantee: an inner tree that errors without
+                // consuming (e.g. `use {fn`) must not spin here emitting
+                // diagnostics until OOM (fuzz-found).
+                let before = self.pos;
                 self.parse_use_tree();
-                if self.current_kind() == SyntaxKind::Comma {
+                if self.current_kind() == SyntaxKind::Comma
+                    || (self.pos == before && self.current().is_some())
+                {
                     self.bump();
                 }
             }
@@ -1120,6 +1126,7 @@ impl Parser<'_> {
             }
             _ => {
                 self.error("expected identifier in use path");
+                self.finish_node();
                 return;
             }
         }

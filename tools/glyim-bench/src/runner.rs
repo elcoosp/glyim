@@ -88,11 +88,42 @@ fn probe_wrapper(program: &str) -> bool {
         .is_ok_and(|status| status.success())
 }
 
+/// Functionally probe `perf stat` (not just `perf --version`): hosted CI
+/// runners ship a `perf` binary whose `--version` succeeds while every
+/// `perf stat` invocation fails with `perf_event_paranoid` EACCES, which
+/// surfaced as a spurious `ChildFailed` on the measured program. Probe by
+/// actually collecting counters for a trivial child.
+fn probe_perf_stat() -> bool {
+    #[cfg(unix)]
+    {
+        // `true` is on every unix PATH.
+        Command::new("perf")
+            .args([
+                "stat",
+                "-x,",
+                "-e",
+                "instructions,cycles",
+                "-o",
+                "/dev/null",
+                "--",
+                "true",
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
+}
+
 /// Pick a source automatically: `perf stat` when `perf` works, otherwise
 /// wall-only (callgrind is always opt-in — it is the slowest source).
 #[must_use]
 pub fn detect_source() -> MeasurementSource {
-    if probe_wrapper("perf") {
+    if probe_perf_stat() {
         MeasurementSource::PerfStat
     } else {
         tracing::info!(
