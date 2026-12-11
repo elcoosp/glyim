@@ -173,34 +173,54 @@ jobs:
   # const-eval leg to every pair (`GLYIM_EXHAUSTIVE_CONST=1`) and runs
   # the sweep-throughput bench. The native LLVM leg rides the existing
   # LLVM-evidence job's toolchain where `real-llvm` is available.
-  # Full Miri suites for the pure-Rust analysis crates. The PR tier
-  # (ci.yml `miri-check`) runs only a smoke subset: under interpretation
-  # glyim-type's 632 lib tests take ~4.5h (measured 2026-12-10), so the
-  # full suites are nightly-tier by the compute-budget rule (AGENTS.md
-  # §2.9) — one matrix leg per crate, in parallel, with the miri
-  # sysroot served from the shared rust-cache. `+nightly` is required
-  # because rust-toolchain.toml pins stable. Miri can't run LLVM-heavy
-  # crates; glyim-type/glyim-borrowck/glyim-solve are the pure-Rust set.
+  # Full Miri suites for the pure-Rust analysis crates, sharded across
+  # parallel runners. The PR tier (ci.yml `miri-check`) runs only a
+  # smoke subset: under interpretation even a trivial lib test costs
+  # ~30s (measured 2026-12-11), so glyim-type's 632 lib tests take
+  # ~4.5h on one core (measured 2026-12-10) — a single leg per crate
+  # can only ever approach its timeout. Sharding by test list keeps
+  # the coverage identical (the union of shards is the full suite,
+  # partitioned from the live `--list` output at run time) while
+  # cutting wall-clock by roughly the shard count. Consecutive tests
+  # (same module, incl. the heavy oracle/proptest ones) land on
+  # different shards, which balances the heavy tail. `+nightly` is
+  # required because rust-toolchain.toml pins stable. Miri can't run
+  # LLVM-heavy crates; glyim-type/glyim-borrowck/glyim-solve are the
+  # pure-Rust set.
   nightly-miri:
-    name: Nightly — Miri full suite (${{ matrix.crate }})
+    name: Nightly — Miri full suite (${{ matrix.crate }} shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 120
     strategy:
       fail-fast: false
+      max-parallel: 36
       matrix:
         crate: [glyim-type, glyim-borrowck, glyim-solve]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@nightly
         with:
           components: miri, rust-src
       - uses: Swatinem/rust-cache@v2
-      - name: Run Miri on ${{ matrix.crate }}
+      - name: Run Miri shard ${{ matrix.shard }} on ${{ matrix.crate }}
         # Isolation disabled: oracle tests call `getcwd`, which Miri
         # isolation rejects before UB detection runs (see ci.yml).
         env:
           MIRIFLAGS: "-Zmiri-disable-isolation"
-        run: cargo +nightly miri test -p ${{ matrix.crate }} --lib
+          SHARD: ${{ matrix.shard }}
+          SHARDS: "12"
+        run: |
+          set -o pipefail
+          cargo +nightly miri test -p "${{ matrix.crate }}" --lib -- --list 2>/dev/null \
+            | sed -n 's/: test$//p' > all-tests.txt
+          awk -v s="$SHARD" -v n="$SHARDS" 'NR % n == s' all-tests.txt > shard-tests.txt
+          count=$(wc -l < shard-tests.txt)
+          echo "crate ${{ matrix.crate }}: total=$(wc -l < all-tests.txt) shard=$SHARD/$SHARDS tests=$count"
+          test "$count" -gt 0
+          TESTS=()
+          while IFS= read -r t; do TESTS+=("$t"); done < shard-tests.txt
+          cargo +nightly miri test -p "${{ matrix.crate }}" --lib -- --exact "${TESTS[@]}"
 
   nightly-exhaustive:
     name: Nightly — per-operator exhaustive oracle, const leg widened
