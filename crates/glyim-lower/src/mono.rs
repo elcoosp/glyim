@@ -7,7 +7,7 @@ use glyim_core::def_id::{ConstDefId, CrateId, DefId, FnDefId, LocalDefId, Static
 /// have no HIR body — codegen lowers them as intrinsics — so mono
 /// collection must not enqueue them.
 fn is_builtin_fn_id(def_id: FnDefId) -> bool {
-    def_id.to_raw() >= 9_000
+    def_id.is_synthetic_builtin()
 }
 use glyim_mir::{self, MirConstKind, Operand, Rvalue, StatementKind, TerminatorKind};
 use glyim_type::*;
@@ -412,10 +412,11 @@ impl<'a> MonoCtx<'a> {
                 }
                 // Script 589: builtin methods (`str::as_bytes`, `Vec::push`,
                 // `Result::expect`, …) get synthetic `FnDefId`s in the
-                // reserved 9_000+ range with NO HIR body — they're codegen
+                // synthetic-builtin range at the top of the FnDefId space (see
+                // `SYNTHETIC_FN_BASE`) with NO HIR body — they're codegen
                 // intrinsics. Enqueueing them as mono items makes
                 // `make_mir_body_provider` report
-                // 'MIR body not found for DefId(9104)'. Skip them; codegen
+                // 'MIR body not found for a synthetic builtin'. Skip them; codegen
                 // emits the intrinsic directly.
                 if is_builtin_fn_id(*def_id) {
                     return;

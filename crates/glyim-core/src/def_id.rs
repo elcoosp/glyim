@@ -100,3 +100,27 @@ define_def_id!(
     /// The index of one enum variant within its ADT.
     VariantIdx
 );
+
+/// Base of the reserved synthetic-builtin `FnDefId` range.
+///
+/// Compiler-synthesized builtin methods (primitive methods, `Vec::push`,
+/// `Option::unwrap`, …) have no user definition and no MIR body; typeck
+/// allocates their `FnDefId`s downward from `u32::MAX` (see
+/// `TyCtxMut::next_builtin_fn_id` in glyim-type). User `FnDefId`s are
+/// def-map-local indices allocated upward from 0, so the ranges only
+/// meet after ~4 billion user functions. The previous scheme allocated
+/// builtins *upward from 9000 in the same space*, so the 9000th user
+/// definition collided with the first builtin (`FnDef9000` type
+/// mismatches on programs with ≥9000 top-level items) — and every
+/// downstream `>= 9_000` guard misclassified large user programs.
+/// One shared predicate keeps the three former guard sites agreeing.
+pub const SYNTHETIC_FN_BASE: u32 = u32::MAX - 1_000_000;
+
+impl FnDefId {
+    /// Whether this ID was compiler-allocated for a synthetic builtin
+    /// method (no HIR/MIR body; lowered as an intrinsic or a sentinel).
+    #[must_use]
+    pub const fn is_synthetic_builtin(self) -> bool {
+        self.0 >= SYNTHETIC_FN_BASE
+    }
+}

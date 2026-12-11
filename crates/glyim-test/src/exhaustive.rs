@@ -480,11 +480,14 @@ pub fn check_const_leg(
         }
     }
     // Chunked sums: the widened nightly leg folds the full 65536-pair
-    // space, and one 65k-const program both takes minutes to compile and
-    // exceeds frontend name-resolution capacity (`FnDef9000` mismatches
-    // past ~9000 consts). Chunking into `CONST_CHUNK`-pair programs keeps
-    // exhaustive coverage with bounded, fast programs; the exit-byte
-    // comparison is per chunk, which is strictly stronger than one total.
+    // space, and one 65k-const program takes ~30 min to compile (measured
+    // 2026-12-10; it also used to break past ~9000 consts when builtin
+    // FnDefIds collided with user defs at 9000 — fixed by allocating
+    // synthetic builtins at the top of the FnDefId space, see
+    // `SYNTHETIC_FN_BASE` in glyim-core). Chunking into `CONST_CHUNK`-pair
+    // programs keeps exhaustive coverage with bounded, fast programs;
+    // the exit-byte comparison is per chunk, which is strictly stronger
+    // than one total.
     const CONST_CHUNK: usize = 256;
     for chunk in safe.chunks(CONST_CHUNK) {
         let mut expected: i64 = 0;

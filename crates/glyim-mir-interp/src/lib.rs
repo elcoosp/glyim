@@ -293,7 +293,7 @@ impl<'tcx> Interpreter<'tcx> {
     /// Typeck resolves a handful of builtin methods (`Vec::push` / `len` /
     /// `new`, `Option::unwrap` / `is_some` / `is_none`, `Result::unwrap` /
     /// `is_ok` / `is_err`, `String::new` / `len` / `as_str` / `push_str`,
-    /// `str::len`) to synthetic `FnDefId`s in the 9000+ range with no MIR
+    /// `str::len`) to synthetic `FnDefId`s at the top of the `FnDefId` space with no MIR
     /// body. The LLVM backend handles these in `try_lower_builtin_intrinsic`;
     /// the interpreter had no equivalent and panicked `function not found`
     /// for any stdlib code using them.
@@ -364,7 +364,7 @@ impl<'tcx> Interpreter<'tcx> {
                  this branch was assumed dead. File a compiler bug."
             )));
         }
-        if raw < 9_000 {
+        if raw < glyim_core::def_id::SYNTHETIC_FN_BASE {
             return Ok(None);
         }
         let fn_def_id = glyim_core::def_id::FnDefId::from_usize(raw as usize);
@@ -2387,7 +2387,7 @@ impl<'tcx> Interpreter<'tcx> {
                     }
 
                     // T140-PATCHED-BUILTIN: dispatch compiler-synthetic
-                    // builtin methods (FnDefId in the 9000+ range) before the
+                    // builtin methods (synthetic FnDefIds) before the
                     // ordinary function-table lookup. The LLVM backend has
                     // `try_lower_builtin_intrinsic` for these; the
                     // interpreter had no equivalent and panicked `function
