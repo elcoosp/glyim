@@ -90,6 +90,9 @@ pub struct MirBuilder<'a> {
     /// Locals already dropped by a block-scope exit. `elaborate_scope_drops`
     /// skips these at function return so a block-local is not dropped twice.
     pub(crate) dropped_at_block_scope: rustc_hash::FxHashSet<LocalIdx>,
+    /// Drop-flag locals already entry-initialized to `false` in block 0 by
+    /// `ensure_entry_flag_inits` (idempotence guard — see that fn).
+    pub(crate) entry_inited_flags: rustc_hash::FxHashSet<LocalIdx>,
 }
 
 impl<'a> MirBuilder<'a> {
@@ -124,6 +127,7 @@ impl<'a> MirBuilder<'a> {
             drop_flags: rustc_hash::FxHashMap::default(),
             block_scopes: Vec::new(),
             dropped_at_block_scope: rustc_hash::FxHashSet::default(),
+            entry_inited_flags: rustc_hash::FxHashSet::default(),
         }
     }
 
@@ -180,6 +184,7 @@ impl<'a> MirBuilder<'a> {
         let Some(fall_through) = self.current_block else {
             return;
         };
+        self.ensure_entry_flag_inits(span);
 
         // Chain the drops in reverse declaration order, each targeting the
         // next, with the last targeting `after_bb`.
@@ -362,7 +367,59 @@ impl<'a> MirBuilder<'a> {
     /// The return place (`_0`) is never dropped here. Parameters are also
     /// skipped: in this minimal model they are handled by the caller's scope
     /// and dropping them here would duplicate the drop glue.
+    /// Entry-initialize every drop-flag local allocated so far to
+    /// `false` in block 0 (assign only — no `StorageLive`, see below),
+    /// exactly once per flag.
+    ///
+    /// Flags are otherwise initialized only at their declaration site
+    /// (`register_drop_flag_init` → `true`) or partial-move site
+    /// (`register_partial_move` → `false`), both of which may sit inside
+    /// a single match/if arm. The scope-end drop chains
+    /// (`elaborate_scope_drops` / `leave_block_scope`) read the flags on
+    /// every path reaching scope exit — including paths that never
+    /// entered the declaring arm — so a flag could be read uninitialized
+    /// (GAM panic; undef UB in LLVM). Entry-`false` dominates all paths;
+    /// declaration sites overwrite with their real value afterwards.
+    pub(crate) fn ensure_entry_flag_inits(&mut self, span: Span) {
+        let entry_bb = BasicBlockIdx::from_usize(0);
+        if entry_bb.to_raw() as usize >= self.basic_blocks.len() {
+            return;
+        }
+        let pending: Vec<LocalIdx> = self
+            .drop_flags
+            .values()
+            .copied()
+            .filter(|flag| !self.entry_inited_flags.contains(flag))
+            .collect();
+        for flag in pending {
+            self.entry_inited_flags.insert(flag);
+            let stmts = &mut self.basic_blocks[entry_bb].statements;
+            stmts.insert(
+                0,
+                glyim_mir::Statement {
+                    kind: glyim_mir::StatementKind::Assign(
+                        glyim_mir::Place::new(flag),
+                        glyim_mir::Rvalue::Use(glyim_mir::Operand::Constant(
+                            glyim_mir::MirConst {
+                                kind: glyim_mir::MirConstKind::Bool(false),
+                                ty: self.ctx.ty_ctx().bool_ty(),
+                                span,
+                            },
+                        )),
+                    ),
+                    source_info: glyim_mir::SourceInfo::new(span),
+                },
+            );
+            // NOTE: no `StorageLive` here — the declaration site emits
+            // it (`register_drop_flag_init`/`register_partial_move`), and
+            // a second one in this block would be a double-live
+            // (validator family 3) for straight-line declarations. The
+            // entry assign alone makes the flag defined on every path.
+        }
+    }
+
     pub(crate) fn elaborate_scope_drops(&mut self, fall_through: BasicBlockIdx, span: Span) {
+        self.ensure_entry_flag_inits(span);
         // Collect non-Copy locals (excluding the return place) that need a
         // destructor, in declaration order.
         let mut to_drop: Vec<LocalIdx> = Vec::new();

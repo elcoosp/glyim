@@ -839,14 +839,17 @@ impl TyCtx {
     /// any reachable field does, which is the correct answer for `Box<Self>`
     /// (the `Box` itself carries a `Drop` impl).
     ///
-    /// Types the model cannot inspect (`dyn Trait`, generic parameters,
-    /// projections, error/opaque types) return `false`: dropping them is
-    /// impossible to do correctly without their concrete layout, and the
-    /// alternative (spurious drop glue) is the worse failure mode. This matches
-    /// the prior `glyim-lower` behaviour and is the safer default.
-    /// (Returning `true` for `Param` was tried for GAP-0005 and reverted:
-    /// the drop-flag scaffolding it emits for generic locals executed
-    /// incorrectly in the GAM interpreter — see the registry entry.)
+    /// Types the model cannot inspect (`dyn Trait`, projections,
+    /// error/opaque types) return `false`: dropping them is impossible
+    /// to do correctly without their concrete layout, and the
+    /// alternative (spurious drop glue) is the worse failure mode.
+    /// Generic parameters are the exception (GAP-0005): they return
+    /// `true`, because drop-glue placement is decided on the generic
+    /// MIR at lowering time and a `false` there silently skipped the
+    /// destructor for every `T` local after monomorphization. The
+    /// drop-flag scaffolding this emits is entry-initialized to
+    /// `false` by glyim-lower (`ensure_entry_flag_inits`) so flags
+    /// read on paths that skip their declaration arm are defined.
     #[must_use]
     pub fn needs_drop(&self, ty: Ty) -> bool {
         let mut visited = FxHashSet::default();
@@ -871,7 +874,7 @@ impl TyCtx {
             // drop-carrying-ness off the `Drop` lang item for owning types.
             TyKind::String => true,
             TyKind::FnPtr(_) | TyKind::FnDef(_, _) => false,
-            TyKind::Param(_) => false,
+            TyKind::Param(_) => true,
             TyKind::Slice(inner) | TyKind::Array(inner, _) => self.needs_drop_rec(*inner, visited),
             TyKind::Tuple(substs) => self
                 .substitution_args(*substs)
