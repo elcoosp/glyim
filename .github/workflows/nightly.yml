@@ -210,6 +210,16 @@ jobs:
           MIRIFLAGS: "-Zmiri-disable-isolation"
           SHARD: ${{ matrix.shard }}
           SHARDS: "12"
+          # Proptest/oracle case counts under interpretation: at the
+          # default 256 cases a single glyim-solve proptest test ran
+          # >1h57m on its shard (run 48890701544: only 4/28 tests done
+          # in 120 min; the same test takes 325s at 16 cases). Tiering
+          # the generated-case count keeps every test executing under
+          # Miri (UB-checked) while the full 256-case property runs
+          # natively in the PR suite; the native nightly oracle job
+          # separately widens GLYIM_ORACLE_CASES to 4096.
+          PROPTEST_CASES: "16"
+          GLYIM_ORACLE_CASES: "16"
         run: |
           set -o pipefail
           cargo +nightly miri test -p "${{ matrix.crate }}" --lib -- --list 2>/dev/null \
