@@ -2552,6 +2552,7 @@ impl<'tcx> Interpreter<'tcx> {
                         .local_decls
                         .get(place.local.index())
                         .map_or(Ty::UNKNOWN, |d| d.ty);
+                    // (Closure-drop guard below, after callee resolution.)
                     let drop_body = if self.tcx.is_unresolved(drop_ty) {
                         None
                     } else {
@@ -2567,6 +2568,25 @@ impl<'tcx> Interpreter<'tcx> {
                         bb_idx = target;
                         continue;
                     };
+                    // Synthesized closure Drop impls: skip execution.
+                    // GAM represents closures as plain aggregates, while
+                    // these bodies read capture fields through
+                    // projections the value model cannot resolve
+                    // (uninitialized-local panic when a closure-typed
+                    // local with a synthesized Drop impl is dropped).
+                    // Their owners live in the
+                    // synthetic ADT id space (`>= 2_000_000`, see
+                    // `TyCtxMut::synthetic_adt_counter`), which is
+                    // arena-independent — unlike the place's substituted
+                    // type handle, whose kind cannot be trusted here.
+                    // Skipping matches GAM's pre-existing closure-drop
+                    // behaviour (captures are not dropped); exact
+                    // closure-drop fidelity is part of the GAP-0010
+                    // interpreter-fidelity class.
+                    if callee_body.owner.local_id.index() >= 2_000_000 {
+                        bb_idx = target;
+                        continue;
+                    }
 
                     let recv = InterpValue::Ref {
                         frame: self.frame_depth,

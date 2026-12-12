@@ -61,10 +61,12 @@
 //!    projections must be terminal (always-on); no `Subslice` survives
 //!    `slice_desugar` (post-condition arm, MIR-31).
 //! 8. **zero-sized assignment compatibility** — an `Assign` must not
-//!    write a real-typed constant/copy into a `()`/`!` place (or copy
-//!    a `()`/`!` place into a real-typed one): LLVM allocates
-//!    zero-sized locals a null slot, so the crossing store segfaulted
-//!    natively while the interpreter ran it (GAP-0007).
+//!    write a real-typed constant/copy into a `()`/`!` place: LLVM
+//!    allocates zero-sized locals a null slot, so the crossing store
+//!    segfaulted natively while the interpreter ran it (GAP-0007).
+//!    (The mirror direction — a `!` diverging tail copied into a real
+//!    place — is standard MIR and harmless: zero-sized accesses are
+//!    elided.)
 
 use crate::{Body, LocalIdx, Operand, Place, Rvalue, StatementKind, TerminatorKind};
 use glyim_span::Span;
@@ -156,11 +158,10 @@ pub enum ViolationKind {
     /// including `Aggregate`/`Cast`/`Repeat`.
     SubsliceAfterDesugar,
     /// An `Assign` writes a real-typed value into a zero-sized
-    /// (`()`/`!`) place, or copies a zero-sized place into a real-typed
-    /// place (family 8; the GAP-0007 class). LLVM codegen allocates
-    /// zero-sized locals a null slot, so the first shape was a native
-    /// segfault (`store i32 0, ptr null`); the interpreter, which
-    /// ignores place types, ran the same MIR correctly.
+    /// (`()`/`!`) place (family 8; the GAP-0007 class). LLVM codegen
+    /// allocates zero-sized locals a null slot, so the store was a
+    /// native segfault (`store i32 0, ptr null`); the interpreter,
+    /// which ignores place types, ran the same MIR correctly.
     AssignZeroSizedMismatch {
         /// The assignment's LHS place.
         place: Place,
@@ -280,7 +281,11 @@ pub fn validate_body(ctx: &TyCtx, body: &Body) -> Result<(), Vec<Violation>> {
     collect_storage_pairing(body, &mut violations);
     collect_drop_glue(ctx, body, &mut violations);
     collect_slice_terminality(body, &mut violations);
-    collect_assign_zst_compat(ctx, body, &mut violations);
+    // NOTE: family 8 (assign zero-sized crossing) is deliberately NOT
+    // here: lowering legitimately emits discard assigns into unit
+    // temps (`Box::into_raw(slot);` as a statement) that DCE removes.
+    // It runs as a post-opt post-condition instead — see
+    // [`validate_no_assign_zst_crossing`].
     if violations.is_empty() {
         Ok(())
     } else {
@@ -548,10 +553,36 @@ fn collect_drop_glue(ctx: &TyCtx, body: &Body, out: &mut Vec<Violation>) {
     }
 }
 
-/// Family 8: an `Assign` crossing the zero-sized boundary — a
-/// `()`/`!`-typed place receiving a real-typed constant/copy, or a
-/// real-typed place receiving from a `()`/`!` copy (the GAP-0007
-/// class). Only `Use` rvalues are judged (their value type is exact);
+/// Post-condition: no reachable `Assign` stores a real-typed value
+/// into a zero-sized place (family 8; the GAP-0007 class). Run by the
+/// optimizer as a final safety net after the pass plan (dead discard
+/// assigns into unit temps are DCE'd by then; a crossing that survives
+/// is a value that flows somewhere real and would segfault LLVM
+/// codegen, which allocates zero-sized locals a null slot).
+///
+/// # Errors
+/// Returns every family-8 violation in deterministic order.
+pub fn validate_no_assign_zst_crossing(
+    ctx: &TyCtx,
+    body: &Body,
+) -> Result<(), Vec<Violation>> {
+    let mut violations = Vec::new();
+    collect_assign_zst_compat(ctx, body, &mut violations);
+    if violations.is_empty() {
+        Ok(())
+    } else {
+        Err(violations)
+    }
+}
+
+/// Family 8: an `Assign` storing a real-typed constant/copy into a
+/// `()`/`!`-typed place (the GAP-0007 class — LLVM allocates the
+/// zero-sized local a null slot, so the store segfaults). The mirror
+/// direction (copying a `()`/`!` place into a real place) is NOT
+/// flagged: it is the standard MIR shape for diverging tails
+/// (`panic!()`/`loop {}` typed `!` flowing into a return place), and
+/// zero-sized loads/stores are elided by LLVM, so it is harmless.
+/// Only `Use` rvalues are judged (their value type is exact);
 /// computed rvalues (`BinaryOp`, aggregates, casts) go through their
 /// own typed lowering and are out of scope here. Places whose local is
 /// undeclared are skipped (family 2 reported them), as are unresolved
@@ -608,7 +639,7 @@ fn collect_assign_zst_compat(ctx: &TyCtx, body: &Body, out: &mut Vec<Violation>)
             if ctx.is_unresolved(lhs_ty) || ctx.is_unresolved(rhs_ty) {
                 continue;
             }
-            if is_zst(lhs_ty) != is_zst(rhs_ty) {
+            if is_zst(lhs_ty) && !is_zst(rhs_ty) {
                 out.push(Violation {
                     kind: ViolationKind::AssignZeroSizedMismatch {
                         place: place.clone(),
@@ -1228,8 +1259,9 @@ mod tests {
                 ),
                 source_info: SourceInfo::new(Span::DUMMY),
             });
-        // And the mirror shape: copying the never local into the i32
-        // return place (the second half of the same mis-lowering).
+        // The mirror shape (copying the never local into the i32
+        // return place) is the standard diverging-tail form and must
+        // NOT be flagged — zero-sized loads are elided by LLVM.
         body.basic_blocks[crate::BasicBlockIdx::from_usize(0)]
             .statements
             .push(Statement {
@@ -1239,14 +1271,18 @@ mod tests {
                 ),
                 source_info: SourceInfo::new(Span::DUMMY),
             });
-        let errs =
-            validate_body(&ctx, &body).expect_err("zero-sized boundary crossings must be flagged");
+        // Family 8 is a post-opt post-condition, not part of the
+        // always-on input validator (lowering legitimately emits
+        // discard assigns that DCE removes).
+        assert!(validate_body(&ctx, &body).is_ok());
+        let errs = validate_no_assign_zst_crossing(&ctx, &body)
+            .expect_err("zero-sized boundary crossings must be flagged");
         assert_eq!(
             errs.iter()
                 .filter(|v| matches!(v.kind, ViolationKind::AssignZeroSizedMismatch { .. }))
                 .count(),
-            2,
-            "both crossing directions flagged: {errs:?}"
+            1,
+            "only the real-into-never store flagged: {errs:?}"
         );
     }
 
@@ -1272,6 +1308,7 @@ mod tests {
                 source_info: SourceInfo::new(Span::DUMMY),
             });
         assert!(validate_body(&ctx, &body).is_ok());
+        assert!(validate_no_assign_zst_crossing(&ctx, &body).is_ok());
     }
 
     /// Sanity: a trivial return body passes the unified validator.

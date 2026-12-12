@@ -75,6 +75,12 @@ pub enum OptError {
     /// as a compiler bug; this turns that would-be codegen ICE into a precise
     /// error here, attributed to the plan rather than to any single pass.
     SubsliceSurvived(Vec<Violation>),
+    /// A real-typed assignment into a zero-sized place survived the
+    /// whole plan (validator family 8, GAP-0007). Dead discard assigns
+    /// are DCE'd by the plan; a survivor holds a value that flows
+    /// somewhere real and would segfault LLVM codegen (zero-sized
+    /// locals get a null slot there).
+    AssignZstCrossingSurvived(Vec<Violation>),
 }
 
 impl std::fmt::Display for OptError {
@@ -101,6 +107,12 @@ impl std::fmt::Display for OptError {
                 write!(
                     f,
                     "MIR optimization: Subslice projection survived a plan without slice_desugar ({v:?})"
+                )
+            }
+            Self::AssignZstCrossingSurvived(v) => {
+                write!(
+                    f,
+                    "MIR optimization: assignment into a zero-sized place survived the whole plan ({v:?})"
                 )
             }
         }
@@ -321,6 +333,20 @@ pub(crate) fn run_plan_with_verification(
     {
         return Err(OptError::SubsliceSurvived(violations));
     }
+    // Final safety net (family 8, GAP-0007): a real-typed assignment
+    // into a zero-sized place that survived the whole plan (DCE claims
+    // the legit discard assigns) would segfault LLVM codegen. Skipped
+    // under bisect, mirroring the Subslice net above — and skipped for
+    // plans without DCE (the `-O0` minimal plan): lowering legitimately
+    // emits discard assigns into unit temps there (e.g. stdlib
+    // `Box::into_raw(slot);` statements), which only DCE removes.
+    let plan_has_dce = passes.iter().any(|p| p.id() == "dce");
+    if limit.is_none()
+        && plan_has_dce
+        && let Err(violations) = validate_no_assign_zst_crossing(ctx, body)
+    {
+        return Err(OptError::AssignZstCrossingSurvived(violations));
+    }
     Ok(stats)
 }
 
@@ -372,6 +398,12 @@ pub use glyim_mir::validate::validate_body;
 /// [`glyim_mir::validate`]; the pass manager runs it after `slice_desugar`
 /// and after every subsequent pass.
 pub use glyim_mir::validate::validate_no_subslice;
+
+/// Post-condition (family 8, GAP-0007): no reachable assignment stores
+/// a real-typed value into a zero-sized (`()`/`!`) place. Run by the
+/// pass manager as a final safety net after the plan (dead discard
+/// assigns are DCE'd by then).
+pub use glyim_mir::validate::validate_no_assign_zst_crossing;
 
 /// A single MIR well-formedness violation (site + kind + span). Re-exported
 /// from the unified validator in [`glyim_mir::validate`].

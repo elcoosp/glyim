@@ -305,6 +305,28 @@ impl<'a> MirBuilder<'a> {
                 // terminator reads a populated slot.
                 if let thir::Stmt::Expr { expr } = stmt {
                     let rvalue = self.lower_expr_to_rvalue(expr);
+                    // Discard case (family 8 / GAP-0007): a `()`-returning
+                    // fn whose last statement is a value-producing call
+                    // (`Box::into_raw(slot);` in stdlib `spawn_impl`)
+                    // routes that real-typed rvalue into the unit return
+                    // place — a store LLVM cannot honor (zero-sized slot).
+                    // The value was computed for its side effects; write
+                    // `()` into the return slot instead.
+                    let rvalue =
+                        if (self.return_ty == Ty::UNIT || self.return_ty == Ty::NEVER)
+                            && expr.ty != Ty::UNIT
+                            && expr.ty != Ty::NEVER
+                        {
+                            glyim_mir::Rvalue::Use(glyim_mir::Operand::Constant(
+                                glyim_mir::MirConst {
+                                    kind: glyim_mir::MirConstKind::Unit,
+                                    ty: self.return_ty,
+                                    span: expr.span,
+                                },
+                            ))
+                        } else {
+                            rvalue
+                        };
                     let ret_place = glyim_mir::Place::new(LocalIdx::from_usize(0));
                     self.push_stmt(
                         glyim_mir::StatementKind::Assign(ret_place, rvalue),

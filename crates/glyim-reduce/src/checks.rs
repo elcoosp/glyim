@@ -133,7 +133,7 @@ impl ReproCheck for ExitRepro {
 /// program still *fails* to compile and the rendered diagnostics contain
 /// the pinned needle(s).
 ///
-/// This is the check for *compile-fail* repros (the GAP-0008 shape: the
+/// This is the check for *compile-fail* repros (the GAP-0006 shape: the
 /// compiler must keep rejecting the program with the pinned message).
 /// Two pinning strengths exist because the generic messages parse
 /// recovery emits ("expected pattern") are shared across many defects:

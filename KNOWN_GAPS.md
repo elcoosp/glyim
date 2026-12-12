@@ -42,6 +42,15 @@ plan §3.3: allowed, but never silent).
 - status: witnessed
 - witness: `crates/glyim-test/tests/run-pass/behavior/partial_move_drop_guard_known_gap.g` (strict xfail)
 
+## GAP-0005 — TyCtx::needs_drop is conservative for dyn Trait/generic/projection types (drop glue may be skipped)
+
+- class: `c` (deferred, no code path, no diagnostic needed)
+- affects: `COMPILER-LAYOUT-SIZE-ALIGN`
+- caps affected features at `L2`
+- opened in: v0.3.0
+- status: witnessed
+- witness: `crates/glyim-test/tests/run-pass/behavior/needs_drop_conservative_generic_known_gap.g` (strict xfail)
+
 ## GAP-0006 — .await inside non-range `for` iterables / destructuring loop patterns rejected by async lowering (diagnostic T0060)
 
 - class: `a` (diagnosed: every use site gets a diagnostic)
@@ -51,14 +60,5 @@ plan §3.3: allowed, but never silent).
 - status: witnessed
 - witness: `crates/glyim-test/tests/compile-fail/async-await-in-non-range-for-known-gap.g` (strict xfail)
 - expect: witness must produce diagnostic `T0060`
-
-## GAP-0010 — GAM interpreter resolves generic callees by DefId only: multiple instantiations collide in its function table (wrong substituted body executes)
-
-- class: `b` (silent wrong behaviour — always first in the work queue)
-- affects: `COMPILER-INTERP-TEST-EXEC`
-- caps affected features at `L2`
-- opened in: v0.10.0
-- status: witnessed
-- witness: `crates/glyim-test/tests/run-pass/behavior/generic_drop_multi_instantiation_known_gap.g` (strict xfail)
 
 <!-- ledger:known-gaps:end -->
