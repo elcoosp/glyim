@@ -21,18 +21,10 @@ pub use run::{RunKind, RunOutcome, run_program};
 pub struct Interpreter<'tcx> {
     tcx: &'tcx TyCtx,
     layout: SimpleLayoutComputer<'tcx>,
-    /// When `true`, a panic (assert failure or statement evaluation error)
-    /// routes to the current block's `cleanup` edge instead of aborting
-    /// interpretation immediately. This implements single-frame unwind
-    /// cleanup (plan §14.2): the cleanup block — which drop elaboration has
-    /// populated with drop-glue calls — runs to completion before the
-    /// function terminates. Cross-frame unwinding (walking the call stack to
-    /// cleanup blocks in caller frames) IS implemented and hardened (plan
-    /// §1.4): `unwind_step` keeps popping caller frames until one has a real
-    /// `unwind_target` (its `Call`'s cleanup edge) or the stack empties,
-    /// surfacing `InterpError::Unwind` at the top — it never resumes a caller's
-    /// normal continuation for a propagating panic.
-    pub panics_unwind: bool,
+    // Panic model (ADR-0005, accepted 2026-12-12): abort only. A panic
+    // (assert failure or statement error) terminates interpretation
+    // immediately with `Err(payload)`; there is no unwinding path and
+    // no cleanup-edge routing. See `docs/adr/0005-panic-model.md`.
     /// `Struct`.
     pub step_limit: usize,
     /// `Struct`.
@@ -70,11 +62,6 @@ pub struct Interpreter<'tcx> {
     frame_generations: Vec<u64>,
     /// Monotonic counter feeding `CallFrame::generation` / `frame_generations`.
     next_frame_gen: u64,
-    /// Cross-frame unwind payload (plan §7.2). When a callee panics and this
-    /// frame resumes at the caller's cleanup edge, `pending_unwind` holds the
-    /// original panic so that once the caller's own cleanups finish and it
-    /// re-panics, the walk continues upward rather than being swallowed.
-    pending_unwind: Option<InterpError>,
     /// `static` item storage. Initialized lazily by `MirConstKind::StaticRef`
     /// eval; read / written through `InterpValue::StaticPtr` + `Deref` in
     /// `read_place` / `write_place`. Mirrors the LLVM backend's
@@ -149,10 +136,6 @@ struct CallFrame {
     /// already-computed return value with the glue's `()`, GAP-0005).
     return_place: Option<Place>,
     target_bb: BasicBlockIdx,
-    /// The caller's unwind destination for the `Call` that invoked this
-    /// callee — where the caller should resume when this frame unwinds
-    /// (plan §7.2). Mirrors MIR `TerminatorKind::Call::cleanup`.
-    unwind_target: Option<BasicBlockIdx>,
 }
 
 impl<'tcx> Interpreter<'tcx> {
@@ -162,7 +145,6 @@ impl<'tcx> Interpreter<'tcx> {
         Interpreter {
             tcx,
             layout: SimpleLayoutComputer::new(tcx, TargetInfo::default()),
-            panics_unwind: false,
             step_limit: 1_000_000,
             recursion_limit: 256,
             step_count: 0,
@@ -180,7 +162,6 @@ impl<'tcx> Interpreter<'tcx> {
             frame_depth: 0,
             frame_generations: Vec::new(),
             next_frame_gen: 0,
-            pending_unwind: None,
             globals: std::cell::RefCell::new(rustc_hash::FxHashMap::default()),
             dead_frames: std::collections::VecDeque::new(),
             observer: None,
@@ -219,21 +200,6 @@ impl<'tcx> Interpreter<'tcx> {
     /// callers (`glyip test`, `glyim-test`'s `interpreter_runner`) are
     /// written against — they match on `Panic(payload)`.
     ///
-    /// Setting this to `true` enables the cross-frame unwinding path in
-    /// `unwind_step` (walk caller frames to their `cleanup` edges, run drop
-    /// glue, surface `InterpError::Unwind` at the top). That path is
-    /// implemented and exercised by `tests/unwind_cleanup.rs`, but is not
-    /// enabled by default because it changes the top-level error variant
-    /// every caller observes.
-    ///
-    /// (An earlier revision of this doc claimed the flag was a no-op and
-    /// the behavior unimplemented; both were wrong — see the field doc on
-    /// `panics_unwind` and `unwind_step`'s implementation.)
-    #[must_use]
-    pub fn with_panics_unwind(mut self, yes: bool) -> Self {
-        self.panics_unwind = yes;
-        self
-    }
 
     /// Install a custom [`InterpObserver`] (M1 observability seam). Replaces
     /// any previously installed observer. The interpreter holds it behind
@@ -2191,19 +2157,9 @@ impl<'tcx> Interpreter<'tcx> {
             })?;
             let terminator_kind = bb.terminator.kind.clone();
 
-            // Capture this block's cleanup edge (if any) before executing
-            // statements, so a panic while evaluating a statement can be routed
-            // there when unwinding is enabled (plan §14.2, single-frame).
-            let cleanup_edge = match &terminator_kind {
-                TerminatorKind::Assert { cleanup, .. }
-                | TerminatorKind::Call { cleanup, .. }
-                | TerminatorKind::Drop { cleanup, .. } => *cleanup,
-                _ => None,
-            };
-
             // Execute statements one at a time. An index loop (not `for
             // stmt in &body...`) is required so the immutable borrow of `body`
-            // ends before `unwind_step` may take a mutable borrow of `body`.
+            // ends before the error path below.
             //
             // T109-PATCHED [INT-6]: previously this cloned the entire
             // `Statement` (including a Vec of args for Calls) for every
@@ -2213,7 +2169,7 @@ impl<'tcx> Interpreter<'tcx> {
             // disjoint (body is a local, not part of self), so the clone is
             // unnecessary. Removing it eliminates one alloc per executed
             // statement without changing semantics: on Err, the borrow
-            // ends and `unwind_step` takes `&mut body` sequentially.
+            // ends and the error propagates out of the run loop.
             let stmt_count = body
                 .basic_blocks
                 .get(bb_idx)
@@ -2245,7 +2201,9 @@ impl<'tcx> Interpreter<'tcx> {
                     self.execute_statement(stmt).err()
                 };
                 if let Some(e) = err {
-                    self.unwind_step(e, &mut body, &mut bb_idx, cleanup_edge)?;
+                    // ADR-0005 (abort only): a statement error aborts
+                    // interpretation immediately; no cleanup routing.
+                    return Err(e);
                 }
                 stmt_idx += 1;
             }
@@ -2325,7 +2283,6 @@ impl<'tcx> Interpreter<'tcx> {
                     // A normal return cancels any in-flight unwind payload:
                     // the call that just completed succeeded, so the pending
                     // panic (if any) is no longer being propagated.
-                    self.pending_unwind = None;
                     if let Some(frame) = self.call_stack.pop() {
                         let caller_body = frame.body;
                         // T108-PATCHED [INT-5]: `Call { target: None }`
@@ -2560,7 +2517,6 @@ impl<'tcx> Interpreter<'tcx> {
                         // unwind-target field so `frame.target_bb` and
                         // `frame.bb` agree.
                         target_bb: next_bb.unwrap_or(BasicBlockIdx::from_usize(u32::MAX as usize)),
-                        unwind_target: cleanup,
                     };
 
                     // Record the generation for this absolute depth so a
@@ -2605,8 +2561,11 @@ impl<'tcx> Interpreter<'tcx> {
                     if is_true == expected {
                         bb_idx = target;
                     } else {
-                        let payload = InterpError::Panic(format!("assert failed: {msg:?}"));
-                        self.unwind_step(payload, &mut body, &mut bb_idx, cleanup)?;
+                        // ADR-0005 (abort only): a failed assert aborts
+                        // interpretation immediately.
+                        self.current_body = Some(body);
+                        self.current_bb = bb_idx;
+                        return Err(InterpError::Panic(format!("assert failed: {msg:?}")));
                     }
                 }
                 TerminatorKind::Drop {
@@ -2706,7 +2665,6 @@ impl<'tcx> Interpreter<'tcx> {
                         // value with the glue's `()` — GAP-0005.)
                         return_place: None,
                         target_bb: target,
-                        unwind_target: None,
                     };
                     let depth = self.frame_depth;
                     if self.frame_generations.len() <= depth {
@@ -2728,62 +2686,6 @@ impl<'tcx> Interpreter<'tcx> {
                     }
                 }
             }
-        }
-    }
-
-    /// Route a panic through cleanup/unwind (plan §7.2, cross-frame).
-    ///
-    /// When `panics_unwind` is disabled the panic aborts immediately
-    /// (`Err(payload)`). When enabled:
-    /// 1. If the *current* block has a cleanup edge, jump to it (single-frame
-    ///    cleanup) and return `Ok(())` so the caller loop continues.
-    /// 2. Otherwise pop to the caller frame and resume it at the caller's
-    ///    unwind target (the `cleanup` of the `Call` that invoked this frame),
-    ///    carrying the original payload in `pending_unwind`. Return `Ok(())`.
-    /// 3. If there is no caller frame, the walk reached the top: return
-    ///    `Err(InterpError::Unwind(..))` carrying the original panic.
-    fn unwind_step(
-        &mut self,
-        payload: InterpError,
-        body: &mut Body,
-        bb_idx: &mut BasicBlockIdx,
-        cleanup_edge: Option<BasicBlockIdx>,
-    ) -> InterpResult<()> {
-        if !self.panics_unwind {
-            return Err(payload);
-        }
-        // (1) single-frame cleanup in the current body.
-        if let Some(cb) = cleanup_edge {
-            *bb_idx = cb;
-            return Ok(());
-        }
-        // (2) cross-frame: keep popping caller frames until one has a real
-        // `unwind_target` (its `Call`'s cleanup edge), or the stack empties.
-        // A caller with *no* cleanup edge for the call that led here must be
-        // skipped — resuming at its normal continuation (`target_bb`) would
-        // silently treat the propagating panic as a successful return, which
-        // is a correctness bug, not a valid fallback.
-        if self.pending_unwind.is_none() {
-            self.pending_unwind = Some(payload);
-        }
-        loop {
-            if let Some(frame) = self.call_stack.pop() {
-                self.recursion_depth = self.recursion_depth.saturating_sub(1);
-                match frame.unwind_target {
-                    Some(resume) => {
-                        self.locals = frame.locals;
-                        self.local_decls = frame.body.locals.iter().cloned().collect();
-                        *body = frame.body;
-                        *bb_idx = resume;
-                        return Ok(());
-                    }
-                    // No cleanup for this frame's call: keep walking up
-                    // rather than resuming normal execution.
-                    None => continue,
-                }
-            }
-            let top = self.pending_unwind.take().expect("set above");
-            return Err(InterpError::Unwind(Box::new(top)));
         }
     }
 

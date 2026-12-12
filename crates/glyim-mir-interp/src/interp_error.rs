@@ -11,11 +11,6 @@ pub enum InterpError {
     RemainderByZero,
     /// Explicit `panic!(msg)` from the program.
     Panic(String),
-    /// Cross-frame unwind reached the top of the call stack
-    /// (de-stubbing plan §7.2). Carries the original panic payload so callers
-    /// (and the interpreter test harness) can inspect *which* panic propagated
-    /// all the way up after every intermediate frame's cleanup block ran.
-    Unwind(Box<InterpError>),
 }
 
 impl std::fmt::Display for InterpError {
@@ -29,7 +24,6 @@ impl std::fmt::Display for InterpError {
                 "attempt to calculate the remainder with a divisor of zero"
             ),
             Self::Panic(msg) => write!(f, "{msg}"),
-            Self::Unwind(inner) => write!(f, "unwind: {inner}"),
         }
     }
 }
