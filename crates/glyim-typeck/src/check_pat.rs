@@ -126,11 +126,26 @@ impl FnCtxt<'_> {
         {
             return true;
         }
+        if std::env::var("GLYIM_DBG_PAT").is_ok() {
+            eprintln!(
+                "[DBG-PAT] mismatch adt={adt_id:?} base={base_kind:?}\n{}",
+                std::backtrace::Backtrace::force_capture()
+            );
+        }
         let pat_name = self.ctx.adt_name_for_id(adt_id).map_or_else(
             || format!("{adt_id:?}"),
             |n| self.ctx.name_str(n).to_string(),
         );
-        let found = format!("{base_kind:?}");
+        let found = match &base_kind {
+            TyKind::Adt(id, _) => format!(
+                "{base_kind:?} [{}]",
+                self.ctx
+                    .adt_name_for_id(*id)
+                    .map(|n| self.ctx.name_str(n).to_string())
+                    .unwrap_or_default()
+            ),
+            _ => format!("{base_kind:?}"),
+        };
         self.diagnostics.push(GlyimDiagnostic::type_error(
             span,
             format!(

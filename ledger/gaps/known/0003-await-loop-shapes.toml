@@ -30,6 +30,18 @@
 # work item rather than normalization sugar. Until then T0060 stays
 # the loud, correct diagnostic (class a: never a silent miscompile).
 #
+# Non-range half CLOSED (2026-12-12): `for v in <iterable>` with a
+# simple binding now desugars. The machine gained a prefix/suffix split
+# (`split_loop_body_at_await` / `build_loop_step`'s prefix): the
+# normalization `let mut __it = <iterable>.into_iter(); while true {
+# let v = match __it.next() { Some(v) => v, None => break }; <body> }`
+# runs its binding statement immediately before each future creation and
+# carries `v` in the S0 state; the S0-Ready arm replays only the suffix.
+# Positive evidence: run-pass/behavior/async_for_loop_nonrange_await.g
+# (GAM+LLVM exit 3) and the pipeline runtime test. The remaining half is
+# the DESTRUCTURING loop pattern (`for (a, b) in ..`), which the witness
+# now pins (T0060) until the machine renames every pattern binding.
+#
 # Witnessed since its opening: the fixture at `witness` reproduces the gap
 # and carries the `//@ known-gap: GAP-0006` header, and the harness applies
 # the strict-xfail inversion (if the compiler starts accepting the witness,

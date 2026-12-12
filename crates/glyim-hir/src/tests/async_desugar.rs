@@ -619,11 +619,12 @@ fn for_loop_await_inclusive_range_desugars() {
     );
 }
 
-/// A `for` loop whose iterable is NOT a range stays on the async-v2
-/// diagnostic (GAP-0006 witness debt): the machine cannot re-drive an
-/// arbitrary iterator's `next()` across a `Poll::Pending` yet.
+/// A `for` loop whose iterable is NOT a range desugars too (GAP-0006
+/// non-range half closed): the loop is normalized to the iterator
+/// protocol (`__it.into_iter()`, `match __it.next() { .. }`) and the
+/// machine re-drives it across `Poll::Pending`.
 #[test]
-fn for_loop_over_nonrange_iterable_is_rejected() {
+fn for_loop_over_nonrange_iterable_desugars() {
     let mut hir = build_async_hir_for_loop_await(ForLoopAwaitShape {
         inclusive: false,
         range_iterable: false,
@@ -632,13 +633,13 @@ fn for_loop_over_nonrange_iterable_is_rejected() {
     let mut diags: Vec<GlyimDiagnostic> = Vec::new();
     desugar_async(&mut hir, &mut diags);
     assert!(
-        diags.iter().any(|d| d.is_error()),
-        "for-over-non-range iterable must be rejected with a diagnostic: {diags:?}"
+        diags.iter().all(|d| !d.is_error()),
+        "for-over-non-range await must desugar cleanly; got: {diags:?}"
     );
     let enums = enum_item_names(&hir);
     assert!(
-        !enums.iter().any(|n| n.contains("State")),
-        "rejected shape must NOT produce a *State enum: {enums:?}"
+        enums.iter().any(|n| n.contains("State")),
+        "non-range for-await must produce its coroutine state machine; enums: {enums:?}"
     );
 }
 

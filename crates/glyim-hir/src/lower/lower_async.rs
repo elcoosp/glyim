@@ -2237,6 +2237,21 @@ fn copy_expr_subst_await(
         Expr::Try { expr } => Expr::Try {
             expr: copy_expr_subst_await(src, dst, *expr, rename, interner, await_eid, subst_name),
         },
+        // A `let` statement carries a PatId and a child ExprId in the
+        // SOURCE arena: cloning it verbatim leaves indices that point at
+        // unrelated expressions in `dst` (the replay would then check an
+        // arbitrary pattern against an arbitrary value). Remap both.
+        Expr::Let {
+            pat,
+            pat_span,
+            value,
+            ty,
+        } => Expr::Let {
+            pat: copy_pat_renamed(src, dst, *pat, rename, interner),
+            pat_span: *pat_span,
+            value: copy_expr_subst_await(src, dst, *value, rename, interner, await_eid, subst_name),
+            ty: ty.clone(),
+        },
         other => other.clone(),
     };
     dst.alloc_expr(expr, Span::DUMMY)
@@ -2328,7 +2343,7 @@ fn find_and_normalize_loop_stmt(
     body_root: ExprId,
     root_stmts: &mut Vec<ExprId>,
     interner: &Interner,
-) -> Option<(ExprId, Option<ExprId>)> {
+) -> Option<(ExprId, Option<ExprId>, bool)> {
     let idx = root_stmts.iter().position(|s| {
         matches!(
             work_body.exprs[*s],
@@ -2357,11 +2372,13 @@ fn find_and_normalize_loop_stmt(
             cond,
             body: loop_body,
         };
-        return Some((stmt, None));
+        // Third element: this was an unbounded `loop`, whose value is the
+        // `break <value>` operand (never unit).
+        return Some((stmt, None, true));
     }
 
     if matches!(work_body.exprs[stmt], Expr::While { .. }) {
-        return Some((stmt, None));
+        return Some((stmt, None, false));
     }
 
     // `Expr::For`: normalize into the while shape if the shape is supported.
@@ -2392,7 +2409,12 @@ fn find_and_normalize_loop_stmt(
             }
             _ => return None,
         },
-        _ => return None,
+        _ => {
+            // Non-range iterable (GAP-0006): synthesize the iterator protocol.
+            return normalize_for_non_range(
+                work_body, body_root, root_stmts, stmt, pat, iterable, for_body, interner,
+            );
+        }
     };
 
     // Supported pattern: a simple binding (the machine renames the binding
@@ -2523,7 +2545,493 @@ fn find_and_normalize_loop_stmt(
     if let Expr::Block { stmts, .. } = &mut work_body.exprs[body_root] {
         stmts.clone_from(root_stmts);
     }
-    Some((while_stmt, Some(inc)))
+    Some((while_stmt, Some(inc), false))
+}
+
+/// Normalize `for <pat> in <iterable> { body }` over a non-range iterable into
+/// the iterator-protocol while shape:
+///
+/// ```text
+/// let mut __it = <iterable>.into_iter();
+/// while true {
+///     let v = match __it.next() { Option::Some(v) => v, Option::None => break };
+///     <body>
+/// }
+/// ```
+///
+/// `next()` runs at the top of every iteration, so `continue` in the body
+/// needs no iterator-advance step (`for_step_increment` is `None`), and the
+/// item is matched out of the call temporary (no named `Option` local to
+/// carry or move). The binding `v` is a *prefix* binding: the machine runs it
+/// immediately before creating each awaited future and carries it in the S0
+/// state (see `desugar_loop_async_fn`'s prefix handling).
+///
+/// Returns `None` (keeping the async-v2 diagnostic) for shapes the machine
+/// cannot re-drive: a destructuring loop pattern or a body that is not a
+/// plain statement block.
+#[allow(clippy::too_many_arguments)]
+fn normalize_for_non_range(
+    work_body: &mut Body,
+    body_root: ExprId,
+    root_stmts: &mut Vec<ExprId>,
+    stmt: ExprId,
+    pat: PatId,
+    iterable: ExprId,
+    for_body: ExprId,
+    interner: &Interner,
+) -> Option<(ExprId, Option<ExprId>, bool)> {
+    // Simple binding pattern only (the match arm re-binds it by name).
+    let pat_binding = match &work_body.pats[pat] {
+        Pat::Binding {
+            name,
+            mutability: _,
+            subpattern: None,
+        } => *name,
+        _ => return None,
+    };
+    // Plain statement block body (no tail) — the machine re-drives statements.
+    let for_body_stmts = match &work_body.exprs[for_body] {
+        Expr::Block { stmts, tail: None } => stmts.clone(),
+        _ => return None,
+    };
+    let idx = root_stmts.iter().position(|s| *s == stmt)?;
+
+    // Fresh iterator name that never collides with a binding in scope.
+    let existing: rustc_hash::FxHashSet<crate::Name> =
+        work_body.pats.iter().filter_map(binding_name).collect();
+    let mut it_name = interner.intern("__for_it");
+    let mut k = 0u32;
+    while existing.contains(&it_name) {
+        k += 1;
+        it_name = interner.intern(&format!("__for_it{k}"));
+    }
+
+    let snap = work_body.clone();
+    let no_rename = rustc_hash::FxHashMap::default();
+    let iterable_copy = copy_expr_renamed(&snap, work_body, iterable, &no_rename, interner);
+
+    // `let mut __it = <iterable>.into_iter();`
+    let into_iter_call = work_body.alloc_expr(
+        Expr::MethodCall {
+            receiver: iterable_copy,
+            method: interner.intern("into_iter"),
+            args: Vec::new(),
+            generic_args: None,
+        },
+        Span::DUMMY,
+    );
+    let it_pat = work_body.pats.push(Pat::Binding {
+        name: it_name,
+        mutability: Mutability::Mut,
+        subpattern: None,
+    });
+    let init_it = work_body.alloc_expr(
+        Expr::Let {
+            pat: it_pat,
+            pat_span: Span::DUMMY,
+            value: into_iter_call,
+            ty: None,
+        },
+        Span::DUMMY,
+    );
+
+    // `let v = match __it.next() { Some(v) => v, None => break };`
+    let it_path = work_body.alloc_expr(
+        Expr::Path(plain_path(interner, interner.resolve(it_name))),
+        Span::DUMMY,
+    );
+    let next_call = work_body.alloc_expr(
+        Expr::MethodCall {
+            receiver: it_path,
+            method: interner.intern("next"),
+            args: Vec::new(),
+            generic_args: None,
+        },
+        Span::DUMMY,
+    );
+    let arm_binding = work_body.pats.push(Pat::Binding {
+        name: pat_binding,
+        mutability: Mutability::Not,
+        subpattern: None,
+    });
+    let some_pat = work_body.pats.push(Pat::Struct {
+        path: two_seg(interner, "Option", interner.intern("Some")),
+        fields: vec![(pat_binding, arm_binding)],
+        rest: false,
+    });
+    let none_pat = work_body.pats.push(Pat::Path(two_seg(
+        interner,
+        "Option",
+        interner.intern("None"),
+    )));
+    let v_path = work_body.alloc_expr(
+        Expr::Path(plain_path(interner, interner.resolve(pat_binding))),
+        Span::DUMMY,
+    );
+    let break_expr = work_body.alloc_expr(Expr::Break { value: None }, Span::DUMMY);
+    let next_match = work_body.alloc_expr(
+        Expr::Match {
+            scrutinee: next_call,
+            arms: vec![
+                crate::MatchArm {
+                    pat: some_pat,
+                    guard: None,
+                    body: v_path,
+                },
+                crate::MatchArm {
+                    pat: none_pat,
+                    guard: None,
+                    body: break_expr,
+                },
+            ],
+        },
+        Span::DUMMY,
+    );
+    let let_v_pat = work_body.pats.push(Pat::Binding {
+        name: pat_binding,
+        mutability: Mutability::Not,
+        subpattern: None,
+    });
+    let let_v = work_body.alloc_expr(
+        Expr::Let {
+            pat: let_v_pat,
+            pat_span: Span::DUMMY,
+            value: next_match,
+            ty: None,
+        },
+        Span::DUMMY,
+    );
+
+    // `while true { let v = ..; <body> }`
+    let mut while_stmts = vec![let_v];
+    while_stmts.extend(for_body_stmts);
+    let true_lit = work_body.alloc_expr(Expr::Literal(Literal::Bool(true)), Span::DUMMY);
+    let while_body = work_body.alloc_expr(
+        Expr::Block {
+            stmts: while_stmts,
+            tail: None,
+        },
+        Span::DUMMY,
+    );
+    let while_expr = work_body.alloc_expr(
+        Expr::While {
+            cond: true_lit,
+            body: while_body,
+        },
+        Span::DUMMY,
+    );
+
+    // Splice: [init_it, while] in the for's slot.
+    root_stmts.splice(idx..=idx, [init_it, while_expr]);
+    if let Expr::Block { stmts, .. } = &mut work_body.exprs[body_root] {
+        stmts.clone_from(root_stmts);
+    }
+    Some((while_expr, None, false))
+}
+
+/// Split a loop body at the statement carrying `await_eid`: returns the
+/// statements that run before it (the prefix) and a fresh block expression
+/// holding the rest (the suffix replayed on `Poll::Ready`). When the body is
+/// not a block, or the await sits in the first statement, the prefix is empty
+/// and the suffix is the whole body.
+fn split_loop_body_at_await(
+    work_body: &mut Body,
+    loop_root: ExprId,
+    await_eid: ExprId,
+    interner: &Interner,
+) -> (Vec<ExprId>, ExprId) {
+    let (stmts, tail) = match &work_body.exprs[loop_root] {
+        Expr::Block { stmts, tail } => (stmts.clone(), *tail),
+        _ => return (Vec::new(), loop_root),
+    };
+    // The awaited future expression is what the loop step re-evaluates before
+    // creating the next future; it must see every body-local it references.
+    let inner = match &work_body.exprs[await_eid] {
+        Expr::Await { expr } => *expr,
+        _ => return (Vec::new(), loop_root),
+    };
+    // Names bound anywhere in the loop body.
+    let mut body_bound: rustc_hash::FxHashSet<crate::Name> = rustc_hash::FxHashSet::default();
+    for stmt in &stmts {
+        collect_let_bindings(work_body, *stmt, &mut body_bound);
+    }
+    // Names the await's operand references that the body itself binds.
+    let mut needed: rustc_hash::FxHashSet<crate::Name> = rustc_hash::FxHashSet::default();
+    collect_path_names(work_body, inner, &mut needed);
+    needed.retain(|n| body_bound.contains(n));
+    // Extend the prefix statement by statement while it binds a needed name;
+    // a statement's init may reference further body bindings (transitive).
+    let mut split = 0;
+    while split < stmts.len() {
+        let mut bound_here: rustc_hash::FxHashSet<crate::Name> = rustc_hash::FxHashSet::default();
+        collect_let_bindings(work_body, stmts[split], &mut bound_here);
+        let binds_needed = bound_here.iter().any(|n| needed.contains(n));
+        if !binds_needed {
+            break;
+        }
+        // Add names used by this statement's initializers to the needed set.
+        if let Expr::Let { value, .. } = &work_body.exprs[stmts[split]] {
+            let mut used: rustc_hash::FxHashSet<crate::Name> = rustc_hash::FxHashSet::default();
+            collect_path_names(work_body, *value, &mut used);
+            needed.extend(used.into_iter().filter(|n| body_bound.contains(n)));
+        }
+        split += 1;
+    }
+    let _ = interner;
+    let prefix = stmts[..split].to_vec();
+    if prefix.is_empty() {
+        return (Vec::new(), loop_root);
+    }
+    let suffix = work_body.alloc_expr(
+        Expr::Block {
+            stmts: stmts[split..].to_vec(),
+            tail,
+        },
+        Span::DUMMY,
+    );
+    (prefix, suffix)
+}
+
+/// Insert every name bound by `let` statements in `root`'s subtree.
+fn collect_let_bindings(body: &Body, root: ExprId, out: &mut rustc_hash::FxHashSet<crate::Name>) {
+    for_each_subexpr(body, root, &mut |e, b| {
+        if let Expr::Let { pat, .. } = e {
+            for n in binding_names(&b.pats, *pat) {
+                out.insert(n);
+            }
+        }
+    });
+}
+
+/// Insert every single-segment path name referenced in `root`'s subtree.
+fn collect_path_names(body: &Body, root: ExprId, out: &mut rustc_hash::FxHashSet<crate::Name>) {
+    for_each_subexpr(body, root, &mut |e, _| {
+        if let Expr::Path(p) = e
+            && let Some(n) = p.as_name()
+        {
+            out.insert(n);
+        }
+    });
+}
+
+/// Walk every expression in `root`'s subtree (body-owned children only),
+/// calling `f` on each.
+fn for_each_subexpr(body: &Body, root: ExprId, f: &mut dyn FnMut(&Expr, &Body)) {
+    f(&body.exprs[root], body);
+    match &body.exprs[root] {
+        Expr::Block { stmts, tail } => {
+            for s in stmts {
+                for_each_subexpr(body, *s, f);
+            }
+            if let Some(t) = tail {
+                for_each_subexpr(body, *t, f);
+            }
+        }
+        Expr::If {
+            cond,
+            then_branch,
+            else_branch,
+        } => {
+            for_each_subexpr(body, *cond, f);
+            for_each_subexpr(body, *then_branch, f);
+            if let Some(e) = else_branch {
+                for_each_subexpr(body, *e, f);
+            }
+        }
+        Expr::While { cond, body: b } => {
+            for_each_subexpr(body, *cond, f);
+            for_each_subexpr(body, *b, f);
+        }
+        Expr::Loop { body: b } => for_each_subexpr(body, *b, f),
+        Expr::For {
+            iterable, body: b, ..
+        } => {
+            for_each_subexpr(body, *iterable, f);
+            for_each_subexpr(body, *b, f);
+        }
+        Expr::Match { scrutinee, arms } => {
+            for_each_subexpr(body, *scrutinee, f);
+            for a in arms {
+                if let Some(g) = a.guard {
+                    for_each_subexpr(body, g, f);
+                }
+                for_each_subexpr(body, a.body, f);
+            }
+        }
+        Expr::Call { func, args } => {
+            for_each_subexpr(body, *func, f);
+            for a in args {
+                for_each_subexpr(body, *a, f);
+            }
+        }
+        Expr::MethodCall { receiver, args, .. } => {
+            for_each_subexpr(body, *receiver, f);
+            for a in args {
+                for_each_subexpr(body, *a, f);
+            }
+        }
+        Expr::Field { receiver, .. } => for_each_subexpr(body, *receiver, f),
+        Expr::Index { base, index } => {
+            for_each_subexpr(body, *base, f);
+            for_each_subexpr(body, *index, f);
+        }
+        Expr::Unary { expr, .. } => for_each_subexpr(body, *expr, f),
+        Expr::Binary { lhs, rhs, .. } => {
+            for_each_subexpr(body, *lhs, f);
+            for_each_subexpr(body, *rhs, f);
+        }
+        Expr::Cast { expr, .. } => for_each_subexpr(body, *expr, f),
+        Expr::Ref { expr, .. } => for_each_subexpr(body, *expr, f),
+        Expr::Assign { lhs, rhs } => {
+            for_each_subexpr(body, *lhs, f);
+            for_each_subexpr(body, *rhs, f);
+        }
+        Expr::Return { value } => {
+            if let Some(v) = value {
+                for_each_subexpr(body, *v, f);
+            }
+        }
+        Expr::Break { value } => {
+            if let Some(v) = value {
+                for_each_subexpr(body, *v, f);
+            }
+        }
+        Expr::Await { expr } | Expr::Try { expr } => for_each_subexpr(body, *expr, f),
+        Expr::Let { value, .. } => for_each_subexpr(body, *value, f),
+        Expr::Array(elems) | Expr::Tuple(elems) => {
+            for e in elems {
+                for_each_subexpr(body, *e, f);
+            }
+        }
+        Expr::Struct { fields, spread, .. } => {
+            for (_, e) in fields {
+                for_each_subexpr(body, *e, f);
+            }
+            if let Some(sp) = spread {
+                for_each_subexpr(body, *sp, f);
+            }
+        }
+        Expr::Range { start, end, .. } => {
+            if let Some(e) = start {
+                for_each_subexpr(body, *e, f);
+            }
+            if let Some(e) = end {
+                for_each_subexpr(body, *e, f);
+            }
+        }
+        Expr::Closure { body: cb, .. } => for_each_subexpr(body, *cb, f),
+        Expr::Path(_)
+        | Expr::Literal(_)
+        | Expr::Continue
+        | Expr::Missing
+        | Expr::Err
+        | Expr::Gsx(_) => {}
+    }
+}
+
+/// Whether the subtree rooted at `root` contains an expression satisfying
+/// `pred` (descends only through this body's own expression children, via the
+/// suspend-point walker for awaits plus a generic child walk for the rest).
+fn subtree_contains(body: &Body, root: ExprId, pred: &dyn Fn(&Expr) -> bool) -> bool {
+    fn walk(body: &Body, eid: ExprId, pred: &dyn Fn(&Expr) -> bool) -> bool {
+        if pred(&body.exprs[eid]) {
+            return true;
+        }
+        match &body.exprs[eid] {
+            Expr::Block { stmts, tail } => {
+                stmts.iter().any(|s| walk(body, *s, pred))
+                    || tail.is_some_and(|t| walk(body, t, pred))
+            }
+            Expr::If {
+                cond,
+                then_branch,
+                else_branch,
+            } => {
+                walk(body, *cond, pred)
+                    || walk(body, *then_branch, pred)
+                    || else_branch.is_some_and(|e| walk(body, e, pred))
+            }
+            Expr::While { cond, body: b } => walk(body, *cond, pred) || walk(body, *b, pred),
+            Expr::Loop { body: b } => walk(body, *b, pred),
+            Expr::For {
+                iterable, body: b, ..
+            } => walk(body, *iterable, pred) || walk(body, *b, pred),
+            Expr::Match { scrutinee, arms } => {
+                walk(body, *scrutinee, pred)
+                    || arms.iter().any(|a| {
+                        a.guard.is_some_and(|g| walk(body, g, pred)) || walk(body, a.body, pred)
+                    })
+            }
+            Expr::Call { func, args } => {
+                walk(body, *func, pred) || args.iter().any(|a| walk(body, *a, pred))
+            }
+            Expr::MethodCall { receiver, args, .. } => {
+                walk(body, *receiver, pred) || args.iter().any(|a| walk(body, *a, pred))
+            }
+            Expr::Field { receiver, .. } => walk(body, *receiver, pred),
+            Expr::Index { base, index } => walk(body, *base, pred) || walk(body, *index, pred),
+            Expr::Unary { expr, .. } => walk(body, *expr, pred),
+            Expr::Binary { lhs, rhs, .. } => walk(body, *lhs, pred) || walk(body, *rhs, pred),
+            Expr::Cast { expr, .. } => walk(body, *expr, pred),
+            Expr::Ref { expr, .. } => walk(body, *expr, pred),
+            Expr::Assign { lhs, rhs } => walk(body, *lhs, pred) || walk(body, *rhs, pred),
+            Expr::Return { value } => value.is_some_and(|v| walk(body, v, pred)),
+            Expr::Break { value } => value.is_some_and(|v| walk(body, v, pred)),
+            Expr::Await { expr } => walk(body, *expr, pred),
+            Expr::Try { expr } => walk(body, *expr, pred),
+            Expr::Let { value, .. } => walk(body, *value, pred),
+            Expr::Array(elems) | Expr::Tuple(elems) => elems.iter().any(|e| walk(body, *e, pred)),
+            Expr::Struct { fields, spread, .. } => {
+                fields.iter().any(|(_, e)| walk(body, *e, pred))
+                    || spread.is_some_and(|sp| walk(body, sp, pred))
+            }
+            Expr::Range { start, end, .. } => {
+                start.is_some_and(|e| walk(body, e, pred))
+                    || end.is_some_and(|e| walk(body, e, pred))
+            }
+            Expr::Closure { body: cb, .. } => walk(body, *cb, pred),
+            Expr::Literal(_)
+            | Expr::Path(_)
+            | Expr::Continue
+            | Expr::Missing
+            | Expr::Err
+            | Expr::Gsx(_) => false,
+        }
+    }
+    walk(body, root, pred)
+}
+
+/// Every name bound by `pat` (recursively through struct/tuple/or fields).
+fn binding_names(pats: &IndexVec<PatId, Pat>, pat: PatId) -> Vec<crate::Name> {
+    fn collect(pats: &IndexVec<PatId, Pat>, pat: PatId, out: &mut Vec<crate::Name>) {
+        match &pats[pat] {
+            Pat::Binding {
+                name, subpattern, ..
+            }
+            | Pat::RefBinding {
+                name, subpattern, ..
+            } => {
+                out.push(*name);
+                if let Some(sub) = subpattern {
+                    collect(pats, *sub, out);
+                }
+            }
+            Pat::Struct { fields, .. } => {
+                for (_, p) in fields {
+                    collect(pats, *p, out);
+                }
+            }
+            Pat::Tuple(pats_v) | Pat::Or(pats_v) | Pat::Slice(pats_v) => {
+                for p in pats_v {
+                    collect(pats, *p, out);
+                }
+            }
+            Pat::Path(_) | Pat::Wild | Pat::Literal(_) | Pat::Range { .. } | Pat::Err => {}
+        }
+    }
+    let mut out = Vec::new();
+    collect(pats, pat, &mut out);
+    out
 }
 
 /// The `Name` a pattern binds directly, if any.
@@ -3177,7 +3685,7 @@ fn desugar_loop_async_fn(
     // iterator-increment statement, which a translated `continue` must
     // re-run so the loop variable advances (`None` for native `while` and
     // normalized `loop` bodies).
-    let (loop_stmt, for_step_increment) =
+    let (loop_stmt, for_step_increment, was_unbounded_loop) =
         match find_and_normalize_loop_stmt(&mut work_body, body_root, &mut root_stmts, interner) {
             Some(found) => found,
             None => {
@@ -3236,6 +3744,38 @@ fn desugar_loop_async_fn(
         return None;
     };
 
+    // GAP-0006 prefix split: statements of the loop body that run before the
+    // await-containing statement (the non-range `for` normalization's
+    // `let v = match __for_opt.take() {..}` head). They execute immediately
+    // before every future creation (loop step) and their bindings are carried
+    // in the S0 state, while the S0-Ready arm replays only the suffix.
+    let (prefix_stmts, replay_root) =
+        split_loop_body_at_await(&mut work_body, loop_body_root, await_expr, interner);
+    if prefix_stmts
+        .iter()
+        .any(|s| subtree_contains(&work_body, *s, &|e| matches!(e, Expr::Continue)))
+    {
+        // A `continue` in the prefix would need a loop step nested in itself
+        // (infinite construction recursion). Decline: the caller keeps the
+        // loud async-v2 diagnostic.
+        emit_unsupported(
+            diags,
+            work_body
+                .expr_spans
+                .get(loop_stmt)
+                .copied()
+                .unwrap_or(Span::DUMMY),
+        );
+        return None;
+    }
+    let prefix_bindings: Vec<crate::Name> = prefix_stmts
+        .iter()
+        .flat_map(|s| match &work_body.exprs[*s] {
+            Expr::Let { pat, .. } => binding_names(&work_body.pats, *pat),
+            _ => Vec::new(),
+        })
+        .collect();
+
     // Loop locals: names bound by pre-loop `let`/`let mut` statements.
     let mut loop_local_names: Vec<crate::Name> = Vec::new();
     for s in &root_stmts {
@@ -3274,6 +3814,14 @@ fn desugar_loop_async_fn(
         interner.intern("result")
     });
 
+    // Prefix bindings (e.g. the normalized `for` binding `v`) are live across
+    // the suspension and read by the suffix, so the S0 state carries them.
+    for name in prefix_bindings {
+        if !loop_local_names.contains(&name) {
+            loop_local_names.push(name);
+        }
+    }
+
     // Renames: params -> fN. Loop locals and the await result stay local.
     let mut base_rename: rustc_hash::FxHashMap<crate::Name, crate::Name> =
         rustc_hash::FxHashMap::default();
@@ -3284,9 +3832,14 @@ fn desugar_loop_async_fn(
     let fut_local_name = interner.intern("fut");
     // The tail expression to evaluate at `Done`, fresh per transition site.
     let result_value_src = root_tail;
+    // A tail-less `while`/`for` has value `()` (the for normalization turns
+    // the loop into a `while true`), so its Done result is the unit literal —
+    // not the last loop local (which may be the synthetic iterator).
+    let tail_is_unit_loop = root_tail.is_none() && !was_unbounded_loop;
     let build_result_value = |body: &mut Body| -> ExprId {
         match result_value_src {
             Some(t) => copy_expr_renamed(&work_body, body, t, &base_rename, interner),
+            None if tail_is_unit_loop => body.alloc_expr(Expr::Literal(Literal::Unit), Span::DUMMY),
             None => body.alloc_expr(
                 Expr::Path(plain_path(interner, interner.resolve(result_local))),
                 Span::DUMMY,
@@ -3337,8 +3890,68 @@ fn desugar_loop_async_fn(
                            fut_local_name: crate::Name,
                            inner: ExprId,
                            base_rename: &rustc_hash::FxHashMap<crate::Name, crate::Name>,
-                           cond: ExprId| {
+                           cond: ExprId,
+                           prefix: &[ExprId]| {
         let mut stmts: Vec<ExprId> = Vec::new();
+        // Prefix statements (GAP-0006): the in-body bindings that must exist
+        // before the awaited future expression is evaluated (`let v = ..`).
+        // Copied fresh per step, with depth-0 `break` translated to the
+        // machine's Done transition (a prefix `continue` was rejected at the
+        // call site, so the on_continue fallback below is unreachable).
+        if !prefix.is_empty() {
+            let prefix_copies: Vec<ExprId> = prefix
+                .iter()
+                .map(|s| copy_expr_renamed(&work_body, poll_body, *s, base_rename, interner))
+                .collect();
+            let prefix_block = poll_body.alloc_expr(
+                Expr::Block {
+                    stmts: prefix_copies,
+                    tail: None,
+                },
+                Span::DUMMY,
+            );
+            translate_loop_ctrl(
+                poll_body,
+                prefix_block,
+                state_name,
+                state_field_name,
+                &mut |body: &mut Body| body.alloc_expr(Expr::Continue, Span::DUMMY),
+                // Break in the prefix sits in VALUE position (a match arm of
+                // `let v = match .. { None => break }`), so the replacement
+                // must type as `!`: return `Poll::Ready(result)` directly
+                // (a `Done`-state + `continue` block would type as `()` and
+                // clash with the arm's item type).
+                &mut |body: &mut Body, value: Option<ExprId>| {
+                    let result_value = match value {
+                        Some(v) => v,
+                        None => build_result_value(body),
+                    };
+                    let ready_path = body.alloc_expr(
+                        Expr::Path(two_seg(interner, "Poll", interner.intern("Ready"))),
+                        Span::DUMMY,
+                    );
+                    let ready_call = body.alloc_expr(
+                        Expr::Call {
+                            func: ready_path,
+                            args: vec![result_value],
+                        },
+                        Span::DUMMY,
+                    );
+                    body.alloc_expr(
+                        Expr::Return {
+                            value: Some(ready_call),
+                        },
+                        Span::DUMMY,
+                    )
+                },
+            );
+            if let Expr::Block {
+                stmts: translated, ..
+            } = &poll_body.exprs[prefix_block]
+            {
+                stmts.extend(translated.iter().copied());
+            }
+        }
         // let fut = <inner>  (re-drive the next iteration's future)
         let fut_inner = copy_expr_renamed(&work_body, poll_body, inner, base_rename, interner);
         let fut_pat = poll_body.pats.push(Pat::Binding {
@@ -3456,6 +4069,7 @@ fn desugar_loop_async_fn(
             inner,
             &base_rename,
             loop_cond,
+            &prefix_stmts,
         ));
         poll_body.alloc_expr(Expr::Block { stmts, tail: None }, Span::DUMMY)
     };
@@ -3537,7 +4151,7 @@ fn desugar_loop_async_fn(
         let copied_body = copy_expr_subst_await(
             &work_body,
             &mut poll_body,
-            loop_body_root,
+            replay_root,
             &base_rename,
             interner,
             await_expr,
@@ -3572,6 +4186,7 @@ fn desugar_loop_async_fn(
                     inner,
                     &base_rename,
                     loop_cond,
+                    &prefix_stmts,
                 );
                 match for_step_increment {
                     Some(inc) => {
@@ -3630,6 +4245,7 @@ fn desugar_loop_async_fn(
             inner,
             &base_rename,
             loop_cond,
+            &prefix_stmts,
         ));
         let ready_arm_body = poll_body.alloc_expr(
             Expr::Block {
@@ -3763,9 +4379,12 @@ fn desugar_loop_async_fn(
     // `body_owners[bid]` lookups would otherwise OOB.
     hir.body_owners.push(poll_body_owner);
 
+    // No declared return type means the fn returns `()` (the loop machine's
+    // Done result and Poll payload must agree with the unit literal a
+    // tail-less loop produces).
     let output_ty = return_ty
         .clone()
-        .unwrap_or_else(|| TypeRef::Path(plain_path(interner, "i32")));
+        .unwrap_or_else(|| TypeRef::Tuple(Vec::new()));
 
     // State enum (Start, S0, Done) + future wrapper + impl Future.
     let state_enum_item = build_loop_state_enum(
@@ -3920,10 +4539,10 @@ fn build_loop_state_enum(
         });
     }
 
-    // Done(result: R)
+    // Done(result: R) — `()` when the fn declares no return type.
     let result_ty = return_ty
         .clone()
-        .unwrap_or_else(|| TypeRef::Path(plain_path(interner, "i32")));
+        .unwrap_or_else(|| TypeRef::Tuple(Vec::new()));
     variants.push(Variant {
         name: interner.intern("Done"),
         fields: vec![Field {
@@ -4097,10 +4716,10 @@ fn build_multi_state_enum(
         });
     }
 
-    // Done(result: R)
+    // Done(result: R) — `()` when the fn declares no return type.
     let result_ty = return_ty
         .clone()
-        .unwrap_or_else(|| TypeRef::Path(plain_path(interner, "i32")));
+        .unwrap_or_else(|| TypeRef::Tuple(Vec::new()));
     variants.push(Variant {
         name: interner.intern("Done"),
         fields: vec![Field {

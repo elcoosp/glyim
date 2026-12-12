@@ -357,46 +357,64 @@ fn main() -> i32 {{
 }
 
 #[test]
-fn gap_0006_for_loop_over_nonrange_iterable_is_still_diagnosed() {
-    // The remaining async-v2 shape (new GAP-0006, unwitnessed here — the
-    // compile-fail witness lives in glyim-test): awaiting inside a `for`
-    // loop over a non-range iterable must still produce the loud T0060
-    // diagnostic, never a silent misdesugar.
+fn gap_0006_for_loop_over_nonrange_iterable_runs() {
+    // GAP-0006 (non-range half) closed: `.await` inside `for v in <iterable>`
+    // desugars to the iterator-protocol while shape (`__it.into_iter()`,
+    // `match __it.next() { Some(v) => v, None => break }`) and the machine
+    // re-drives it. Self-contained: a local iterator, Option and Poll keep
+    // this fixture free of the stdlib (whose Future trait has a different
+    // poll signature). block_on(drain(3)) sums 0+1+2 = 3.
     let src = r"
 enum Poll<T> { Ready(T), Pending }
 trait Future {
     type Output;
     fn poll(&mut self) -> Poll<Self::Output>;
 }
+enum Option<T> { Some(T), None }
+struct Counter { n: i32, max: i32 }
+impl Counter {
+    fn into_iter(self) -> Counter { self }
+    fn next(&mut self) -> Option<i32> {
+        if self.n < self.max {
+            let v = self.n;
+            self.n = self.n + 1;
+            Option::Some(v)
+        } else {
+            Option::None
+        }
+    }
+}
 async fn dep(x: i32) -> i32 { x }
-async fn drain(it: Vec<i32>) -> i32 {
+async fn drain(max: i32) -> i32 {
     let mut acc = 0;
-    for v in it {
+    let c = Counter { n: 0, max: max };
+    for v in c {
         acc = acc + dep(v).await;
     }
     acc
 }
-fn main() -> i32 { 0 }
+fn block_on<F: Future>(mut f: F) -> F::Output {
+    loop {
+        match f.poll() {
+            Poll::Ready(v) => return v,
+            Poll::Pending => { }
+        }
+    }
+}
+fn main() -> i32 { block_on(drain(3)) }
 ";
-    let err =
-        compile_async(src).expect_err("for-over-non-range await must still be rejected (GAP-0006)");
-    assert!(
-        err.contains("inside a loop body is not yet supported"),
-        "diagnostic must be the async-v2 T0060 hard error; got: {err}"
+    let bodies = compile_async(src)
+        .expect("non-range for-loop await must compile with zero diagnostics (GAP-0006)");
+    let poll = find_poll_body(&bodies).expect("generated drain poll body must exist");
+    assert_is_state_machine(poll, "drain poll (non-range for shape)");
+
+    let ret = run_main_returns(src);
+    assert_eq!(
+        ret,
+        InterpValue::Int(3),
+        "block_on(drain(3)) must iterate the custom iterator and return 0+1+2 = 3"
     );
 }
-
-// --- M2: control-flow soundness inside a loop-await body ---
-//
-// The loop-await machine re-drives the WHOLE loop body (with the await
-// substituted by the polled value) in the `S0` Ready arm. Statements that
-// jump — `break`, `continue` — and the If/While/Loop wrappers that carry
-// them must survive that copy with their original targets: a `break` must
-// become the `Done { result }` transition, a `continue` must become the
-// loop step (the next-iteration re-drive), and a guarded statement must
-// keep its guard. Copying them verbatim would jump out of the dispatch
-// loop instead (a miscompile: wrong value, or an unbounded re-poll loop
-// that only the interpreter's step limit catches).
 
 #[test]
 fn m2_loop_await_body_if_guard_is_preserved() {

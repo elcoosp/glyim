@@ -404,10 +404,11 @@ fn main() -> i32 {{
 }
 
 #[test]
-fn gap_0006_loop_await_nested_in_while_still_rejected_shapes_stay_diagnosed() {
-    // Scope guard for the closed shape: a `for` over a NON-range iterable
-    // keeps the loud T0060 diagnostic (the remaining GAP-0006 half), never
-    // a silent misdesugar.
+fn gap_0006_destructuring_loop_pattern_stays_diagnosed() {
+    // Scope guard for the closed shape: a non-binding loop pattern
+    // (`for (a, b) in ..`) keeps the loud T0060 diagnostic (the remaining
+    // GAP-0006 half), never a silent misdesugar. `for v in <non-range>`
+    // now desugars (see the runtime tests in async_for_loop_runtime.rs).
     let src = r"
 enum Poll<T> { Ready(T), Pending }
 trait Future {
@@ -415,17 +416,17 @@ trait Future {
     fn poll(&mut self) -> Poll<Self::Output>;
 }
 async fn dep(x: i32) -> i32 { x }
-async fn drain(it: Vec<i32>) -> i32 {
+async fn drain(pairs: Vec<(i32, i32)>) -> i32 {
     let mut acc = 0;
-    for v in it {
-        acc = acc + dep(v).await;
+    for (a, b) in pairs {
+        acc = acc + dep(a).await + b;
     }
     acc
 }
 fn main() -> i32 { 0 }
 ";
-    let err =
-        compile_async(src).expect_err("for-over-non-range await must still be rejected (GAP-0006)");
+    let err = compile_async(src)
+        .expect_err("destructuring loop pattern await must still be rejected (GAP-0006)");
     assert!(
         err.contains("inside a loop body is not yet supported"),
         "diagnostic must be the async-v2 T0060 hard error; got: {err}"
