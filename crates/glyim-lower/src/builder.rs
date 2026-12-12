@@ -312,21 +312,18 @@ impl<'a> MirBuilder<'a> {
                     // place — a store LLVM cannot honor (zero-sized slot).
                     // The value was computed for its side effects; write
                     // `()` into the return slot instead.
-                    let rvalue =
-                        if (self.return_ty == Ty::UNIT || self.return_ty == Ty::NEVER)
-                            && expr.ty != Ty::UNIT
-                            && expr.ty != Ty::NEVER
-                        {
-                            glyim_mir::Rvalue::Use(glyim_mir::Operand::Constant(
-                                glyim_mir::MirConst {
-                                    kind: glyim_mir::MirConstKind::Unit,
-                                    ty: self.return_ty,
-                                    span: expr.span,
-                                },
-                            ))
-                        } else {
-                            rvalue
-                        };
+                    let rvalue = if (self.return_ty == Ty::UNIT || self.return_ty == Ty::NEVER)
+                        && expr.ty != Ty::UNIT
+                        && expr.ty != Ty::NEVER
+                    {
+                        glyim_mir::Rvalue::Use(glyim_mir::Operand::Constant(glyim_mir::MirConst {
+                            kind: glyim_mir::MirConstKind::Unit,
+                            ty: self.return_ty,
+                            span: expr.span,
+                        }))
+                    } else {
+                        rvalue
+                    };
                     let ret_place = glyim_mir::Place::new(LocalIdx::from_usize(0));
                     self.push_stmt(
                         glyim_mir::StatementKind::Assign(ret_place, rvalue),

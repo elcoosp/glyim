@@ -562,10 +562,7 @@ fn collect_drop_glue(ctx: &TyCtx, body: &Body, out: &mut Vec<Violation>) {
 ///
 /// # Errors
 /// Returns every family-8 violation in deterministic order.
-pub fn validate_no_assign_zst_crossing(
-    ctx: &TyCtx,
-    body: &Body,
-) -> Result<(), Vec<Violation>> {
+pub fn validate_no_assign_zst_crossing(ctx: &TyCtx, body: &Body) -> Result<(), Vec<Violation>> {
     let mut violations = Vec::new();
     collect_assign_zst_compat(ctx, body, &mut violations);
     if violations.is_empty() {
