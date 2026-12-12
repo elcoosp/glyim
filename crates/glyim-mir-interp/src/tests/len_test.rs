@@ -32,7 +32,16 @@ fn test_t06_len_on_array() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let result = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(result.is_ok());
     let val = interp.get_local_value(local_len).unwrap();
     assert_eq!(*val, InterpValue::Int(5));

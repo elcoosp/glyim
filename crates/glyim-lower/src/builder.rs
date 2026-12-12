@@ -399,13 +399,11 @@ impl<'a> MirBuilder<'a> {
                 glyim_mir::Statement {
                     kind: glyim_mir::StatementKind::Assign(
                         glyim_mir::Place::new(flag),
-                        glyim_mir::Rvalue::Use(glyim_mir::Operand::Constant(
-                            glyim_mir::MirConst {
-                                kind: glyim_mir::MirConstKind::Bool(false),
-                                ty: self.ctx.ty_ctx().bool_ty(),
-                                span,
-                            },
-                        )),
+                        glyim_mir::Rvalue::Use(glyim_mir::Operand::Constant(glyim_mir::MirConst {
+                            kind: glyim_mir::MirConstKind::Bool(false),
+                            ty: self.ctx.ty_ctx().bool_ty(),
+                            span,
+                        })),
                     ),
                     source_info: glyim_mir::SourceInfo::new(span),
                 },

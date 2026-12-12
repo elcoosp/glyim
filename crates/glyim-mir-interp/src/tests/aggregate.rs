@@ -60,7 +60,16 @@ fn test_t01_struct_construction_and_field_access() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let result = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     // Currently projections not implemented, so an error is expected.
     assert!(result.is_ok());
 }
@@ -120,7 +129,16 @@ fn test_t02_tuple_construction_and_indexing() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let result = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(result.is_ok()); // projections not yet implemented
 }
 
@@ -178,6 +196,15 @@ fn test_t03_array_literal_and_index() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let result = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(result.is_ok()); // projections not yet implemented
 }

@@ -82,7 +82,15 @@ fn test_t10_nested_function_calls() {
     interp.add_function(callee_def_id, callee_body);
     interp.add_function(caller_def_id, caller_body);
 
-    let result = interp.run_body(&interp.function_table.get(&caller_def_id).unwrap().first().unwrap().clone());
+    let result = interp.run_body(
+        &interp
+            .function_table
+            .get(&caller_def_id)
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(result.is_ok());
     let val = interp.get_local_value(local_result).unwrap();
     assert_eq!(*val, InterpValue::Int(7));

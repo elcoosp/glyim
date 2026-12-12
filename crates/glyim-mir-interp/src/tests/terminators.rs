@@ -53,7 +53,16 @@ fn test_assert_true_continues() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let result = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(result.is_ok());
     assert_eq!(
         *interp.get_local_value(local_x).unwrap(),
@@ -103,7 +112,16 @@ fn test_assert_false_panics() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let result = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(result.is_err());
     match result {
         Err(InterpError::Panic(msg)) => assert!(msg.contains("assert failed")),
@@ -131,7 +149,16 @@ fn test_unreachable_panics() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let result = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(result.is_err());
     match result {
         Err(InterpError::Panic(msg)) => assert!(msg.contains("unreachable")),
@@ -195,7 +222,16 @@ fn test_drop_terminator_proceeds() {
     // A bare `Drop` reaching the interpreter must be rejected loudly (plan
     // §14.1): drop elaboration should have lowered it to a drop-glue Call
     // first. This test verifies the interpreter enforces that invariant.
-    let _ = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let _ = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
 }
 
 #[test]
@@ -278,7 +314,16 @@ fn test_switch_int_multiple_targets() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let result = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(result.is_ok());
     assert_eq!(
         *interp.get_local_value(local_x).unwrap(),
@@ -324,7 +369,16 @@ fn test_step_limit_enforced() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let result = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), InterpError::TimedOut);
 }
@@ -367,7 +421,15 @@ fn test_recursion_limit_enforced() {
     let tcx = ctx.freeze();
     let mut interp = Interpreter::new(&tcx).with_recursion_limit(5);
     interp.add_function(fn_id, body);
-    let result = interp.run_body(&interp.function_table.get(&fn_id).unwrap().first().unwrap().clone());
+    let result = interp.run_body(
+        &interp
+            .function_table
+            .get(&fn_id)
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(result.is_err());
     assert_eq!(result.unwrap_err(), InterpError::StackOverflow);
 }
@@ -435,7 +497,15 @@ fn test_call_with_cleanup_on_panic() {
     let mut interp = Interpreter::new(&tcx);
     interp.add_function(callee_id, callee_body);
     interp.add_function(caller_id, caller_body);
-    let result = interp.run_body(&interp.function_table.get(&caller_id).unwrap().first().unwrap().clone());
+    let result = interp.run_body(
+        &interp
+            .function_table
+            .get(&caller_id)
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(result.is_err());
 }
 
@@ -472,7 +542,16 @@ fn test_discriminant_on_non_empty_aggregate() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let result = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(result.is_ok());
     assert_eq!(
         *interp.get_local_value(local_discr).unwrap(),
@@ -516,7 +595,16 @@ fn test_downcast_projection_is_noop() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let result = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(result.is_ok());
     assert_eq!(
         *interp.get_local_value(local_result).unwrap(),

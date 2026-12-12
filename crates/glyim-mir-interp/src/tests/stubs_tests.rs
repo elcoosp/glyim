@@ -112,7 +112,16 @@ fn discriminant_returns_tag() {
     let tcx_frozen = tcx.freeze();
     let mut interp = Interpreter::new(&tcx_frozen);
     interp.add_function(dummy_def_id(), body);
-    let res = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let res = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(res.is_ok());
     let val = interp.get_local_value(local_result).unwrap();
     assert_eq!(val, &InterpValue::Int(42));
@@ -142,7 +151,16 @@ fn cast_int_to_float() {
     let tcx_frozen = tcx.freeze();
     let mut interp = Interpreter::new(&tcx_frozen);
     interp.add_function(dummy_def_id(), body);
-    let res = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let res = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(res.is_ok());
     let val = interp.get_local_value(local).unwrap();
     assert_eq!(val, &InterpValue::Float(42.0));
@@ -173,7 +191,16 @@ fn cast_float_to_int() {
     let tcx_frozen = tcx.freeze();
     let mut interp = Interpreter::new(&tcx_frozen);
     interp.add_function(dummy_def_id(), body);
-    let res = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let res = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(res.is_ok());
     let val = interp.get_local_value(local).unwrap();
     assert_eq!(val, &InterpValue::Int(123));
@@ -204,7 +231,16 @@ fn repeat_creates_array() {
     let tcx_frozen = tcx.freeze();
     let mut interp = Interpreter::new(&tcx_frozen);
     interp.add_function(dummy_def_id(), body);
-    let res = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let res = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(res.is_ok());
     let val = interp.get_local_value(local).unwrap();
     let expected = InterpValue::Aggregate(vec![InterpValue::Int(42); 5]);
@@ -246,7 +282,16 @@ fn len_of_array() {
     let tcx_frozen = tcx.freeze();
     let mut interp = Interpreter::new(&tcx_frozen);
     interp.add_function(dummy_def_id(), body);
-    let res = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let res = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(res.is_ok());
     let val = interp.get_local_value(local_len).unwrap();
     assert_eq!(val, &InterpValue::Int(7));
@@ -274,7 +319,16 @@ fn fn_constant_used_as_operand() {
     let tcx_frozen = tcx.freeze();
     let mut interp = Interpreter::new(&tcx_frozen);
     interp.add_function(dummy_def_id(), body);
-    let res = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
+    let res = interp.run_body(
+        &interp
+            .function_table
+            .values()
+            .next()
+            .unwrap()
+            .first()
+            .unwrap()
+            .clone(),
+    );
     assert!(res.is_ok());
     let val = interp.get_local_value(local).unwrap();
     let expected_def_id = DefId::new(

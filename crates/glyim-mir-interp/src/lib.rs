@@ -326,10 +326,9 @@ impl<'tcx> Interpreter<'tcx> {
         }
         if !subst_tys.is_empty() {
             let subst_match = |b: &Body| {
-                subst_tys.iter().all(|want| {
-                    *want == b.return_ty
-                        || b.locals.iter().any(|d| d.ty == *want)
-                })
+                subst_tys
+                    .iter()
+                    .all(|want| *want == b.return_ty || b.locals.iter().any(|d| d.ty == *want))
             };
             if let Some(b) = candidates.iter().find(|b| subst_match(b)) {
                 return Some(b.clone());

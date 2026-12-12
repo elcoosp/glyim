@@ -156,7 +156,13 @@ fn xref_probe_cross_frame_mut_self_deref() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(1)),
         next,
     );
-    let main_body = interp.function_table.get(&main_id).unwrap().first().unwrap().clone();
+    let main_body = interp
+        .function_table
+        .get(&main_id)
+        .unwrap()
+        .first()
+        .unwrap()
+        .clone();
     let res = interp.run_body(&main_body);
     println!("XREF_PROBE_RESULT={res:?}");
     assert!(
