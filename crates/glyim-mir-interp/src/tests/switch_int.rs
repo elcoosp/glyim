@@ -42,7 +42,6 @@ fn switch_int_three_targets() {
         blocks.push(BasicBlockData {
             statements: vec![],
             terminator: term0,
-            is_cleanup: false,
         });
 
         let stmt1 = Statement {
@@ -65,7 +64,6 @@ fn switch_int_three_targets() {
         blocks.push(BasicBlockData {
             statements: vec![stmt1],
             terminator: term1,
-            is_cleanup: false,
         });
 
         let stmt2 = Statement {
@@ -88,7 +86,6 @@ fn switch_int_three_targets() {
         blocks.push(BasicBlockData {
             statements: vec![stmt2],
             terminator: term2,
-            is_cleanup: false,
         });
 
         let stmt3 = Statement {
@@ -111,7 +108,6 @@ fn switch_int_three_targets() {
         blocks.push(BasicBlockData {
             statements: vec![stmt3],
             terminator: term3,
-            is_cleanup: false,
         });
 
         let term4 = Terminator {
@@ -121,7 +117,6 @@ fn switch_int_three_targets() {
         blocks.push(BasicBlockData {
             statements: vec![],
             terminator: term4,
-            is_cleanup: false,
         });
 
         Body {

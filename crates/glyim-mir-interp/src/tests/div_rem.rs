@@ -54,7 +54,6 @@ fn build_binop_body_signed(tcx: &mut TyCtxMut, op: BinOp, lhs: i128, rhs: i128) 
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }
@@ -90,7 +89,6 @@ fn build_binop_body_uint(tcx: &mut TyCtxMut, op: BinOp, lhs: u128, rhs: u128) ->
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }
@@ -229,7 +227,6 @@ fn build_binop_body_float(tcx: &mut TyCtxMut, op: BinOp, lhs: f64, rhs: f64) -> 
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }

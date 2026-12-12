@@ -94,7 +94,6 @@ fn make_test_body(ctx: &TyCtxMut, var_name: Name) -> Body {
                 SyntaxContext::ROOT,
             )),
         },
-        is_cleanup: false,
     };
 
     let mut bbs = IndexVec::new();
@@ -365,7 +364,6 @@ fn test_debug_info_var_debug_const_value() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         };
         let mut bbs = IndexVec::new();
         bbs.push(bb_data);
@@ -613,7 +611,6 @@ fn macro_defined_function_has_correct_line_numbers_in_ir() {
     basic_blocks.push(glyim_mir::BasicBlockData {
         statements: vec![],
         terminator,
-        is_cleanup: false,
     });
     let body = Body {
         owner: glyim_core::DefId::new(
@@ -731,7 +728,6 @@ fn nested_macro_expansions_produce_correct_inline_locations() {
     basic_blocks.push(glyim_mir::BasicBlockData {
         statements: vec![],
         terminator,
-        is_cleanup: false,
     });
     let body = Body {
         owner: glyim_core::DefId::new(

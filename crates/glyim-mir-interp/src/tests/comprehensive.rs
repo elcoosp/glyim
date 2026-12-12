@@ -50,7 +50,6 @@ fn unary_neg_on_bool_returns_error() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let res = run_single_assign(body, &tcx);
     assert!(res.is_err());
@@ -79,7 +78,6 @@ fn write_out_of_bounds_local_panics() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let res = run_single_assign(body, &tcx);
     assert!(res.is_err());
@@ -110,7 +108,6 @@ fn multiple_sequential_calls_accumulate() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
 
     let callee2_id = DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(2));
@@ -132,7 +129,6 @@ fn multiple_sequential_calls_accumulate() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
 
     let mut caller = Body::dummy(dummy_def_id());
@@ -158,11 +154,9 @@ fn multiple_sequential_calls_accumulate() {
                     args: vec![],
                     destination: Place::new(tmp1),
                     target: Some(BasicBlockIdx::from_usize(1)),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -176,11 +170,9 @@ fn multiple_sequential_calls_accumulate() {
                     args: vec![],
                     destination: Place::new(tmp2),
                     target: Some(BasicBlockIdx::from_usize(2)),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![Statement {
@@ -200,7 +192,6 @@ fn multiple_sequential_calls_accumulate() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
 
@@ -224,7 +215,6 @@ fn step_count_resets_between_runs() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         }]);
         b
     };
@@ -271,7 +261,6 @@ fn move_operand_reads_value() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let tcx = tcx_mut.freeze();
     let mut interp = Interpreter::new(&tcx);
@@ -321,7 +310,6 @@ fn switch_int_multiple_values() {
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -329,7 +317,6 @@ fn switch_int_multiple_values() {
                 kind: TerminatorKind::Unreachable,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -337,7 +324,6 @@ fn switch_int_multiple_values() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -345,7 +331,6 @@ fn switch_int_multiple_values() {
                 kind: TerminatorKind::Unreachable,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -353,7 +338,6 @@ fn switch_int_multiple_values() {
                 kind: TerminatorKind::Unreachable,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
     let tcx = tcx_mut.freeze();

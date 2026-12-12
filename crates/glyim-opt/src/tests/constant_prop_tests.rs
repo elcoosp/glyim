@@ -72,7 +72,6 @@ fn constant_prop_single_block() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let ctx = ctx_mut.freeze();
     crate::constant_prop::run(&ctx, &mut body);
@@ -156,7 +155,6 @@ fn const_prop_uses_entry_state_not_exit_state() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let ctx = ctx_mut.freeze();
     crate::constant_prop::run(&ctx, &mut body);

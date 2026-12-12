@@ -78,7 +78,6 @@ fn partial_move_allows_other_field_use() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     body.basic_blocks.push(block);
 

@@ -150,7 +150,6 @@ pub fn make_block(stmts: Vec<Statement>, term: Terminator) -> BasicBlockData {
     BasicBlockData {
         statements: stmts,
         terminator: term,
-        is_cleanup: false,
     }
 }
 

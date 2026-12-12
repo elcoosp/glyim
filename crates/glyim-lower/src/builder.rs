@@ -139,7 +139,6 @@ impl<'a> MirBuilder<'a> {
                 kind: glyim_mir::TerminatorKind::Unreachable,
                 source_info: glyim_mir::SourceInfo::new(self.span),
             },
-            is_cleanup: false,
         })
     }
 
@@ -196,7 +195,6 @@ impl<'a> MirBuilder<'a> {
                 kind: glyim_mir::TerminatorKind::Drop {
                     place: glyim_mir::Place::new(*local),
                     target,
-                    cleanup: None,
                 },
                 source_info: glyim_mir::SourceInfo::new(span),
             };
@@ -463,7 +461,6 @@ impl<'a> MirBuilder<'a> {
                 kind: glyim_mir::TerminatorKind::Drop {
                     place: glyim_mir::Place::new(local),
                     target,
-                    cleanup: None,
                 },
                 source_info: glyim_mir::SourceInfo::new(span),
             };

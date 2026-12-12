@@ -167,14 +167,13 @@ impl MirBodyGenerator {
                 });
             }
             _ => {
-                // Cleanup edge on a cleanup block: mark block 0 cleanup and
-                // give it a Drop terminator with a cleanup edge.
-                body.basic_blocks[bb0].is_cleanup = true;
+                // Self-looping Drop terminator on block 0 (the former
+                // cleanup-edge shape; cleanup fields were removed by
+                // GAP-0011/ADR-0005).
                 body.basic_blocks[bb0].terminator = Terminator {
                     kind: TerminatorKind::Drop {
                         place: Place::new(LocalIdx::from_usize(0)),
                         target: bb0,
-                        cleanup: Some(bb0),
                     },
                     source_info: SourceInfo::new(Span::DUMMY),
                 };
@@ -328,7 +327,6 @@ impl MirBodyGenerator {
             blocks.push(BasicBlockData {
                 statements,
                 terminator,
-                is_cleanup: false,
             });
         }
 

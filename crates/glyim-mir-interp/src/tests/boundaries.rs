@@ -50,7 +50,6 @@ fn len_of_array_returns_correct_count() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let tcx = tcx_mut.freeze();
     let mut interp = Interpreter::new(&tcx);
@@ -82,7 +81,6 @@ fn len_of_non_array_panics() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let tcx = tcx_mut.freeze();
     let mut interp = Interpreter::new(&tcx);
@@ -118,7 +116,6 @@ fn call_with_no_target_falls_through() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
 
     // Caller: BB0: call callee -> BB1: use result
@@ -149,11 +146,9 @@ fn call_with_no_target_falls_through() {
                     args: vec![],
                     destination: Place::new(result_local),
                     target: Some(bb1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -161,7 +156,6 @@ fn call_with_no_target_falls_through() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
 
@@ -192,7 +186,6 @@ fn call_with_no_target_diverges_cleanly_if_callee_returns() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
 
     let mut caller = Body::dummy(dummy_def_id());
@@ -212,11 +205,9 @@ fn call_with_no_target_diverges_cleanly_if_callee_returns() {
                 args: vec![],
                 destination: Place::new(LocalIdx::from_usize(1)),
                 target: None,
-                cleanup: None,
             },
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
 
     let tcx = tcx_mut.freeze();
@@ -261,12 +252,10 @@ fn assert_true_expected_true_passes() {
                     cond: Operand::Copy(Place::new(LocalIdx::from_usize(1))),
                     expected: true,
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                     msg: AssertMessage::DivisionByZero,
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -274,7 +263,6 @@ fn assert_true_expected_true_passes() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
     let mut interp = Interpreter::new(&tcx);
@@ -309,12 +297,10 @@ fn assert_non_bool_condition_panics() {
                 cond: Operand::Copy(Place::new(LocalIdx::from_usize(1))),
                 expected: true,
                 target: BasicBlockIdx::from_usize(1),
-                cleanup: None,
                 msg: AssertMessage::BoundsCheck,
             },
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let tcx = tcx_mut.freeze();
     let mut interp = Interpreter::new(&tcx);
@@ -336,7 +322,6 @@ fn empty_body_returns_immediately() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let mut interp = Interpreter::new(&tcx);
     interp.run_body(&body).unwrap(); // 1 step, should succeed
@@ -360,7 +345,6 @@ fn step_limit_exactly_at_max_succeeds() {
                     },
                     source_info: SourceInfo::new(Span::DUMMY),
                 },
-                is_cleanup: false,
             },
             BasicBlockData {
                 statements: vec![],
@@ -370,7 +354,6 @@ fn step_limit_exactly_at_max_succeeds() {
                     },
                     source_info: SourceInfo::new(Span::DUMMY),
                 },
-                is_cleanup: false,
             },
             BasicBlockData {
                 statements: vec![],
@@ -378,7 +361,6 @@ fn step_limit_exactly_at_max_succeeds() {
                     kind: TerminatorKind::Return,
                     source_info: SourceInfo::new(Span::DUMMY),
                 },
-                is_cleanup: false,
             },
         ]);
         b
@@ -402,7 +384,6 @@ fn step_limit_one_short_fails() {
                     },
                     source_info: SourceInfo::new(Span::DUMMY),
                 },
-                is_cleanup: false,
             },
             BasicBlockData {
                 statements: vec![],
@@ -410,7 +391,6 @@ fn step_limit_one_short_fails() {
                     kind: TerminatorKind::Return,
                     source_info: SourceInfo::new(Span::DUMMY),
                 },
-                is_cleanup: false,
             },
         ]);
         b
@@ -445,7 +425,6 @@ fn recursion_limit_exactly_one_succeeds() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         }]);
         b
     };
@@ -465,11 +444,9 @@ fn recursion_limit_exactly_one_succeeds() {
                         args: vec![],
                         destination: Place::new(LocalIdx::from_usize(0)),
                         target: Some(BasicBlockIdx::from_usize(1)),
-                        cleanup: None,
                     },
                     source_info: SourceInfo::new(Span::DUMMY),
                 },
-                is_cleanup: false,
             },
             BasicBlockData {
                 statements: vec![],
@@ -477,7 +454,6 @@ fn recursion_limit_exactly_one_succeeds() {
                     kind: TerminatorKind::Return,
                     source_info: SourceInfo::new(Span::DUMMY),
                 },
-                is_cleanup: false,
             },
         ]);
         b
@@ -510,7 +486,6 @@ fn recursion_limit_exactly_one_less_fails() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         }]);
         b
     };
@@ -530,11 +505,9 @@ fn recursion_limit_exactly_one_less_fails() {
                         args: vec![],
                         destination: Place::new(LocalIdx::from_usize(0)),
                         target: Some(BasicBlockIdx::from_usize(1)),
-                        cleanup: None,
                     },
                     source_info: SourceInfo::new(Span::DUMMY),
                 },
-                is_cleanup: false,
             },
             BasicBlockData {
                 statements: vec![],
@@ -542,7 +515,6 @@ fn recursion_limit_exactly_one_less_fails() {
                     kind: TerminatorKind::Return,
                     source_info: SourceInfo::new(Span::DUMMY),
                 },
-                is_cleanup: false,
             },
         ]);
         b
@@ -591,7 +563,6 @@ fn switch_int_no_match_falls_to_otherwise() {
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -599,7 +570,6 @@ fn switch_int_no_match_falls_to_otherwise() {
                 kind: TerminatorKind::Unreachable,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -607,7 +577,6 @@ fn switch_int_no_match_falls_to_otherwise() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
     let tcx = tcx_mut.freeze();

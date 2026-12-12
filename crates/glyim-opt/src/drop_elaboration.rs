@@ -394,7 +394,6 @@ pub(crate) fn run(ctx: &TyCtx, body: &mut Body) {
             kind: TerminatorKind::Unreachable,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     for _ in 0..old_count {
         new_blocks.push(placeholder.clone());
@@ -405,11 +404,7 @@ pub(crate) fn run(ctx: &TyCtx, body: &mut Body) {
         let terminator = &old_block.terminator;
 
         let new_term = match &terminator.kind {
-            TerminatorKind::Drop {
-                place,
-                target,
-                cleanup,
-            } => {
+            TerminatorKind::Drop { place, target } => {
                 let ty = place.ty(ctx, &body.locals);
                 if !ctx.needs_drop(ty) {
                     TerminatorKind::Goto { target: *target }
@@ -433,8 +428,6 @@ pub(crate) fn run(ctx: &TyCtx, body: &mut Body) {
                             ctx,
                             place,
                             *target,
-                            *cleanup,
-                            old_block.is_cleanup,
                             terminator.source_info.clone(),
                             &mut new_blocks,
                             per_element,
@@ -451,7 +444,6 @@ pub(crate) fn run(ctx: &TyCtx, body: &mut Body) {
                         TerminatorKind::Drop {
                             place: place.clone(),
                             target: *target,
-                            cleanup: *cleanup,
                         }
                     } else if let Some(flag_local) = flags.get_flag(local) {
                         let drop_block_idx = new_blocks.len();
@@ -468,11 +460,9 @@ pub(crate) fn run(ctx: &TyCtx, body: &mut Body) {
                                 kind: TerminatorKind::Drop {
                                     place: place.clone(),
                                     target: *target,
-                                    cleanup: *cleanup,
                                 },
                                 source_info: terminator.source_info.clone(),
                             },
-                            is_cleanup: old_block.is_cleanup,
                         };
                         new_blocks.push(drop_block_data);
                         TerminatorKind::SwitchInt {
@@ -484,14 +474,12 @@ pub(crate) fn run(ctx: &TyCtx, body: &mut Body) {
                         TerminatorKind::Drop {
                             place: place.clone(),
                             target: *target,
-                            cleanup: *cleanup,
                         }
                     }
                 } else {
                     TerminatorKind::Drop {
                         place: place.clone(),
                         target: *target,
-                        cleanup: *cleanup,
                     }
                 }
             }
@@ -506,7 +494,6 @@ pub(crate) fn run(ctx: &TyCtx, body: &mut Body) {
                 kind: new_term,
                 source_info: terminator.source_info.clone(),
             },
-            is_cleanup: old_block.is_cleanup,
         };
     }
 
@@ -523,8 +510,6 @@ fn emit_array_drop_loop(
     ctx: &TyCtx,
     place: &Place,
     target: BasicBlockIdx,
-    cleanup: Option<BasicBlockIdx>,
-    is_cleanup: bool,
     span: SourceInfo,
     new_blocks: &mut Vec<BasicBlockData>,
     per_element: Option<(LocalIdx, u64)>,
@@ -558,7 +543,6 @@ fn emit_array_drop_loop(
             kind: TerminatorKind::Goto { target: cond_block },
             source_info: span.clone(),
         },
-        is_cleanup,
     };
     new_blocks.push(init_block_data);
 
@@ -572,7 +556,6 @@ fn emit_array_drop_loop(
             },
             source_info: span.clone(),
         },
-        is_cleanup,
     };
     new_blocks.push(cond_block_data);
 
@@ -618,11 +601,9 @@ fn emit_array_drop_loop(
                 kind: TerminatorKind::Drop {
                     place: elem_place,
                     target: cond_block,
-                    cleanup,
                 },
                 source_info: span.clone(),
             },
-            is_cleanup,
         };
         new_blocks.push(drop_elem_data);
 
@@ -640,7 +621,6 @@ fn emit_array_drop_loop(
                 },
                 source_info: span.clone(),
             },
-            is_cleanup,
         };
         new_blocks.push(body_block_data);
     } else {
@@ -650,11 +630,9 @@ fn emit_array_drop_loop(
                 kind: TerminatorKind::Drop {
                     place: elem_place,
                     target: cond_block,
-                    cleanup,
                 },
                 source_info: span.clone(),
             },
-            is_cleanup,
         };
         new_blocks.push(body_block_data);
     }
@@ -665,7 +643,6 @@ fn emit_array_drop_loop(
             kind: TerminatorKind::Goto { target },
             source_info: span.clone(),
         },
-        is_cleanup,
     };
     new_blocks.push(exit_block_data);
 

@@ -31,7 +31,6 @@ fn build_callee_body(tcx: &mut TyCtxMut, val: i128) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }
@@ -71,11 +70,9 @@ fn interpret_function_call() {
                         args: vec![],
                         destination: Place::new(ret_local),
                         target: Some(BasicBlockIdx::from_usize(1)),
-                        cleanup: None,
                     },
                     source_info: SourceInfo::new(Span::DUMMY),
                 },
-                is_cleanup: false,
             },
             BasicBlockData {
                 statements: vec![],
@@ -83,7 +80,6 @@ fn interpret_function_call() {
                     kind: TerminatorKind::Return,
                     source_info: SourceInfo::new(Span::DUMMY),
                 },
-                is_cleanup: false,
             },
         ]);
         body
@@ -150,11 +146,9 @@ fn interpret_indirect_function_call() {
                         args: vec![],
                         destination: Place::new(LocalIdx::from_usize(1)),
                         target: Some(BasicBlockIdx::from_usize(1)),
-                        cleanup: None,
                     },
                     source_info: SourceInfo::new(Span::DUMMY),
                 },
-                is_cleanup: false,
             },
             BasicBlockData {
                 statements: vec![],
@@ -162,7 +156,6 @@ fn interpret_indirect_function_call() {
                     kind: TerminatorKind::Return,
                     source_info: SourceInfo::new(Span::DUMMY),
                 },
-                is_cleanup: false,
             },
         ]);
         body
@@ -226,7 +219,6 @@ fn interpret_direct_closure_call_with_capture() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         }]);
         body
     };
@@ -290,11 +282,9 @@ fn interpret_direct_closure_call_with_capture() {
                         })],
                         destination: Place::new(LocalIdx::from_usize(1)),
                         target: Some(BasicBlockIdx::from_usize(1)),
-                        cleanup: None,
                     },
                     source_info: SourceInfo::new(Span::DUMMY),
                 },
-                is_cleanup: false,
             },
             BasicBlockData {
                 statements: vec![],
@@ -302,7 +292,6 @@ fn interpret_direct_closure_call_with_capture() {
                     kind: TerminatorKind::Return,
                     source_info: SourceInfo::new(Span::DUMMY),
                 },
-                is_cleanup: false,
             },
         ]);
         body

@@ -237,7 +237,6 @@ mod tests {
                     args: Vec::new(),
                     destination: Place::new(LocalIdx::from_usize(0)),
                     target: Some(BasicBlockIdx::from_usize(ret_idx)),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             };

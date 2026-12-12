@@ -151,7 +151,6 @@ fn terminator_text(kind: &TerminatorKind, ctx: &TyCtxMut) -> Result<String, Text
             args,
             destination,
             target,
-            cleanup,
         } => {
             let mut text = format!("call {} (", operand_text(func, ctx)?);
             for (i, arg) in args.iter().enumerate() {
@@ -167,19 +166,12 @@ fn terminator_text(kind: &TerminatorKind, ctx: &TyCtxMut) -> Result<String, Text
                 }
                 None => text.push_str(" continue none"),
             }
-            match cleanup {
-                Some(bb) => {
-                    let _ = write!(text, " cleanup bb{}", bb.to_raw());
-                }
-                None => text.push_str(" cleanup none"),
-            }
             text
         }
         TerminatorKind::Assert {
             cond,
             expected,
             target,
-            cleanup,
             msg,
         } => {
             let mut text = format!(
@@ -189,27 +181,11 @@ fn terminator_text(kind: &TerminatorKind, ctx: &TyCtxMut) -> Result<String, Text
                 assert_msg_text(msg)
             );
             let _ = write!(text, " -> bb{}", target.to_raw());
-            match cleanup {
-                Some(bb) => {
-                    let _ = write!(text, " cleanup bb{}", bb.to_raw());
-                }
-                None => text.push_str(" cleanup none"),
-            }
             text
         }
-        TerminatorKind::Drop {
-            place,
-            target,
-            cleanup,
-        } => {
+        TerminatorKind::Drop { place, target } => {
             let mut text = format!("drop {}", place_text(place));
             let _ = write!(text, " -> bb{}", target.to_raw());
-            match cleanup {
-                Some(bb) => {
-                    let _ = write!(text, " cleanup bb{}", bb.to_raw());
-                }
-                None => text.push_str(" cleanup none"),
-            }
             text
         }
     })
@@ -1188,13 +1164,11 @@ impl<'a> Parser<'a> {
                 *tokens = tokens[1..].to_vec();
                 let destination = self.parse_place_tokens(tokens)?;
                 let target = self.parse_continue(tokens)?;
-                let cleanup = self.parse_cleanup(tokens)?;
                 Ok(TerminatorKind::Call {
                     func,
                     args,
                     destination,
                     target,
-                    cleanup,
                 })
             }
             "assert" => {
@@ -1214,24 +1188,17 @@ impl<'a> Parser<'a> {
                 *tokens = tokens[1..].to_vec();
                 let msg = self.parse_assert_msg(tokens)?;
                 let target = self.parse_arrow_bb(tokens)?;
-                let cleanup = self.parse_cleanup(tokens)?;
                 Ok(TerminatorKind::Assert {
                     cond,
                     expected,
                     target,
-                    cleanup,
                     msg,
                 })
             }
             "drop" => {
                 let place = self.parse_place_tokens(tokens)?;
                 let target = self.parse_arrow_bb(tokens)?;
-                let cleanup = self.parse_cleanup(tokens)?;
-                Ok(TerminatorKind::Drop {
-                    place,
-                    target,
-                    cleanup,
-                })
+                Ok(TerminatorKind::Drop { place, target })
             }
             other => Err(self.err(&format!("unknown terminator `{other}`"))),
         }
@@ -1285,28 +1252,6 @@ impl<'a> Parser<'a> {
                 Ok(Some(parsed))
             }
             None => Err(self.err("missing continue target")),
-        }
-    }
-
-    fn parse_cleanup(
-        &mut self,
-        tokens: &mut Vec<&'a str>,
-    ) -> Result<Option<BasicBlockIdx>, TextError> {
-        if tokens.first() != Some(&"cleanup") {
-            return Err(self.err("expected `cleanup bb<N>|none`"));
-        }
-        *tokens = tokens[1..].to_vec();
-        match tokens.first() {
-            Some(&"none") => {
-                *tokens = tokens[1..].to_vec();
-                Ok(None)
-            }
-            Some(bb) => {
-                let parsed = parse_bb(bb).ok_or_else(|| self.err("bad cleanup block"))?;
-                *tokens = tokens[1..].to_vec();
-                Ok(Some(parsed))
-            }
-            None => Err(self.err("missing cleanup target")),
         }
     }
 
@@ -1773,14 +1718,12 @@ fn terminator_kind_equal(a: &TerminatorKind, b: &TerminatorKind, ctx: &TyCtxMut)
                 args: a1,
                 destination: d1,
                 target: t1,
-                cleanup: c1,
             },
             TerminatorKind::Call {
                 func: f2,
                 args: a2,
                 destination: d2,
                 target: t2,
-                cleanup: c2,
             },
         ) => {
             operand_equal(f1, f2, ctx)
@@ -1791,42 +1734,31 @@ fn terminator_kind_equal(a: &TerminatorKind, b: &TerminatorKind, ctx: &TyCtxMut)
                     .all(|(x, y)| operand_equal(x, y, ctx))
                 && place_equal(d1, d2)
                 && t1 == t2
-                && c1 == c2
         }
         (
             TerminatorKind::Assert {
                 cond: c1,
                 expected: e1,
                 target: t1,
-                cleanup: k1,
                 msg: m1,
             },
             TerminatorKind::Assert {
                 cond: c2,
                 expected: e2,
                 target: t2,
-                cleanup: k2,
                 msg: m2,
             },
-        ) => {
-            operand_equal(c1, c2, ctx)
-                && e1 == e2
-                && t1 == t2
-                && k1 == k2
-                && assert_msg_equal(m1, m2)
-        }
+        ) => operand_equal(c1, c2, ctx) && e1 == e2 && t1 == t2 && assert_msg_equal(m1, m2),
         (
             TerminatorKind::Drop {
                 place: p1,
                 target: t1,
-                cleanup: k1,
             },
             TerminatorKind::Drop {
                 place: p2,
                 target: t2,
-                cleanup: k2,
             },
-        ) => place_equal(p1, p2) && t1 == t2 && k1 == k2,
+        ) => place_equal(p1, p2) && t1 == t2,
         _ => false,
     }
 }

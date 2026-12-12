@@ -55,7 +55,6 @@ fn block(stmts: Vec<Statement>, terminator: TerminatorKind) -> BasicBlockData {
             kind: terminator,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }
 }
 
@@ -176,7 +175,6 @@ fn fib_body(owner_raw: u32, ty: Ty) -> Body {
         args: vec![arg],
         destination: Place::new(LocalIdx::from_usize(dest as usize)),
         target: Some(target),
-        cleanup: None,
     };
     let then_bb = BasicBlockIdx::from_usize(1);
     let else_bb = BasicBlockIdx::from_usize(2);
@@ -251,7 +249,6 @@ fn main_calls_fib_body(owner_raw: u32, callee_owner_raw: u32, ty: Ty) -> Body {
                 args: vec![int_const(ty, 15)],
                 destination: Place::new(LocalIdx::from_usize(0)),
                 target: Some(BasicBlockIdx::from_usize(1)),
-                cleanup: None,
             },
         ),
         block(vec![], TerminatorKind::Return),

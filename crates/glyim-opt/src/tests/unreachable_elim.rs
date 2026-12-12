@@ -24,12 +24,10 @@ fn eliminates_unreachable_block() {
         let block0 = BasicBlockData {
             statements: vec![],
             terminator: return_term(),
-            is_cleanup: false,
         };
         let block1 = BasicBlockData {
             statements: vec![],
             terminator: return_term(),
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),
@@ -58,12 +56,10 @@ fn all_reachable_no_change() {
         let block0 = BasicBlockData {
             statements: vec![],
             terminator: goto_term(1),
-            is_cleanup: false,
         };
         let block1 = BasicBlockData {
             statements: vec![],
             terminator: return_term(),
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),
@@ -93,17 +89,14 @@ fn multiple_unreachable_removed() {
         let block0 = BasicBlockData {
             statements: vec![],
             terminator: return_term(),
-            is_cleanup: false,
         };
         let block1 = BasicBlockData {
             statements: vec![],
             terminator: return_term(),
-            is_cleanup: false,
         };
         let block2 = BasicBlockData {
             statements: vec![],
             terminator: return_term(),
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),
@@ -146,17 +139,14 @@ fn switchint_keeps_reachable() {
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         };
         let block1 = BasicBlockData {
             statements: vec![],
             terminator: return_term(),
-            is_cleanup: false,
         };
         let block2 = BasicBlockData {
             statements: vec![],
             terminator: return_term(),
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),
@@ -188,17 +178,14 @@ fn transitive_unreachable_removed() {
         let block0 = BasicBlockData {
             statements: vec![],
             terminator: return_term(),
-            is_cleanup: false,
         };
         let block1 = BasicBlockData {
             statements: vec![],
             terminator: goto_term(2),
-            is_cleanup: false,
         };
         let block2 = BasicBlockData {
             statements: vec![],
             terminator: return_term(),
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),
@@ -229,12 +216,10 @@ fn cycle_all_reachable() {
         let block0 = BasicBlockData {
             statements: vec![],
             terminator: goto_term(1),
-            is_cleanup: false,
         };
         let block1 = BasicBlockData {
             statements: vec![],
             terminator: goto_term(0),
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),

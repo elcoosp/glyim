@@ -65,7 +65,6 @@ fn test_t10_nested_function_calls() {
             args: vec![const_int(3), const_int(4)],
             destination: dest,
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: None,
         },
     );
     // Add a block for after call to just return

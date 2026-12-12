@@ -36,7 +36,6 @@ fn test_assert_true_continues() {
             }),
             expected: true,
             target: bb1,
-            cleanup: None,
             msg: AssertMessage::Overflow(BinOp::Add),
         },
     );
@@ -101,7 +100,6 @@ fn test_assert_false_panics() {
             }),
             expected: true,
             target: bb1,
-            cleanup: None,
             msg: AssertMessage::Overflow(BinOp::Add),
         },
     );
@@ -204,7 +202,6 @@ fn test_drop_terminator_proceeds() {
         TerminatorKind::Drop {
             place: Place::new(local_dummy),
             target: bb1,
-            cleanup: None,
         },
     );
     add_statement(
@@ -414,7 +411,6 @@ fn test_recursion_limit_enforced() {
             args: vec![],
             destination: Place::new(LocalIdx::from_usize(0)),
             target: Some(bb1),
-            cleanup: None,
         },
     );
 
@@ -435,7 +431,7 @@ fn test_recursion_limit_enforced() {
 }
 
 #[test]
-fn test_call_with_cleanup_on_panic() {
+fn test_call_panic_aborts() {
     let mut ctx = glyim_test::test_ty_ctx();
     let i32_ty = ctx.mk_ty(TyKind::Int(IntTy::I32));
 
@@ -479,7 +475,6 @@ fn test_call_with_cleanup_on_panic() {
             args: vec![],
             destination: Place::new(local_result),
             target: Some(bb1_caller),
-            cleanup: Some(bb2_caller),
         },
     );
     add_statement(

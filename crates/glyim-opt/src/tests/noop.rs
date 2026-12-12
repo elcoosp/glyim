@@ -19,7 +19,6 @@ fn make_minimal_body(ctx: &mut glyim_type::TyCtxMut) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let mut body = Body::dummy(glyim_core::DefId::new(
         glyim_core::CrateId::from_usize(0),
@@ -50,7 +49,6 @@ fn make_body_optimization_resistant(ctx: &mut glyim_type::TyCtxMut) -> Body {
             },
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
     // block1: local2 = local1 + local1 ; SwitchInt(local2) -> return
     let block1 = BasicBlockData {
@@ -72,7 +70,6 @@ fn make_body_optimization_resistant(ctx: &mut glyim_type::TyCtxMut) -> Body {
             },
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let block2 = BasicBlockData {
         statements: vec![],
@@ -80,7 +77,6 @@ fn make_body_optimization_resistant(ctx: &mut glyim_type::TyCtxMut) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let mut body = Body::dummy(glyim_core::DefId::new(
         glyim_core::CrateId::from_usize(0),
@@ -188,7 +184,6 @@ fn make_loop_body(ctx: &mut glyim_type::TyCtxMut) -> Body {
             },
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let block1 = BasicBlockData {
         statements: vec![Statement {
@@ -219,7 +214,6 @@ fn make_loop_body(ctx: &mut glyim_type::TyCtxMut) -> Body {
             },
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let block2 = BasicBlockData {
         statements: vec![],
@@ -227,7 +221,6 @@ fn make_loop_body(ctx: &mut glyim_type::TyCtxMut) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let mut body = Body::dummy(glyim_core::DefId::new(
         glyim_core::CrateId::from_usize(0),
@@ -314,7 +307,6 @@ fn many_locals_stress() {
         let block0 = BasicBlockData {
             statements: stmts,
             terminator: term,
-            is_cleanup: false,
         };
         let block1 = BasicBlockData {
             statements: vec![],
@@ -322,7 +314,6 @@ fn many_locals_stress() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),

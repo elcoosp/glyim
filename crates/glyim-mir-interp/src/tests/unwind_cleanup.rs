@@ -1,5 +1,5 @@
 use crate::*;
-use glyim_core::{CrateId, DefId, FnDefId, IndexVec, IntTy, LocalDefId, Mutability};
+use glyim_core::{CrateId, DefId, IndexVec, IntTy, LocalDefId, Mutability};
 use glyim_mir::{
     AssertMessage, BasicBlockData, BasicBlockIdx, LocalDecl, LocalIdx, MirConst, MirConstKind,
     Operand, Place, Rvalue, SourceInfo, Statement, StatementKind, Terminator, TerminatorKind,
@@ -45,12 +45,10 @@ fn build_unwinding_body(tcx: &mut TyCtxMut) -> Body {
                     }),
                     expected: true,
                     target: BasicBlockIdx::from_usize(2),
-                    cleanup: Some(BasicBlockIdx::from_usize(1)),
                     msg: AssertMessage::BoundsCheck,
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![Statement {
@@ -70,7 +68,6 @@ fn build_unwinding_body(tcx: &mut TyCtxMut) -> Body {
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: true,
         },
         BasicBlockData {
             statements: vec![],
@@ -78,7 +75,6 @@ fn build_unwinding_body(tcx: &mut TyCtxMut) -> Body {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
     body

@@ -191,16 +191,6 @@ impl<'tcx> Interpreter<'tcx> {
         self
     }
 
-    /// Configure whether a panicking call unwinds to its `cleanup` block.
-    ///
-    /// Default is `false`: a panic aborts immediately with
-    /// `InterpError::Panic`, which is the contract the interpreter's own
-    /// tests (`panic_without_unwind_aborts`, the `*_panics` family in
-    /// `tests/advanced.rs`, `tests/div_rem.rs`, …) and both production
-    /// callers (`glyip test`, `glyim-test`'s `interpreter_runner`) are
-    /// written against — they match on `Panic(payload)`.
-    ///
-
     /// Install a custom [`InterpObserver`] (M1 observability seam). Replaces
     /// any previously installed observer. The interpreter holds it behind
     /// `Option<Box<dyn InterpObserver>>`; the dispatch loop's `is_some`
@@ -2360,7 +2350,6 @@ impl<'tcx> Interpreter<'tcx> {
                     args,
                     destination,
                     target,
-                    cleanup,
                 } => {
                     // Devirtualize a generic-bound trait method call
                     // (`f.poll()` where `f: F: Trait`) against the *concrete*
@@ -2545,7 +2534,6 @@ impl<'tcx> Interpreter<'tcx> {
                     cond,
                     expected,
                     target,
-                    cleanup,
                     msg,
                 } => {
                     let val = self.eval_operand(&cond)?;
@@ -2568,11 +2556,7 @@ impl<'tcx> Interpreter<'tcx> {
                         return Err(InterpError::Panic(format!("assert failed: {msg:?}")));
                     }
                 }
-                TerminatorKind::Drop {
-                    place,
-                    target,
-                    cleanup: _,
-                } => {
+                TerminatorKind::Drop { place, target } => {
                     // A `Drop` on a local whose type has a user `Drop`
                     // impl must actually run that destructor — the LLVM
                     // backend does (it passes the resolved `drop` function

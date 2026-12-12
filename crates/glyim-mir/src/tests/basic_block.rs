@@ -11,7 +11,6 @@ fn basic_block_data_new_with_terminator() {
     let bb = BasicBlockData::new(term);
 
     assert!(bb.statements.is_empty());
-    assert!(!bb.is_cleanup);
     match &bb.terminator.kind {
         TerminatorKind::Return => {}
         other => panic!("Expected Return, got {other:?}"),
@@ -58,17 +57,4 @@ fn basic_block_data_with_statements() {
         bb.statements[2].kind,
         StatementKind::StorageDead(_)
     ));
-}
-
-#[test]
-fn basic_block_data_cleanup_flag() {
-    let term = Terminator {
-        kind: TerminatorKind::Unreachable,
-        source_info: SourceInfo::new(Span::DUMMY),
-    };
-    let mut bb = BasicBlockData::new(term);
-    assert!(!bb.is_cleanup);
-
-    bb.is_cleanup = true;
-    assert!(bb.is_cleanup);
 }

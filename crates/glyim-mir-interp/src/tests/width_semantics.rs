@@ -58,7 +58,6 @@ fn run_binop_kind(
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let frozen = tcx.freeze();
     let mut interp = Interpreter::new(&frozen);
@@ -119,7 +118,6 @@ fn int_to_int_cast_truncates() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let frozen = tcx.freeze();
     let mut interp = Interpreter::new(&frozen);

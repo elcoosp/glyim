@@ -56,7 +56,6 @@ fn build_body(local_tys: Vec<Ty>, arg_count: usize) -> Body {
             kind: TerminatorKind::Return,
             source_info: dummy_source_info(),
         },
-        is_cleanup: false,
     };
 
     let mut blocks: IndexVec<BasicBlockIdx, BasicBlockData> = IndexVec::new();
@@ -103,7 +102,6 @@ fn build_body_with_fn_call(
             args: Vec::new(),
             destination: Place::new(dest_local),
             target: Some(next_bb),
-            cleanup: None,
         },
         source_info: dummy_source_info(),
     };
@@ -112,7 +110,6 @@ fn build_body_with_fn_call(
     blocks.push(BasicBlockData {
         statements: Vec::new(),
         terminator: term,
-        is_cleanup: false,
     });
     blocks.push(BasicBlockData {
         statements: Vec::new(),
@@ -120,7 +117,6 @@ fn build_body_with_fn_call(
             kind: TerminatorKind::Return,
             source_info: dummy_source_info(),
         },
-        is_cleanup: false,
     });
 
     Body {
@@ -157,7 +153,6 @@ fn build_body_with_local_of_type(local_ty: Ty) -> Body {
             kind: TerminatorKind::Return,
             source_info: dummy_source_info(),
         },
-        is_cleanup: false,
     });
 
     Body {
@@ -1173,7 +1168,6 @@ fn param_used_in_switch_int_switch_ty() {
     blocks.push(BasicBlockData {
         statements: Vec::new(),
         terminator: term,
-        is_cleanup: false,
     });
     blocks.push(BasicBlockData {
         statements: Vec::new(),
@@ -1181,7 +1175,6 @@ fn param_used_in_switch_int_switch_ty() {
             kind: TerminatorKind::Return,
             source_info: dummy_source_info(),
         },
-        is_cleanup: false,
     });
 
     let body = Body {
@@ -1404,7 +1397,6 @@ fn param_used_via_assert_condition() {
             cond: cond_op,
             expected: true,
             target: target_bb,
-            cleanup: None,
             msg: AssertMessage::DivisionByZero,
         },
         source_info: dummy_source_info(),
@@ -1414,7 +1406,6 @@ fn param_used_via_assert_condition() {
     blocks.push(BasicBlockData {
         statements: Vec::new(),
         terminator: term,
-        is_cleanup: false,
     });
     blocks.push(BasicBlockData {
         statements: Vec::new(),
@@ -1422,7 +1413,6 @@ fn param_used_via_assert_condition() {
             kind: TerminatorKind::Return,
             source_info: dummy_source_info(),
         },
-        is_cleanup: false,
     });
 
     let body = Body {
@@ -1533,11 +1523,9 @@ fn build_body_with_indexed_copy_and_drop(arr_ty: Ty, idx_ty: Ty) -> Body {
             kind: TerminatorKind::Drop {
                 place: Place::new(arr_local),
                 target: BasicBlockIdx::from_usize(0),
-                cleanup: None,
             },
             source_info: dummy_source_info(),
         },
-        is_cleanup: false,
     };
 
     let mut blocks: IndexVec<BasicBlockIdx, BasicBlockData> = IndexVec::new();

@@ -57,7 +57,6 @@ fn body_returning(value: MirConst, owner_raw: u32) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }
@@ -95,7 +94,6 @@ fn body_div_by_zero(owner_raw: u32, tcx: &mut TyCtxMut) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }

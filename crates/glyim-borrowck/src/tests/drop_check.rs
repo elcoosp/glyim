@@ -86,7 +86,6 @@ fn body_with_statements(stmts: Vec<Statement>) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let mut blocks = IndexVec::new();
     blocks.push(bb);

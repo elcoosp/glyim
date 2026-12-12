@@ -82,7 +82,6 @@ fn len_evaluates_array_length() {
     basic_blocks.push(BasicBlockData {
         statements: vec![agg_stmt, len_stmt],
         terminator,
-        is_cleanup: false,
     });
 
     let body = Body {
@@ -180,7 +179,6 @@ fn len_on_aggregate_slice_returns_count() {
     basic_blocks.push(BasicBlockData {
         statements: vec![agg_stmt, len_stmt],
         terminator,
-        is_cleanup: false,
     });
 
     let body = Body {

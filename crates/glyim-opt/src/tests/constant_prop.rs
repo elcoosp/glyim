@@ -54,7 +54,6 @@ fn make_body_two_const_chain(ctx: &mut glyim_type::TyCtxMut) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let mut body = Body::dummy(glyim_core::DefId::new(
         glyim_core::CrateId::from_usize(0),
@@ -104,7 +103,6 @@ fn make_body_overwrite(ctx: &mut glyim_type::TyCtxMut) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let mut body = Body::dummy(glyim_core::DefId::new(
         glyim_core::CrateId::from_usize(0),
@@ -155,7 +153,6 @@ fn make_body_projection_no_propagate(ctx: &mut glyim_type::TyCtxMut) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let mut body = Body::dummy(glyim_core::DefId::new(
         glyim_core::CrateId::from_usize(0),
@@ -203,7 +200,6 @@ fn propagate_int_constants() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),
@@ -328,7 +324,6 @@ fn re_constant_after_overwrite_propagates() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),
@@ -379,7 +374,6 @@ fn cross_block_constant_propagation() {
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         };
         let block1 = BasicBlockData {
             statements: vec![Statement {
@@ -403,7 +397,6 @@ fn cross_block_constant_propagation() {
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         };
         let block2 = BasicBlockData {
             statements: vec![],
@@ -411,7 +404,6 @@ fn cross_block_constant_propagation() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),
@@ -469,7 +461,6 @@ fn bool_constant_propagation() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),

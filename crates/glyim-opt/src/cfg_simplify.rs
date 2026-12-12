@@ -69,35 +69,11 @@ pub(crate) fn terminator_successors(term: &Terminator) -> Vec<BasicBlockIdx> {
             s
         }
         TerminatorKind::Call {
-            target, cleanup, ..
-        } => {
-            let mut s = Vec::new();
-            if let Some(t) = target {
-                s.push(*t);
-            }
-            if let Some(c) = cleanup {
-                s.push(*c);
-            }
-            s
-        }
-        TerminatorKind::Assert {
-            target, cleanup, ..
-        } => {
-            let mut s = vec![*target];
-            if let Some(c) = cleanup {
-                s.push(*c);
-            }
-            s
-        }
-        TerminatorKind::Drop {
-            target, cleanup, ..
-        } => {
-            let mut s = vec![*target];
-            if let Some(c) = cleanup {
-                s.push(*c);
-            }
-            s
-        }
+            target: Some(t), ..
+        } => vec![*t],
+        TerminatorKind::Call { target: None, .. } => vec![],
+        TerminatorKind::Assert { target, .. } => vec![*target],
+        TerminatorKind::Drop { target, .. } => vec![*target],
         _ => vec![],
     }
 }
@@ -120,23 +96,14 @@ pub(crate) fn remap_terminator(block: &mut BasicBlockData, remap: &[Option<usize
                 targets.iter().map(|(v, t)| (v, map(&t))).collect();
             *targets = SwitchTargets::new(branches.into_boxed_slice(), otherwise);
         }
-        TerminatorKind::Call {
-            target, cleanup, ..
-        } => {
+        TerminatorKind::Call { target, .. } => {
             *target = map_opt(target);
-            *cleanup = map_opt(cleanup);
         }
-        TerminatorKind::Assert {
-            target, cleanup, ..
-        } => {
+        TerminatorKind::Assert { target, .. } => {
             *target = map(target);
-            *cleanup = map_opt(cleanup);
         }
-        TerminatorKind::Drop {
-            target, cleanup, ..
-        } => {
+        TerminatorKind::Drop { target, .. } => {
             *target = map(target);
-            *cleanup = map_opt(cleanup);
         }
         _ => {}
     }

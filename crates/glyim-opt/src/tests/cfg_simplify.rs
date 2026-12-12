@@ -23,7 +23,6 @@ fn nop_block() -> BasicBlockData {
     BasicBlockData {
         statements: vec![],
         terminator: return_term(),
-        is_cleanup: false,
     }
 }
 fn make_place(idx: u32) -> Place {
@@ -37,12 +36,10 @@ fn make_body_double_goto(_ctx: &mut glyim_type::TyCtxMut) -> Body {
     let block0 = BasicBlockData {
         statements: vec![],
         terminator: goto_term(1),
-        is_cleanup: false,
     };
     let block1 = BasicBlockData {
         statements: vec![],
         terminator: goto_term(2),
-        is_cleanup: false,
     };
     let block2 = nop_block();
     let mut body = Body::dummy(glyim_core::DefId::new(
@@ -73,17 +70,14 @@ fn make_body_diamond(ctx: &mut glyim_type::TyCtxMut) -> Body {
             },
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let block1 = BasicBlockData {
         statements: vec![],
         terminator: goto_term(3),
-        is_cleanup: false,
     };
     let block2 = BasicBlockData {
         statements: vec![],
         terminator: goto_term(3),
-        is_cleanup: false,
     };
     let block3 = nop_block();
     let mut body = Body::dummy(glyim_core::DefId::new(
@@ -104,12 +98,10 @@ fn make_body_loop(ctx: &mut glyim_type::TyCtxMut) -> Body {
     let block0 = BasicBlockData {
         statements: vec![],
         terminator: goto_term(1),
-        is_cleanup: false,
     };
     let block1 = BasicBlockData {
         statements: vec![],
         terminator: goto_term(1),
-        is_cleanup: false,
     };
     let mut body = Body::dummy(glyim_core::DefId::new(
         glyim_core::CrateId::from_usize(0),
@@ -127,7 +119,6 @@ fn merges_single_goto_chain() {
         let block0 = BasicBlockData {
             statements: vec![],
             terminator: goto_term(1),
-            is_cleanup: false,
         };
         let stmt = Statement {
             kind: StatementKind::Assign(
@@ -154,7 +145,6 @@ fn merges_single_goto_chain() {
         let block1 = BasicBlockData {
             statements: vec![stmt],
             terminator: term,
-            is_cleanup: false,
         };
         let block2 = nop_block();
         let mut body = Body::dummy(glyim_core::DefId::new(
@@ -236,16 +226,13 @@ fn call_terminator_not_merged() {
                     args: vec![],
                     destination: make_place(0),
                     target: Some(BasicBlockIdx::from_usize(1)),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         };
         let block1 = BasicBlockData {
             statements: vec![],
             terminator: return_term(),
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),
@@ -285,7 +272,6 @@ fn switchint_single_target_not_merged() {
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         };
         let block1 = nop_block();
         let mut body = Body::dummy(glyim_core::DefId::new(
@@ -332,7 +318,6 @@ fn merge_remaps_indices_correctly() {
                 BasicBlockData {
                     statements: vec![],
                     terminator: term,
-                    is_cleanup: false,
                 }
             })
             .collect::<Vec<_>>();

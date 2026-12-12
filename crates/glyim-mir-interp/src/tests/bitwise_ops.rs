@@ -47,7 +47,6 @@ fn w1_c03_t01_left_shift() {
         blocks.push(BasicBlockData {
             statements: vec![stmt],
             terminator: term,
-            is_cleanup: false,
         });
         Body {
             owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
@@ -103,7 +102,6 @@ fn bitwise_and() {
         blocks.push(BasicBlockData {
             statements: vec![stmt],
             terminator: term,
-            is_cleanup: false,
         });
         Body {
             owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
@@ -163,7 +161,6 @@ fn bitwise_or() {
         blocks.push(BasicBlockData {
             statements: vec![stmt],
             terminator: term,
-            is_cleanup: false,
         });
         Body {
             owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
@@ -223,7 +220,6 @@ fn bitwise_xor() {
         blocks.push(BasicBlockData {
             statements: vec![stmt],
             terminator: term,
-            is_cleanup: false,
         });
         Body {
             owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
@@ -283,7 +279,6 @@ fn right_shift() {
         blocks.push(BasicBlockData {
             statements: vec![stmt],
             terminator: term,
-            is_cleanup: false,
         });
         Body {
             owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),

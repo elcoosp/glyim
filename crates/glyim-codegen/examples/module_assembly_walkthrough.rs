@@ -57,7 +57,6 @@ fn main_body() -> Arc<Body> {
             args: vec![],
             destination: Place::new(LocalIdx::from_usize(1)),
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
@@ -67,7 +66,6 @@ fn main_body() -> Arc<Body> {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     });
     Arc::new(body)
 }

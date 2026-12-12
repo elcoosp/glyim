@@ -40,7 +40,6 @@ fn make_body(owner_def_id: DefId, return_ty: Ty, locals_ty: Vec<Ty>) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     });
     let _entry_bb = basic_blocks.push(glyim_mir::BasicBlockData {
         statements: vec![],
@@ -48,7 +47,6 @@ fn make_body(owner_def_id: DefId, return_ty: Ty, locals_ty: Vec<Ty>) -> Body {
             kind: TerminatorKind::Goto { target: return_bb },
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     });
 
     Body {

@@ -170,7 +170,6 @@ fn call_term(args: Vec<Operand>, destination: usize, target: usize) -> Terminato
             args,
             destination: Place::new(LocalIdx::from_usize(destination)),
             target: Some(BasicBlockIdx::from_usize(target)),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     }

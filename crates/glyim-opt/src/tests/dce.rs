@@ -64,12 +64,10 @@ fn make_body_multi_dead(ctx: &mut glyim_type::TyCtxMut) -> Body {
     let block0 = BasicBlockData {
         statements: stmts,
         terminator: term,
-        is_cleanup: false,
     };
     let block1 = BasicBlockData {
         statements: vec![],
         terminator: return_term(),
-        is_cleanup: false,
     };
     let mut body = Body::dummy(glyim_core::DefId::new(
         glyim_core::CrateId::from_usize(0),
@@ -109,19 +107,16 @@ fn make_body_all_live(ctx: &mut glyim_type::TyCtxMut) -> Body {
             args: vec![make_copy(2)],
             destination: make_place(0),
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: None,
         },
         source_info: SourceInfo::new(glyim_span::Span::DUMMY),
     };
     let block0 = BasicBlockData {
         statements: stmts,
         terminator: term,
-        is_cleanup: false,
     };
     let block1 = BasicBlockData {
         statements: vec![],
         terminator: return_term(),
-        is_cleanup: false,
     };
     let mut body = Body::dummy(glyim_core::DefId::new(
         glyim_core::CrateId::from_usize(0),
@@ -179,12 +174,10 @@ fn make_body_aggregate_use(ctx: &mut glyim_type::TyCtxMut) -> Body {
     let block0 = BasicBlockData {
         statements: stmts,
         terminator: term,
-        is_cleanup: false,
     };
     let block1 = BasicBlockData {
         statements: vec![],
         terminator: return_term(),
-        is_cleanup: false,
     };
     let mut body = Body::dummy(glyim_core::DefId::new(
         glyim_core::CrateId::from_usize(0),
@@ -245,12 +238,10 @@ fn eliminates_single_dead_store() {
         let block0 = BasicBlockData {
             statements: stmts,
             terminator: term,
-            is_cleanup: false,
         };
         let block1 = BasicBlockData {
             statements: vec![],
             terminator: return_term(),
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),
@@ -370,12 +361,10 @@ fn storage_live_dead_kept() {
         let block0 = BasicBlockData {
             statements: stmts,
             terminator: term,
-            is_cleanup: false,
         };
         let block1 = BasicBlockData {
             statements: vec![],
             terminator: return_term(),
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),
@@ -450,12 +439,10 @@ fn cast_operand_keeps_assignment_live() {
         let block0 = BasicBlockData {
             statements: stmts,
             terminator: term,
-            is_cleanup: false,
         };
         let block1 = BasicBlockData {
             statements: vec![],
             terminator: return_term(),
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),
@@ -517,12 +504,10 @@ fn ref_operand_keeps_assignment_live() {
         let block0 = BasicBlockData {
             statements: stmts,
             terminator: term,
-            is_cleanup: false,
         };
         let block1 = BasicBlockData {
             statements: vec![],
             terminator: return_term(),
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),
@@ -591,12 +576,10 @@ fn dead_store_with_live_operands() {
         let block0 = BasicBlockData {
             statements: stmts,
             terminator: term,
-            is_cleanup: false,
         };
         let block1 = BasicBlockData {
             statements: vec![],
             terminator: return_term(),
-            is_cleanup: false,
         };
         let mut body = Body::dummy(glyim_core::DefId::new(
             glyim_core::CrateId::from_usize(0),

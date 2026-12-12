@@ -31,7 +31,6 @@ impl BodyBuilder {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         });
         Self {
             locals,
@@ -72,7 +71,6 @@ impl BodyBuilder {
         self.basic_blocks.push(BasicBlockData {
             statements: vec![],
             terminator: term,
-            is_cleanup: false,
         });
         idx
     }

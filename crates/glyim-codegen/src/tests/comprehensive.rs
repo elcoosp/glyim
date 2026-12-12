@@ -591,7 +591,6 @@ fn call_with_cleanup() {
             args: vec![],
             destination: Place::new(dest),
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: Some(BasicBlockIdx::from_usize(2)),
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
@@ -682,7 +681,6 @@ fn assert_false_expected() {
             }),
             expected: false,
             target: BasicBlockIdx::from_usize(1),
-            cleanup: None,
             msg: AssertMessage::DivisionByZero,
         },
         source_info: SourceInfo::new(Span::DUMMY),

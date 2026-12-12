@@ -46,7 +46,6 @@ pub fn build_add_body(_tcx: &TyCtxMut, lhs: i128, rhs: i128, ty: Ty) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }
@@ -82,7 +81,6 @@ pub fn build_sub_body(_tcx: &TyCtxMut, lhs: i128, rhs: i128, ty: Ty) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }
@@ -147,17 +145,14 @@ pub fn build_branch_body(cond: bool, then_unreachable: bool, else_unreachable: b
         BasicBlockData {
             statements: vec![assign_stmt],
             terminator: switch,
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
             terminator: then_terminator,
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
             terminator: else_terminator,
-            is_cleanup: false,
         },
     ]);
     body
@@ -175,7 +170,6 @@ pub fn build_infinite_loop_body() -> Body {
             },
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }
@@ -194,7 +188,6 @@ pub fn build_recursive_body(def_id: DefId) -> Body {
             args: vec![],
             destination: Place::new(LocalIdx::from_usize(0)),
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
@@ -202,7 +195,6 @@ pub fn build_recursive_body(def_id: DefId) -> Body {
         BasicBlockData {
             statements: vec![],
             terminator: call_terminator,
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -210,7 +202,6 @@ pub fn build_recursive_body(def_id: DefId) -> Body {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
     body
@@ -226,7 +217,6 @@ pub fn build_unreachable_body() -> Body {
             kind: TerminatorKind::Unreachable,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }
@@ -260,7 +250,6 @@ pub fn build_allocation_body(tcx: &mut TyCtxMut, val: i128) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }

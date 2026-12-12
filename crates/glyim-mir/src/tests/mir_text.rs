@@ -291,7 +291,6 @@ fn unit_const_forms_and_call_round_trip() {
                 args: vec![Operand::Copy(Place::new(LocalIdx::from_usize(0)))],
                 destination: Place::new(LocalIdx::from_usize(0)),
                 target: Some(BasicBlockIdx::from_usize(1)),
-                cleanup: None,
             },
             source_info: SourceInfo::new(Span::DUMMY),
         };

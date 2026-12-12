@@ -115,7 +115,6 @@ fn collect_uses_in_terminator(term: &Terminator, used: &mut FxHashSet<LocalIdx>)
             args,
             destination,
             target: _,
-            cleanup: _,
         } => {
             collect_operand_uses(func, used);
             for arg in args {

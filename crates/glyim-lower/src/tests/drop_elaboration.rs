@@ -50,9 +50,8 @@ fn non_copy_local_gets_drop_terminator() {
     let mut drop_count = 0;
     let mut drops_s_local = false;
     for bb in result.body.basic_blocks.iter() {
-        if let TerminatorKind::Drop { place, cleanup, .. } = &bb.terminator.kind {
+        if let TerminatorKind::Drop { place, .. } = &bb.terminator.kind {
             drop_count += 1;
-            assert!(cleanup.is_none(), "drop elaboration should not set cleanup");
             if place.local == LocalIdx::from_usize(1) {
                 drops_s_local = true;
             }
@@ -209,8 +208,7 @@ fn no_move_case_unaffected() {
     // The non-Copy `s` local must still receive a `Drop` terminator.
     let mut drop_count = 0;
     for bb in result.body.basic_blocks.iter() {
-        if let TerminatorKind::Drop { place, cleanup, .. } = &bb.terminator.kind {
-            assert!(cleanup.is_none(), "drop elaboration should not set cleanup");
+        if let TerminatorKind::Drop { place, .. } = &bb.terminator.kind {
             drop_count += 1;
             assert_ne!(place.local.to_raw(), 0, "return place must not be dropped");
         }

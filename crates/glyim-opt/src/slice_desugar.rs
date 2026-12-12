@@ -286,7 +286,6 @@ mod tests {
                     kind: TerminatorKind::Return,
                     source_info: SourceInfo::new(Span::DUMMY),
                 },
-                is_cleanup: false,
             }],
             0,
             ctx.unit_ty(),

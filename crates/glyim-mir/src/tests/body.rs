@@ -115,11 +115,3 @@ fn dummy_locals_have_correct_mutability() {
         Mutability::Not
     );
 }
-
-#[test]
-fn dummy_is_not_cleanup() {
-    let owner = DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0));
-    let body = Body::dummy(owner);
-
-    assert!(!body.basic_blocks[BasicBlockIdx::from_usize(0)].is_cleanup);
-}

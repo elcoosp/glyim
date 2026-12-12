@@ -42,7 +42,6 @@ fn make_minimal_body(ctx: &glyim_type::TyCtx) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     Body {
         owner,
@@ -128,7 +127,6 @@ fn test_string_const_produces_fat_pointer() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let body = Body {
         owner,
@@ -188,7 +186,6 @@ fn test_ptr_cast_emits_bitcast() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let body = Body {
         owner,
@@ -246,7 +243,6 @@ fn test_fnptr_cast_emits_bitcast() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let body = Body {
         owner,
@@ -355,7 +351,6 @@ fn test_const_ref_has_initializer() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let body = Body {
         owner,
@@ -420,7 +415,6 @@ fn test_storage_dead_drop_glue() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let body = Body {
         owner,

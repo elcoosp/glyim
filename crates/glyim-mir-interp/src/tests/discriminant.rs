@@ -76,7 +76,6 @@ fn discriminant_returns_variant_index() {
     basic_blocks.push(BasicBlockData {
         statements: vec![agg_stmt, discr_stmt],
         terminator,
-        is_cleanup: false,
     });
 
     let body = Body {
@@ -148,7 +147,6 @@ fn discriminant_empty_aggregate_returns_zero() {
     basic_blocks.push(BasicBlockData {
         statements: vec![agg_stmt, discr_stmt],
         terminator,
-        is_cleanup: false,
     });
 
     let body = Body {
@@ -224,7 +222,6 @@ fn discriminant_non_aggregate_errors() {
     basic_blocks.push(BasicBlockData {
         statements: vec![int_stmt, discr_stmt],
         terminator,
-        is_cleanup: false,
     });
 
     let body = Body {

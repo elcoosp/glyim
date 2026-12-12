@@ -208,7 +208,6 @@ fn build_body_with_call() {
             args: vec![Operand::Copy(Place::new(LocalIdx::from_usize(1)))],
             destination: Place::new(LocalIdx::from_usize(1)),
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: Some(BasicBlockIdx::from_usize(2)),
         },
         source_info: make_source_info(),
     }));
@@ -222,7 +221,6 @@ fn build_body_with_call() {
             kind: TerminatorKind::Return,
             source_info: make_source_info(),
         },
-        is_cleanup: true,
     });
 
     let body = Body {
@@ -236,7 +234,6 @@ fn build_body_with_call() {
     };
 
     assert_eq!(body.basic_blocks.len(), 3);
-    assert!(body.basic_blocks[BasicBlockIdx::from_usize(2)].is_cleanup);
     assert!(matches!(
         body.basic_blocks[BasicBlockIdx::from_usize(0)]
             .terminator
@@ -257,7 +254,6 @@ fn build_body_with_assert() {
             }),
             expected: true,
             target: BasicBlockIdx::from_usize(1),
-            cleanup: None,
             msg: AssertMessage::BoundsCheck,
         },
         source_info: make_source_info(),

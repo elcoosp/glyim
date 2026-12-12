@@ -77,7 +77,6 @@ fn build_binop_body_int(op: BinOp, left: i128, right: i128) -> Body {
     basic_blocks.push(BasicBlockData {
         statements: stmts,
         terminator,
-        is_cleanup: false,
     });
 
     Body {
@@ -163,7 +162,6 @@ fn build_binop_body_uint(op: BinOp, left: u128, right: u128) -> Body {
     basic_blocks.push(BasicBlockData {
         statements: stmts,
         terminator,
-        is_cleanup: false,
     });
 
     Body {
@@ -249,7 +247,6 @@ fn build_binop_body_bool(op: BinOp, left: bool, right: bool) -> Body {
     basic_blocks.push(BasicBlockData {
         statements: stmts,
         terminator,
-        is_cleanup: false,
     });
 
     Body {

@@ -38,7 +38,6 @@ fn remove_block_after_return() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -46,7 +45,6 @@ fn remove_block_after_return() {
                 kind: TerminatorKind::Unreachable,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
     let ctx = ctx_mut.freeze();

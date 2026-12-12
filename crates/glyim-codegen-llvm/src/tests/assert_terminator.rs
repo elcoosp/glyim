@@ -23,7 +23,6 @@ fn assert_with_overflow_add_emits_comparison() {
             cond: Operand::Copy(Place::new(cond_local)),
             expected: true,
             target: success_bb,
-            cleanup: None,
             msg: AssertMessage::Overflow(BinOp::Add),
         },
         source_info: SourceInfo::new(Span::DUMMY),
@@ -53,7 +52,6 @@ fn assert_with_division_by_zero_emits_comparison() {
             cond: Operand::Copy(Place::new(cond_local)),
             expected: true,
             target: success_bb,
-            cleanup: None,
             msg: AssertMessage::DivisionByZero,
         },
         source_info: SourceInfo::new(Span::DUMMY),
@@ -83,7 +81,6 @@ fn assert_with_bounds_check_emits_comparison() {
             cond: Operand::Copy(Place::new(cond_local)),
             expected: true,
             target: success_bb,
-            cleanup: None,
             msg: AssertMessage::BoundsCheck,
         },
         source_info: SourceInfo::new(Span::DUMMY),
@@ -113,7 +110,6 @@ fn assert_with_expected_false_negates_condition() {
             cond: Operand::Copy(Place::new(cond_local)),
             expected: false,
             target: success_bb,
-            cleanup: None,
             msg: AssertMessage::Overflow(BinOp::Sub),
         },
         source_info: SourceInfo::new(Span::DUMMY),
@@ -129,7 +125,7 @@ fn assert_with_expected_false_negates_condition() {
 }
 
 #[test]
-fn assert_with_cleanup_block() {
+fn assert_terminator_lowers() {
     let ctx = with_fresh_ty_ctx(|c| c.bool_ty()).0;
     let backend = LlvmBackend::new().with_ty_ctx(ctx);
     let mut builder = BodyBuilder::new(Ty::UNIT);
@@ -138,7 +134,7 @@ fn assert_with_cleanup_block() {
         kind: TerminatorKind::Return,
         source_info: SourceInfo::new(Span::DUMMY),
     });
-    let cleanup_bb = builder.add_block(Terminator {
+    let _cleanup_bb = builder.add_block(Terminator {
         kind: TerminatorKind::Return,
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -147,7 +143,6 @@ fn assert_with_cleanup_block() {
             cond: Operand::Copy(Place::new(cond_local)),
             expected: true,
             target: success_bb,
-            cleanup: Some(cleanup_bb),
             msg: AssertMessage::Overflow(BinOp::Mul),
         },
         source_info: SourceInfo::new(Span::DUMMY),

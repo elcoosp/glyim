@@ -68,7 +68,6 @@ fn make_call_body(
             args: vec![Operand::Copy(Place::new(LocalIdx::from_usize(1)))],
             destination: Place::new(LocalIdx::from_usize(2)),
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
@@ -82,12 +81,10 @@ fn make_call_body(
     basic_blocks.push(BasicBlockData {
         statements: vec![],
         terminator: call_terminator,
-        is_cleanup: false,
     });
     basic_blocks.push(BasicBlockData {
         statements: vec![],
         terminator: return_terminator,
-        is_cleanup: false,
     });
 
     Body {
@@ -121,7 +118,6 @@ fn make_simple_body(fn_def_id: FnDefId) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     });
 
     Body {
@@ -170,7 +166,6 @@ fn make_recursive_body(fn_def_id: FnDefId, substs: Substitution) -> Body {
             args: vec![Operand::Copy(Place::new(LocalIdx::from_usize(1)))],
             destination: Place::new(LocalIdx::from_usize(2)),
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
@@ -184,12 +179,10 @@ fn make_recursive_body(fn_def_id: FnDefId, substs: Substitution) -> Body {
     basic_blocks.push(BasicBlockData {
         statements: vec![],
         terminator: call_terminator,
-        is_cleanup: false,
     });
     basic_blocks.push(BasicBlockData {
         statements: vec![],
         terminator: return_terminator,
-        is_cleanup: false,
     });
 
     Body {
@@ -225,7 +218,6 @@ fn make_drop_body(fn_def_id: FnDefId, _dropped_adt_id: AdtId) -> Body {
         kind: TerminatorKind::Drop {
             place: Place::new(LocalIdx::from_usize(1)),
             target: BasicBlockIdx::from_usize(1),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
@@ -239,12 +231,10 @@ fn make_drop_body(fn_def_id: FnDefId, _dropped_adt_id: AdtId) -> Body {
     basic_blocks.push(BasicBlockData {
         statements: vec![],
         terminator: drop_terminator,
-        is_cleanup: false,
     });
     basic_blocks.push(BasicBlockData {
         statements: vec![],
         terminator: return_terminator,
-        is_cleanup: false,
     });
 
     Body {
@@ -297,7 +287,6 @@ fn make_const_ref_body(fn_def_id: FnDefId, const_id: ConstDefId, substs: Substit
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     });
 
     Body {
@@ -520,7 +509,6 @@ fn diamond_dependency_dedup() {
             args: vec![Operand::Copy(Place::new(LocalIdx::from_usize(1)))],
             destination: Place::new(LocalIdx::from_usize(2)),
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
@@ -534,7 +522,6 @@ fn diamond_dependency_dedup() {
             args: vec![Operand::Copy(Place::new(LocalIdx::from_usize(1)))],
             destination: Place::new(LocalIdx::from_usize(3)),
             target: Some(BasicBlockIdx::from_usize(2)),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
@@ -547,17 +534,14 @@ fn diamond_dependency_dedup() {
     bb.push(BasicBlockData {
         statements: vec![],
         terminator: call_b,
-        is_cleanup: false,
     });
     bb.push(BasicBlockData {
         statements: vec![],
         terminator: call_c,
-        is_cleanup: false,
     });
     bb.push(BasicBlockData {
         statements: vec![],
         terminator: ret,
-        is_cleanup: false,
     });
     let a_body = Body {
         owner: owner_a,
@@ -781,7 +765,6 @@ fn multiple_constants_in_body() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     });
 
     let main_body = Body {
@@ -877,7 +860,6 @@ fn mixed_calls_and_constants() {
             args: vec![Operand::Copy(Place::new(LocalIdx::from_usize(1)))],
             destination: Place::new(LocalIdx::from_usize(2)),
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
@@ -891,12 +873,10 @@ fn mixed_calls_and_constants() {
     basic_blocks.push(BasicBlockData {
         statements: vec![stmt_const],
         terminator: call_term,
-        is_cleanup: false,
     });
     basic_blocks.push(BasicBlockData {
         statements: vec![],
         terminator: ret,
-        is_cleanup: false,
     });
 
     let main_body = Body {

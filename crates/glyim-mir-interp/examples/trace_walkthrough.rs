@@ -54,7 +54,6 @@ fn returning_body(tcx: &mut TyCtxMut, owner: DefId, val: i128) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }
@@ -92,11 +91,9 @@ fn caller_body(tcx: &mut TyCtxMut, caller: DefId, callee_raw: u32) -> Body {
                     args: vec![],
                     destination: Place::new(LocalIdx::from_usize(1)),
                     target: Some(BasicBlockIdx::from_usize(1)),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -104,7 +101,6 @@ fn caller_body(tcx: &mut TyCtxMut, caller: DefId, callee_raw: u32) -> Body {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
     body

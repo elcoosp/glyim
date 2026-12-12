@@ -60,11 +60,9 @@ fn make_simple_call_body(ctx: &mut TyCtxMut) -> Body {
                 args: vec![Operand::Copy(Place::new(LocalIdx::from_usize(1)))],
                 destination: Place::new(LocalIdx::from_usize(0)),
                 target: Some(BasicBlockIdx::from_usize(1)),
-                cleanup: None,
             },
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
 
     let bb1 = BasicBlockData {
@@ -73,7 +71,6 @@ fn make_simple_call_body(ctx: &mut TyCtxMut) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
 
     Body {
@@ -189,11 +186,9 @@ fn call_via_fndef_const_resolves_to_glyim_fn_symbol() {
                 args: vec![Operand::Copy(Place::new(LocalIdx::from_usize(1)))],
                 destination: Place::new(LocalIdx::from_usize(0)),
                 target: Some(BasicBlockIdx::from_usize(1)),
-                cleanup: None,
             },
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let bb1 = BasicBlockData {
         statements: vec![],
@@ -201,7 +196,6 @@ fn call_via_fndef_const_resolves_to_glyim_fn_symbol() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let body = Body {
         owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
@@ -317,11 +311,9 @@ fn call_closure_value_lowers_to_defined_closure_fn() {
                 args: vec![Operand::Constant(arg_const)],
                 destination: Place::new(LocalIdx::from_usize(0)),
                 target: Some(BasicBlockIdx::from_usize(1)),
-                cleanup: None,
             },
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let bb1 = BasicBlockData {
         statements: vec![],
@@ -329,7 +321,6 @@ fn call_closure_value_lowers_to_defined_closure_fn() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let caller_body = Body {
         owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
@@ -371,7 +362,6 @@ fn call_closure_value_lowers_to_defined_closure_fn() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let closure_body = Body {
         owner: DefId::new(

@@ -19,24 +19,17 @@ fn call_no_target_unwinding() {
             args: vec![],
             destination: Place::new(LocalIdx::from_usize(1)),
             target: None,
-            cleanup: Some(BasicBlockIdx::from_usize(5)),
         },
         source_info: si(),
     };
     match &term.kind {
-        TerminatorKind::Call {
-            target: None,
-            cleanup: Some(cb),
-            ..
-        } => {
-            assert_eq!(*cb, BasicBlockIdx::from_usize(5));
-        }
+        TerminatorKind::Call { target: None, .. } => {}
         other => panic!("Expected Call with no target, got {other:?}"),
     }
 }
 
 #[test]
-fn call_no_target_no_cleanup() {
+fn call_no_target() {
     let term = Terminator {
         kind: TerminatorKind::Call {
             func: Operand::Constant(MirConst {
@@ -47,17 +40,12 @@ fn call_no_target_no_cleanup() {
             args: vec![],
             destination: Place::new(LocalIdx::from_usize(1)),
             target: None,
-            cleanup: None,
         },
         source_info: si(),
     };
     assert!(matches!(
         term.kind,
-        TerminatorKind::Call {
-            target: None,
-            cleanup: None,
-            ..
-        }
+        TerminatorKind::Call { target: None, .. }
     ));
 }
 
@@ -81,7 +69,6 @@ fn call_with_multiple_args() {
             args: vec![arg1, arg2, arg3],
             destination: Place::new(LocalIdx::from_usize(3)),
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: None,
         },
         source_info: si(),
     };
@@ -112,7 +99,6 @@ fn assert_all_message_types() {
                 }),
                 expected: true,
                 target: BasicBlockIdx::from_usize(0),
-                cleanup: None,
                 msg,
             },
             source_info: si(),
@@ -122,21 +108,16 @@ fn assert_all_message_types() {
 }
 
 #[test]
-fn drop_with_cleanup() {
+fn drop_terminator() {
     let term = Terminator {
         kind: TerminatorKind::Drop {
             place: Place::new(LocalIdx::from_usize(2)),
             target: BasicBlockIdx::from_usize(3),
-            cleanup: Some(BasicBlockIdx::from_usize(4)),
         },
         source_info: si(),
     };
-    if let TerminatorKind::Drop {
-        target, cleanup, ..
-    } = &term.kind
-    {
+    if let TerminatorKind::Drop { target, .. } = &term.kind {
         assert_eq!(*target, BasicBlockIdx::from_usize(3));
-        assert_eq!(*cleanup, Some(BasicBlockIdx::from_usize(4)));
     } else {
         panic!("Expected Drop");
     }

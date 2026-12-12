@@ -57,7 +57,6 @@ fn test_call_terminator_succeeds() {
             args: Vec::new(),
             destination: Place::new(dest),
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: None,
         },
         source_info: SourceInfo::new(glyim_span::Span::DUMMY),
     };

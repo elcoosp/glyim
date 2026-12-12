@@ -49,11 +49,9 @@ fn sentinel_call_body(fn_id_raw: u32) -> Body {
                     args: vec![],
                     destination: Place::new(ret_local),
                     target: Some(cont),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -61,7 +59,6 @@ fn sentinel_call_body(fn_id_raw: u32) -> Body {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
     body

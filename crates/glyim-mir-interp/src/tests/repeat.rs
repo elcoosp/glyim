@@ -35,7 +35,6 @@ fn add_statement(body: &mut Body, bb: BasicBlockIdx, stmt: StatementKind) {
                 kind: TerminatorKind::Unreachable,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         });
     }
     body.basic_blocks[bb].statements.push(Statement {
@@ -52,7 +51,6 @@ fn set_terminator(body: &mut Body, bb: BasicBlockIdx, kind: TerminatorKind) {
                 kind: TerminatorKind::Unreachable,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         });
     }
     body.basic_blocks[bb].terminator.kind = kind;

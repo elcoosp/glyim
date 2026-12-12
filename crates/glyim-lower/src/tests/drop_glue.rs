@@ -39,7 +39,6 @@ fn drop_terminator_enqueues_drop_glue() {
         kind: TerminatorKind::Drop {
             place: Place::new(LocalIdx::from_usize(1)),
             target: BasicBlockIdx::from_usize(1),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
@@ -52,12 +51,10 @@ fn drop_terminator_enqueues_drop_glue() {
     basic_blocks.push(BasicBlockData {
         statements: vec![],
         terminator: drop_term,
-        is_cleanup: false,
     });
     basic_blocks.push(BasicBlockData {
         statements: vec![],
         terminator: ret_term,
-        is_cleanup: false,
     });
 
     let body = Arc::new(Body {
@@ -149,7 +146,6 @@ fn drop_terminator_scan_no_stub() {
         kind: TerminatorKind::Drop {
             place: Place::new(LocalIdx::from_usize(1)),
             target: BasicBlockIdx::from_usize(1),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
@@ -162,12 +158,10 @@ fn drop_terminator_scan_no_stub() {
     basic_blocks.push(BasicBlockData {
         statements: vec![],
         terminator: drop_term,
-        is_cleanup: false,
     });
     basic_blocks.push(BasicBlockData {
         statements: vec![],
         terminator: ret_term,
-        is_cleanup: false,
     });
 
     let body = Arc::new(Body {

@@ -144,7 +144,6 @@ fn xref_probe_cross_frame_mut_self_deref() {
             args: vec![Operand::Copy(Place::new(main_ref))],
             destination: Place::new(main_tmp),
             target: Some(bb1),
-            cleanup: None,
         },
     );
 

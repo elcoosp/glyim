@@ -31,7 +31,7 @@
 //! # Invariant families
 //!
 //! 1. **CFG edge targets exist** — every `Goto`/`Drop`/`Assert`/`SwitchInt`/
-//!    `Call` target (and every cleanup edge) references a block that exists.
+//!    `Call` target references a block that exists.
 //!    Catches the MIR-7 / MIR-10 class (`remap_terminator` / drop
 //!    elaboration retargeting to a deleted block).
 //! 2. **def-before-use / declaredness on locals** — every `LocalIdx` a
@@ -50,9 +50,7 @@
 //!    check and panics on an over-large `arg_count`). Per-signature call /
 //!    per-variant aggregate arity needs the M6.4 body queries and is not
 //!    checked here.
-//! 5. **cleanup-edge validity** — a cleanup block (`is_cleanup == true`)
-//!    must not itself carry a cleanup edge: cleanup does not unwind. Plus
-//!    every cleanup target exists (family 1 reports the missing-block arm).
+//! 5. *(removed with ADR-0005/GAP-0011: cleanup edges no longer exist.)*
 //! 6. **drop-flag / drop-glue consistency** — a `Drop` terminator whose
 //!    place type needs no drop glue is a compiler bug (the MIR-22 class:
 //!    dropping a non-droppable value). The place type is read only when the
@@ -80,7 +78,7 @@ use glyim_type::TyCtx;
 pub enum ViolationSite {
     /// A whole-body invariant (e.g. `arg_count` vs `locals`).
     Body,
-    /// A block-level invariant (e.g. a cleanup edge on a cleanup block).
+    /// A block-level invariant.
     Block(crate::BasicBlockIdx),
     /// A statement at `index` within `block`.
     Statement {
@@ -115,7 +113,7 @@ pub enum ErrorSite {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ViolationKind {
     /// A terminator targets a basic block that does not exist (family 1).
-    /// Covers `Goto`/`Drop`/`Assert`/`SwitchInt`/`Call` targets and cleanup
+    /// Covers `Goto`/`Drop`/`Assert`/`SwitchInt`/`Call` targets
     /// edges — the MIR-7 / MIR-10 / MIR-15 class.
     UnknownTarget(crate::BasicBlockIdx),
     /// A statement or terminator referenced a `LocalIdx` not declared in
@@ -139,9 +137,6 @@ pub enum ViolationKind {
         /// The number of declared locals (`locals.len()`).
         locals: usize,
     },
-    /// A cleanup block carries a cleanup edge — cleanup does not unwind
-    /// (family 5).
-    CleanupEdgeOnCleanupBlock,
     /// A `Drop` terminator whose place type needs no drop glue (family 6,
     /// the MIR-22 class).
     UnnecessaryDrop {
@@ -214,9 +209,6 @@ impl std::fmt::Display for Violation {
                     "MIR validation: arg_count {arg_count} exceeds declared locals {locals} (no room for the return place)"
                 )
             }
-            ViolationKind::CleanupEdgeOnCleanupBlock => {
-                write!(f, "MIR validation: cleanup block carries a cleanup edge")
-            }
             ViolationKind::UnnecessaryDrop { place, ty } => {
                 write!(
                     f,
@@ -276,7 +268,7 @@ pub struct LocalDeclarednessError {
 pub fn validate_body(ctx: &TyCtx, body: &Body) -> Result<(), Vec<Violation>> {
     let mut violations = Vec::new();
     collect_arg_count(body, &mut violations);
-    collect_cfg_and_cleanup(body, &mut violations);
+    collect_cfg_edges(body, &mut violations);
     collect_declaredness(body, &mut violations);
     collect_storage_pairing(body, &mut violations);
     collect_drop_glue(ctx, body, &mut violations);
@@ -397,24 +389,14 @@ fn collect_arg_count(body: &Body, out: &mut Vec<Violation>) {
     }
 }
 
-/// Families 1 and 5: every terminator target (and cleanup edge) exists, and a
-/// cleanup block carries no cleanup edge.
-fn collect_cfg_and_cleanup(body: &Body, out: &mut Vec<Violation>) {
+/// Family 1: every terminator target references an existing block.
+fn collect_cfg_edges(body: &Body, out: &mut Vec<Violation>) {
     let n_blocks = body.basic_blocks.len();
     let block_exists = |bb: crate::BasicBlockIdx| (bb.to_raw() as usize) < n_blocks;
 
     for (bb, data) in body.basic_blocks.iter_enumerated() {
         let span = data.terminator.source_info.span;
         let term_site = ViolationSite::Terminator(bb);
-        // Family 5: a cleanup block must not carry a cleanup edge.
-        if data.is_cleanup && terminator_has_cleanup(&data.terminator.kind) {
-            out.push(Violation {
-                kind: ViolationKind::CleanupEdgeOnCleanupBlock,
-                site: term_site,
-                span,
-            });
-        }
-        // Family 1: every target (and cleanup edge) references an existing block.
         for target in terminator_targets(&data.terminator.kind) {
             if !block_exists(target) {
                 out.push(Violation {
@@ -783,58 +765,27 @@ fn locals_in_terminator(kind: &TerminatorKind) -> Vec<(LocalIdx, ErrorSite)> {
     out
 }
 
-/// Every basic-block target a terminator references (normal + cleanup), for
-/// the CFG edge existence check.
+/// Every basic-block target a terminator references, for the CFG edge
+/// existence check.
 fn terminator_targets(kind: &TerminatorKind) -> Vec<crate::BasicBlockIdx> {
     let mut out = Vec::new();
     match kind {
         TerminatorKind::Goto { target } => out.push(*target),
-        TerminatorKind::Drop {
-            target, cleanup, ..
-        }
-        | TerminatorKind::Assert {
-            target, cleanup, ..
-        } => {
+        TerminatorKind::Drop { target, .. } | TerminatorKind::Assert { target, .. } => {
             out.push(*target);
-            if let Some(c) = cleanup {
-                out.push(*c);
-            }
         }
         TerminatorKind::SwitchInt { targets, .. } => {
             out.push(targets.otherwise());
             out.extend(targets.iter().map(|(_, t)| t));
         }
-        TerminatorKind::Call {
-            target, cleanup, ..
-        } => {
+        TerminatorKind::Call { target, .. } => {
             if let Some(t) = target {
                 out.push(*t);
-            }
-            if let Some(c) = cleanup {
-                out.push(*c);
             }
         }
         TerminatorKind::Return | TerminatorKind::Unreachable => {}
     }
     out
-}
-
-/// Whether a terminator carries a cleanup edge (for the cleanup-on-cleanup
-/// check).
-fn terminator_has_cleanup(kind: &TerminatorKind) -> bool {
-    matches!(
-        kind,
-        TerminatorKind::Drop {
-            cleanup: Some(_),
-            ..
-        } | TerminatorKind::Assert {
-            cleanup: Some(_),
-            ..
-        } | TerminatorKind::Call {
-            cleanup: Some(_),
-            ..
-        }
-    )
 }
 
 /// Walk every place an rvalue reads/writes, including places nested inside
@@ -960,33 +911,6 @@ mod tests {
         )));
     }
 
-    /// MIR-15: host panic after `Call { target: None }` in the last block /
-    /// a cleanup edge to a missing block. The validator flags the missing
-    /// cleanup target.
-    #[test]
-    fn flags_call_cleanup_to_missing_block_mir15() {
-        let (ctx, mut body) = i32_body();
-        body.basic_blocks[crate::BasicBlockIdx::from_usize(0)].terminator = Terminator {
-            kind: TerminatorKind::Call {
-                func: Operand::Constant(MirConst {
-                    kind: MirConstKind::Int(0),
-                    ty: ctx.mk_ty(glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32)),
-                    span: Span::DUMMY,
-                }),
-                args: Vec::new(),
-                destination: Place::new(crate::LocalIdx::from_usize(0)),
-                target: None,
-                cleanup: Some(crate::BasicBlockIdx::from_usize(99)),
-            },
-            source_info: SourceInfo::new(Span::DUMMY),
-        };
-        let errs = validate_body(&ctx, &body).expect_err("missing cleanup target must be flagged");
-        assert!(errs.iter().any(|v| matches!(
-            v.kind,
-            ViolationKind::UnknownTarget(t) if t.to_raw() == 99
-        )));
-    }
-
     /// MIR-28: `loans_by_dest` indexes by `dest_local` without a bounds
     /// defense. The validator flags any reference to an undeclared local.
     #[test]
@@ -1090,7 +1014,6 @@ mod tests {
             kind: TerminatorKind::Drop {
                 place: Place::new(crate::LocalIdx::from_usize(0)),
                 target: crate::BasicBlockIdx::from_usize(0),
-                cleanup: None,
             },
             source_info: SourceInfo::new(Span::DUMMY),
         };
@@ -1110,7 +1033,6 @@ mod tests {
             kind: TerminatorKind::Drop {
                 place: Place::new(crate::LocalIdx::from_usize(0)),
                 target: crate::BasicBlockIdx::from_usize(0),
-                cleanup: None,
             },
             source_info: SourceInfo::new(Span::DUMMY),
         };
@@ -1190,41 +1112,6 @@ mod tests {
         assert!(
             errs.iter()
                 .any(|v| matches!(v.kind, ViolationKind::NonTerminalSliceProjection))
-        );
-    }
-
-    /// Family 5: a cleanup block carrying a cleanup edge is flagged.
-    #[test]
-    fn flags_cleanup_edge_on_cleanup_block() {
-        let (ctx, i32_ty) = with_fresh_ty_ctx(|c| {
-            c.mk_ty(glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32))
-        });
-        let mut body = empty_body(i32_ty, i32_ty);
-        // Two blocks: bb0 drops to bb1 (cleanup), bb1 is a cleanup block that
-        // itself drops to bb0 with a cleanup edge.
-        let bb0 = crate::BasicBlockIdx::from_usize(0);
-        let bb1 = crate::BasicBlockIdx::from_usize(1);
-        body.basic_blocks.push(BasicBlockData::new(Terminator {
-            kind: TerminatorKind::Drop {
-                place: Place::new(crate::LocalIdx::from_usize(0)),
-                target: bb0,
-                cleanup: None,
-            },
-            source_info: SourceInfo::new(Span::DUMMY),
-        }));
-        body.basic_blocks[bb0].is_cleanup = true;
-        body.basic_blocks[bb0].terminator = Terminator {
-            kind: TerminatorKind::Drop {
-                place: Place::new(crate::LocalIdx::from_usize(0)),
-                target: bb1,
-                cleanup: Some(bb1),
-            },
-            source_info: SourceInfo::new(Span::DUMMY),
-        };
-        let errs = validate_body(&ctx, &body).expect_err("cleanup-on-cleanup must be flagged");
-        assert!(
-            errs.iter()
-                .any(|v| matches!(v.kind, ViolationKind::CleanupEdgeOnCleanupBlock))
         );
     }
 
@@ -1328,7 +1215,6 @@ mod tests {
             kind: TerminatorKind::Drop {
                 place: Place::new(crate::LocalIdx::from_usize(99)),
                 target: crate::BasicBlockIdx::from_usize(0),
-                cleanup: None,
             },
             source_info: SourceInfo::new(Span::DUMMY),
         };

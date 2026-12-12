@@ -281,7 +281,6 @@ fn dce_keeps_store_used_by_drop_terminator() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(local(1)),
                     target: bb(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },

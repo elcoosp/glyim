@@ -52,7 +52,6 @@ fn build_bool_binop_body(op: BinOp, left: bool, right: bool) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }
@@ -110,14 +109,12 @@ fn build_three_way_switch_body(tcx: &mut TyCtxMut, val: i128) -> Body {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         }
     }
     body.basic_blocks = IndexVec::from_vec(vec![
         BasicBlockData {
             statements: vec![assign_stmt],
             terminator: switch,
-            is_cleanup: false,
         },
         marker_block(1, 100, i32_ty),
         marker_block(2, 200, i32_ty),
@@ -161,7 +158,6 @@ fn build_callee_with_args_body(tcx: &mut TyCtxMut) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }
@@ -193,11 +189,9 @@ fn build_caller_with_args_body(tcx: &mut TyCtxMut, callee_def_id: DefId, arg_val
                     args: vec![arg_const],
                     destination: Place::new(ret_local),
                     target: Some(BasicBlockIdx::from_usize(1)),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -205,7 +199,6 @@ fn build_caller_with_args_body(tcx: &mut TyCtxMut, callee_def_id: DefId, arg_val
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
     body
@@ -230,7 +223,6 @@ fn build_nop_body() -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }
@@ -248,7 +240,6 @@ fn build_two_step_body() -> Body {
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -256,7 +247,6 @@ fn build_two_step_body() -> Body {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
     body
@@ -422,7 +412,6 @@ fn bool_not_true() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let tcx = tcx_mut.freeze();
     let mut interp = Interpreter::new(&tcx);
@@ -461,7 +450,6 @@ fn bool_not_false() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let tcx = tcx_mut.freeze();
     let mut interp = Interpreter::new(&tcx);
@@ -498,7 +486,6 @@ fn uint_constant_interpreted_as_int() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let tcx = tcx_mut.freeze();
     let mut interp = Interpreter::new(&tcx);
@@ -534,7 +521,6 @@ fn unit_constant() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let tcx = tcx_mut.freeze();
     let mut interp = Interpreter::new(&tcx);
@@ -585,11 +571,9 @@ fn drop_terminator_proceeds_to_target() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(local_to_drop),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -597,7 +581,6 @@ fn drop_terminator_proceeds_to_target() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
     let mut interp = Interpreter::new(&tcx);
@@ -676,7 +659,6 @@ fn sequential_binary_ops() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let tcx = tcx_mut.freeze();
     let mut interp = Interpreter::new(&tcx);
@@ -711,7 +693,6 @@ fn get_local_value_none_for_uninitialized() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     let mut interp = Interpreter::new(&tcx);
     interp.run_body(&body).unwrap();

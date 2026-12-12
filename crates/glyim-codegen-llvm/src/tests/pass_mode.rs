@@ -51,7 +51,6 @@ fn indirect_return_pass_mode_generates_sret() {
             args: vec![Operand::Copy(Place::new(arg_local))],
             destination: Place::new(dest_local),
             target: Some(success_bb),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     });
@@ -88,7 +87,6 @@ fn ignore_pass_mode_skips_zero_sized_args() {
             args: vec![Operand::Copy(Place::new(unit_local))],
             destination: Place::new(dest_local),
             target: Some(success_bb),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     });

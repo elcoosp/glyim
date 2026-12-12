@@ -58,11 +58,9 @@ fn make_fn_ptr_call_body(ctx: &mut TyCtxMut) -> Body {
                 args: vec![Operand::Copy(Place::new(LocalIdx::from_usize(1)))],
                 destination: Place::new(LocalIdx::from_usize(0)),
                 target: Some(BasicBlockIdx::from_usize(1)),
-                cleanup: None,
             },
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
 
     let bb1 = BasicBlockData {
@@ -71,7 +69,6 @@ fn make_fn_ptr_call_body(ctx: &mut TyCtxMut) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         },
-        is_cleanup: false,
     };
 
     Body {

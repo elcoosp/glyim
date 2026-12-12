@@ -127,7 +127,6 @@ fn write_through_deref_field_updates_nested_value() {
     basic_blocks.push(BasicBlockData {
         statements: vec![agg_stmt, ref_stmt, write_stmt, read_stmt],
         terminator,
-        is_cleanup: false,
     });
 
     let body = Body {
@@ -260,7 +259,6 @@ fn write_through_deref_only() {
     basic_blocks.push(BasicBlockData {
         statements: vec![init_stmt, ref_stmt, write_stmt, read_stmt],
         terminator,
-        is_cleanup: false,
     });
 
     let body = Body {
@@ -369,7 +367,6 @@ fn write_through_field_only() {
     basic_blocks.push(BasicBlockData {
         statements: vec![agg_stmt, write_stmt, read_stmt],
         terminator,
-        is_cleanup: false,
     });
 
     let body = Body {

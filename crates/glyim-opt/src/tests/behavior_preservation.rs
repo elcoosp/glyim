@@ -70,7 +70,6 @@ fn trivial_constant_returns_42() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         }],
         0,
         i32_ty,
@@ -121,7 +120,6 @@ fn const_prop_does_not_use_stale_value() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }];
     assert_optimization_preserves(locals, blocks, i32_ty);
 }
@@ -166,7 +164,6 @@ fn dce_preserves_observed_value() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }];
     assert_optimization_preserves(locals, blocks, i32_ty);
 }
@@ -211,7 +208,6 @@ fn dce_removes_unused_assignment_still_preserves() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }];
     let body = build_test_body(locals, blocks, 0, i32_ty);
     let ctx = ctx_mut.freeze();

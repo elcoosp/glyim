@@ -40,7 +40,6 @@ fn w1_c03_t02_not_bool() {
         blocks.push(BasicBlockData {
             statements: vec![stmt],
             terminator: term,
-            is_cleanup: false,
         });
         Body {
             owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
@@ -93,7 +92,6 @@ fn not_int() {
         blocks.push(BasicBlockData {
             statements: vec![stmt],
             terminator: term,
-            is_cleanup: false,
         });
         Body {
             owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
@@ -146,7 +144,6 @@ fn neg_int() {
         blocks.push(BasicBlockData {
             statements: vec![stmt],
             terminator: term,
-            is_cleanup: false,
         });
         Body {
             owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),

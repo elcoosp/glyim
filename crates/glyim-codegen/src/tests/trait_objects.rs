@@ -55,12 +55,10 @@ fn call_method_through_trait_object() {
             args: vec![],
             destination: Place::new(local1),
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: None,
         },
         source_info: SourceInfo::new(glyim_span::Span::DUMMY),
     };
-    let mut block0 = BasicBlockData::new(term);
-    block0.is_cleanup = false;
+    let block0 = BasicBlockData::new(term);
     basic_blocks.push(block0);
 
     let ret_term = Terminator {
@@ -130,12 +128,10 @@ fn upcast_to_supertrait_object() {
             args: vec![],
             destination: Place::new(local1),
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: None,
         },
         source_info: SourceInfo::new(glyim_span::Span::DUMMY),
     };
-    let mut block0 = BasicBlockData::new(term);
-    block0.is_cleanup = false;
+    let block0 = BasicBlockData::new(term);
     basic_blocks.push(block0);
 
     let ret_term = Terminator {

@@ -577,7 +577,6 @@ fn generate_struct_drop_glue(body: &mut Body, place: &Place, adt_def: &AdtDef, t
             kind: TerminatorKind::Drop {
                 place: field_place,
                 target: next_target,
-                cleanup: None,
             },
             source_info: SourceInfo::new(Span::DUMMY),
         }));
@@ -599,7 +598,6 @@ fn generate_struct_drop_glue(body: &mut Body, place: &Place, adt_def: &AdtDef, t
             kind: TerminatorKind::Drop {
                 place: field_place,
                 target: next_target,
-                cleanup: None,
             },
             source_info: SourceInfo::new(Span::DUMMY),
         };
@@ -677,7 +675,6 @@ fn generate_enum_drop_glue(body: &mut Body, place: &Place, adt_def: &AdtDef, ty_
                 kind: TerminatorKind::Drop {
                     place: field_place,
                     target: next_target,
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             }));
@@ -700,7 +697,6 @@ fn generate_enum_drop_glue(body: &mut Body, place: &Place, adt_def: &AdtDef, ty_
             kind: TerminatorKind::Drop {
                 place: field_place,
                 target: next_target,
-                cleanup: None,
             },
             source_info: SourceInfo::new(Span::DUMMY),
         }));
@@ -789,7 +785,6 @@ fn generate_array_drop_glue(
             kind: TerminatorKind::Drop {
                 place: elem_place,
                 target: next_target,
-                cleanup: None,
             },
             source_info: SourceInfo::new(Span::DUMMY),
         }));
@@ -803,7 +798,6 @@ fn generate_array_drop_glue(
             kind: TerminatorKind::Drop {
                 place: first_elem,
                 target: next_target,
-                cleanup: None,
             },
             source_info: SourceInfo::new(Span::DUMMY),
         };
@@ -886,7 +880,6 @@ fn generate_slice_drop_glue(body: &mut Body, place: &Place, _elem_ty: Ty, _ty_ct
         kind: TerminatorKind::Drop {
             place: element_place(place, idx_local),
             target: exit_bb,
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     }));
@@ -901,7 +894,6 @@ fn generate_slice_drop_glue(body: &mut Body, place: &Place, _elem_ty: Ty, _ty_ct
             kind: TerminatorKind::Drop {
                 place: element_place(place, idx_local),
                 target: latch_bb,
-                cleanup: None,
             },
             source_info: SourceInfo::new(Span::DUMMY),
         };

@@ -61,7 +61,6 @@ fn dead_store_body(ctx: &mut TyCtxMut) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     Body {
         owner: glyim_core::DefId::new(

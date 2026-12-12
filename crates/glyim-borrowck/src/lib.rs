@@ -566,7 +566,6 @@ mod terminator_conflict_tests {
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         };
 
         let assign_stmt = Statement {
@@ -583,7 +582,6 @@ mod terminator_conflict_tests {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         };
 
         let mut body = Body {

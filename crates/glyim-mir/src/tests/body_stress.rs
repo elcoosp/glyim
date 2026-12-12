@@ -202,7 +202,6 @@ fn test_mixed_projection_chains() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     });
 
     let body = Body {
@@ -245,7 +244,6 @@ fn test_large_aggregate_construction() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     });
 
     let body = Body {

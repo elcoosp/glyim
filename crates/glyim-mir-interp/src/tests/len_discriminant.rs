@@ -69,7 +69,6 @@ fn w1_c03_t03_len_array() {
         blocks.push(BasicBlockData {
             statements: vec![stmt_init, stmt_len],
             terminator: term,
-            is_cleanup: false,
         });
         Body {
             owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
@@ -134,7 +133,6 @@ fn discriminant_variant_0() {
         blocks.push(BasicBlockData {
             statements: vec![stmt_init, stmt_disc],
             terminator: term,
-            is_cleanup: false,
         });
         Body {
             owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
@@ -203,7 +201,6 @@ fn discriminant_variant_1() {
         blocks.push(BasicBlockData {
             statements: vec![stmt_init, stmt_disc],
             terminator: term,
-            is_cleanup: false,
         });
         Body {
             owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),

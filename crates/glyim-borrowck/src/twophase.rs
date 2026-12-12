@@ -185,7 +185,6 @@ mod tests {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         };
         body.basic_blocks.push(block);
 
@@ -236,7 +235,6 @@ mod tests {
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         };
         let block1 = BasicBlockData {
             statements: vec![],
@@ -244,7 +242,6 @@ mod tests {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         };
         body.basic_blocks.push(block0);
         body.basic_blocks.push(block1);
@@ -329,7 +326,6 @@ mod tests {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         };
         body.basic_blocks.push(block);
 

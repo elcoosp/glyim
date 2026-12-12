@@ -50,7 +50,6 @@ fn block(stmts: Vec<Statement>, term: Terminator) -> BasicBlockData {
     BasicBlockData {
         statements: stmts,
         terminator: term,
-        is_cleanup: false,
     }
 }
 
@@ -468,7 +467,6 @@ fn t15_call_stub_does_not_crash() {
                 args: vec![],
                 destination: Place::new(LocalIdx::from_usize(0)),
                 target: Some(BasicBlockIdx::from_usize(1)),
-                cleanup: None,
             }),
         )],
         vec![local_decl(Ty::UNIT)],
@@ -889,7 +887,6 @@ fn t28_assert_stub_does_not_crash() {
                 }),
                 expected: true,
                 target: BasicBlockIdx::from_usize(1),
-                cleanup: None,
                 msg: AssertMessage::Overflow(BinOp::Add),
             }),
         )],
@@ -915,7 +912,6 @@ fn t29_drop_stub_does_not_crash() {
             term(TerminatorKind::Drop {
                 place: Place::new(LocalIdx::from_usize(0)),
                 target: BasicBlockIdx::from_usize(1),
-                cleanup: None,
             }),
         )],
         vec![local_decl(Ty::UNIT)],
@@ -2697,7 +2693,6 @@ fn test_assign_field_projection() {
     let block = BasicBlockData {
         statements: vec![stmt],
         terminator: term,
-        is_cleanup: false,
     };
     let mut bbs = IndexVec::new();
     bbs.push(block);
@@ -2741,7 +2736,6 @@ fn test_ref_creates_pointer() {
     let block = BasicBlockData {
         statements: vec![stmt],
         terminator: term,
-        is_cleanup: false,
     };
     let mut bbs = IndexVec::new();
     bbs.push(block);
@@ -2779,7 +2773,6 @@ fn test_deref_loads() {
     let block = BasicBlockData {
         statements: vec![stmt],
         terminator: term,
-        is_cleanup: false,
     };
     let mut bbs = IndexVec::new();
     bbs.push(block);
@@ -2809,7 +2802,6 @@ fn test_drop_calls_drop_in_place() {
     let term = TerminatorKind::Drop {
         place: place.clone(),
         target: target_bb,
-        cleanup: None,
     };
     let terminator = Terminator {
         kind: term,
@@ -2818,7 +2810,6 @@ fn test_drop_calls_drop_in_place() {
     let block = BasicBlockData {
         statements: vec![],
         terminator,
-        is_cleanup: false,
     };
     let mut bbs = IndexVec::new();
     bbs.push(block);
@@ -2867,7 +2858,6 @@ fn test_repeat_array_constant() {
     let block = BasicBlockData {
         statements: vec![stmt],
         terminator: term,
-        is_cleanup: false,
     };
     let mut bbs = IndexVec::new();
     bbs.push(block);
@@ -2909,7 +2899,6 @@ fn test_float_constant_emits() {
     let block = BasicBlockData {
         statements: vec![stmt],
         terminator: term,
-        is_cleanup: false,
     };
     let mut bbs = IndexVec::new();
     bbs.push(block);

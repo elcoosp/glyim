@@ -105,7 +105,6 @@ fn format_mir_body_impl(ctx: &TyCtx, body: &glyim_mir::Body, verbose: bool) -> S
         }
     }
     for (idx, block) in body.basic_blocks.iter_enumerated() {
-        let _cleanup_tag = if block.is_cleanup { " (cleanup)" } else { "" };
         let _ = writeln!(out, "  bb{}:", idx.to_raw());
         for stmt in &block.statements {
             let _ = writeln!(
@@ -296,7 +295,6 @@ fn format_terminator(
             args,
             destination,
             target,
-            cleanup,
         } => {
             let args_fmt: Vec<String> = args
                 .iter()
@@ -306,53 +304,33 @@ fn format_terminator(
                 Some(bb) => format!("Some(bb{})", bb.to_raw()),
                 None => "None".to_string(),
             };
-            let cleanup_fmt = match cleanup {
-                Some(bb) => format!("Some(bb{})", bb.to_raw()),
-                None => "None".to_string(),
-            };
             format!(
-                "Call(func={}, args=[{}], dest={}, target={}, cleanup={})",
+                "Call(func={}, args=[{}], dest={}, target={})",
                 format_operand(func, verbose, ctx, locals),
                 args_fmt.join(", "),
                 format_place(destination, verbose, ctx, locals),
                 target_fmt,
-                cleanup_fmt,
             )
         }
         glyim_mir::TerminatorKind::Assert {
             cond,
             expected,
             target,
-            cleanup,
             msg,
         } => {
-            let cleanup_fmt = match cleanup {
-                Some(bb) => format!("Some(bb{})", bb.to_raw()),
-                None => "None".to_string(),
-            };
             format!(
-                "Assert(cond={}, expected={}, target=bb{}, cleanup={}, msg={})",
+                "Assert(cond={}, expected={}, target=bb{}, msg={})",
                 format_operand(cond, verbose, ctx, locals),
                 expected,
                 target.to_raw(),
-                cleanup_fmt,
                 format_assert_message(msg),
             )
         }
-        glyim_mir::TerminatorKind::Drop {
-            place,
-            target,
-            cleanup,
-        } => {
-            let cleanup_fmt = match cleanup {
-                Some(bb) => format!("Some(bb{})", bb.to_raw()),
-                None => "None".to_string(),
-            };
+        glyim_mir::TerminatorKind::Drop { place, target } => {
             format!(
-                "Drop({}, target=bb{}, cleanup={})",
+                "Drop({}, target=bb{})",
                 format_place(place, verbose, ctx, locals),
                 target.to_raw(),
-                cleanup_fmt,
             )
         }
     }

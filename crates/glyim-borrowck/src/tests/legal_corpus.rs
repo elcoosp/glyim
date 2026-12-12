@@ -74,7 +74,6 @@ fn drop_term(place: LocalIdx, target: u32) -> Terminator {
         kind: TerminatorKind::Drop {
             place: Place::new(place),
             target: BasicBlockIdx::from_usize(target as usize),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     }
@@ -112,12 +111,10 @@ fn drop_after_move_is_accepted() {
         BasicBlockData {
             statements: vec![move_stmt(LocalIdx::from_usize(1), LocalIdx::from_usize(2))],
             terminator: drop_term(LocalIdx::from_usize(2), 1),
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
             terminator: ret_term(),
-            is_cleanup: false,
         },
     ];
     let body = Body {
@@ -144,7 +141,6 @@ fn move_one_local_read_another_is_accepted() {
             copy_stmt(LocalIdx::from_usize(1), LocalIdx::from_usize(3)),
         ],
         terminator: ret_term(),
-        is_cleanup: false,
     }];
     let body = Body {
         owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
@@ -182,7 +178,6 @@ fn sequential_borrows_of_same_place_are_accepted() {
             ),
         ],
         terminator: ret_term(),
-        is_cleanup: false,
     }];
     let body = Body {
         owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
@@ -214,7 +209,6 @@ fn two_shared_borrows_are_accepted() {
             ),
         ],
         terminator: ret_term(),
-        is_cleanup: false,
     }];
     let body = Body {
         owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),

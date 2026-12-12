@@ -45,7 +45,6 @@ fn eval_single_rvalue(
     let basic_blocks = IndexVec::from_vec(vec![BasicBlockData {
         statements,
         terminator,
-        is_cleanup: false,
     }]);
     let body = Body {
         owner: def_id,
@@ -144,7 +143,6 @@ fn test_len_array() {
     let basic_blocks = IndexVec::from_vec(vec![BasicBlockData {
         statements,
         terminator,
-        is_cleanup: false,
     }]);
     let body = Body {
         owner: def_id,
@@ -232,7 +230,6 @@ fn test_aggregate_and_field_projection() {
     let basic_blocks = IndexVec::from_vec(vec![BasicBlockData {
         statements,
         terminator,
-        is_cleanup: false,
     }]);
     let body = Body {
         owner: def_id,
@@ -280,7 +277,6 @@ fn test_switch_int_multiple_targets() {
     let block0 = BasicBlockData {
         statements: vec![],
         terminator,
-        is_cleanup: false,
     };
     let block1 = BasicBlockData {
         statements: vec![Statement {
@@ -294,7 +290,6 @@ fn test_switch_int_multiple_targets() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let block2 = BasicBlockData {
         statements: vec![Statement {
@@ -308,7 +303,6 @@ fn test_switch_int_multiple_targets() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let block3 = BasicBlockData {
         statements: vec![Statement {
@@ -322,7 +316,6 @@ fn test_switch_int_multiple_targets() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let block4 = BasicBlockData {
         statements: vec![Statement {
@@ -336,7 +329,6 @@ fn test_switch_int_multiple_targets() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let mut basic_blocks = IndexVec::new();
     basic_blocks.push(block0);
@@ -398,7 +390,6 @@ fn test_discriminant_enum() {
     let basic_blocks = IndexVec::from_vec(vec![BasicBlockData {
         statements,
         terminator,
-        is_cleanup: false,
     }]);
     let body = Body {
         owner: def_id,

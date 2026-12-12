@@ -63,7 +63,6 @@ fn v27_t01_sret_large_struct_return() {
                 args: vec![],
                 destination: Place::new(LocalIdx::from_usize(0)),
                 target: Some(BasicBlockIdx::from_usize(1)),
-                cleanup: None,
             },
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         }));
@@ -129,7 +128,6 @@ fn v27_t02_argument_byval_with_abi_alignment() {
                 args: vec![Operand::Move(Place::new(LocalIdx::from_usize(2)))],
                 destination: Place::new(LocalIdx::from_usize(0)),
                 target: Some(BasicBlockIdx::from_usize(1)),
-                cleanup: None,
             },
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         }));
@@ -183,7 +181,6 @@ fn v27_t03_variadic_function_call() {
                 args: vec![],
                 destination: Place::new(LocalIdx::from_usize(0)),
                 target: Some(BasicBlockIdx::from_usize(1)),
-                cleanup: None,
             },
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         }));
@@ -244,7 +241,6 @@ fn v27_t04_arm_hva_struct_four_floats_simd() {
                 args: vec![Operand::Move(Place::new(LocalIdx::from_usize(2)))],
                 destination: Place::new(LocalIdx::from_usize(0)),
                 target: Some(BasicBlockIdx::from_usize(1)),
-                cleanup: None,
             },
             source_info: SourceInfo::new(glyim_span::Span::DUMMY),
         }));

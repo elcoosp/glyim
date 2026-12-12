@@ -47,7 +47,6 @@ fn build_binop_body(tcx: &mut TyCtxMut, op: BinOp, lhs: i128, rhs: i128) -> Body
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }
@@ -78,7 +77,6 @@ fn build_unary_body(tcx: &mut TyCtxMut, op: UnOp, operand: i128) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }
@@ -115,7 +113,6 @@ fn build_cmp_body(tcx: &mut TyCtxMut, op: BinOp, lhs: i128, rhs: i128) -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }
@@ -145,7 +142,6 @@ fn build_goto_chain_body(final_val: i128) -> Body {
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -155,7 +151,6 @@ fn build_goto_chain_body(final_val: i128) -> Body {
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![Statement {
@@ -169,7 +164,6 @@ fn build_goto_chain_body(final_val: i128) -> Body {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
     body
@@ -203,12 +197,10 @@ fn build_assert_body(expected: bool, cond_val: bool) -> Body {
                     cond: Operand::Copy(Place::new(cond_local)),
                     expected,
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                     msg: AssertMessage::Overflow(BinOp::Add),
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -216,7 +208,6 @@ fn build_assert_body(expected: bool, cond_val: bool) -> Body {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
     body
@@ -243,7 +234,6 @@ fn build_uninit_read_body() -> Body {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
     body
 }
@@ -272,7 +262,6 @@ fn build_nested_call_bodies(tcx: &mut TyCtxMut) -> (Body, Body, Body, DefId, Def
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }]);
 
     // middle: calls deepest, adds 50
@@ -297,11 +286,9 @@ fn build_nested_call_bodies(tcx: &mut TyCtxMut) -> (Body, Body, Body, DefId, Def
                     args: vec![],
                     destination: Place::new(LocalIdx::from_usize(1)),
                     target: Some(BasicBlockIdx::from_usize(1)),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![Statement {
@@ -325,7 +312,6 @@ fn build_nested_call_bodies(tcx: &mut TyCtxMut) -> (Body, Body, Body, DefId, Def
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
 
@@ -347,11 +333,9 @@ fn build_nested_call_bodies(tcx: &mut TyCtxMut) -> (Body, Body, Body, DefId, Def
                     args: vec![],
                     destination: Place::new(LocalIdx::from_usize(0)),
                     target: Some(BasicBlockIdx::from_usize(1)),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
         BasicBlockData {
             statements: vec![],
@@ -359,7 +343,6 @@ fn build_nested_call_bodies(tcx: &mut TyCtxMut) -> (Body, Body, Body, DefId, Def
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         },
     ]);
 

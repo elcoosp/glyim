@@ -35,7 +35,6 @@ fn make_simple_body_with_rvalue(rvalue: Rvalue, result_ty: Ty) -> Body {
     let bb0 = BasicBlockData {
         statements: vec![stmt],
         terminator: term,
-        is_cleanup: false,
     };
 
     let mut bbs = IndexVec::<BasicBlockIdx, BasicBlockData>::new();
@@ -85,7 +84,6 @@ fn make_ref_body() -> Body {
     let bb0 = BasicBlockData {
         statements: vec![stmt],
         terminator: term,
-        is_cleanup: false,
     };
 
     let mut bbs = IndexVec::<BasicBlockIdx, BasicBlockData>::new();
@@ -205,7 +203,6 @@ fn v13_t04_discriminant_enum() {
     let bb0 = BasicBlockData {
         statements: vec![stmt],
         terminator: term,
-        is_cleanup: false,
     };
     let mut bbs = IndexVec::<BasicBlockIdx, BasicBlockData>::new();
     bbs.push(bb0);
@@ -292,7 +289,6 @@ fn v13_t05_len_array() {
         let bb0 = BasicBlockData {
             statements: vec![stmt],
             terminator: term,
-            is_cleanup: false,
         };
 
         let mut bbs = IndexVec::<BasicBlockIdx, BasicBlockData>::new();

@@ -28,7 +28,6 @@ use inkwell::values::{
 use rustc_hash::FxHashMap;
 use std::num::NonZeroU32;
 
-
 fn local_ty(body: &Body, local: LocalIdx) -> Ty {
     body.locals[local].ty
 }
@@ -3762,13 +3761,11 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 args,
                 destination,
                 target,
-                cleanup,
-            } => self.lower_call(func, args, destination, target, cleanup),
+            } => self.lower_call(func, args, destination, target),
             TerminatorKind::Assert {
                 cond,
                 expected,
                 target,
-                cleanup,
                 msg,
             } => {
                 let cond_int = self.lower_operand(cond)?.into_int_value();
@@ -3837,7 +3834,6 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
 
                 // ADR-0005 (abort only): `cleanup` edges are ignored — a failed
                 // assert calls the panic entry point directly (which exits 101).
-                let _ = cleanup;
                 self.builder
                     .build_call(panic_fn, &panic_args, "panic_call")
                     .map_err(|e| {
@@ -3849,15 +3845,11 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "unreachable failed: {e:?}"
                     ))]
-                })?;                Ok(())
+                })?;
+                Ok(())
             }
-            TerminatorKind::Drop {
-                place,
-                target,
-                cleanup,
-            } => {
+            TerminatorKind::Drop { place, target } => {
                 let target_bb = *self.bb_map.get(target).unwrap();
-                let _ = cleanup; // ADR-0005: cleanup edges ignored (abort only)
                 // A `Drop` on a place whose *base local* is `()` or
                 // `Ty::UNKNOWN` is spurious. Check the base local's declared
                 // type directly (before `place_ty`, which would log
@@ -4015,31 +4007,27 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         })?;
 
                     if is_owning {
-                        let dealloc_fn = self
-                            .module
-                            .get_function("glyim_dealloc")
-                            .unwrap_or_else(|| {
-                                let fn_type = self.context.void_type().fn_type(
-                                    &[
-                                        self.context.ptr_type(AddressSpace::default()).into(),
-                                        self.llvm_int_type(64).into(),
-                                        self.llvm_int_type(64).into(),
-                                    ],
-                                    false,
-                                );
-                                self.module.add_function("glyim_dealloc", fn_type, None)
-                            });
+                        let dealloc_fn =
+                            self.module
+                                .get_function("glyim_dealloc")
+                                .unwrap_or_else(|| {
+                                    let fn_type = self.context.void_type().fn_type(
+                                        &[
+                                            self.context.ptr_type(AddressSpace::default()).into(),
+                                            self.llvm_int_type(64).into(),
+                                            self.llvm_int_type(64).into(),
+                                        ],
+                                        false,
+                                    );
+                                    self.module.add_function("glyim_dealloc", fn_type, None)
+                                });
                         let val = self.lower_operand(&Operand::Move(place.clone()))?;
                         // A `&str` / `&[T]` fat pointer loads as a
                         // `{data_ptr, len}` struct; extract field 0 so
                         // `glyim_dealloc` receives the pointee address.
                         let ptr = if val.is_struct_value() {
                             self.builder
-                                .build_extract_value(
-                                    val.into_struct_value(),
-                                    0,
-                                    "fat_dealloc_ptr",
-                                )
+                                .build_extract_value(val.into_struct_value(), 0, "fat_dealloc_ptr")
                                 .map_err(|e| {
                                     vec![GlyimDiagnostic::internal_error(format!(
                                         "fat-pointer data extract for dealloc failed: {e:?}"
@@ -8528,7 +8516,6 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         args: &[Operand],
         destination: &Place,
         target: &Option<BasicBlockIdx>,
-        cleanup: &Option<BasicBlockIdx>,
     ) -> CompResult<()> {
         // Builtin intrinsic methods (`str::as_bytes`, `String::as_bytes`,
         // `str::as_ptr`, …) have synthetic FnDefIds at the top of the FnDefId space with
@@ -9092,8 +9079,6 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         }
         let metadata_args: Vec<inkwell::values::BasicMetadataValueEnum<'ctx>> =
             llvm_args.iter().map(|v| (*v).into()).collect();
-        let use_invoke = cleanup.is_some();
-        let _ = cleanup; // ADR-0005: cleanup edges ignored (abort only)
         let call_result = if let Some(fn_val) = direct_fn_val {
             self.builder
                 .build_call(fn_val, &metadata_args, "call")
@@ -9188,10 +9173,6 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 param_idx += 1;
             }
         }
-        if use_invoke && let Some(target_bb) = target {
-            let target_block = self.bb_map.get(target_bb).unwrap();
-            self.builder.position_at_end(*target_block);
-        }
         if is_sret {
             let sret_ptr = sret_alloca.unwrap();
             let sret_ty = self.llvm_type_for_ty(fn_abi.ret.ty)?;
@@ -9223,7 +9204,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 .build_store(dest_ptr, ret_val)
                 .expect("store ret failed");
         }
-        if !use_invoke {
+        {
             if let Some(target_bb) = target {
                 let target_block = self.bb_map.get(target_bb).expect("target block not found");
                 self.builder
@@ -9632,4 +9613,3 @@ pub(crate) fn lower_body<'ctx>(
 
     Ok(())
 }
-

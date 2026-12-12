@@ -98,7 +98,6 @@ mod tests {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(Span::DUMMY),
             },
-            is_cleanup: false,
         };
         body.basic_blocks = glyim_core::IndexVec::from_vec(vec![bb]);
 

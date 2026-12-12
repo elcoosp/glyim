@@ -73,7 +73,6 @@ fn slice_type_lowering() {
             bbs.push(BasicBlockData {
                 statements,
                 terminator,
-                is_cleanup: false,
             });
             bbs
         };
@@ -160,7 +159,6 @@ fn slice_index_emits_gep_and_load() {
             bbs.push(BasicBlockData {
                 statements,
                 terminator,
-                is_cleanup: false,
             });
             bbs
         };

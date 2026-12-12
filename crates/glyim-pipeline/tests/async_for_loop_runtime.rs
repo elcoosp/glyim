@@ -180,15 +180,10 @@ fn successor_idxs(kind: &TerminatorKind) -> Vec<usize> {
             v.push(targets.otherwise().index());
             v
         }
-        TerminatorKind::Call {
-            target, cleanup, ..
-        } => {
+        TerminatorKind::Call { target, .. } => {
             let mut v = Vec::new();
             if let Some(t) = target {
                 v.push(t.index());
-            }
-            if let Some(c) = cleanup {
-                v.push(c.index());
             }
             v
         }

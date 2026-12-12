@@ -48,22 +48,19 @@ fn terminator_call_with_target() {
             args: vec![],
             destination: dest,
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
     match &term.kind {
         TerminatorKind::Call {
-            target: Some(bb),
-            cleanup: None,
-            ..
+            target: Some(bb), ..
         } => assert_eq!(*bb, BasicBlockIdx::from_usize(1)),
         other => panic!("Expected Call, got {other:?}"),
     }
 }
 
 #[test]
-fn terminator_call_with_cleanup() {
+fn terminator_call() {
     let func = Operand::Constant(MirConst {
         kind: MirConstKind::Uint(0),
         ty: Ty::UNIT,
@@ -76,17 +73,16 @@ fn terminator_call_with_cleanup() {
             args: vec![],
             destination: dest,
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: Some(BasicBlockIdx::from_usize(2)),
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
     match &term.kind {
         TerminatorKind::Call {
-            target: Some(_),
-            cleanup: Some(cleanup_bb),
-            ..
-        } => assert_eq!(*cleanup_bb, BasicBlockIdx::from_usize(2)),
-        other => panic!("Expected Call with cleanup, got {other:?}"),
+            target: Some(t), ..
+        } => {
+            assert_eq!(*t, BasicBlockIdx::from_usize(1));
+        }
+        other => panic!("Expected Call, got {other:?}"),
     }
 }
 
@@ -102,7 +98,6 @@ fn terminator_assert() {
             cond,
             expected: true,
             target: BasicBlockIdx::from_usize(3),
-            cleanup: Some(BasicBlockIdx::from_usize(4)),
             msg: AssertMessage::Overflow(BinOp::Add),
         },
         source_info: SourceInfo::new(Span::DUMMY),
@@ -129,16 +124,11 @@ fn terminator_drop() {
         kind: TerminatorKind::Drop {
             place,
             target: BasicBlockIdx::from_usize(1),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
     match &term.kind {
-        TerminatorKind::Drop {
-            target,
-            cleanup: None,
-            ..
-        } => assert_eq!(*target, BasicBlockIdx::from_usize(1)),
+        TerminatorKind::Drop { target, .. } => assert_eq!(*target, BasicBlockIdx::from_usize(1)),
         other => panic!("Expected Drop, got {other:?}"),
     }
 }

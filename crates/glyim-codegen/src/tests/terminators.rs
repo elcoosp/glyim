@@ -43,7 +43,6 @@ fn emit_call() {
             })],
             destination: Place::new(dest),
             target: Some(BasicBlockIdx::from_usize(2)),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
@@ -98,7 +97,6 @@ fn emit_assert() {
         }),
         expected: true,
         target: BasicBlockIdx::from_usize(2),
-        cleanup: None,
         msg: glyim_mir::AssertMessage::Overflow(glyim_core::primitives::BinOp::Add),
     });
     let backend = BytecodeBackend::with_ty_ctx(
@@ -114,7 +112,6 @@ fn emit_drop_is_nop() {
     let body = make_body_with_terminator(TerminatorKind::Drop {
         place: Place::new(LocalIdx::from_usize(0)),
         target: BasicBlockIdx::from_usize(1),
-        cleanup: None,
     });
     let backend = BytecodeBackend::with_ty_ctx(
         std::sync::Arc::new(glyim_type::TyCtxMut::new(glyim_core::Interner::default()).freeze()),

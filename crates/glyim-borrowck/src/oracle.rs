@@ -459,34 +459,19 @@ fn successors(block: usize, body: &Body) -> Vec<usize> {
             succs
         }
         TerminatorKind::Return | TerminatorKind::Unreachable => Vec::new(),
-        TerminatorKind::Call {
-            target, cleanup, ..
-        } => {
+        TerminatorKind::Call { target, .. } => {
             let mut succs = Vec::new();
             if let Some(t) = target {
                 succs.push(t.to_raw() as usize);
             }
-            if let Some(c) = cleanup {
-                succs.push(c.to_raw() as usize);
-            }
             succs
         }
-        TerminatorKind::Assert {
-            target, cleanup, ..
-        } => {
-            let mut succs = vec![target.to_raw() as usize];
-            if let Some(c) = cleanup {
-                succs.push(c.to_raw() as usize);
-            }
+        TerminatorKind::Assert { target, .. } => {
+            let succs = vec![target.to_raw() as usize];
             succs
         }
-        TerminatorKind::Drop {
-            target, cleanup, ..
-        } => {
-            let mut succs = vec![target.to_raw() as usize];
-            if let Some(c) = cleanup {
-                succs.push(c.to_raw() as usize);
-            }
+        TerminatorKind::Drop { target, .. } => {
+            let succs = vec![target.to_raw() as usize];
             succs
         }
     }

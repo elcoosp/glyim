@@ -74,7 +74,6 @@ fn two_phase_reservation_allows_shared_borrow() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     body.basic_blocks.push(block);
 

@@ -206,13 +206,11 @@ fn test_cross_block_reservation_extends() {
             },
             source_info: dummy_source_info(),
         },
-        is_cleanup: false,
     };
 
     let block1 = BasicBlockData {
         statements: vec![],
         terminator: dummy_terminator(),
-        is_cleanup: false,
     };
 
     body.basic_blocks.push(block0);
@@ -274,7 +272,6 @@ fn test_cross_block_reservation_ends_on_activation() {
             },
             source_info: dummy_source_info(),
         },
-        is_cleanup: false,
     };
 
     let block1 = BasicBlockData {
@@ -292,7 +289,6 @@ fn test_cross_block_reservation_ends_on_activation() {
             },
         ],
         terminator: dummy_terminator(),
-        is_cleanup: false,
     };
 
     body.basic_blocks.push(block0);
@@ -370,7 +366,6 @@ fn test_move_analysis_adt_field_count() {
             },
         ],
         terminator: dummy_terminator(),
-        is_cleanup: false,
     };
     body.basic_blocks.push(block0);
 
@@ -428,7 +423,6 @@ fn test_index_projection_returns_root() {
             },
         ],
         terminator: dummy_terminator(),
-        is_cleanup: false,
     };
     body.basic_blocks.push(block0);
 

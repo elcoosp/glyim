@@ -62,7 +62,6 @@ fn call_body(owner_id: DefId, callee: FnDefId, dest: u32, target: u32) -> Arc<Bo
             args: vec![],
             destination: Place::new(LocalIdx::from_usize(dest as usize)),
             target: Some(BasicBlockIdx::from_usize(target as usize)),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
@@ -164,7 +163,6 @@ fn module_image_carries_per_function_block_tables() {
             args: vec![],
             destination: Place::new(LocalIdx::from_usize(0)),
             target: Some(BasicBlockIdx::from_usize(1)),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
@@ -174,7 +172,6 @@ fn module_image_carries_per_function_block_tables() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     });
     let bodies = vec![item("main", Arc::new(main_body)), item("helper", helper)];
     let image = backend()

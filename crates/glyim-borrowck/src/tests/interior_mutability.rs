@@ -136,7 +136,6 @@ fn build_interior_mut_body(interior_mutable: bool) -> (TyCtx, Body) {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let mut blocks = IndexVec::new();
     blocks.push(bb);

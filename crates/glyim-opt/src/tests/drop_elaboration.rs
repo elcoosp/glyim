@@ -31,14 +31,12 @@ fn body_with_array_drop(ctx: &mut TyCtxMut, elem_ty: Ty, len: u64) -> Body {
         kind: TerminatorKind::Drop {
             place: Place::new(local),
             target: BasicBlockIdx::from_usize(1),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
     let block0 = BasicBlockData {
         statements: vec![stmt1],
         terminator: term,
-        is_cleanup: false,
     };
     let return_term = Terminator {
         kind: TerminatorKind::Return,
@@ -47,7 +45,6 @@ fn body_with_array_drop(ctx: &mut TyCtxMut, elem_ty: Ty, len: u64) -> Body {
     let block1 = BasicBlockData {
         statements: vec![],
         terminator: return_term,
-        is_cleanup: false,
     };
     body.basic_blocks = IndexVec::from_vec(vec![block0, block1]);
     body
@@ -138,11 +135,9 @@ fn drop_on_projected_place_is_not_skipped() {
             kind: TerminatorKind::Drop {
                 place: drop_place,
                 target: BasicBlockIdx::from_usize(1),
-                cleanup: None,
             },
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let block1 = BasicBlockData {
         statements: vec![],
@@ -150,7 +145,6 @@ fn drop_on_projected_place_is_not_skipped() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     body.basic_blocks = IndexVec::from_vec(vec![block0, block1]);
 
@@ -244,14 +238,12 @@ fn loop_built_array_uses_per_element_flags() {
         kind: TerminatorKind::Drop {
             place: Place::new(arr),
             target: BasicBlockIdx::from_usize(1),
-            cleanup: None,
         },
         source_info: SourceInfo::new(Span::DUMMY),
     };
     let block0 = BasicBlockData {
         statements: vec![store],
         terminator: term,
-        is_cleanup: false,
     };
     let block1 = BasicBlockData {
         statements: vec![],
@@ -259,7 +251,6 @@ fn loop_built_array_uses_per_element_flags() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     body.basic_blocks = IndexVec::from_vec(vec![block0, block1]);
 

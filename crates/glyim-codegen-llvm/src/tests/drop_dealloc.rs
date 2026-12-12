@@ -74,11 +74,9 @@ fn v15_t01_drop_copy_type_at_block_end() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -86,7 +84,6 @@ fn v15_t01_drop_copy_type_at_block_end() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -143,11 +140,9 @@ fn v15_t02_drop_non_copy_type_emits_drop_in_place() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -155,7 +150,6 @@ fn v15_t02_drop_non_copy_type_emits_drop_in_place() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -222,7 +216,6 @@ fn v15_t03_drop_in_panic_cleanup_path() {
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -230,11 +223,9 @@ fn v15_t03_drop_in_panic_cleanup_path() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(3),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -242,11 +233,9 @@ fn v15_t03_drop_in_panic_cleanup_path() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(3),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: true,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -254,7 +243,6 @@ fn v15_t03_drop_in_panic_cleanup_path() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -314,11 +302,9 @@ fn v15_t04_drop_order_matches_declaration_order() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(2)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -326,11 +312,9 @@ fn v15_t04_drop_order_matches_declaration_order() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(2),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -338,7 +322,6 @@ fn v15_t04_drop_order_matches_declaration_order() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -397,11 +380,9 @@ fn v15_t05_drop_mut_ref_non_copy_emits_dealloc() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -409,7 +390,6 @@ fn v15_t05_drop_mut_ref_non_copy_emits_dealloc() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -471,11 +451,9 @@ fn v15_t06_drop_mut_ref_copy_type_no_dealloc() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -483,7 +461,6 @@ fn v15_t06_drop_mut_ref_copy_type_no_dealloc() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -547,11 +524,9 @@ fn v15_t07_drop_tuple_of_non_copy_types() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -559,7 +534,6 @@ fn v15_t07_drop_tuple_of_non_copy_types() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -620,11 +594,9 @@ fn v15_t08_drop_tuple_of_copy_types() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -632,7 +604,6 @@ fn v15_t08_drop_tuple_of_copy_types() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -693,11 +664,9 @@ fn v15_t09_drop_shared_ref_non_copy_no_dealloc() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -705,7 +674,6 @@ fn v15_t09_drop_shared_ref_non_copy_no_dealloc() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -769,11 +737,9 @@ fn v15_t10_drop_raw_ptr_non_copy_type() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -781,7 +747,6 @@ fn v15_t10_drop_raw_ptr_non_copy_type() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -841,11 +806,9 @@ fn v15_t11_drop_unit_type() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -853,7 +816,6 @@ fn v15_t11_drop_unit_type() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -907,11 +869,9 @@ fn v15_t12_drop_bool_type() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -919,7 +879,6 @@ fn v15_t12_drop_bool_type() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -984,11 +943,9 @@ fn v15_t13_drop_nested_ref() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -996,7 +953,6 @@ fn v15_t13_drop_nested_ref() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -1062,11 +1018,9 @@ fn v15_t14_drop_with_cleanup_target() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: Some(BasicBlockIdx::from_usize(2)),
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         // bb1: normal return after successful drop
         bbs.push(BasicBlockData {
@@ -1075,7 +1029,6 @@ fn v15_t14_drop_with_cleanup_target() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         // bb2: cleanup block (unreachable in practice, but must exist)
         bbs.push(BasicBlockData {
@@ -1084,7 +1037,6 @@ fn v15_t14_drop_with_cleanup_target() {
                 kind: TerminatorKind::Unreachable,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: true,
         });
 
         Body {
@@ -1149,11 +1101,9 @@ fn v15_t15_drop_array_of_non_copy() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -1161,7 +1111,6 @@ fn v15_t15_drop_array_of_non_copy() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -1214,11 +1163,9 @@ fn v15_t16_drop_u32_copy_type() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -1226,7 +1173,6 @@ fn v15_t16_drop_u32_copy_type() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -1280,11 +1226,9 @@ fn v15_t17_drop_f64_copy_type() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -1292,7 +1236,6 @@ fn v15_t17_drop_f64_copy_type() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -1346,11 +1289,9 @@ fn v15_t18_drop_char_type() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -1358,7 +1299,6 @@ fn v15_t18_drop_char_type() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -1419,11 +1359,9 @@ fn v15_t19_drop_fn_ptr_type() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -1431,7 +1369,6 @@ fn v15_t19_drop_fn_ptr_type() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -1504,11 +1441,9 @@ fn v15_t20_mixed_copy_non_copy_drops() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         // bb1: drop local_2 (String - non-Copy, drop call)
         bbs.push(BasicBlockData {
@@ -1517,11 +1452,9 @@ fn v15_t20_mixed_copy_non_copy_drops() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(2)),
                     target: BasicBlockIdx::from_usize(2),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         // bb2: drop local_3 (bool - Copy, no drop call)
         bbs.push(BasicBlockData {
@@ -1530,11 +1463,9 @@ fn v15_t20_mixed_copy_non_copy_drops() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(3)),
                     target: BasicBlockIdx::from_usize(3),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         // bb3: return
         bbs.push(BasicBlockData {
@@ -1543,7 +1474,6 @@ fn v15_t20_mixed_copy_non_copy_drops() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -1609,11 +1539,9 @@ fn v15_t21_drop_never_type() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -1621,7 +1549,6 @@ fn v15_t21_drop_never_type() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -1683,11 +1610,9 @@ fn v15_t22_drop_mixed_tuple_copy_non_copy() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -1695,7 +1620,6 @@ fn v15_t22_drop_mixed_tuple_copy_non_copy() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -1760,11 +1684,9 @@ fn v15_t23_stress_many_sequential_drops() {
                     kind: TerminatorKind::Drop {
                         place: Place::new(local_idx),
                         target: next_bb,
-                        cleanup: None,
                     },
                     source_info: SourceInfo::new(glyim_span::Span::DUMMY),
                 },
-                is_cleanup: false,
             });
         }
 
@@ -1775,7 +1697,6 @@ fn v15_t23_stress_many_sequential_drops() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -1838,11 +1759,9 @@ fn v15_t24_drop_mut_ref_with_cleanup_dealloc() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: Some(BasicBlockIdx::from_usize(2)),
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -1850,7 +1769,6 @@ fn v15_t24_drop_mut_ref_with_cleanup_dealloc() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -1858,7 +1776,6 @@ fn v15_t24_drop_mut_ref_with_cleanup_dealloc() {
                 kind: TerminatorKind::Unreachable,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: true,
         });
 
         Body {
@@ -1920,11 +1837,9 @@ fn v15_t25_drop_error_type() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -1932,7 +1847,6 @@ fn v15_t25_drop_error_type() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -1986,11 +1900,9 @@ fn v15_t26_drop_isize_copy_type() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -1998,7 +1910,6 @@ fn v15_t26_drop_isize_copy_type() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -2052,11 +1963,9 @@ fn v15_t27_drop_usize_copy_type() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -2064,7 +1973,6 @@ fn v15_t27_drop_usize_copy_type() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -2121,11 +2029,9 @@ fn v15_t28_drop_const_raw_ptr_non_copy() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -2133,7 +2039,6 @@ fn v15_t28_drop_const_raw_ptr_non_copy() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -2195,11 +2100,9 @@ fn v15_t29_drop_empty_tuple() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -2207,7 +2110,6 @@ fn v15_t29_drop_empty_tuple() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {
@@ -2263,11 +2165,9 @@ fn v15_t30_drop_in_place_receives_pointer_arg() {
                 kind: TerminatorKind::Drop {
                     place: Place::new(LocalIdx::from_usize(1)),
                     target: BasicBlockIdx::from_usize(1),
-                    cleanup: None,
                 },
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
         bbs.push(BasicBlockData {
             statements: vec![],
@@ -2275,7 +2175,6 @@ fn v15_t30_drop_in_place_receives_pointer_arg() {
                 kind: TerminatorKind::Return,
                 source_info: SourceInfo::new(glyim_span::Span::DUMMY),
             },
-            is_cleanup: false,
         });
 
         Body {

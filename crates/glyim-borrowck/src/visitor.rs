@@ -86,34 +86,19 @@ pub(crate) fn successor_blocks(kind: &TerminatorKind) -> Vec<glyim_mir::BasicBlo
             succs
         }
         TerminatorKind::Return | TerminatorKind::Unreachable => vec![],
-        TerminatorKind::Call {
-            target, cleanup, ..
-        } => {
+        TerminatorKind::Call { target, .. } => {
             let mut succs = Vec::new();
             if let Some(t) = target {
                 succs.push(*t);
             }
-            if let Some(c) = cleanup {
-                succs.push(*c);
-            }
             succs
         }
-        TerminatorKind::Assert {
-            target, cleanup, ..
-        } => {
-            let mut succs = vec![*target];
-            if let Some(c) = cleanup {
-                succs.push(*c);
-            }
+        TerminatorKind::Assert { target, .. } => {
+            let succs = vec![*target];
             succs
         }
-        TerminatorKind::Drop {
-            target, cleanup, ..
-        } => {
-            let mut succs = vec![*target];
-            if let Some(c) = cleanup {
-                succs.push(*c);
-            }
+        TerminatorKind::Drop { target, .. } => {
+            let succs = vec![*target];
             succs
         }
     }

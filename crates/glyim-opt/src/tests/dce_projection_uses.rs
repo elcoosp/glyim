@@ -81,7 +81,6 @@ fn dce_keeps_local_read_only_through_index_projection() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }];
 
     let body = build_test_body(

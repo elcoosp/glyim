@@ -68,8 +68,6 @@ pub struct BasicBlockData {
     pub statements: Vec<Statement>,
     /// `Struct`.
     pub terminator: Terminator,
-    /// `Struct`.
-    pub is_cleanup: bool,
 }
 
 impl BasicBlockData {
@@ -79,7 +77,6 @@ impl BasicBlockData {
         Self {
             statements: Vec::new(),
             terminator,
-            is_cleanup: false,
         }
     }
 }
@@ -713,8 +710,6 @@ pub enum TerminatorKind {
         destination: Place,
         /// `Struct`.
         target: Option<BasicBlockIdx>,
-        /// `Struct`.
-        cleanup: Option<BasicBlockIdx>,
     },
     /// `Variant`.
     Assert {
@@ -725,8 +720,6 @@ pub enum TerminatorKind {
         /// `Struct`.
         target: BasicBlockIdx,
         /// `Struct`.
-        cleanup: Option<BasicBlockIdx>,
-        /// `Struct`.
         msg: AssertMessage,
     },
     /// `Variant`.
@@ -735,8 +728,6 @@ pub enum TerminatorKind {
         place: Place,
         /// `Struct`.
         target: BasicBlockIdx,
-        /// `Struct`.
-        cleanup: Option<BasicBlockIdx>,
     },
 }
 

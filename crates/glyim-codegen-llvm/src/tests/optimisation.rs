@@ -51,7 +51,6 @@ fn simple_body_with_local(ty: Ty) -> Body {
     let bb = BasicBlockData {
         statements: vec![assign],
         terminator: term,
-        is_cleanup: false,
     };
     basic_blocks.push(bb);
 

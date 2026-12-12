@@ -109,7 +109,6 @@ fn synthetic_body(ctx: &mut TyCtxMut, blocks: usize) -> Body {
         bbs.push(BasicBlockData {
             statements: stmts,
             terminator: term,
-            is_cleanup: false,
         });
     }
 

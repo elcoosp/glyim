@@ -663,7 +663,6 @@ impl MirBuilder<'_> {
                         args: mir_args,
                         destination: dest_place.clone(),
                         target: Some(next_bb),
-                        cleanup: None,
                     },
                     expr.span,
                 );
@@ -938,7 +937,6 @@ impl MirBuilder<'_> {
                             ))],
                             destination: glyim_mir::Place::new(output_local),
                             target: Some(after_call),
-                            cleanup: None,
                         },
                         iterable.span,
                     );
@@ -1087,7 +1085,6 @@ impl MirBuilder<'_> {
                                                 )],
                                                 destination: glyim_mir::Place::new(slice_local),
                                                 target: Some(after_call),
-                                                cleanup: None,
                                             },
                                             iterable.span,
                                         );
@@ -1362,7 +1359,6 @@ impl MirBuilder<'_> {
                             args: vec![ref_iter_op],
                             destination: glyim_mir::Place::new(option_local),
                             target: Some(after_call_bb),
-                            cleanup: None,
                         },
                         expr.span,
                     );
@@ -2221,7 +2217,6 @@ impl MirBuilder<'_> {
                         args: mir_args,
                         destination: dest_place.clone(),
                         target: Some(next_bb),
-                        cleanup: None,
                     },
                     expr.span,
                 );
@@ -3768,7 +3763,6 @@ impl MirBuilder<'_> {
                         }),
                         expected: true,
                         target: cont_bb,
-                        cleanup: None,
                         msg: glyim_mir::AssertMessage::BoundsCheck,
                     },
                     span,
@@ -3853,7 +3847,6 @@ impl MirBuilder<'_> {
                 }),
                 expected: true,
                 target: done_bb,
-                cleanup: None,
                 msg: glyim_mir::AssertMessage::BoundsCheck,
             },
             span,

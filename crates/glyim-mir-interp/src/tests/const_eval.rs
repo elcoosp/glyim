@@ -54,7 +54,6 @@ fn const_eval_additive_constant() {
         blocks.push(BasicBlockData {
             statements: vec![stmt],
             terminator: term,
-            is_cleanup: false,
         });
         Body {
             owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
@@ -117,7 +116,6 @@ fn const_eval_division_by_zero_is_error() {
         blocks.push(BasicBlockData {
             statements: vec![stmt],
             terminator: term,
-            is_cleanup: false,
         });
         Body {
             owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),

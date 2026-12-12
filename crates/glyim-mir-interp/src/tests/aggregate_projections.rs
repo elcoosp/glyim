@@ -81,7 +81,6 @@ fn aggregate_tuple_field_write() {
         blocks.push(BasicBlockData {
             statements: vec![stmt_init, stmt_write, stmt_read],
             terminator: term,
-            is_cleanup: false,
         });
         Body {
             owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
@@ -186,7 +185,6 @@ fn aggregate_nested_projection_write() {
         blocks.push(BasicBlockData {
             statements: vec![stmt_init_inner, stmt_init_outer, stmt_write, stmt_read],
             terminator: term,
-            is_cleanup: false,
         });
         Body {
             owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),

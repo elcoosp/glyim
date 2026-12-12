@@ -54,7 +54,6 @@ fn block(stmts: Vec<Statement>, terminator: TerminatorKind) -> BasicBlockData {
             kind: terminator,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     }
 }
 

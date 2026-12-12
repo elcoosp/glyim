@@ -20,7 +20,6 @@ fn dummy_body(statements: Vec<Statement>, terminator: Terminator) -> Arc<Body> {
     let bb_data = BasicBlockData {
         statements,
         terminator,
-        is_cleanup: false,
     };
     let mut blocks = IndexVec::new();
     blocks.push(bb_data);
@@ -150,7 +149,6 @@ fn drop_terminator_emits_op_drop() {
     let term = TerminatorKind::Drop {
         place,
         target: BasicBlockIdx::from_usize(1),
-        cleanup: None,
     };
     let bb0 = BasicBlockData {
         statements: vec![],
@@ -158,7 +156,6 @@ fn drop_terminator_emits_op_drop() {
             kind: term,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let bb1 = BasicBlockData {
         statements: vec![],
@@ -166,7 +163,6 @@ fn drop_terminator_emits_op_drop() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let mut blocks = IndexVec::new();
     blocks.push(bb0);
@@ -202,7 +198,6 @@ fn assert_terminator_emits_op_assert() {
         cond,
         expected: true,
         target: BasicBlockIdx::from_usize(1),
-        cleanup: None,
         msg: AssertMessage::Overflow(BinOp::Add),
     };
     let bb0 = BasicBlockData {
@@ -211,7 +206,6 @@ fn assert_terminator_emits_op_assert() {
             kind: term,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let bb1 = BasicBlockData {
         statements: vec![],
@@ -219,7 +213,6 @@ fn assert_terminator_emits_op_assert() {
             kind: TerminatorKind::Return,
             source_info: SourceInfo::new(Span::DUMMY),
         },
-        is_cleanup: false,
     };
     let mut blocks = IndexVec::new();
     blocks.push(bb0);
