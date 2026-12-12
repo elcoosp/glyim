@@ -2,6 +2,7 @@ name: Release Plz
 on:
   push:
     branches: [main]
+  workflow_dispatch: {}
 
 # Inlined from elcoosp/docs-toolkit's reusable release-plz workflow because
 # that workflow always fetches the *canonical* config from docs-toolkit and
@@ -19,7 +20,15 @@ jobs:
   release-pr:
     name: Release PR
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # 60 min: release-pr makes one GitHub API call per commit since the
+    # last release tag to enrich changelogs with associated-PR info
+    # (~2 commits/s; 3,207 commits since v0.10.0 ≈ 27 min measured on
+    # run 48955523838, which the previous 15-min timeout cancelled).
+    # Once a release is cut the range shrinks to commits since the new
+    # tag and this becomes a few minutes again. The changelog template
+    # also avoids commit.remote.* (see release-plz.toml), whose
+    # per-commit API fetch was the original timeout cause.
+    timeout-minutes: 60
     concurrency:
       group: release-plz-pr-${{ github.ref }}
       cancel-in-progress: false
@@ -36,7 +45,7 @@ jobs:
       - name: release-plz release-pr
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN }}
-          RUST_LOG: info,release_plz_core=debug
+          RUST_LOG: info
         run: release-plz release-pr --config release-plz.toml --forge github --git-token "$GH_TOKEN"
 
   release:
@@ -62,5 +71,5 @@ jobs:
       - name: release-plz release
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || github.token }}
-          RUST_LOG: info,release_plz_core=debug
+          RUST_LOG: info
         run: release-plz release --config release-plz.toml --forge github --git-token "$GH_TOKEN"

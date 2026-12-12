@@ -10,6 +10,13 @@ git_only = true
 publish_timeout = "2m"
 
 [changelog]
+# NOTE: the body template deliberately avoids commit.remote.* and
+# remote.contributors. Referencing them makes release-plz fetch
+# per-commit info from the GitHub API (one call per commit since the
+# last tag; 3,207 commits ≈ 27 min and >6,000 calls, which blew both
+# the job timeout and the hourly API quota on run 48955523838).
+# Squash-merged subjects already carry PR titles/numbers, so entries
+# lose nothing but the @username attribution.
 header = """
 # Changelog
 
@@ -27,20 +34,9 @@ body = """
 {% for group, commits in commits | group_by(attribute="group") %}
 ### {{ group | striptags | trim }}
 {% for commit in commits %}\
-- {% if commit.remote.pr_title -%}
-    {%- set commit_message = commit.remote.pr_title -%}
-  {%- else -%}
-    {%- set commit_message = commit.message | split(pat="\n") | first | trim -%}
-  {%- endif -%}
-  {{ commit_message }}{% if commit.remote.username %} by @{{ commit.remote.username }}{% endif %}{% if commit.remote.pr_number %} in [#{{ commit.remote.pr_number }}]({{ remote.link }}/pull/{{ commit.remote.pr_number }}){% endif %} ([{{ commit.id | truncate(length=7, end="") }}]({{ remote.link }}/commit/{{ commit.id }}))
+- {{ commit.message | split(pat="\n") | first | trim }} ([{{ commit.id | truncate(length=7, end="") }}]({{ remote.link }}/commit/{{ commit.id }}))
 {% endfor %}\
 {% endfor %}\
-{% if remote.contributors | filter(attribute="is_first_time", value=true) | length != 0 -%}
-### New Contributors
-{% for contributor in remote.contributors | filter(attribute="is_first_time", value=true) %}
-- @{{ contributor.username }} made their first contribution in [#{{ contributor.pr_number }}]({{ remote.link }}/pull/{{ contributor.pr_number }})
-{% endfor %}\
-{% endif -%}
 {% if release_link -%}
 **Full Changelog**: {{ release_link }}
 {% endif -%}
