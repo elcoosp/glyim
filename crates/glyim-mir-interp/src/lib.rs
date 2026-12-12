@@ -42,7 +42,11 @@ pub struct Interpreter<'tcx> {
     /// T140-PATCHED-IO: bytes captured from FFI writes.
     stdout_buf: Vec<u8>,
     stderr_buf: Vec<u8>,
-    function_table: FxHashMap<DefId, Body>,
+    /// Registered bodies by owner `DefId`. A generic function has one
+    /// entry per monomorphized instantiation (GAP-0010): call resolution
+    /// picks the candidate whose parameter types match the call's
+    /// argument types (falling back to the first registered body).
+    function_table: FxHashMap<DefId, Vec<Body>>,
     current_body_owner: Option<DefId>,
     current_arg_count: usize,
     current_body: Option<Body>,
@@ -269,8 +273,69 @@ impl<'tcx> Interpreter<'tcx> {
     }
 
     /// `add_function`.
+    ///
+    /// Multiple bodies may share a `DefId` (one per monomorphized
+    /// instantiation of a generic fn — GAP-0010); they are kept in
+    /// registration order and deduplicated by (local types, return
+    /// type) fingerprint so re-registering the same instantiation is
+    /// a no-op.
     pub fn add_function(&mut self, def_id: DefId, body: Body) {
-        self.function_table.insert(def_id, body);
+        let fingerprint = |b: &Body| {
+            (
+                b.locals.iter().map(|d| d.ty).collect::<Vec<_>>(),
+                b.return_ty,
+            )
+        };
+        let fp = fingerprint(&body);
+        let entry = self.function_table.entry(def_id).or_default();
+        if entry.iter().all(|b| fingerprint(b) != fp) {
+            entry.push(body);
+        }
+    }
+
+    /// Resolve the callee body for `callee_id` among possibly several
+    /// registered instantiations (GAP-0010): prefer the candidate whose
+    /// parameter locals (after `captured_len` closure captures) match
+    /// the argument operand types exactly; else the candidate whose
+    /// locals/return mention every substitution type; else the first
+    /// registered body (the pre-GAP-0010 behaviour).
+    fn lookup_callee(
+        &self,
+        callee_id: &DefId,
+        args: &[Operand],
+        captured_len: usize,
+        subst_tys: &[Ty],
+    ) -> Option<Body> {
+        let candidates = self.function_table.get(callee_id)?;
+        if candidates.len() == 1 {
+            return candidates.first().cloned();
+        }
+        let arg_tys: Vec<Option<Ty>> = args.iter().map(|a| self.operand_ty(a)).collect();
+        let param_match = |b: &Body| {
+            !arg_tys.is_empty()
+                && arg_tys.iter().enumerate().all(|(i, ty)| match ty {
+                    Some(want) => b
+                        .locals
+                        .get(glyim_mir::LocalIdx::from_usize(captured_len + i + 1))
+                        .is_some_and(|d| d.ty == *want),
+                    None => true,
+                })
+        };
+        if let Some(b) = candidates.iter().find(|b| param_match(b)) {
+            return Some(b.clone());
+        }
+        if !subst_tys.is_empty() {
+            let subst_match = |b: &Body| {
+                subst_tys.iter().all(|want| {
+                    *want == b.return_ty
+                        || b.locals.iter().any(|d| d.ty == *want)
+                })
+            };
+            if let Some(b) = candidates.iter().find(|b| subst_match(b)) {
+                return Some(b.clone());
+            }
+        }
+        candidates.first().cloned()
     }
 
     /// `step_limit`.
@@ -2424,13 +2489,30 @@ impl<'tcx> Interpreter<'tcx> {
                         return Err(InterpError::Panic("extern call has no continuation".into()));
                     }
 
-                    let callee_body =
-                        self.function_table
-                            .get(&callee_id)
-                            .cloned()
-                            .ok_or_else(|| {
-                                InterpError::Panic(format!("function not found: {callee_id:?}"))
-                            })?;
+                    // GAP-0010: select among possibly several registered
+                    // instantiations of this generic callee by argument
+                    // types / substitution types (see `lookup_callee`).
+                    let subst_tys: Vec<Ty> = match &func {
+                        Operand::Constant(c) => match &c.kind {
+                            MirConstKind::Fn(_, substs) => self
+                                .tcx
+                                .substitution_args(*substs)
+                                .iter()
+                                .filter_map(|a| match a {
+                                    glyim_type::GenericArg::Ty(t) => Some(*t),
+                                    _ => None,
+                                })
+                                .collect(),
+                            _ => Vec::new(),
+                        },
+                        _ => Vec::new(),
+                    };
+                    let captured_len = arg_values.len() - args.len();
+                    let callee_body = self
+                        .lookup_callee(&callee_id, &args, captured_len, &subst_tys)
+                        .ok_or_else(|| {
+                            InterpError::Panic(format!("function not found: {callee_id:?}"))
+                        })?;
 
                     self.recursion_depth += 1;
                     if self.recursion_depth > self.recursion_limit {
@@ -2561,7 +2643,9 @@ impl<'tcx> Interpreter<'tcx> {
                                 CrateId::from_usize(0),
                                 LocalDefId::from_usize(fn_def_id.index()),
                             );
-                            self.function_table.get(&key).cloned()
+                            self.function_table
+                                .get(&key)
+                                .and_then(|c| c.first().cloned())
                         })
                     };
                     let Some(callee_body) = drop_body else {

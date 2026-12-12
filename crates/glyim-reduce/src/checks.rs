@@ -91,7 +91,7 @@ fn compile_and_run(
     let Some(entry_main) = Pipeline::entry_main_local_id(&mut db, &path) else {
         return Ok(None);
     };
-    let bodies: Vec<_> = compilation.bodies.values().cloned().collect();
+    let bodies: Vec<_> = compilation.all_bodies.clone();
     let outcome = run_program(&bodies, compilation.ty_ctx.as_ref(), Some(entry_main));
     Ok(Some(outcome.exit_code))
 }

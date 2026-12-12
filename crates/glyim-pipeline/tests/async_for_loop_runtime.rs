@@ -78,7 +78,7 @@ fn compile_async(src: &str) -> Result<Vec<Arc<Body>>, String> {
             .join("\n")
     })?;
 
-    Ok(mir.bodies.values().cloned().collect())
+    Ok(mir.all_bodies.clone())
 }
 
 /// Compile `src` through the full `MirCompilation` (so we get `ty_ctx` +

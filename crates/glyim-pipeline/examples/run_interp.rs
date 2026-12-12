@@ -75,7 +75,7 @@ fn main() {
     // 4. Execute. The process contract is canonical: exit code masked to
     //    `0xff`, panics exit 101 with a `thread 'main' panicked:` stderr
     //    line, and stdout/stderr bytes come back on every path.
-    let bodies: Vec<_> = compilation.bodies.values().cloned().collect();
+    let bodies: Vec<_> = compilation.all_bodies.clone();
     let outcome =
         glyim_mir_interp::run_program(&bodies, compilation.ty_ctx.as_ref(), Some(entry_main));
 

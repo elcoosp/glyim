@@ -40,7 +40,7 @@ fn run(source: &str, dir: &std::path::Path, index: usize) -> glyim_mir_interp::R
         compilation.warnings.is_empty(),
         "generated program must compile warning-free"
     );
-    let bodies: Vec<_> = compilation.bodies.values().cloned().collect();
+    let bodies: Vec<_> = compilation.all_bodies.clone();
     glyim_mir_interp::run_program(&bodies, compilation.ty_ctx.as_ref(), Some(entry_main))
 }
 

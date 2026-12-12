@@ -64,7 +64,7 @@ fn compile_async(src: &str) -> Result<Vec<Arc<Body>>, String> {
             .join("\n")
     })?;
 
-    Ok(mir.bodies.values().cloned().collect())
+    Ok(mir.all_bodies.clone())
 }
 
 /// Find the generated `poll` body by structure: it is the MIR body that is a

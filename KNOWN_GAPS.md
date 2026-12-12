@@ -12,7 +12,7 @@ registry holds only *open* gaps; closed entries retire to the git history
 of this file and of the registry (the RG-10 verdict's contract, see
 `tools/glyim-ledger/src/gates.rs`).
 
-Registry snapshot: 5 open gaps — 5 witnessed, 0 unwitnessed (witness debt,
+Registry snapshot: 4 open gaps — 4 witnessed, 0 unwitnessed (witness debt,
 plan §3.3: allowed, but never silent).
 
 ## GAP-0002 — Windows SEH cleanup edges are unreachable: no lowering site sets cleanup (panic exits 101)
@@ -41,15 +41,6 @@ plan §3.3: allowed, but never silent).
 - opened in: v0.3.0
 - status: witnessed
 - witness: `crates/glyim-test/tests/run-pass/behavior/partial_move_drop_guard_known_gap.g` (strict xfail)
-
-## GAP-0005 — TyCtx::needs_drop is conservative for dyn Trait/generic/projection types (drop glue may be skipped)
-
-- class: `c` (deferred, no code path, no diagnostic needed)
-- affects: `COMPILER-LAYOUT-SIZE-ALIGN`
-- caps affected features at `L2`
-- opened in: v0.3.0
-- status: witnessed
-- witness: `crates/glyim-test/tests/run-pass/behavior/needs_drop_conservative_generic_known_gap.g` (strict xfail)
 
 ## GAP-0006 — .await inside non-range `for` iterables / destructuring loop patterns rejected by async lowering (diagnostic T0060)
 

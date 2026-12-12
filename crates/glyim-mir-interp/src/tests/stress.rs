@@ -39,7 +39,7 @@ fn test_many_statements_in_block() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().clone());
+    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
     assert!(result.is_ok());
     // sum of 1..9 = 45
     assert_eq!(
@@ -110,7 +110,7 @@ fn test_nested_aggregate_5_levels() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().clone());
+    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
     assert!(result.is_ok());
     assert_eq!(
         *interp.get_local_value(result_local).unwrap(),
@@ -155,7 +155,7 @@ fn test_all_binary_ops_on_ints() {
             body,
         );
         interp
-            .run_body(&interp.function_table.values().next().unwrap().clone())
+            .run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone())
             .unwrap();
         assert_eq!(
             *interp.get_local_value(local_r).unwrap(),
@@ -200,7 +200,7 @@ fn test_comparison_ops() {
             body,
         );
         interp
-            .run_body(&interp.function_table.values().next().unwrap().clone())
+            .run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone())
             .unwrap();
         assert_eq!(
             *interp.get_local_value(local_r).unwrap(),
@@ -233,7 +233,7 @@ fn test_division_by_zero_panics() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().clone());
+    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
     assert!(result.is_err());
 }
 
@@ -261,7 +261,7 @@ fn test_unary_not_and_neg() {
         body,
     );
     interp
-        .run_body(&interp.function_table.values().next().unwrap().clone())
+        .run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone())
         .unwrap();
     assert_eq!(
         *interp.get_local_value(local_r).unwrap(),
@@ -288,7 +288,7 @@ fn test_unary_not_and_neg() {
         body,
     );
     interp2
-        .run_body(&interp2.function_table.values().next().unwrap().clone())
+        .run_body(&interp2.function_table.values().next().unwrap().first().unwrap().clone())
         .unwrap();
     assert_eq!(
         *interp2.get_local_value(local_r).unwrap(),
@@ -331,7 +331,7 @@ fn test_storage_live_dead() {
         body,
     );
     interp
-        .run_body(&interp.function_table.values().next().unwrap().clone())
+        .run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone())
         .unwrap();
     assert_eq!(
         *interp.get_local_value(local_y).unwrap(),
@@ -364,7 +364,7 @@ fn test_nop_statement_ignored() {
         body,
     );
     interp
-        .run_body(&interp.function_table.values().next().unwrap().clone())
+        .run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone())
         .unwrap();
     assert_eq!(
         *interp.get_local_value(local_x).unwrap(),
@@ -401,7 +401,7 @@ fn test_len_on_different_array_sizes() {
             body,
         );
         interp
-            .run_body(&interp.function_table.values().next().unwrap().clone())
+            .run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone())
             .unwrap();
         assert_eq!(
             *interp.get_local_value(local_len).unwrap(),

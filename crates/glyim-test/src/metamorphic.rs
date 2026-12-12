@@ -81,7 +81,7 @@ impl MetamorphicRunner {
         };
         let entry_main = Pipeline::entry_main_local_id(&mut db, &path)
             .ok_or_else(|| vec!["no `fn main` entry point".to_string()])?;
-        let bodies: Vec<_> = compilation.bodies.values().cloned().collect();
+        let bodies: Vec<_> = compilation.all_bodies.clone();
         let outcome = run_program(&bodies, compilation.ty_ctx.as_ref(), Some(entry_main));
         Ok(outcome.exit_code)
     }

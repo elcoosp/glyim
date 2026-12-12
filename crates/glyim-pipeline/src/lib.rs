@@ -677,6 +677,15 @@ pub struct MirCompilation {
     /// the M4.7 metamorphic runner) sees the same DefId-ascending order
     /// across runs and machines.
     pub bodies: std::collections::BTreeMap<glyim_core::def_id::DefId, Arc<Body>>,
+    /// Every monomorphized body, one per instantiation, in mono order.
+    ///
+    /// `bodies` above is keyed by `DefId`, so a generic function
+    /// instantiated at several types collapses to a single (last) entry.
+    /// Interpreter consumers (`--emit=run`, the test harness, metamorphic
+    /// and smith runners) must use this list instead: the interpreter
+    /// selects the instantiation matching each call site's argument
+    /// types (GAP-0010). Deterministic mono order, like `bodies`.
+    pub all_bodies: Vec<Arc<Body>>,
     /// The crate's definition map (used to resolve a function name to a `DefId`).
     pub def_map: glyim_def_map::CrateDefMap,
     /// The type context produced during type-checking (required by the interpreter).
@@ -808,11 +817,14 @@ pub fn compile_file_to_mir_with_proc_registry(
         opt_bisect_limit,
     )?;
     let mut bodies = std::collections::BTreeMap::new();
-    for (_symbol, body) in prepared.all_bodies {
-        bodies.insert(body.owner, body);
+    let mut all_bodies = Vec::with_capacity(prepared.all_bodies.len());
+    for (_symbol, body) in &prepared.all_bodies {
+        bodies.insert(body.owner, body.clone());
+        all_bodies.push(body.clone());
     }
     Ok(MirCompilation {
         bodies,
+        all_bodies,
         def_map: prepared.def_map,
         ty_ctx: prepared.ty_ctx,
         warnings: prepared.warnings,

@@ -971,7 +971,7 @@ pub(crate) fn run_with_args(args: CliArgs) -> Result<i32, Vec<glyim_diag::GlyimD
         print_diagnostics(&compilation.warnings, &args.error_format);
         print_pass_stats(&args, &compilation.pass_stats);
         write_profile_outputs(&args, &compilation.profile, &db)?;
-        let bodies: Vec<_> = compilation.bodies.values().cloned().collect();
+        let bodies: Vec<_> = compilation.all_bodies.clone();
         let outcome =
             glyim_mir_interp::run_program(&bodies, compilation.ty_ctx.as_ref(), Some(entry_main));
         tracing::debug!(

@@ -123,7 +123,7 @@ fn test_nested_field_projection_read() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().clone());
+    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
     assert!(result.is_ok());
     let val = interp.get_local_value(local_result2).unwrap();
     assert_eq!(*val, InterpValue::Int(200));
@@ -179,7 +179,7 @@ fn test_write_through_field_projection() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().clone());
+    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
     assert!(result.is_ok());
     let val = interp.get_local_value(local_field).unwrap();
     assert_eq!(*val, InterpValue::Int(99));
@@ -229,7 +229,7 @@ fn test_deref_projection_read() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().clone());
+    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
     assert!(result.is_ok());
     let val = interp.get_local_value(local_y).unwrap();
     assert_eq!(*val, InterpValue::Int(42));
@@ -293,7 +293,7 @@ fn test_write_through_deref_projection() {
         DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
         body,
     );
-    let result = interp.run_body(&interp.function_table.values().next().unwrap().clone());
+    let result = interp.run_body(&interp.function_table.values().next().unwrap().first().unwrap().clone());
     assert!(result.is_ok());
     let val = interp.get_local_value(local_check).unwrap();
     assert_eq!(*val, InterpValue::Int(77));
