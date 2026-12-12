@@ -108,26 +108,19 @@ fn evaluate_rvalue_to_const(
                     // arithmetic uses `checked_*` and *declines to fold* on
                     // overflow instead of panicking (the `i128` wrap class
                     // the M4.6 random-MIR driver caught in the `Uint` arm
-                    // here) or silently substituting a wrong value. Only
-                    // the GAP-0009 `Div`/`Rem` arms keep their witnessed
-                    // (registered) fold-to-zero behaviour.
+                    // here) or silently substituting a wrong value — this
+                    // includes `Div`/`Rem` by zero (GAP-0009, closed).
                     let result = match op {
                         glyim_core::primitives::BinOp::Add => l.checked_add(r)?,
                         glyim_core::primitives::BinOp::Sub => l.checked_sub(r)?,
                         glyim_core::primitives::BinOp::Mul => l.checked_mul(r)?,
-                        glyim_core::primitives::BinOp::Div => {
-                            // GAP-0009 (ledger/gaps/known/0009-const-prop-div-zero.toml):
-                            // `unwrap_or(0)` fires exactly when the divisor
-                            // is zero (or `i8::MIN / -1` overflows), silently
-                            // folding what the runtime panics on — the
-                            // witnessed `-O0`-panics/`-O2`-returns-0
-                            // divergence. The fix direction is to fold only
-                            // when `checked_div` returns `Some`; the M4.8
-                            // exhaustive oracle is the class-level defence.
-                            l.checked_div(r).unwrap_or(0)
-                        }
-                        // GAP-0009: same silent fold as the `Div` arm above.
-                        glyim_core::primitives::BinOp::Rem => l.checked_rem(r).unwrap_or(0),
+                        // GAP-0009 closed: fold only when `checked_div`
+                        // returns `Some`. A zero divisor (or `MIN / -1`
+                        // overflow) declines the fold (`?` → `None`), leaving
+                        // the operation in the MIR so the runtime panics
+                        // exactly as at `-O0` — never a silent `0`.
+                        glyim_core::primitives::BinOp::Div => l.checked_div(r)?,
+                        glyim_core::primitives::BinOp::Rem => l.checked_rem(r)?,
                         _ => return None,
                     };
                     Some(MirConst {
@@ -145,19 +138,13 @@ fn evaluate_rvalue_to_const(
                         glyim_core::primitives::BinOp::Add => l.checked_add(r)?,
                         glyim_core::primitives::BinOp::Sub => l.checked_sub(r)?,
                         glyim_core::primitives::BinOp::Mul => l.checked_mul(r)?,
-                        glyim_core::primitives::BinOp::Div => {
-                            // GAP-0009 (ledger/gaps/known/0009-const-prop-div-zero.toml):
-                            // `unwrap_or(0)` fires exactly when the divisor
-                            // is zero (or `i8::MIN / -1` overflows), silently
-                            // folding what the runtime panics on — the
-                            // witnessed `-O0`-panics/`-O2`-returns-0
-                            // divergence. The fix direction is to fold only
-                            // when `checked_div` returns `Some`; the M4.8
-                            // exhaustive oracle is the class-level defence.
-                            l.checked_div(r).unwrap_or(0)
-                        }
-                        // GAP-0009: same silent fold as the `Div` arm above.
-                        glyim_core::primitives::BinOp::Rem => l.checked_rem(r).unwrap_or(0),
+                        // GAP-0009 closed: fold only when `checked_div`
+                        // returns `Some`. A zero divisor (or `MIN / -1`
+                        // overflow) declines the fold (`?` → `None`), leaving
+                        // the operation in the MIR so the runtime panics
+                        // exactly as at `-O0` — never a silent `0`.
+                        glyim_core::primitives::BinOp::Div => l.checked_div(r)?,
+                        glyim_core::primitives::BinOp::Rem => l.checked_rem(r)?,
                         _ => return None,
                     };
                     Some(MirConst {
@@ -595,6 +582,97 @@ mod tests {
             }
             other => panic!("expected Aggregate, got {other:?}"),
         }
+    }
+
+    // GAP-0009 regression tests: division/remainder by zero (and the
+    // `MIN / -1` overflow) must DECLINE to fold, leaving the operation
+    // in the MIR so the runtime panics exactly as it does at `-O0`.
+    // Folding them to `0` was a silent class-b miscompile at `-O2`.
+    fn binop_int_const(
+        ctx: &TyCtx,
+        ty: Ty,
+        op: glyim_core::primitives::BinOp,
+        l: i128,
+        r: i128,
+    ) -> Option<MirConst> {
+        let rv = Rvalue::BinaryOp(
+            op,
+            [
+                Operand::Constant(MirConst {
+                    kind: MirConstKind::Int(l),
+                    ty,
+                    span: Span::DUMMY,
+                }),
+                Operand::Constant(MirConst {
+                    kind: MirConstKind::Int(r),
+                    ty,
+                    span: Span::DUMMY,
+                }),
+            ],
+        );
+        evaluate_rvalue_to_const(&rv, &FxHashMap::default(), ctx, ty)
+    }
+
+    fn binop_uint_const(
+        ctx: &TyCtx,
+        ty: Ty,
+        op: glyim_core::primitives::BinOp,
+        l: u128,
+        r: u128,
+    ) -> Option<MirConst> {
+        let rv = Rvalue::BinaryOp(
+            op,
+            [
+                Operand::Constant(MirConst {
+                    kind: MirConstKind::Uint(l),
+                    ty,
+                    span: Span::DUMMY,
+                }),
+                Operand::Constant(MirConst {
+                    kind: MirConstKind::Uint(r),
+                    ty,
+                    span: Span::DUMMY,
+                }),
+            ],
+        );
+        evaluate_rvalue_to_const(&rv, &FxHashMap::default(), ctx, ty)
+    }
+
+    #[test]
+    fn div_rem_by_zero_decline_to_fold() {
+        use glyim_core::primitives::BinOp;
+        let (ctx, (int_ty, uint_ty)) = with_fresh_ty_ctx(|c| {
+            (
+                c.mk_ty(glyim_type::TyKind::Int(IntTy::I32)),
+                c.mk_ty(glyim_type::TyKind::Uint(
+                    glyim_core::primitives::UintTy::U32,
+                )),
+            )
+        });
+        for op in [BinOp::Div, BinOp::Rem] {
+            assert!(
+                binop_int_const(&ctx, int_ty, op, 5, 0).is_none(),
+                "signed {op:?} by zero must decline to fold (GAP-0009)"
+            );
+            assert!(
+                binop_uint_const(&ctx, uint_ty, op, 5, 0).is_none(),
+                "unsigned {op:?} by zero must decline to fold (GAP-0009)"
+            );
+        }
+        // `i128::MIN / -1` overflows checked_div the same way.
+        assert!(
+            binop_int_const(&ctx, int_ty, BinOp::Div, i128::MIN, -1).is_none(),
+            "MIN / -1 must decline to fold (GAP-0009)"
+        );
+        assert!(
+            binop_int_const(&ctx, int_ty, BinOp::Rem, i128::MIN, -1).is_none(),
+            "MIN % -1 must decline to fold (GAP-0009)"
+        );
+        // Ordinary division/remainder still fold.
+        let q = binop_int_const(&ctx, int_ty, BinOp::Div, 10, 2).expect("10 / 2 folds");
+        assert!(matches!(q.kind, MirConstKind::Int(5)));
+        let r = binop_int_const(&ctx, int_ty, BinOp::Rem, 10, 3).expect("10 % 3 folds");
+        assert!(matches!(r.kind, MirConstKind::Int(1)));
     }
 
     #[test]
