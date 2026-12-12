@@ -28,39 +28,6 @@ use inkwell::values::{
 use rustc_hash::FxHashMap;
 use std::num::NonZeroU32;
 
-use llvm_sys::prelude::LLVMValueRef;
-
-/// Plan §19.1 / §19.2: personality-function selection is a proper three-way
-/// choice driven by target ABI, instead of the previous implicit
-/// "Windows or Unix, nothing else" binary. `None` means the target/profile has
-/// no unwinding support, in which case `Call` terminators with a cleanup target
-/// must lower to a plain `call` (no `invoke`/landingpad) — see `lower_call`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Personality {
-    /// Itanium C++ ABI personality (`__gcc_personality_v0` / `__gxx_personality_v0`)
-    /// used on Linux/glibc, macOS, and other Unix-like targets.
-    Itanium,
-    /// Microsoft SEH personality (`__CxxFrameHandler3`) used on Windows targets.
-    /// Requires funclet-based landingpads (`cleanuppad`/`catchpad`) rather than
-    /// the Itanium `landingpad`/`resume` pair (deferred — see §19.1).
-    Seh,
-    /// No unwinding support (e.g. `panic = "abort"` or a bare-metal target with
-    /// no unwinder). No personality function is emitted.
-    None,
-}
-
-/// Select the personality kind for the given target, given whether the body
-/// has any cleanup (unwind) blocks. Without cleanup blocks there is nothing to
-/// unwind into, so we emit no personality function regardless of target.
-pub fn select_personality(target: &TargetInfo, has_cleanup: bool) -> Personality {
-    if !has_cleanup {
-        return Personality::None;
-    }
-    match target.abi {
-        TargetAbi::X86_64Windows | TargetAbi::AArch64Windows => Personality::Seh,
-        _ => Personality::Itanium,
-    }
-}
 
 fn local_ty(body: &Body, local: LocalIdx) -> Ty {
     body.locals[local].ty
@@ -76,23 +43,7 @@ struct LoweringCtx<'ctx, 'a> {
     ty_ctx: &'a TyCtx,
     locals: IndexVec<LocalIdx, Option<PointerValue<'ctx>>>,
     bb_map: FxHashMap<BasicBlockIdx, inkwell::basic_block::BasicBlock<'ctx>>,
-    _personality_fn: Option<inkwell::values::FunctionValue<'ctx>>,
-    /// Unwinding personality selected for this target body. Drives whether the
-    /// cleanup block lowers to an Itanium `landingpad`/`resume` pair or an SEH
-    /// funclet `cleanuppad`/`cleanupret` pair.
-    personality: Personality,
     debug_ctx: Option<DebugInfoCtx<'ctx>>,
-    /// The landingpad result value for the cleanup block currently being
-    /// lowered, if any. Set at the top of `lower_body`'s block loop (via
-    /// `emit_landingpad`) and consulted by `TerminatorKind::Unreachable` to
-    /// decide whether to emit `resume` instead of `unreachable`.
-    current_landingpad: Option<BasicValueEnum<'ctx>>,
-    /// The SEH `cleanuppad` token for the cleanup block currently being
-    /// lowered, if the personality is `Seh`. Consumed by
-    /// `TerminatorKind::Unreachable`, which emits `cleanupret` to the
-    /// function's unwind continuation (the caller's pad) instead of a
-    /// `resume`.
-    current_seh_pad: Option<LLVMValueRef>,
     /// Whether this function returns its result via a hidden sret pointer
     /// (composite return values that the target ABI cannot pass in registers).
     /// When true, the caller passes a hidden pointer as the first argument and
@@ -3792,43 +3743,18 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 Ok(())
             }
             TerminatorKind::Unreachable => {
-                // If we're at the end of a cleanup block that has an active
-                // landingpad, "falling off the end" means "nothing local
-                // wanted to catch/handle this unwind" -- the correct action
-                // is to resume unwinding, not to assert unreachable (which
-                // would be undefined behavior the very first time a
-                // destructor actually runs during a panic).
-                if let Some(lp) = self.current_landingpad {
-                    self.builder.build_resume(lp).map_err(|e| {
-                        vec![GlyimDiagnostic::internal_error(format!(
-                            "resume failed: {e:?}"
-                        ))]
-                    })?;
-                } else if let Some(pad) = self.current_seh_pad {
-                    // SEH funclet path: terminate the cleanup block with a
-                    // `cleanupret` to the function's unwind continuation. A
-                    // null unwind continuation means "unwind to the caller's
-                    // pad" (the standard behavior for a top-level cleanuppad
-                    // that doesn't catch -- it forwards the exception outward).
-                    use crate::seh_ffi::LLVMBuildCleanupRet;
-                    unsafe {
-                        LLVMBuildCleanupRet(self.builder.as_mut_ptr(), pad, std::ptr::null_mut());
-                    }
-                } else {
-                    // No landingpad / SEH funclet: this block cannot
-                    // continue. Reaching it is a runtime abort — the
-                    // common source is a diverging intrinsic with no body
-                    // (`panic_any`, `unreachable!`), which lowering folds
-                    // to `Unreachable`. Emitting raw `build_unreachable()`
-                    // here is UB: LLVM is free to fall through into
-                    // whatever follows, and the process dies with
-                    // SIGILL/SIGTRAP (observed exit 133/132), not with a
-                    // Route it through `glyim_process_abort_with_msg` (exit
-                    // 101 + stderr message, matching the interpreter's panic
-                    // contract and Rust's panic exit code) so the two
-                    // backends agree.
-                    self.emit_abort_with_msg("entered unreachable code")?;
-                }
+                // ADR-0005 (panic = abort only): there are no landingpads
+                // or SEH funclets to resume through. Reaching an
+                // `Unreachable` terminator is a runtime abort — the common
+                // source is a diverging intrinsic with no body
+                // (`panic_any`, `unreachable!`), which lowering folds to
+                // `Unreachable`. Route it through
+                // `glyim_process_abort_with_msg` (exit 101 + stderr
+                // message, matching the interpreter's panic contract and
+                // Rust's panic exit code) so the two backends agree.
+                // (Emitting raw `build_unreachable()` here is UB: LLVM is
+                // free to fall through into whatever follows.)
+                self.emit_abort_with_msg("entered unreachable code")?;
                 Ok(())
             }
             TerminatorKind::Call {
@@ -3866,13 +3792,9 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 self.builder.position_at_end(fail_bb);
 
                 // Route assertion failure through the runtime panic entry
-                // point rather than a bare `llvm.trap`, so that (a) it goes
-                // through the same path as any other panic, and (b) when a
-                // cleanup block exists we can `invoke` it, giving unwinding
-                // builds a real unwind edge to run destructors on before the
-                // process aborts. `glyim_panic` is `-> !`, so the "normal"
-                // continuation of the invoke is never actually reached, but
-                // LLVM's `invoke` still requires one.
+                // point rather than a bare `llvm.trap`, so it goes through
+                // the same path as any other panic (`glyim_panic` is
+                // `-> !` and exits 101 — ADR-0005 abort-only).
                 let module = self.module;
                 let i8_ptr_ty = self.context.ptr_type(AddressSpace::default());
                 let i64_ty = self.llvm_int_type(64);
@@ -3913,47 +3835,21 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 let panic_args: Vec<BasicMetadataValueEnum<'ctx>> =
                     vec![msg_ptr.into(), msg_len.into()];
 
-                if let Some(cleanup_bb_idx) = cleanup {
-                    let cleanup_bb = *self.bb_map.get(cleanup_bb_idx).unwrap();
-                    let unreachable_cont = self
-                        .context
-                        .append_basic_block(self.function, "assert_panic_cont");
-                    let panic_args_vals: Vec<BasicValueEnum<'ctx>> =
-                        vec![msg_ptr.as_basic_value_enum(), msg_len.as_basic_value_enum()];
-                    self.builder
-                        .build_invoke(
-                            panic_fn,
-                            &panic_args_vals,
-                            unreachable_cont,
-                            cleanup_bb,
-                            "panic_call",
-                        )
-                        .map_err(|e| {
-                            vec![GlyimDiagnostic::internal_error(format!(
-                                "invoke failed: {e:?}"
-                            ))]
-                        })?;
-                    self.builder.position_at_end(unreachable_cont);
-                    self.builder.build_unreachable().map_err(|e| {
+                // ADR-0005 (abort only): `cleanup` edges are ignored — a failed
+                // assert calls the panic entry point directly (which exits 101).
+                let _ = cleanup;
+                self.builder
+                    .build_call(panic_fn, &panic_args, "panic_call")
+                    .map_err(|e| {
                         vec![GlyimDiagnostic::internal_error(format!(
-                            "unreachable failed: {e:?}"
+                            "call failed: {e:?}"
                         ))]
                     })?;
-                } else {
-                    self.builder
-                        .build_call(panic_fn, &panic_args, "panic_call")
-                        .map_err(|e| {
-                            vec![GlyimDiagnostic::internal_error(format!(
-                                "call failed: {e:?}"
-                            ))]
-                        })?;
-                    self.builder.build_unreachable().map_err(|e| {
-                        vec![GlyimDiagnostic::internal_error(format!(
-                            "unreachable failed: {e:?}"
-                        ))]
-                    })?;
-                }
-                Ok(())
+                self.builder.build_unreachable().map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "unreachable failed: {e:?}"
+                    ))]
+                })?;                Ok(())
             }
             TerminatorKind::Drop {
                 place,
@@ -3961,7 +3857,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 cleanup,
             } => {
                 let target_bb = *self.bb_map.get(target).unwrap();
-                let cleanup_bb = cleanup.map(|c| *self.bb_map.get(&c).unwrap());
+                let _ = cleanup; // ADR-0005: cleanup edges ignored (abort only)
                 // A `Drop` on a place whose *base local* is `()` or
                 // `Ty::UNKNOWN` is spurious. Check the base local's declared
                 // type directly (before `place_ty`, which would log
@@ -4108,161 +4004,82 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     let null_drop_fn = drop_fn_ptr;
                     let args_vals: Vec<BasicValueEnum<'ctx>> = vec![drop_arg, null_drop_fn];
 
-                    if let Some(cleanup_bb) = cleanup_bb {
-                        let normal_bb = self.context.append_basic_block(self.function, "drop_cont");
-                        self.builder
-                            .build_invoke(drop_fn, &args_vals, normal_bb, cleanup_bb, "drop_call")
-                            .map_err(|e| {
-                                vec![GlyimDiagnostic::internal_error(format!(
-                                    "invoke failed: {e:?}"
-                                ))]
-                            })?;
+                    let args_meta: Vec<BasicMetadataValueEnum<'ctx>> =
+                        args_vals.iter().map(|&v| v.into()).collect();
+                    self.builder
+                        .build_call(drop_fn, &args_meta, "drop_call")
+                        .map_err(|e| {
+                            vec![GlyimDiagnostic::internal_error(format!(
+                                "call failed: {e:?}"
+                            ))]
+                        })?;
 
-                        self.builder.position_at_end(normal_bb);
-                        if is_owning {
-                            let dealloc_fn = self
-                                .module
-                                .get_function("glyim_dealloc")
-                                .unwrap_or_else(|| {
-                                    let fn_type = self.context.void_type().fn_type(
-                                        &[
-                                            self.context.ptr_type(AddressSpace::default()).into(),
-                                            self.llvm_int_type(64).into(),
-                                            self.llvm_int_type(64).into(),
-                                        ],
-                                        false,
-                                    );
-                                    self.module.add_function("glyim_dealloc", fn_type, None)
-                                });
-                            let val = self.lower_operand(&Operand::Move(place.clone()))?;
-                            // A `&str` / `&[T]` fat pointer loads as a
-                            // `{data_ptr, len}` struct; extract field 0 so
-                            // `glyim_dealloc` receives the pointee address.
-                            let ptr = if val.is_struct_value() {
-                                self.builder
-                                    .build_extract_value(
-                                        val.into_struct_value(),
-                                        0,
-                                        "fat_dealloc_ptr",
-                                    )
-                                    .map_err(|e| {
-                                        vec![GlyimDiagnostic::internal_error(format!(
-                                            "fat-pointer data extract for dealloc failed: {e:?}"
-                                        ))]
-                                    })?
-                                    .into_pointer_value()
-                            } else {
-                                val.into_pointer_value()
-                            };
-                            let pointee_ty = match self.ty_ctx.ty_kind(ty) {
-                                TyKind::Ref(_, inner, _) | TyKind::RawPtr(inner, _) => *inner,
-                                _ => unreachable!(),
-                            };
-                            let layout_computer =
-                                FullLayoutComputer::new(self.ty_ctx, self.target_info.clone());
-                            if let Ok(layout) = layout_computer.layout_of(pointee_ty) {
-                                let size_val = self
-                                    .llvm_int_type(64)
-                                    .const_int(layout.size.as_u64(), false);
-                                let align_val = self
-                                    .llvm_int_type(64)
-                                    .const_int(layout.align.as_u64(), false);
-                                let dealloc_args: Vec<BasicMetadataValueEnum<'ctx>> =
-                                    vec![ptr.into(), size_val.into(), align_val.into()];
-                                self.builder
-                                    .build_call(dealloc_fn, &dealloc_args, "dealloc_call")
-                                    .map_err(|e| {
-                                        vec![GlyimDiagnostic::internal_error(format!(
-                                            "dealloc call failed: {e:?}"
-                                        ))]
-                                    })?;
-                            }
+                    if is_owning {
+                        let dealloc_fn = self
+                            .module
+                            .get_function("glyim_dealloc")
+                            .unwrap_or_else(|| {
+                                let fn_type = self.context.void_type().fn_type(
+                                    &[
+                                        self.context.ptr_type(AddressSpace::default()).into(),
+                                        self.llvm_int_type(64).into(),
+                                        self.llvm_int_type(64).into(),
+                                    ],
+                                    false,
+                                );
+                                self.module.add_function("glyim_dealloc", fn_type, None)
+                            });
+                        let val = self.lower_operand(&Operand::Move(place.clone()))?;
+                        // A `&str` / `&[T]` fat pointer loads as a
+                        // `{data_ptr, len}` struct; extract field 0 so
+                        // `glyim_dealloc` receives the pointee address.
+                        let ptr = if val.is_struct_value() {
+                            self.builder
+                                .build_extract_value(
+                                    val.into_struct_value(),
+                                    0,
+                                    "fat_dealloc_ptr",
+                                )
+                                .map_err(|e| {
+                                    vec![GlyimDiagnostic::internal_error(format!(
+                                        "fat-pointer data extract for dealloc failed: {e:?}"
+                                    ))]
+                                })?
+                                .into_pointer_value()
+                        } else {
+                            val.into_pointer_value()
+                        };
+                        let pointee_ty = match self.ty_ctx.ty_kind(ty) {
+                            TyKind::Ref(_, inner, _) | TyKind::RawPtr(inner, _) => *inner,
+                            _ => unreachable!(),
+                        };
+                        let layout_computer =
+                            FullLayoutComputer::new(self.ty_ctx, self.target_info.clone());
+                        if let Ok(layout) = layout_computer.layout_of(pointee_ty) {
+                            let size_val = self
+                                .llvm_int_type(64)
+                                .const_int(layout.size.as_u64(), false);
+                            let align_val = self
+                                .llvm_int_type(64)
+                                .const_int(layout.align.as_u64(), false);
+                            let dealloc_args: Vec<BasicMetadataValueEnum<'ctx>> =
+                                vec![ptr.into(), size_val.into(), align_val.into()];
+                            self.builder
+                                .build_call(dealloc_fn, &dealloc_args, "dealloc_call")
+                                .map_err(|e| {
+                                    vec![GlyimDiagnostic::internal_error(format!(
+                                        "dealloc call failed: {e:?}"
+                                    ))]
+                                })?;
                         }
-                        self.builder
-                            .build_unconditional_branch(target_bb)
-                            .map_err(|e| {
-                                vec![GlyimDiagnostic::internal_error(format!(
-                                    "branch failed: {e:?}"
-                                ))]
-                            })?;
-                    } else {
-                        let args_meta: Vec<BasicMetadataValueEnum<'ctx>> =
-                            args_vals.iter().map(|&v| v.into()).collect();
-                        self.builder
-                            .build_call(drop_fn, &args_meta, "drop_call")
-                            .map_err(|e| {
-                                vec![GlyimDiagnostic::internal_error(format!(
-                                    "call failed: {e:?}"
-                                ))]
-                            })?;
-
-                        if is_owning {
-                            let dealloc_fn = self
-                                .module
-                                .get_function("glyim_dealloc")
-                                .unwrap_or_else(|| {
-                                    let fn_type = self.context.void_type().fn_type(
-                                        &[
-                                            self.context.ptr_type(AddressSpace::default()).into(),
-                                            self.llvm_int_type(64).into(),
-                                            self.llvm_int_type(64).into(),
-                                        ],
-                                        false,
-                                    );
-                                    self.module.add_function("glyim_dealloc", fn_type, None)
-                                });
-                            let val = self.lower_operand(&Operand::Move(place.clone()))?;
-                            // A `&str` / `&[T]` fat pointer loads as a
-                            // `{data_ptr, len}` struct; extract field 0 so
-                            // `glyim_dealloc` receives the pointee address.
-                            let ptr = if val.is_struct_value() {
-                                self.builder
-                                    .build_extract_value(
-                                        val.into_struct_value(),
-                                        0,
-                                        "fat_dealloc_ptr",
-                                    )
-                                    .map_err(|e| {
-                                        vec![GlyimDiagnostic::internal_error(format!(
-                                            "fat-pointer data extract for dealloc failed: {e:?}"
-                                        ))]
-                                    })?
-                                    .into_pointer_value()
-                            } else {
-                                val.into_pointer_value()
-                            };
-                            let pointee_ty = match self.ty_ctx.ty_kind(ty) {
-                                TyKind::Ref(_, inner, _) | TyKind::RawPtr(inner, _) => *inner,
-                                _ => unreachable!(),
-                            };
-                            let layout_computer =
-                                FullLayoutComputer::new(self.ty_ctx, self.target_info.clone());
-                            if let Ok(layout) = layout_computer.layout_of(pointee_ty) {
-                                let size_val = self
-                                    .llvm_int_type(64)
-                                    .const_int(layout.size.as_u64(), false);
-                                let align_val = self
-                                    .llvm_int_type(64)
-                                    .const_int(layout.align.as_u64(), false);
-                                let dealloc_args: Vec<BasicMetadataValueEnum<'ctx>> =
-                                    vec![ptr.into(), size_val.into(), align_val.into()];
-                                self.builder
-                                    .build_call(dealloc_fn, &dealloc_args, "dealloc_call")
-                                    .map_err(|e| {
-                                        vec![GlyimDiagnostic::internal_error(format!(
-                                            "dealloc call failed: {e:?}"
-                                        ))]
-                                    })?;
-                            }
-                        }
-                        self.builder
-                            .build_unconditional_branch(target_bb)
-                            .map_err(|e| {
-                                vec![GlyimDiagnostic::internal_error(format!(
-                                    "branch failed: {e:?}"
-                                ))]
-                            })?;
                     }
+                    self.builder
+                        .build_unconditional_branch(target_bb)
+                        .map_err(|e| {
+                            vec![GlyimDiagnostic::internal_error(format!(
+                                "branch failed: {e:?}"
+                            ))]
+                        })?;
                 } else {
                     self.builder
                         .build_unconditional_branch(target_bb)
@@ -9276,41 +9093,15 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         let metadata_args: Vec<inkwell::values::BasicMetadataValueEnum<'ctx>> =
             llvm_args.iter().map(|v| (*v).into()).collect();
         let use_invoke = cleanup.is_some();
+        let _ = cleanup; // ADR-0005: cleanup edges ignored (abort only)
         let call_result = if let Some(fn_val) = direct_fn_val {
-            if use_invoke {
-                let normal_bb = if let Some(target_bb) = target {
-                    *self.bb_map.get(target_bb).expect("target block not found")
-                } else {
-                    return Err(vec![GlyimDiagnostic::internal_error(
-                        "invoke requires a target block",
-                    )]);
-                };
-                let cleanup_bb = if let Some(cleanup_bb_idx) = cleanup {
-                    *self
-                        .bb_map
-                        .get(cleanup_bb_idx)
-                        .expect("cleanup block not found")
-                } else {
-                    return Err(vec![GlyimDiagnostic::internal_error(
-                        "invoke requires a cleanup block",
-                    )]);
-                };
-                self.builder
-                    .build_invoke(fn_val, &llvm_args, normal_bb, cleanup_bb, "call")
-                    .map_err(|e| {
-                        vec![GlyimDiagnostic::internal_error(format!(
-                            "invoke failed: {e:?}"
-                        ))]
-                    })?
-            } else {
-                self.builder
-                    .build_call(fn_val, &metadata_args, "call")
-                    .map_err(|e| {
-                        vec![GlyimDiagnostic::internal_error(format!(
-                            "call failed: {e:?}"
-                        ))]
-                    })?
-            }
+            self.builder
+                .build_call(fn_val, &metadata_args, "call")
+                .map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "call failed: {e:?}"
+                    ))]
+                })?
         } else {
             if closure_captures.is_some() {
                 return Err(vec![GlyimDiagnostic::internal_error(
@@ -9318,62 +9109,33 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 )]);
             }
             let func_val = self.lower_operand(func)?.into_pointer_value();
-            if use_invoke {
-                let normal_bb = if let Some(target_bb) = target {
-                    *self.bb_map.get(target_bb).expect("target block not found")
-                } else {
-                    return Err(vec![GlyimDiagnostic::internal_error(
-                        "invoke requires a target block",
-                    )]);
-                };
-                let cleanup_bb = if let Some(cleanup_bb_idx) = cleanup {
-                    *self
-                        .bb_map
-                        .get(cleanup_bb_idx)
-                        .expect("cleanup block not found")
-                } else {
-                    return Err(vec![GlyimDiagnostic::internal_error(
-                        "invoke requires a cleanup block",
-                    )]);
-                };
-                self.builder
-                    .build_indirect_invoke(
-                        fn_type, func_val, &llvm_args, normal_bb, cleanup_bb, "call",
-                    )
-                    .map_err(|e| {
-                        vec![GlyimDiagnostic::internal_error(format!(
-                            "invoke failed: {e:?}"
-                        ))]
-                    })?
-            } else {
-                // P1-C4 (production-readiness plan §6): match the
-                // indirect call-site convention to the callee's declared
-                // ABI. The T115 patch hardcoded fastcc (8) for all
-                // indirect calls, which broke `extern "C"` fn pointers —
-                // a fastcc call site against a ccc callee silently drops
-                // the return value on AArch64. Branch on the fn pointer's
-                // ABI: C → ccc (0); System → win64 (64) on Windows, ccc
-                // elsewhere; Glyim → fastcc (8).
-                let call_conv: u32 = match fn_sig.abi {
-                    glyim_core::primitives::Abi::C => 0,
-                    glyim_core::primitives::Abi::System => {
-                        if self.target_info.triple.contains("windows") {
-                            64
-                        } else {
-                            0
-                        }
+            // P1-C4 (production-readiness plan §6): match the
+            // indirect call-site convention to the callee's declared
+            // ABI. The T115 patch hardcoded fastcc (8) for all
+            // indirect calls, which broke `extern "C"` fn pointers —
+            // a fastcc call site against a ccc callee silently drops
+            // the return value on AArch64. Branch on the fn pointer's
+            // ABI: C → ccc (0); System → win64 (64) on Windows, ccc
+            // elsewhere; Glyim → fastcc (8).
+            let call_conv: u32 = match fn_sig.abi {
+                glyim_core::primitives::Abi::C => 0,
+                glyim_core::primitives::Abi::System => {
+                    if self.target_info.triple.contains("windows") {
+                        64
+                    } else {
+                        0
                     }
-                    glyim_core::primitives::Abi::Glyim => 8,
-                };
-                self.builder
-                    .build_indirect_call(fn_type, func_val, &metadata_args, "call")
-                    .inspect(|call_site| call_site.set_call_convention(call_conv))
-                    .map_err(|e| {
-                        vec![GlyimDiagnostic::internal_error(format!(
-                            "call failed: {e:?}"
-                        ))]
-                    })?
-            }
+                }
+                glyim_core::primitives::Abi::Glyim => 8,
+            };
+            self.builder
+                .build_indirect_call(fn_type, func_val, &metadata_args, "call")
+                .inspect(|call_site| call_site.set_call_convention(call_conv))
+                .map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "call failed: {e:?}"
+                    ))]
+                })?
         };
         let mut param_idx = 0;
         if is_sret {
@@ -9483,100 +9245,6 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         }
     }
 
-    /// Emit a landingpad instruction for the cleanup block currently being
-    /// positioned at, and record its value in `self.current_landingpad`.
-    ///
-    /// Glyim has no user-visible `catch` construct (panics are always fatal
-    /// -- see `glyim_panic` in glyim-runtime), so every landingpad we emit
-    /// is a pure *cleanup* landingpad: it doesn't filter by exception type
-    /// at all (`clauses = &[]`, `is_cleanup = true`), it just gives us a
-    /// legal place for the unwinder to hand control back to us so that any
-    /// `Drop` terminators already present in this cleanup block (emitted by
-    /// `glyim-opt::drop_elaboration`) get to run before we `resume` the
-    /// unwind (see `TerminatorKind::Unreachable` above).
-    fn emit_landingpad(&mut self) -> CompResult<()> {
-        let Some(personality_fn) = self._personality_fn else {
-            self.current_landingpad = None;
-            self.current_seh_pad = None;
-            return Ok(());
-        };
-        match self.personality {
-            Personality::Seh => self.emit_seh_cleanuppad(personality_fn),
-            Personality::Itanium | Personality::None => {
-                self.emit_itanium_landingpad(personality_fn)
-            }
-        }
-    }
-
-    /// Emit an SEH-style `cleanuppad` token for the current cleanup block.
-    ///
-    /// Glyim has no user-visible `catch`; panics are always fatal
-    /// (`glyim_panic` in glyim-runtime), so the pad carries no filter args and
-    /// just gives the unwinder a legal place to resume so that any `Drop`
-    /// terminators already present in this cleanup block (emitted by
-    /// `glyim-opt::drop_elaboration`) run before we `cleanupret` back to the
-    /// caller's pad. A top-level cleanuppad has no parent pad (null token);
-    /// nested cleanups within a cleanup (e.g. a destructor that itself panics)
-    /// would pass the enclosing pad instead.
-    fn emit_seh_cleanuppad(
-        &mut self,
-        _personality_fn: inkwell::values::FunctionValue<'ctx>,
-    ) -> CompResult<()> {
-        use crate::seh_ffi::LLVMBuildCleanupPad;
-        let name = std::ffi::CString::new("cleanuppad").unwrap();
-        let cleanuppad = unsafe {
-            LLVMBuildCleanupPad(
-                self.builder.as_mut_ptr(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                0,
-                name.as_ptr(),
-            )
-        };
-        if cleanuppad.is_null() {
-            return Err(vec![GlyimDiagnostic::internal_error(
-                "LLVMBuildCleanupPad returned null -- SEH funclet emission failed",
-            )]);
-        }
-        self.current_seh_pad = Some(cleanuppad);
-        // No `current_landingpad`: SEH resumes via `cleanupret`, not `resume`.
-        self.current_landingpad = None;
-        Ok(())
-    }
-
-    /// Emit an Itanium-style `landingpad` instruction for the cleanup block
-    /// currently being positioned at, recording its value in
-    /// `self.current_landingpad`.
-    ///
-    /// Glyim has no user-visible `catch` construct (panics are always fatal
-    /// -- see `glyim_panic` in glyim-runtime), so every landingpad we emit
-    /// is a pure *cleanup* landingpad: it doesn't filter by exception type
-    /// at all (`clauses = &[]`, `is_cleanup = true`), it just gives us a
-    /// legal place for the unwinder to hand control back to us so that any
-    /// `Drop` terminators already present in this cleanup block (emitted by
-    /// `glyim-opt::drop_elaboration`) get to run before we `resume` the
-    /// unwind (see `TerminatorKind::Unreachable` above).
-    fn emit_itanium_landingpad(
-        &mut self,
-        personality_fn: inkwell::values::FunctionValue<'ctx>,
-    ) -> CompResult<()> {
-        let i8_ptr_ty = self.context.ptr_type(AddressSpace::default());
-        let i32_ty = self.context.i32_type();
-        let landingpad_ty = self
-            .context
-            .struct_type(&[i8_ptr_ty.into(), i32_ty.into()], false);
-        let landingpad = self
-            .builder
-            .build_landing_pad(landingpad_ty, personality_fn, &[], true, "lpad")
-            .map_err(|e| {
-                vec![GlyimDiagnostic::internal_error(format!(
-                    "landingpad failed: {e:?}"
-                ))]
-            })?;
-
-        self.current_landingpad = Some(landingpad);
-        Ok(())
-    }
     fn type_needs_drop(&self, ty: Ty) -> bool {
         // Delegate to the single authority (`TyCtx::needs_drop`), which
         // consults `has_drop_impl` as well as field types. This used to be a
@@ -9831,36 +9499,6 @@ pub(crate) fn lower_body<'ctx>(
     let _i64_type = context
         .custom_width_int_type(NonZeroU32::new(64).unwrap())
         .unwrap();
-    let has_cleanup = body.basic_blocks.iter().any(|bb| bb.is_cleanup);
-    let personality = select_personality(&target_info, has_cleanup);
-    let personality_fn = match personality {
-        Personality::None => None,
-        Personality::Itanium | Personality::Seh => {
-            // `__gcc_personality_v0` is the Itanium-ABI personality routine
-            // provided by libgcc on Linux/glibc (and the `__gxx_personality_v0`
-            // family on macOS) targets, which is what the build's linker (see
-            // glyim-cli/src/linker.rs, which shells out to `cc`) resolves at
-            // link time without extra runtime support. This is declared, not
-            // defined, here — exactly like a C/C++ program compiled with
-            // `-fexceptions` would.
-            //
-            // On Windows (`Seh`) the personality is `__CxxFrameHandler3`; the
-            // SEH funclet-based landingpad lowering that consumes it is tracked
-            // under §19.1 and is not yet wired (the landingpad path below is the
-            // Itanium one). For now we still emit the correct personality name
-            // so the symbol is declared for the linker.
-            let personality_name = match target_info.abi {
-                TargetAbi::X86_64Windows | TargetAbi::AArch64Windows => "__CxxFrameHandler3",
-                _ => "__gcc_personality_v0",
-            };
-            let personality_fn_type = context.i32_type().fn_type(&[], true);
-            let personality_fn = module.get_function(personality_name).unwrap_or_else(|| {
-                module.add_function(personality_name, personality_fn_type, None)
-            });
-            function.set_personality_function(personality_fn);
-            Some(personality_fn)
-        }
-    };
     let mut lowering_ctx = LoweringCtx {
         context,
         builder,
@@ -9871,11 +9509,7 @@ pub(crate) fn lower_body<'ctx>(
         ty_ctx,
         locals,
         bb_map,
-        _personality_fn: personality_fn,
-        personality,
         debug_ctx,
-        current_landingpad: None,
-        current_seh_pad: None,
         is_sret: is_sret_ret,
     };
     for (local_idx, _local_decl) in body.locals.iter_enumerated() {
@@ -9943,14 +9577,8 @@ pub(crate) fn lower_body<'ctx>(
     for (bb_idx, bb_data) in body.basic_blocks.iter_enumerated() {
         let llvm_bb = lowering_ctx.bb_map.get(&bb_idx).unwrap();
         lowering_ctx.builder.position_at_end(*llvm_bb);
-        // Reset per-block: a landingpad value (or SEH pad) from a previous
-        // cleanup block must never leak into a block that isn't itself a fresh
-        // cleanup landing pad.
-        lowering_ctx.current_landingpad = None;
-        lowering_ctx.current_seh_pad = None;
-        if bb_data.is_cleanup {
-            lowering_ctx.emit_landingpad()?;
-        }
+        // ADR-0005: no landingpads — cleanup blocks (if any survive in
+        // hand-built MIR) lower as ordinary blocks.
         for stmt in &bb_data.statements {
             lowering_ctx.lower_statement(stmt)?;
         }
@@ -10005,142 +9633,3 @@ pub(crate) fn lower_body<'ctx>(
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use glyim_core::primitives::{TargetAbi, TargetInfo};
-
-    // Plan §19.1: personality selection must be a proper three-way choice
-    // driven by target ABI — Windows targets use SEH, everyone else Itanium,
-    // and a body with no cleanup blocks uses `None` (no unwinding).
-    #[test]
-    fn select_personality_windows_uses_seh() {
-        let win = TargetInfo::from_triple("x86_64-pc-windows-msvc");
-        assert_eq!(win.abi, TargetAbi::X86_64Windows);
-        assert_eq!(
-            select_personality(&win, true),
-            Personality::Seh,
-            "Windows target with cleanup must select SEH personality"
-        );
-    }
-
-    #[test]
-    fn select_personality_linux_uses_itanium() {
-        let linux = TargetInfo::from_triple("x86_64-unknown-linux-gnu");
-        assert_eq!(
-            select_personality(&linux, true),
-            Personality::Itanium,
-            "Linux/Unix target with cleanup must select Itanium personality"
-        );
-    }
-
-    #[test]
-    fn select_personality_no_cleanup_is_none() {
-        let linux = TargetInfo::from_triple("x86_64-unknown-linux-gnu");
-        assert_eq!(
-            select_personality(&linux, false),
-            Personality::None,
-            "a body with no cleanup blocks needs no personality function"
-        );
-    }
-
-    #[test]
-    fn seh_target_lowers_cleanup_landingpad_green() {
-        use crate::LlvmBackend;
-        // Plan §19.1 / Phase 7: a `-msvc` Windows target must lower a MIR body
-        // with a cleanup block into real SEH funclet IR (`cleanuppad` +
-        // `cleanupret`), not the Itanium `landingpad`/`resume` form. The
-        // toolchain DOES export the funclet C-API (`LLVMBuildCleanupPad` /
-        // `LLVMBuildCleanupRet` are present in `libLLVM.dylib`), so raw FFI via
-        // `seh_ffi` produces genuine funclet IR. This test locks that in.
-        use glyim_core::arena::IndexVec;
-        use glyim_core::{Abi, CrateId, DefId, Interner, LocalDefId, Mutability, Safety};
-        use glyim_mir::*;
-        use glyim_type::{FnSig, TyCtxMut, TyKind};
-
-        let mut ctx_mut = TyCtxMut::new(Interner::default());
-        let i32_ty = ctx_mut.mk_ty(TyKind::Int(glyim_core::IntTy::I32));
-        let fn_sig = FnSig {
-            inputs: ctx_mut.intern_substitution(vec![]),
-            output: i32_ty,
-            c_variadic: false,
-            unsafety: Safety::Safe,
-            abi: Abi::Glyim,
-        };
-        let fn_ptr_ty = ctx_mut.mk_ty(TyKind::FnPtr(fn_sig.clone()));
-
-        let mut locals: IndexVec<LocalIdx, LocalDecl> = IndexVec::new();
-        locals.push(LocalDecl {
-            ty: i32_ty,
-            mutability: Mutability::Not,
-            source_info: SourceInfo::new(glyim_span::Span::DUMMY),
-        });
-        locals.push(LocalDecl {
-            ty: fn_ptr_ty,
-            mutability: Mutability::Not,
-            source_info: SourceInfo::new(glyim_span::Span::DUMMY),
-        });
-
-        let bb0 = BasicBlockData {
-            statements: vec![],
-            terminator: Terminator {
-                kind: TerminatorKind::Call {
-                    func: Operand::Copy(Place::new(LocalIdx::from_usize(1))),
-                    args: vec![],
-                    destination: Place::new(LocalIdx::from_usize(0)),
-                    target: Some(BasicBlockIdx::from_usize(1)),
-                    cleanup: Some(BasicBlockIdx::from_usize(2)),
-                },
-                source_info: SourceInfo::new(glyim_span::Span::DUMMY),
-            },
-            is_cleanup: false,
-        };
-        let bb1 = BasicBlockData {
-            statements: vec![],
-            terminator: Terminator {
-                kind: TerminatorKind::Return,
-                source_info: SourceInfo::new(glyim_span::Span::DUMMY),
-            },
-            is_cleanup: false,
-        };
-        let bb2 = BasicBlockData {
-            statements: vec![],
-            terminator: Terminator {
-                kind: TerminatorKind::Unreachable,
-                source_info: SourceInfo::new(glyim_span::Span::DUMMY),
-            },
-            is_cleanup: true,
-        };
-        let body = Body {
-            owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(4)),
-            basic_blocks: IndexVec::from_vec(vec![bb0, bb1, bb2]),
-            locals,
-            arg_count: 1,
-            return_ty: i32_ty,
-            span: glyim_span::Span::DUMMY,
-            var_debug_info: vec![],
-        };
-        let ctx = ctx_mut.freeze();
-
-        let backend = LlvmBackend::new()
-            .with_target("x86_64-pc-windows-msvc")
-            .with_ty_ctx(ctx);
-        let inkwell_ctx = inkwell::context::Context::create();
-        let result = backend.lower_body_to_module(&inkwell_ctx, &body);
-        assert!(
-            result.is_ok(),
-            "SEH cleanup lowering must succeed (not reject with a toolchain error): {:?}",
-            result.err()
-        );
-        let module = result.unwrap();
-        let ir = module.print_to_string().to_string();
-        assert!(
-            ir.contains("cleanuppad") && ir.contains("cleanupret"),
-            "SEH target must emit cleanuppad + cleanupret funclet IR: {ir}"
-        );
-        assert!(
-            ir.contains("__CxxFrameHandler3"),
-            "SEH target must declare the __CxxFrameHandler3 personality: {ir}"
-        );
-    }
-}

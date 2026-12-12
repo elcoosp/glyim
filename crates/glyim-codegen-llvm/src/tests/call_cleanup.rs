@@ -96,22 +96,3 @@ fn call_with_cleanup_compiles() {
     let ir = module.print_to_string().to_string();
     assert!(ir.contains("call"), "LLVM IR must contain 'call':\n{ir}");
 }
-
-#[test]
-fn call_with_cleanup_has_landingpad() {
-    let mut ctx_mut = TyCtxMut::new(Interner::default());
-    let body = make_cleanup_call_body(&mut ctx_mut);
-    let ctx = ctx_mut.freeze();
-
-    let backend = LlvmBackend::new().with_ty_ctx(ctx);
-    let inkwell_ctx = inkwell::context::Context::create();
-    let result = backend.lower_body_to_module(&inkwell_ctx, &body);
-    assert!(result.is_ok());
-
-    let module = result.unwrap();
-    let ir = module.print_to_string().to_string();
-    assert!(
-        ir.contains("landingpad") || ir.contains("cleanup"),
-        "LLVM IR with cleanup should contain landingpad or cleanup:\n{ir}"
-    );
-}
