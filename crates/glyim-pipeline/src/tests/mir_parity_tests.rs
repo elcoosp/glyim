@@ -15,6 +15,12 @@
 //! from the pre-refactor monolith — a single mismatched byte moves the hash
 //! and fails the test.
 //!
+//! Golden re-baselined 2026-12-12 for GAP-0011/ADR-0005: the MIR text
+//! format no longer renders `cleanup none` suffixes (terminator
+//! cleanup fields deleted), which moved both hashes. Regenerate by
+//! running the tests and copying the reported actual hashes after
+//! verifying the only rendering change is the cleanup suffix.
+//!
 //! Fixtures: `simple_main` (arithmetic `main`, exercises the full
 //! `LexParse` → `DefMap` → `Hir` → `Typeck` → `Lower` → `Mono` → `Emit` chain) and `struct_impl` (a `struct Point` + `impl` block +
 //! method call, exercises `TypeckPhase`'s ADT/impl-header registration and the
@@ -111,7 +117,7 @@ fn mir_parity_simple_main_matches_monolith_golden() {
     assert_parity(
         "simple_main",
         "fn main() -> i32 {\n    let a = 3;\n    a * 2\n}\n",
-        "ed2eeafb2870dd2323f1a0cb296c87b9",
+        "5dfdc2df35a675ff0286b0722dd628f2",
     );
 }
 
@@ -124,6 +130,6 @@ fn mir_parity_struct_impl_matches_monolith_golden() {
     assert_parity(
         "struct_impl",
         "struct Point { x: i32, y: i32 }\nimpl Point {\n    fn new(x: i32, y: i32) -> Point {\n        Point { x, y }\n    }\n}\nfn main() -> i32 {\n    let p = Point::new(1, 2);\n    p.x + p.y\n}\n",
-        "61a9ba56c0fed3f110707ac3de30d017",
+        "a9a75ac6ca3ed3f1091429724460bdc7",
     );
 }

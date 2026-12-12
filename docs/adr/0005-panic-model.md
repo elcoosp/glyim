@@ -1,7 +1,7 @@
 # ADR-0005: Panic model: abort only
 
 - **ADR ID:** ADR-0005
-- **Status:** Accepted
+- **Status:** Accepted (created as Proposed at M0.4; accepted below)
 - **Date:** 2026-11-20 (proposed); **2026-12-12** (accepted)
 - **Decide by:** see the master plan §8 register row ADR-0005
 - **Source:** `docs/roadmaps/glyim-master-plan.md` §8 (decision register with proposed defaults)
