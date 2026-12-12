@@ -40,7 +40,7 @@ mod twophase;
 mod visitor;
 
 use glyim_diag::{DiagSeverity, GlyimDiagnostic, MultiSpan, SubDiagnostic};
-use glyim_mir::{BasicBlockIdx, Body, BorrowKind, LocalIdx, Place, Rvalue, StatementKind};
+use glyim_mir::{BasicBlockIdx, Body, BorrowKind, LocalIdx, Operand, Place, Rvalue, StatementKind};
 use glyim_span::Span;
 use smallvec::SmallVec;
 use tracing::{debug, trace};
@@ -391,6 +391,63 @@ fn check_stmt_conflicts(
 // Public entry point
 // ---------------------------------------------------------------------------
 
+/// The loans active at `before_stmt` in `block`: for every live local, the
+/// loans it directly holds, plus every loan reachable by walking *backwards*
+/// through the block's `dest = Move(src)` / `dest = Copy(src)` assignments
+/// (a reference moved between locals keeps its loan alive under the new
+/// local). Without the backward walk, `let a = &x; let b = a; x = 5; *b`
+/// escaped the checker: the loan was keyed to `a`, which is dead after the
+/// move, while `b` carries the live reference.
+fn active_loan_indices(
+    block: &glyim_mir::BasicBlockData,
+    before_stmt: usize,
+    live_locals: impl Iterator<Item = usize>,
+    loans_by_dest: &[SmallVec<[usize; 2]>],
+) -> SmallVec<[usize; 4]> {
+    let mut out: SmallVec<[usize; 4]> = SmallVec::new();
+    let mut seen: rustc_hash::FxHashSet<usize> = rustc_hash::FxHashSet::default();
+    let mut frontier: SmallVec<[usize; 4]> = live_locals.collect();
+    while let Some(local) = frontier.pop() {
+        if !seen.insert(local) {
+            continue;
+        }
+        for &loan_idx in &loans_by_dest[local] {
+            if !out.contains(&loan_idx) {
+                out.push(loan_idx);
+            }
+        }
+        if let Some(src) = last_move_or_copy_source(block, before_stmt, local) {
+            frontier.push(src);
+        }
+    }
+    out
+}
+
+/// The source local of the most recent write to `local` before
+/// `before_stmt`, when that write was a whole-place `Move`/`Copy`; `None`
+/// for any other write (the chain ends) or when the block never wrote it
+/// (the value flows in from a predecessor or is a parameter).
+fn last_move_or_copy_source(
+    block: &glyim_mir::BasicBlockData,
+    before_stmt: usize,
+    local: usize,
+) -> Option<usize> {
+    for stmt in block.statements[..before_stmt].iter().rev() {
+        if let StatementKind::Assign(place, rvalue) = &stmt.kind
+            && place.local.index() == local
+            && place.projection.is_empty()
+        {
+            return match rvalue {
+                Rvalue::Use(Operand::Move(p) | Operand::Copy(p)) if p.projection.is_empty() => {
+                    Some(p.local.index())
+                }
+                _ => None,
+            };
+        }
+    }
+    None
+}
+
 /// Check borrow conflicts using Polonius-style region inference.
 ///
 /// The analysis:
@@ -439,13 +496,13 @@ pub fn check_borrows(ctx: &dyn BorrowckCtx, body: &Body) -> BorrowckResult {
             let live_locals = &stmt_liveness[stmt_idx];
 
             // A loan is active at this point if the local holding the
-            // reference is live (will be used later).
-            let mut active_loans: SmallVec<[&Loan; 4]> = SmallVec::new();
-            for local_idx in live_locals.ones() {
-                for &loan_idx in &loans_by_dest[local_idx] {
-                    active_loans.push(&loans[loan_idx]);
-                }
-            }
+            // reference is live (will be used later) — or if a live local
+            // received its value from that local through a move/copy chain
+            // (`$4 = Move($3)` hides the loan behind `$4`).
+            let active_indices =
+                active_loan_indices(block_data, stmt_idx, live_locals.ones(), &loans_by_dest);
+            let active_loans: SmallVec<[&Loan; 4]> =
+                active_indices.iter().map(|&i| &loans[i]).collect();
 
             check_stmt_conflicts(
                 &activation_cache,
@@ -461,12 +518,10 @@ pub fn check_borrows(ctx: &dyn BorrowckCtx, body: &Body) -> BorrowckResult {
         // Check terminator reads against active loans at the end of the block
         let num_stmts = block_data.statements.len();
         let live_locals = &stmt_liveness[num_stmts];
-        let mut active_loans: SmallVec<[&Loan; 4]> = SmallVec::new();
-        for local_idx in live_locals.ones() {
-            for &loan_idx in &loans_by_dest[local_idx] {
-                active_loans.push(&loans[loan_idx]);
-            }
-        }
+        let active_indices =
+            active_loan_indices(block_data, num_stmts, live_locals.ones(), &loans_by_dest);
+        let active_loans: SmallVec<[&Loan; 4]> =
+            active_indices.iter().map(|&i| &loans[i]).collect();
         check_terminator_conflicts(
             &activation_cache,
             ctx,

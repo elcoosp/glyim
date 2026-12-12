@@ -85,8 +85,18 @@ fn compute_block_summaries(body: &Body) -> BlockSummary {
                     let mut collector = LivenessUseCollector { uses: bu, defs: bd };
                     walk_rvalue_reads(rvalue, &mut collector);
                 }
-                // 2. THEN record the lvalue def
-                bd.insert(place.local.to_raw() as usize);
+                // 2. THEN record the lvalue def. A *projected* write
+                // (`_4[Deref] = v`, `_1.field = v`) computes its address
+                // from the base local: it READS it, and does not
+                // redefine it (the pointee/field is written, not the
+                // pointer). Treating it as a def killed the base
+                // local's liveness and hid live borrows (B0001 class:
+                // `let a = &mut x; ...; *a = 3` made `a` look dead).
+                if place.projection.is_empty() {
+                    bd.insert(place.local.to_raw() as usize);
+                } else {
+                    bu.insert(place.local.to_raw() as usize);
+                }
             }
         }
 
@@ -216,8 +226,13 @@ pub(crate) fn compute_stmt_liveness(
         let stmt = &block_data.statements[i];
         match &stmt.kind {
             StatementKind::Assign(place, rvalue) => {
-                // Kill: the destination is defined here.
-                current.remove(place.local.to_raw() as usize);
+                // Kill: the destination is defined here. A projected
+                // write only reads its base local (see block summary).
+                if place.projection.is_empty() {
+                    current.remove(place.local.to_raw() as usize);
+                } else {
+                    current.insert(place.local.to_raw() as usize);
+                }
                 // Gen: all locals read by the rvalue.
                 {
                     // Note: `gen` is a reserved keyword in edition 2024

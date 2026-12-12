@@ -157,7 +157,21 @@ impl CompilerPhase for MonoPhase<'_> {
                     for d in unused_generic_diags {
                         let primary = d.span.primary;
                         let msg = d.message.clone();
-                        post_diags.push(glyim_diag::GlyimDiagnostic::type_error(primary, msg));
+                        // T0002 ("generic late-stage type error") is the
+                        // registered code for post-monomorphization check
+                        // failures without a dedicated code; the deny
+                        // promotion of the unused-generic-params lint is
+                        // exactly that. (`type_error` would mint T0001,
+                        // the general type-mismatch code.)
+                        post_diags.push(glyim_diag::GlyimDiagnostic::new(
+                            glyim_diag::ErrorCode::from_registered(
+                                glyim_diag::ErrorCategory::Type,
+                                2,
+                            ),
+                            glyim_diag::DiagSeverity::Error,
+                            msg,
+                            glyim_diag::MultiSpan::from_span(primary),
+                        ));
                     }
                 }
             }

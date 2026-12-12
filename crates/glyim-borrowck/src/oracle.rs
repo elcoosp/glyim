@@ -223,7 +223,13 @@ impl<'a> ReferenceBorrowck<'a> {
                 // Kill first (the write happens after the rvalue reads).
                 match &block.statements[p].kind {
                     StatementKind::Assign(place, _) => {
-                        cur[place.local.to_raw() as usize] = false;
+                        // A projected write reads its base local; only a
+                        // whole-local write kills it.
+                        if place.projection.is_empty() {
+                            cur[place.local.to_raw() as usize] = false;
+                        } else {
+                            cur[place.local.to_raw() as usize] = true;
+                        }
                     }
                     StatementKind::StorageDead(local) => {
                         cur[local.to_raw() as usize] = false;
@@ -258,7 +264,14 @@ impl<'a> ReferenceBorrowck<'a> {
                             uses[b][l] = true;
                         }
                     }
-                    defs[b][place.local.to_raw() as usize] = true;
+                    if place.projection.is_empty() {
+                        defs[b][place.local.to_raw() as usize] = true;
+                    } else {
+                        // Projected write: the base local is read.
+                        if !defs[b][place.local.to_raw() as usize] {
+                            uses[b][place.local.to_raw() as usize] = true;
+                        }
+                    }
                 }
             }
             for read in terminator_reads(&block.terminator.kind) {
@@ -274,7 +287,45 @@ impl<'a> ReferenceBorrowck<'a> {
         (uses, defs)
     }
 
-    /// Loans whose destination local is live at `(block, point)`.
+    /// Loans held by a local at `point` in `block`: the loans it directly
+    /// holds plus those reachable by walking backwards through whole-place
+    /// `dest = Move(src)` / `dest = Copy(src)` assignments (the reference
+    /// moved between locals keeps its loan). Naive per-query re-derivation,
+    /// mirroring production's `active_loan_indices`.
+    fn held_by(&self, loans: &[LoanFact], block: usize, point: usize, local: usize) -> Vec<usize> {
+        let block_data = &self.body.basic_blocks[BasicBlockIdx::from_usize(block)];
+        let mut held = Vec::new();
+        let mut seen = vec![false; self.body.locals.len().max(1)];
+        let mut frontier = vec![local];
+        while let Some(cur) = frontier.pop() {
+            if cur >= seen.len() || seen[cur] {
+                continue;
+            }
+            seen[cur] = true;
+            for (idx, loan) in loans.iter().enumerate() {
+                if loan.dest == cur && !held.contains(&idx) {
+                    held.push(idx);
+                }
+            }
+            // Most recent write to `cur` before `point`.
+            for stmt in block_data.statements[..point].iter().rev() {
+                if let StatementKind::Assign(place, rvalue) = &stmt.kind
+                    && place.local.to_raw() as usize == cur
+                    && place.projection.is_empty()
+                {
+                    if let Rvalue::Use(Operand::Move(p) | Operand::Copy(p)) = rvalue
+                        && p.projection.is_empty()
+                    {
+                        frontier.push(p.local.to_raw() as usize);
+                    }
+                    break;
+                }
+            }
+        }
+        held
+    }
+
+    /// Loans active at `(block, point)`: held by any local live there.
     fn active_at<'f>(
         &self,
         loans: &'f [LoanFact],
@@ -283,9 +334,17 @@ impl<'a> ReferenceBorrowck<'a> {
         point: usize,
     ) -> Vec<&'f LoanFact> {
         let mut active = Vec::new();
-        for loan in loans {
-            if loan.dest < live[block][point].len() && live[block][point][loan.dest] {
-                active.push(loan);
+        for (local, &is_live) in live[block][point].iter().enumerate() {
+            if !is_live {
+                continue;
+            }
+            for idx in self.held_by(loans, block, point, local) {
+                if !active
+                    .iter()
+                    .any(|l: &&LoanFact| std::ptr::eq(*l, &loans[idx]))
+                {
+                    active.push(&loans[idx]);
+                }
             }
         }
         active
