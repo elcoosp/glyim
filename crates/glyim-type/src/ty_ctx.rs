@@ -839,11 +839,14 @@ impl TyCtx {
     /// any reachable field does, which is the correct answer for `Box<Self>`
     /// (the `Box` itself carries a `Drop` impl).
     ///
-    /// Types the model cannot inspect (`dyn Trait`, generic parameters,
-    /// projections, error/opaque types) return `false`: dropping them is
-    /// impossible to do correctly without their concrete layout, and the
-    /// alternative (spurious drop glue) is the worse failure mode. This matches
-    /// the prior `glyim-lower` behaviour and is the safer default.
+    /// Types the model cannot inspect (`dyn Trait`, projections,
+    /// error/opaque types) return `false`: dropping them is impossible
+    /// to do correctly without their concrete layout, and the
+    /// alternative (spurious drop glue) is the worse failure mode.
+    /// Generic parameters are the exception (GAP-0005): they return
+    /// `true`, because drop-glue placement is decided on the generic
+    /// MIR at lowering time and a `false` there silently skipped the
+    /// destructor for every `T` local after monomorphization.
     #[must_use]
     pub fn needs_drop(&self, ty: Ty) -> bool {
         let mut visited = FxHashSet::default();
@@ -868,6 +871,14 @@ impl TyCtx {
             // drop-carrying-ness off the `Drop` lang item for owning types.
             TyKind::String => true,
             TyKind::FnPtr(_) | TyKind::FnDef(_, _) => false,
+            // GAP-0005: a generic parameter may be instantiated with a
+            // Drop type, and drop-glue placement is decided at lowering
+            // time (pre-monomorphization), so `false` here silently
+            // skipped destructors for every `T` local. Return `true`
+            // conservatively; monomorphization substitutes the concrete
+            // type and codegen/drop-glue selection re-evaluates the
+            // concrete type (no Drop impl → no-op glue for `T = i32`).
+            TyKind::Param(_) => true,
             TyKind::Slice(inner) | TyKind::Array(inner, _) => self.needs_drop_rec(*inner, visited),
             TyKind::Tuple(substs) => self
                 .substitution_args(*substs)

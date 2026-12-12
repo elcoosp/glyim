@@ -138,7 +138,12 @@ struct CallFrame {
     /// later reused by an unrelated call.
     generation: u64,
     locals: Vec<Option<InterpValue>>,
-    return_place: Place,
+    /// Where the callee's return value lands in this frame. `None` for
+    /// destructor frames (`Drop` terminator): drop glue returns `()`
+    /// and there is no destination — writing it anywhere would corrupt
+    /// the caller (the previous `Place::new(0)` clobbered the caller's
+    /// already-computed return value with the glue's `()`, GAP-0005).
+    return_place: Option<Place>,
     target_bb: BasicBlockIdx,
     /// The caller's unwind destination for the `Call` that invoked this
     /// callee — where the caller should resume when this frame unwinds
@@ -2306,7 +2311,9 @@ impl<'tcx> Interpreter<'tcx> {
                         bb_idx = frame.target_bb;
                         self.locals = frame.locals;
                         self.local_decls = caller_body.locals.iter().cloned().collect();
-                        self.write_place(&frame.return_place, ret_val)?;
+                        if let Some(return_place) = &frame.return_place {
+                            self.write_place(return_place, ret_val)?;
+                        }
                         self.recursion_depth -= 1;
                         self.frame_depth -= 1;
                         // Invalidate this depth's generation so a stale
@@ -2467,7 +2474,7 @@ impl<'tcx> Interpreter<'tcx> {
                         // raises a clear InterpError instead of silently
                         // jumping to an arbitrary block.
                         locals: std::mem::take(&mut self.locals),
-                        return_place: destination,
+                        return_place: Some(destination),
                         // T108-PATCHED [INT-5]: same sentinel for the
                         // unwind-target field so `frame.target_bb` and
                         // `frame.bb` agree.
@@ -2589,9 +2596,12 @@ impl<'tcx> Interpreter<'tcx> {
                         body,
                         generation: self.next_frame_gen,
                         locals: std::mem::take(&mut self.locals),
-                        // The destructor returns *to* `target`; there is no
-                        // value to place (drop returns `()`).
-                        return_place: Place::new(LocalIdx::from_usize(0)),
+                        // The destructor returns *to* `target`; its `()`
+                        // result is discarded — there is no destination
+                        // place. (Previously this was the caller's local
+                        // 0, which clobbered an already-computed return
+                        // value with the glue's `()` — GAP-0005.)
+                        return_place: None,
                         target_bb: target,
                         unwind_target: None,
                     };

@@ -35,13 +35,3 @@ caps      = "L2"
 opened_in = "v0.3.0"
 status    = "witnessed"
 witness   = "crates/glyim-test/tests/run-pass/behavior/partial_move_drop_guard_known_gap.g"
-
-[[gap]]
-id        = "GAP-0005"
-class     = "c"
-title     = "`TyCtx::needs_drop` is conservative for `dyn Trait`/generic/projection types (drop glue may be skipped)"
-affects   = ["COMPILER-LAYOUT-SIZE-ALIGN"]
-caps      = "L2"
-opened_in = "v0.3.0"
-status    = "witnessed"
-witness   = "crates/glyim-test/tests/run-pass/behavior/needs_drop_conservative_generic_known_gap.g"

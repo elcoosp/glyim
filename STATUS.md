@@ -40,9 +40,9 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `COMPILER-FRONT-PARSE` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-INCR-FINGERPRINT` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-INTERP-CONST-EVAL` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-INTERP-TEST-EXEC` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-INTERP-TEST-EXEC` | core | L5 | L0 | GAP-0010 | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-LAYOUT-ABI-PASSING` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-LAYOUT-SIZE-ALIGN` | core | L5 | L0 | GAP-0005 | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-LAYOUT-SIZE-ALIGN` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-MONO-CGU` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-MONO-MONOMORPHIZE` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-MONO-POLYMORPHIZE` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |

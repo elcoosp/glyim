@@ -222,13 +222,17 @@ fn unknown_unregistered_adt_does_not_need_drop() {
 }
 
 #[test]
-fn dyn_and_generic_param_do_not_need_drop() {
-    // Types the model cannot inspect must not spuriously need drop.
+fn generic_param_needs_drop_conservatively() {
+    // GAP-0005: a generic parameter returns `true`. Drop-glue placement
+    // is decided on the generic MIR at lowering time; `false` here
+    // silently skipped destructors for every `T` local instantiated
+    // with a Drop type. (`dyn Trait`/projections still return `false`:
+    // their drop glue cannot be emitted without a concrete layout.)
     let (ctx, ty) = with_fresh_ty_ctx(|c| {
         c.mk_ty(TyKind::Param(crate::ty::ParamTy {
             index: 0,
             name: c.resolver().intern("T"),
         }))
     });
-    assert!(!ctx.needs_drop(ty));
+    assert!(ctx.needs_drop(ty));
 }
