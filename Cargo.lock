@@ -879,7 +879,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-bench"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "clap",
  "libc",
@@ -893,7 +893,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-borrowck"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "fixedbitset",
  "glyim-core",
@@ -910,7 +910,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-bytecode-vm"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "glyim-core",
  "glyim-mir",
@@ -922,7 +922,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-cli"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "clap",
  "glyim-codegen",
@@ -946,7 +946,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-codegen"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "glyim-bytecode-vm",
  "glyim-core",
@@ -962,7 +962,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-codegen-llvm"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-codegen",
  "glyim-core",
@@ -982,7 +982,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-const-eval"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-core",
  "glyim-diag",
@@ -996,7 +996,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-core"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "lasso",
  "proptest",
@@ -1007,7 +1007,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-db"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-bench",
  "glyim-core",
@@ -1025,7 +1025,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-def-map"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-core",
  "glyim-diag",
@@ -1040,7 +1040,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-diag"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-span",
  "miette",
@@ -1050,7 +1050,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-frontend"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-diag",
  "glyim-span",
@@ -1062,7 +1062,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-gsx"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-frontend",
  "glyim-span",
@@ -1071,7 +1071,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-hir"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-core",
  "glyim-diag",
@@ -1086,7 +1086,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-lang-alloc"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "glyim-codegen",
  "glyim-frontend",
@@ -1096,7 +1096,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-lang-core"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-frontend",
  "glyim-span",
@@ -1105,7 +1105,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-lang-std"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-frontend",
  "glyim-span",
@@ -1115,7 +1115,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-layout"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-core",
  "glyim-test",
@@ -1127,7 +1127,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-ledger"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "ledger-schema",
  "miette",
@@ -1141,7 +1141,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-lower"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "fixedbitset",
  "glyim-borrowck",
@@ -1169,7 +1169,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-lsp"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "async-lsp",
  "dashmap",
@@ -1200,7 +1200,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-meta"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-core",
  "glyim-diag",
@@ -1219,7 +1219,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-metrics"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "miette",
  "serde",
@@ -1229,7 +1229,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-mir"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-core",
  "glyim-span",
@@ -1241,7 +1241,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-mir-interp"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "glyim-core",
  "glyim-layout",
@@ -1255,7 +1255,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-opt"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-core",
  "glyim-mir",
@@ -1269,7 +1269,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-pilot"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -1307,7 +1307,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-pipeline"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-borrowck",
  "glyim-bytecode-vm",
@@ -1343,7 +1343,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-proc-macro"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "glyim-syntax",
  "libloading",
@@ -1352,7 +1352,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-reduce"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-db",
  "glyim-frontend",
@@ -1365,7 +1365,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-runtime"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-core",
  "libc",
@@ -1377,7 +1377,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-smith"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-db",
  "glyim-mir-interp",
@@ -1387,7 +1387,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-solve"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-core",
  "glyim-diag",
@@ -1401,7 +1401,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-span"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-core",
  "miette",
@@ -1410,7 +1410,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-syntax"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "num_enum",
  "rowan",
@@ -1418,7 +1418,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-test"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-borrowck",
  "glyim-cli",
@@ -1468,7 +1468,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-type"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "bitflags 2.13.2",
  "boxcar",
@@ -1484,7 +1484,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-typeck"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-const-eval",
  "glyim-core",
@@ -1504,7 +1504,7 @@ dependencies = [
 
 [[package]]
 name = "glyim-vfs"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "glyim-span",
  "glyim-test",
@@ -1515,7 +1515,7 @@ dependencies = [
 
 [[package]]
 name = "glyip"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "clap",
  "flate2",
@@ -1980,7 +1980,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "ledger-schema"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "glyim-frontend",
  "glyim-span",
