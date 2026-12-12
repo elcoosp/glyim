@@ -559,9 +559,24 @@ fn remove_gap_block(text: &str, id: &str) -> Option<(String, String)> {
             index += 1;
             continue;
         }
-        // The block runs to the next `[[gap]]` header (or EOF).
+        // The block runs to the next `[[gap]]` header, EOF, or — once
+        // at least one key line has been seen — the first blank or
+        // comment line. Registry blocks are contiguous key lines
+        // separated by blank lines, and curated prose sections can
+        // follow the final block (e.g. the M1.7 Round-2 notes in
+        // `193-findings-audit.toml`): scanning blindly to the next
+        // header/EOF deleted that trailing prose when the last gap
+        // retired (the GAP-0008 retirement regression).
         let mut end = index + 1;
+        let mut seen_key = false;
         while end < lines.len() && lines[end].trim() != "[[gap]]" {
+            let trimmed = lines[end].trim_start();
+            if seen_key && (trimmed.is_empty() || trimmed.starts_with('#')) {
+                break;
+            }
+            if block_key(lines[end]).is_some() {
+                seen_key = true;
+            }
             end += 1;
         }
         let block = &lines[index..end];
@@ -578,12 +593,15 @@ fn remove_gap_block(text: &str, id: &str) -> Option<(String, String)> {
             removed_title = Some(title);
             index = end;
             // A blank line between the removed block and the next header
-            // is the removed block's separator, not the next block's.
+            // (or trailing prose section) is the removed block's
+            // separator, not the next section's — drop exactly one, so
+            // the surviving separator (before the removed block) keeps
+            // the sections single-spaced.
             if index < lines.len()
                 && lines[index].trim().is_empty()
-                && lines
-                    .get(index + 1)
-                    .is_some_and(|next| next.trim() == "[[gap]]")
+                && lines.get(index + 1).is_some_and(|next| {
+                    next.trim() == "[[gap]]" || next.trim_start().starts_with('#')
+                })
             {
                 index += 1;
             }
@@ -2540,6 +2558,35 @@ mod tests {
             CURATED_RETIRED
         );
         assert_eq!(retirer.removed.borrow().len(), 1);
+    }
+
+    #[test]
+    fn retirer_preserves_prose_trailing_the_last_block() {
+        // Regression (GAP-0008 retirement): the audit registry carries
+        // curated comment prose AFTER its final `[[gap]]` block. The
+        // block scan must stop at the blank separator, not run to EOF,
+        // or retiring the last gap silently deletes that prose.
+        let trailing = "\n# Trailing curated prose must survive retirement.\n";
+        let retirer = InMemoryGapRetirer::default();
+        retirer
+            .doc
+            .borrow_mut()
+            .insert(
+                PathBuf::from("gaps.toml"),
+                format!("{CURATED_SEED}{trailing}"),
+            );
+        let removed = retirer
+            .retire(Path::new("gaps.toml"), "GAP-0002")
+            .expect("the in-memory retire lands");
+        assert!(removed.is_some());
+        assert_eq!(
+            *retirer
+                .doc
+                .borrow()
+                .get(Path::new("gaps.toml"))
+                .expect("doc"),
+            format!("{CURATED_RETIRED}{trailing}")
+        );
     }
 
     #[test]

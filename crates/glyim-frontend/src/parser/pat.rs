@@ -5,8 +5,21 @@ use rowan::Language;
 impl Parser<'_> {
     pub(crate) fn parse_pat(&mut self) {
         let cp = self.checkpoint();
+        // GAP-0008 (FE-11): an or-pattern may carry a leading `|` —
+        // `match x { | 1 | 2 => .. }` and even `| 1 => ..`. Consume it
+        // here and retroactively wrap the whole alternation in `PatOr`
+        // (the checkpoint predates the bump, so the pipe lands inside
+        // the node and the CST stays lossless). Previously the leading
+        // pipe reached `parse_pat_single` unconsumed and produced a
+        // spurious "expected pattern, found Or" cascade (P0001).
+        let leading_or = if self.current_kind() == SyntaxKind::Or {
+            self.bump(); // leading |
+            true
+        } else {
+            false
+        };
         self.parse_pat_single();
-        if self.current_kind() == SyntaxKind::Or {
+        if leading_or || self.current_kind() == SyntaxKind::Or {
             self.start_node_at(cp, SyntaxKind::PatOr);
             while self.current_kind() == SyntaxKind::Or {
                 self.bump(); // |

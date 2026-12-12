@@ -64,6 +64,34 @@ fn parse_or_pattern_three_alternatives() {
 }
 
 #[test]
+fn parse_or_pattern_leading_pipe() {
+    // GAP-0008 (FE-11): a leading `|` on a match arm must parse as an
+    // or-pattern, with or without further alternatives — never an
+    // "expected pattern, found Or" (P0001) cascade.
+    for src in [
+        "fn main() { match 0 { | 1 => {} _ => {} } }",
+        "fn main() { match 0 { | 1 | 2 => {} _ => {} } }",
+        "fn main() { match 0 { | 1 | 2 if guard() => {} _ => {} } }",
+    ] {
+        let root = parse(src);
+        let pat_ors: Vec<_> = root
+            .descendants()
+            .filter(|n| n.kind() == SyntaxKind::PatOr)
+            .collect();
+        assert_eq!(pat_ors.len(), 1, "one PatOr expected for {src:?}");
+        assert!(
+            pat_ors[0].text().contains_char('|'),
+            "PatOr must own the leading pipe for {src:?}"
+        );
+        assert_eq!(
+            root.text().to_string(),
+            src,
+            "CST round-trip must be lossless for {src:?}"
+        );
+    }
+}
+
+#[test]
 fn parse_range_pattern_exclusive() {
     let root = parse("fn main() { match 0 { 0..5 => {} } }");
     // The parser currently produces two PatLit nodes (0 and 5) with no separate range node.
