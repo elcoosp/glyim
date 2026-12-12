@@ -1772,8 +1772,38 @@ impl MirBuilder<'_> {
                 if let Some(val_expr) = value {
                     let rv = self.lower_expr_to_rvalue(val_expr);
                     if let Some(info) = self.loop_stack.last() {
-                        let place = glyim_mir::Place::new(info.break_place);
-                        self.push_stmt(glyim_mir::StatementKind::Assign(place, rv), expr.span);
+                        // GAP-0007 class defence: a `break <value>` whose
+                        // value type is a real (non-unit, non-never) type
+                        // must never be written into a unit/never loop
+                        // result place — that is the `while`/`for` shape
+                        // (`while true { break 42; }`), whose result place
+                        // is `()`. LLVM codegen allocates zero-sized
+                        // locals a null slot, so the write segfaulted
+                        // natively while the interpreter (which ignores
+                        // place types) silently discarded the value.
+                        // Diagnose loudly instead (class a), mirroring
+                        // Rust's break-value-in-while error.
+                        let place_ty = self.locals[info.break_place].ty;
+                        let value_ty = val_expr.ty;
+                        let writes_into_zst_place =
+                            (place_ty == Ty::UNIT || place_ty == Ty::NEVER)
+                                && value_ty != Ty::UNIT
+                                && value_ty != Ty::NEVER;
+                        if writes_into_zst_place {
+                            self.diagnostics.push(GlyimDiagnostic::type_error(
+                                expr.span,
+                                "break with a value in a `while`/`for` loop: only `loop` \
+                                 expressions produce a value (the loop result place is \
+                                 `()`); restructure with `return` or hoist the value"
+                                    .to_string(),
+                            ));
+                        } else {
+                            let place = glyim_mir::Place::new(info.break_place);
+                            self.push_stmt(
+                                glyim_mir::StatementKind::Assign(place, rv),
+                                expr.span,
+                            );
+                        }
                     }
                 }
                 let target_bb = self.loop_stack.last().map(|info| info.break_bb);

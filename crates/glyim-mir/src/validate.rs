@@ -60,6 +60,11 @@
 //! 7. **phase-specific post-conditions** — `ConstantIndex`/`Subslice`
 //!    projections must be terminal (always-on); no `Subslice` survives
 //!    `slice_desugar` (post-condition arm, MIR-31).
+//! 8. **zero-sized assignment compatibility** — an `Assign` must not
+//!    write a real-typed constant/copy into a `()`/`!` place (or copy
+//!    a `()`/`!` place into a real-typed one): LLVM allocates
+//!    zero-sized locals a null slot, so the crossing store segfaulted
+//!    natively while the interpreter ran it (GAP-0007).
 
 use crate::{Body, LocalIdx, Operand, Place, Rvalue, StatementKind, TerminatorKind};
 use glyim_span::Span;
@@ -150,6 +155,20 @@ pub enum ViolationKind {
     /// post-condition; MIR-31). Scanned across *every* rvalue operand,
     /// including `Aggregate`/`Cast`/`Repeat`.
     SubsliceAfterDesugar,
+    /// An `Assign` writes a real-typed value into a zero-sized
+    /// (`()`/`!`) place, or copies a zero-sized place into a real-typed
+    /// place (family 8; the GAP-0007 class). LLVM codegen allocates
+    /// zero-sized locals a null slot, so the first shape was a native
+    /// segfault (`store i32 0, ptr null`); the interpreter, which
+    /// ignores place types, ran the same MIR correctly.
+    AssignZeroSizedMismatch {
+        /// The assignment's LHS place.
+        place: Place,
+        /// The LHS place's declared type (zero-sized side).
+        lhs_ty: glyim_type::Ty,
+        /// The RHS value's type (the other side).
+        rhs_ty: glyim_type::Ty,
+    },
 }
 
 /// A single well-formedness violation found by [`validate_body`] or
@@ -215,6 +234,16 @@ impl std::fmt::Display for Violation {
                     "MIR validation: Subslice projection survived slice_desugar (compiler bug)"
                 )
             }
+            ViolationKind::AssignZeroSizedMismatch {
+                place,
+                lhs_ty,
+                rhs_ty,
+            } => {
+                write!(
+                    f,
+                    "MIR validation: assignment across the zero-sized boundary: place {place:?} (ty {lhs_ty:?}) receives a value of type {rhs_ty:?} (compiler bug)"
+                )
+            }
         }
     }
 }
@@ -251,6 +280,7 @@ pub fn validate_body(ctx: &TyCtx, body: &Body) -> Result<(), Vec<Violation>> {
     collect_storage_pairing(body, &mut violations);
     collect_drop_glue(ctx, body, &mut violations);
     collect_slice_terminality(body, &mut violations);
+    collect_assign_zst_compat(ctx, body, &mut violations);
     if violations.is_empty() {
         Ok(())
     } else {
@@ -512,6 +542,84 @@ fn collect_drop_glue(ctx: &TyCtx, body: &Body, out: &mut Vec<Violation>) {
                     },
                     site: ViolationSite::Terminator(bb),
                     span: data.terminator.source_info.span,
+                });
+            }
+        }
+    }
+}
+
+/// Family 8: an `Assign` crossing the zero-sized boundary — a
+/// `()`/`!`-typed place receiving a real-typed constant/copy, or a
+/// real-typed place receiving from a `()`/`!` copy (the GAP-0007
+/// class). Only `Use` rvalues are judged (their value type is exact);
+/// computed rvalues (`BinaryOp`, aggregates, casts) go through their
+/// own typed lowering and are out of scope here. Places whose local is
+/// undeclared are skipped (family 2 reported them), as are unresolved
+/// types on either side (error-recovery fills are diagnosed upstream).
+/// Unreachable blocks are skipped: lowering legitimately leaves dead
+/// exit blocks whose placeholder moves cross the boundary (the async
+/// poll machine's dead `bb2` copies a never temp into the poll result
+/// temp) — dead code is DCE's problem, not validation's, and it can
+/// never reach a backend store.
+fn collect_assign_zst_compat(ctx: &TyCtx, body: &Body, out: &mut Vec<Violation>) {
+    use glyim_type::Ty;
+    fn is_zst(ty: Ty) -> bool {
+        ty == Ty::UNIT || ty == Ty::NEVER
+    }
+    let n_locals = body.locals.len();
+    let n_blocks = body.basic_blocks.len();
+    // Reachable set from the entry block over terminator edges.
+    let mut reachable = vec![false; n_blocks];
+    if n_blocks > 0 {
+        let mut worklist = vec![crate::BasicBlockIdx::from_usize(0)];
+        reachable[0] = true;
+        while let Some(bb) = worklist.pop() {
+            for target in terminator_targets(&body.basic_blocks[bb].terminator.kind) {
+                let t = target.to_raw() as usize;
+                if t < n_blocks && !reachable[t] {
+                    reachable[t] = true;
+                    worklist.push(target);
+                }
+            }
+        }
+    }
+    for (bb, data) in body.basic_blocks.iter_enumerated() {
+        if !reachable[bb.to_raw() as usize] {
+            continue;
+        }
+        for (idx, stmt) in data.statements.iter().enumerate() {
+            let StatementKind::Assign(place, rvalue) = &stmt.kind else {
+                continue;
+            };
+            if place.local.index() >= n_locals {
+                continue;
+            }
+            let rhs_ty = match rvalue {
+                crate::Rvalue::Use(crate::Operand::Constant(c)) => c.ty,
+                crate::Rvalue::Use(crate::Operand::Copy(p) | crate::Operand::Move(p)) => {
+                    if p.local.index() >= n_locals {
+                        continue;
+                    }
+                    p.ty(ctx, &body.locals)
+                }
+                _ => continue,
+            };
+            let lhs_ty = place.ty(ctx, &body.locals);
+            if ctx.is_unresolved(lhs_ty) || ctx.is_unresolved(rhs_ty) {
+                continue;
+            }
+            if is_zst(lhs_ty) != is_zst(rhs_ty) {
+                out.push(Violation {
+                    kind: ViolationKind::AssignZeroSizedMismatch {
+                        place: place.clone(),
+                        lhs_ty,
+                        rhs_ty,
+                    },
+                    site: ViolationSite::Statement {
+                        block: bb,
+                        index: idx,
+                    },
+                    span: stmt.source_info.span,
                 });
             }
         }
@@ -1090,6 +1198,80 @@ mod tests {
             errs.iter()
                 .any(|v| matches!(v.kind, ViolationKind::CleanupEdgeOnCleanupBlock))
         );
+    }
+
+    /// Family 8 (GAP-0007): storing a real-typed constant into a
+    /// never-typed local — the exact MIR shape `loop { break 0 }` used
+    /// to lower to — must be flagged, because LLVM codegen allocates
+    /// the never local a null slot and the store segfaults natively.
+    #[test]
+    fn flags_assign_into_never_local() {
+        let (ctx, i32_ty) = with_fresh_ty_ctx(|c| {
+            c.mk_ty(glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32))
+        });
+        let mut body = empty_body(i32_ty, i32_ty);
+        body.locals.push(LocalDecl {
+            ty: glyim_type::Ty::NEVER,
+            mutability: Mutability::Mut,
+            source_info: SourceInfo::new(Span::DUMMY),
+        });
+        body.basic_blocks[crate::BasicBlockIdx::from_usize(0)]
+            .statements
+            .push(Statement {
+                kind: StatementKind::Assign(
+                    Place::new(crate::LocalIdx::from_usize(1)),
+                    Rvalue::Use(Operand::Constant(MirConst {
+                        kind: MirConstKind::Int(0),
+                        ty: i32_ty,
+                        span: Span::DUMMY,
+                    })),
+                ),
+                source_info: SourceInfo::new(Span::DUMMY),
+            });
+        // And the mirror shape: copying the never local into the i32
+        // return place (the second half of the same mis-lowering).
+        body.basic_blocks[crate::BasicBlockIdx::from_usize(0)]
+            .statements
+            .push(Statement {
+                kind: StatementKind::Assign(
+                    Place::new(crate::LocalIdx::from_usize(0)),
+                    Rvalue::Use(Operand::Copy(Place::new(crate::LocalIdx::from_usize(1)))),
+                ),
+                source_info: SourceInfo::new(Span::DUMMY),
+            });
+        let errs = validate_body(&ctx, &body)
+            .expect_err("zero-sized boundary crossings must be flagged");
+        assert_eq!(
+            errs.iter()
+                .filter(|v| matches!(v.kind, ViolationKind::AssignZeroSizedMismatch { .. }))
+                .count(),
+            2,
+            "both crossing directions flagged: {errs:?}"
+        );
+    }
+
+    /// Family 8 negative control: unit-into-unit and i32-into-i32
+    /// assignments pass.
+    #[test]
+    fn allows_assigns_within_same_zst_class() {
+        let (ctx, i32_ty) = with_fresh_ty_ctx(|c| {
+            c.mk_ty(glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32))
+        });
+        let mut body = empty_body(i32_ty, i32_ty);
+        body.basic_blocks[crate::BasicBlockIdx::from_usize(0)]
+            .statements
+            .push(Statement {
+                kind: StatementKind::Assign(
+                    Place::new(crate::LocalIdx::from_usize(0)),
+                    Rvalue::Use(Operand::Constant(MirConst {
+                        kind: MirConstKind::Int(7),
+                        ty: i32_ty,
+                        span: Span::DUMMY,
+                    })),
+                ),
+                source_info: SourceInfo::new(Span::DUMMY),
+            });
+        assert!(validate_body(&ctx, &body).is_ok());
     }
 
     /// Sanity: a trivial return body passes the unified validator.

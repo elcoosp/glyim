@@ -320,11 +320,19 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 false
             });
         if is_zero_sized {
-            let ptr = self
-                .context
-                .ptr_type(inkwell::AddressSpace::default())
-                .const_null();
-            self.locals[local] = Some(ptr);
+            // GAP-0007 defence in depth: hand zero-sized locals a real
+            // (dummy i8) slot instead of `ptr null`. Zero-sized stores
+            // and loads through it are no-ops, but a null base turned
+            // any type-confused write (`store i32 0, ptr null` from a
+            // mis-typed loop result place) into a native segfault
+            // rather than a diagnosable miscompile. The MIR validator's
+            // family-8 arm rejects the confused writes upstream; this
+            // keeps the IR itself free of null-place dereferences.
+            let alloca = self
+                .builder
+                .build_alloca(self.context.i8_type(), &name)
+                .expect("alloca failed");
+            self.locals[local] = Some(alloca);
         } else {
             let alloca = self
                 .builder
