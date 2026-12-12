@@ -10,6 +10,26 @@
 # `next()` protocol to re-drive), and destructuring loop patterns need the
 # machine to rename every pattern binding.
 #
+# Spike (2026-12-12, time-boxed read of `desugar_loop_async_fn` in
+# glyim-hir/src/lower/lower_async.rs): the machine creates the awaited
+# future in the Start arm from pre-loop locals only (`build_loop_step`
+# copies the await's inner expr with param renames), and replays the
+# whole loop body in the S0-Ready arm. A non-range loop variable
+# therefore has no sound binding site: it cannot be a pre-loop `let`
+# (no `Item` value exists before the first `next()`), rewriting its
+# uses to `__next.unwrap()` consumes the carried `Option<Item>` on
+# first use and needs `Clone`/`Copy` the item type may not have, and
+# index-based normalization (`iter[i]`/`len()`) is unsound for
+# iterables whose `IntoIterator` items differ from index elements
+# (e.g. String). The fix is a machine extension — carry
+# `Option<Item>` in the S0 state, add an "advance" step (bind the
+# pattern var from the carried option) executed in BOTH the Start arm
+# (before future creation) and the Ready arm (before the loop step,
+# replacing today's continue-only `for_step_increment`) — estimated
+# >800 lines against a working machine, so it is sequenced as its own
+# work item rather than normalization sugar. Until then T0060 stays
+# the loud, correct diagnostic (class a: never a silent miscompile).
+#
 # Witnessed since its opening: the fixture at `witness` reproduces the gap
 # and carries the `//@ known-gap: GAP-0006` header, and the harness applies
 # the strict-xfail inversion (if the compiler starts accepting the witness,
