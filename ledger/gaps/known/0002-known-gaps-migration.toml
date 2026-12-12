@@ -25,13 +25,3 @@ caps      = "L2"
 opened_in = "v0.3.0"
 status    = "witnessed"
 witness   = "crates/glyim-test/tests/run-fail/behavior/panic_no_unwind_exit_101_known_gap.g"
-
-[[gap]]
-id        = "GAP-0004"
-class     = "c"
-title     = "Partial move out of a Drop-implementing type suppresses the parent destructor entirely (over-retains, never double-frees)"
-affects   = ["COMPILER-BCK-DROP-FLAGS"]
-caps      = "L2"
-opened_in = "v0.3.0"
-status    = "witnessed"
-witness   = "crates/glyim-test/tests/run-pass/behavior/partial_move_drop_guard_known_gap.g"

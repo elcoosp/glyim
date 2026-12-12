@@ -1525,7 +1525,35 @@ impl MirBuilder<'_> {
                 let operand = if field_is_copy {
                     glyim_mir::Operand::Copy(place)
                 } else {
-                    self.register_partial_move(parent_local, expr.span);
+                    // GAP-0004: a partial move out of a Drop-implementing
+                    // parent must NOT clear the parent's drop flag — the
+                    // parent destructor still runs at scope exit (the
+                    // moved-from field's storage stays readable in
+                    // Glyim's value model, and suppressing the user
+                    // destructor was the witnessed leak). Generic
+                    // parents keep the flag too: the concrete type (and
+                    // its Drop impl, if any) is only known after
+                    // monomorphization, which re-evaluates drop glue.
+                    // Parents without a user Drop keep the historic
+                    // clear (their scope-exit drop is field glue only,
+                    // and running it would double-drop the moved field).
+                    let parent_ty = self.locals[parent_local].ty;
+                    let parent_runs_destructor = match self.ctx.ty_ctx().ty_kind(parent_ty) {
+                        glyim_type::TyKind::Adt(adt_id, _) => {
+                            self.ctx.ty_ctx().has_drop_impl(*adt_id)
+                        }
+                        glyim_type::TyKind::Param(_) => true,
+                        _ => false,
+                    };
+                    if parent_runs_destructor {
+                        if self.ctx.ty_ctx().needs_drop(parent_ty)
+                            && !self.drop_flags.contains_key(&parent_local)
+                        {
+                            self.register_drop_flag_init(parent_local, expr.span);
+                        }
+                    } else {
+                        self.register_partial_move(parent_local, expr.span);
+                    }
                     glyim_mir::Operand::Move(place)
                 };
                 glyim_mir::Rvalue::Use(operand)
