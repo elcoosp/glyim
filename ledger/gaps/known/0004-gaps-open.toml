@@ -1,8 +1,0 @@
-[[gap]]
-id        = "GAP-0011"
-class     = "c"
-title     = "Delete dead SEH/unwind machinery per ADR-0005 (M9.8): cleanup fields, personality/cleanuppad emission, interpreter unwind path"
-affects   = ["CODEGEN-LLVM-EH-SEH", "CODEGEN-LLVM-EH-ITANIUM"]
-caps      = "L0"
-opened_in = "v0.10.0"
-status    = "unwitnessed"
