@@ -12,7 +12,7 @@ registry holds only *open* gaps; closed entries retire to the git history
 of this file and of the registry (the RG-10 verdict's contract, see
 `tools/glyim-ledger/src/gates.rs`).
 
-Registry snapshot: 8 open gaps — 8 witnessed, 0 unwitnessed (witness debt,
+Registry snapshot: 6 open gaps — 6 witnessed, 0 unwitnessed (witness debt,
 plan §3.3: allowed, but never silent).
 
 ## GAP-0002 — Windows SEH cleanup edges are unreachable: no lowering site sets cleanup (panic exits 101)
@@ -69,24 +69,5 @@ plan §3.3: allowed, but never silent).
 - opened in: v0.10.0
 - status: witnessed
 - witness: `crates/glyim-test/tests/run-pass/behavior/async_for_loop_await_differential_gap.g` (strict xfail)
-
-## GAP-0008 — Leading `|` on a match arm emits a spurious [P0001] 'expected pattern' (FE-11: parse_pat never consumes a leading pipe)
-
-- class: `a` (diagnosed: every use site gets a diagnostic)
-- affects: `LANG-MATCH-GUARDS`
-- caps affected features at `L2`
-- opened in: v0.10.0
-- status: witnessed
-- witness: `crates/glyim-test/tests/compile-fail/match-arm-leading-or-known-gap.g` (strict xfail)
-- expect: witness must produce diagnostic `P0001`
-
-## GAP-0009 — Constant-propagation folds division/remainder by zero to 0 at -O2 while the interpreter panics at -O0 (silent opt-level divergence)
-
-- class: `b` (silent wrong behaviour — always first in the work queue)
-- affects: `COMPILER-OPT-CONST-PROP`
-- caps affected features at `L2`
-- opened in: v0.10.0
-- status: witnessed
-- witness: `crates/glyim-test/tests/run-pass/behavior/const_prop_div_zero_silent_opt2_known_gap.g` (strict xfail)
 
 <!-- ledger:known-gaps:end -->

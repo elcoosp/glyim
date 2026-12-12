@@ -366,9 +366,7 @@
       "tier": "core",
       "target_level": "L5",
       "computed_level": "L0",
-      "capped_by": [
-        "GAP-0009"
-      ],
+      "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
         "mutation_kill_rate_pct"
@@ -786,9 +784,7 @@
       "tier": "core",
       "target_level": "L5",
       "computed_level": "L1",
-      "capped_by": [
-        "GAP-0008"
-      ],
+      "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
         "mutation_kill_rate_pct"
