@@ -25,7 +25,9 @@ jobs:
     # (~2 commits/s; 3,207 commits since v0.10.0 ≈ 27 min measured on
     # run 48955523838, which the previous 15-min timeout cancelled).
     # Once a release is cut the range shrinks to commits since the new
-    # tag and this becomes a few minutes again.
+    # tag and this becomes a few minutes again. The changelog template
+    # also avoids commit.remote.* (see release-plz.toml), whose
+    # per-commit API fetch was the original timeout cause.
     timeout-minutes: 60
     concurrency:
       group: release-plz-pr-${{ github.ref }}
