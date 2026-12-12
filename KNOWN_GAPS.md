@@ -12,17 +12,7 @@ registry holds only *open* gaps; closed entries retire to the git history
 of this file and of the registry (the RG-10 verdict's contract, see
 `tools/glyim-ledger/src/gates.rs`).
 
-Registry snapshot: 1 open gaps — 1 witnessed, 0 unwitnessed (witness debt,
+Registry snapshot: 0 open gaps — 0 witnessed, 0 unwitnessed (witness debt,
 plan §3.3: allowed, but never silent).
-
-## GAP-0006 — .await inside non-range `for` iterables / destructuring loop patterns rejected by async lowering (diagnostic T0060)
-
-- class: `a` (diagnosed: every use site gets a diagnostic)
-- affects: `LANG-ASYNC-AWAIT`
-- caps affected features at `L2`
-- opened in: v0.10.0
-- status: witnessed
-- witness: `crates/glyim-test/tests/compile-fail/async-await-in-non-range-for-known-gap.g` (strict xfail)
-- expect: witness must produce diagnostic `T0060`
 
 <!-- ledger:known-gaps:end -->

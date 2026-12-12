@@ -643,21 +643,21 @@ fn for_loop_over_nonrange_iterable_desugars() {
     );
 }
 
-/// A `for` loop with a destructuring pattern (not a simple binding) stays
-/// on the async-v2 diagnostic: the machine carries the iterator state under
-/// a synthetic name and cannot rename every pattern binding yet.
+/// A `for` loop with a destructuring pattern desugars too (GAP-0006 closed):
+/// the normalization applies the ORIGINAL loop pattern to the fetched item,
+/// and every name it binds becomes a carried prefix binding.
 #[test]
-fn for_loop_with_tuple_pattern_is_rejected() {
+fn for_loop_with_tuple_pattern_desugars() {
     let mut hir = build_async_hir_for_loop_await(ForLoopAwaitShape {
         inclusive: false,
-        range_iterable: true,
+        range_iterable: false,
         simple_pat: false,
     });
     let mut diags: Vec<GlyimDiagnostic> = Vec::new();
     desugar_async(&mut hir, &mut diags);
     assert!(
-        diags.iter().any(|d| d.is_error()),
-        "for-over-range with tuple pattern must be rejected with a diagnostic: {diags:?}"
+        diags.iter().all(|d| !d.is_error()),
+        "for with tuple pattern must desugar cleanly; got: {diags:?}"
     );
 }
 

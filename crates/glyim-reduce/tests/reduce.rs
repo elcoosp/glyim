@@ -180,11 +180,11 @@ trait Future {
     fn poll(&mut self) -> Poll<Self::Output>;
 }
 async fn tick(v: i32) -> i32 { v + 1 }
-async fn drain(vals: Vec<(i32, i32)>) -> i32 {
+async fn drain(n: i32) -> i32 {
     let mut acc = 0;
     let mut unused = 0;
     unused = unused + 1;
-    for (a, b) in vals {
+    for (a, b) in 0..n {
         acc = acc + tick(a).await + b;
     }
     acc + unused

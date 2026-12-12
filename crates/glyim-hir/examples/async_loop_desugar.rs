@@ -20,9 +20,9 @@
 //!   machine's `S0` state carries the iterator and the accumulator across a
 //!   `Poll::Pending`;
 //! * the pre-existing `while i < n` shape, for comparison;
-//! * a `for` over a non-range iterable, which the desugar still rejects
-//!   with the loud async-v2 diagnostic (`T0060`, the remaining GAP-0006
-//!   half) rather than silently miscompiling.
+//! * a `for` over a non-range iterable, which normalizes to the iterator
+//!   protocol (`__it.into_iter()` + `match __it.next() { .. }`) and runs
+//!   through the same machine (GAP-0006 non-range half closed).
 //!
 //! Run with:
 //!
@@ -95,7 +95,10 @@ fn main() {
         ("loop-body await (GAP-0006 loop-shape closure)", LOOP_AWAIT),
         ("for-loop await (GAP-0001 closure shape)", FOR_LOOP_AWAIT),
         ("while-loop await (pre-existing shape)", WHILE_LOOP_AWAIT),
-        ("non-range for await (still rejected)", NON_RANGE_FOR_AWAIT),
+        (
+            "non-range for await (iterator-protocol normalization)",
+            NON_RANGE_FOR_AWAIT,
+        ),
     ] {
         println!("=== {label} ===");
         let source = format!("{PREAMBLE}{src}");

@@ -404,11 +404,11 @@ fn main() -> i32 {{
 }
 
 #[test]
-fn gap_0006_destructuring_loop_pattern_stays_diagnosed() {
-    // Scope guard for the closed shape: a non-binding loop pattern
-    // (`for (a, b) in ..`) keeps the loud T0060 diagnostic (the remaining
-    // GAP-0006 half), never a silent misdesugar. `for v in <non-range>`
-    // now desugars (see the runtime tests in async_for_loop_runtime.rs).
+fn gap_0006_range_destructuring_pattern_stays_diagnosed() {
+    // Remaining GAP-0006 shape: a destructuring pattern over a RANGE keeps
+    // the loud T0060 diagnostic (the range normalization renames the loop
+    // variable to a synthetic iterator and cannot rename every pattern
+    // binding). Non-range iterables, plain and destructuring, desugar.
     let src = r"
 enum Poll<T> { Ready(T), Pending }
 trait Future {
@@ -416,9 +416,9 @@ trait Future {
     fn poll(&mut self) -> Poll<Self::Output>;
 }
 async fn dep(x: i32) -> i32 { x }
-async fn drain(pairs: Vec<(i32, i32)>) -> i32 {
+async fn drain(n: i32) -> i32 {
     let mut acc = 0;
-    for (a, b) in pairs {
+    for (a, b) in 0..n {
         acc = acc + dep(a).await + b;
     }
     acc
@@ -426,7 +426,7 @@ async fn drain(pairs: Vec<(i32, i32)>) -> i32 {
 fn main() -> i32 { 0 }
 ";
     let err = compile_async(src)
-        .expect_err("destructuring loop pattern await must still be rejected (GAP-0006)");
+        .expect_err("range destructuring pattern await must still be rejected (GAP-0006)");
     assert!(
         err.contains("inside a loop body is not yet supported"),
         "diagnostic must be the async-v2 T0060 hard error; got: {err}"

@@ -81,8 +81,9 @@ pub fn desugar_async(hir: &mut crate::CrateHir, diags: &mut Vec<GlyimDiagnostic>
         // (normalized into the while shape by `find_and_normalize_loop_stmt`,
         // the GAP-0001 closure) and — since the GAP-0006 `loop`-shape closure —
         // inside an unbounded `loop` body (normalized into `while true` in
-        // place). The remaining loop shapes (`for` over a non-range iterable,
-        // destructuring loop patterns) cannot be re-driven across a
+        // place). Non-range `for` bodies and destructuring patterns desugar
+        // through the iterator-protocol normalization; the remaining shape
+        // (a destructuring pattern over a range) cannot be re-driven across a
         // `Poll::Pending` yet, and the single most important correctness guard
         // is to NEVER silently fall through to the old skeleton (whose `S_k`
         // arms hardcode `Poll::Pending` and produce an infinite-`Pending`
@@ -128,8 +129,8 @@ pub fn desugar_async(hir: &mut crate::CrateHir, diags: &mut Vec<GlyimDiagnostic>
                 ErrorCode::from_registered(ErrorCategory::Type, 60),
                 DiagSeverity::Error,
                 "`.await` inside a loop body is not yet supported by the async state-machine \
-                 lowering for this shape (`for` over a non-range iterable, destructuring \
-                 loop patterns; tracked: KNOWN_GAPS.md async-v2). Hoist the \
+                 lowering for this shape (a destructuring loop pattern over a range; \
+                 tracked: KNOWN_GAPS.md async-v2). Hoist the \
                  await out of the loop, or collect futures into a Vec and await them \
                  sequentially outside the loop.",
                 glyim_diag::MultiSpan::from_span(span),
@@ -2309,8 +2310,8 @@ fn copy_expr_subst_await(
 /// Returns the `ExprId` of the (possibly synthesized) `Expr::While` root
 /// statement plus the synthesized iterator-increment statement (`None` for
 /// a native `while` or a normalized `loop`), or `None` when the shape is
-/// unsupported (a `for` over a non-range iterable, a destructuring loop
-/// pattern, or a range bound that is a general expression — the machine
+/// unsupported (a destructuring loop pattern over a range, or a range
+/// bound that is a general expression — the machine
 /// re-evaluates the condition on every re-drive, but a `for` loop evaluates
 /// its bounds once, so only side-effect-free bounds (literal / path) are
 /// safe to normalize).
@@ -2566,9 +2567,8 @@ fn find_and_normalize_loop_stmt(
 /// immediately before creating each awaited future and carries it in the S0
 /// state (see `desugar_loop_async_fn`'s prefix handling).
 ///
-/// Returns `None` (keeping the async-v2 diagnostic) for shapes the machine
-/// cannot re-drive: a destructuring loop pattern or a body that is not a
-/// plain statement block.
+/// Returns `None` (keeping the async-v2 diagnostic) only when the loop body
+/// is not a plain statement block (the machine re-drives statements).
 #[allow(clippy::too_many_arguments)]
 fn normalize_for_non_range(
     work_body: &mut Body,
@@ -2580,15 +2580,6 @@ fn normalize_for_non_range(
     for_body: ExprId,
     interner: &Interner,
 ) -> Option<(ExprId, Option<ExprId>, bool)> {
-    // Simple binding pattern only (the match arm re-binds it by name).
-    let pat_binding = match &work_body.pats[pat] {
-        Pat::Binding {
-            name,
-            mutability: _,
-            subpattern: None,
-        } => *name,
-        _ => return None,
-    };
     // Plain statement block body (no tail) — the machine re-drives statements.
     let for_body_stmts = match &work_body.exprs[for_body] {
         Expr::Block { stmts, tail: None } => stmts.clone(),
@@ -2597,8 +2588,11 @@ fn normalize_for_non_range(
     let idx = root_stmts.iter().position(|s| *s == stmt)?;
 
     // Fresh iterator name that never collides with a binding in scope.
-    let existing: rustc_hash::FxHashSet<crate::Name> =
-        work_body.pats.iter().filter_map(binding_name).collect();
+    let existing: rustc_hash::FxHashSet<crate::Name> = work_body
+        .pats
+        .iter_enumerated()
+        .flat_map(|(pid, _)| binding_names(&work_body.pats, pid))
+        .collect();
     let mut it_name = interner.intern("__for_it");
     let mut k = 0u32;
     while existing.contains(&it_name) {
@@ -2635,7 +2629,12 @@ fn normalize_for_non_range(
         Span::DUMMY,
     );
 
-    // `let v = match __it.next() { Some(v) => v, None => break };`
+    // `let <pat> = match __it.next() { Some(__item) => __item, None => break };`
+    //
+    // The arm binds the payload under a fresh name because the loop pattern
+    // may be destructuring (`for (a, b) in ..`): the let then applies the
+    // ORIGINAL pattern to the item, and every name it binds becomes a
+    // carried prefix binding (the machine's S0 state holds them all).
     let it_path = work_body.alloc_expr(
         Expr::Path(plain_path(interner, interner.resolve(it_name))),
         Span::DUMMY,
@@ -2649,14 +2648,20 @@ fn normalize_for_non_range(
         },
         Span::DUMMY,
     );
+    let mut item_name = interner.intern("__for_item");
+    let mut k = 0u32;
+    while existing.contains(&item_name) {
+        k += 1;
+        item_name = interner.intern(&format!("__for_item{k}"));
+    }
     let arm_binding = work_body.pats.push(Pat::Binding {
-        name: pat_binding,
+        name: item_name,
         mutability: Mutability::Not,
         subpattern: None,
     });
     let some_pat = work_body.pats.push(Pat::Struct {
         path: two_seg(interner, "Option", interner.intern("Some")),
-        fields: vec![(pat_binding, arm_binding)],
+        fields: vec![(item_name, arm_binding)],
         rest: false,
     });
     let none_pat = work_body.pats.push(Pat::Path(two_seg(
@@ -2664,8 +2669,8 @@ fn normalize_for_non_range(
         "Option",
         interner.intern("None"),
     )));
-    let v_path = work_body.alloc_expr(
-        Expr::Path(plain_path(interner, interner.resolve(pat_binding))),
+    let item_path = work_body.alloc_expr(
+        Expr::Path(plain_path(interner, interner.resolve(item_name))),
         Span::DUMMY,
     );
     let break_expr = work_body.alloc_expr(Expr::Break { value: None }, Span::DUMMY);
@@ -2676,7 +2681,7 @@ fn normalize_for_non_range(
                 crate::MatchArm {
                     pat: some_pat,
                     guard: None,
-                    body: v_path,
+                    body: item_path,
                 },
                 crate::MatchArm {
                     pat: none_pat,
@@ -2687,14 +2692,10 @@ fn normalize_for_non_range(
         },
         Span::DUMMY,
     );
-    let let_v_pat = work_body.pats.push(Pat::Binding {
-        name: pat_binding,
-        mutability: Mutability::Not,
-        subpattern: None,
-    });
+    // The original loop pattern node is reused directly (same arena).
     let let_v = work_body.alloc_expr(
         Expr::Let {
-            pat: let_v_pat,
+            pat,
             pat_span: Span::DUMMY,
             value: next_match,
             ty: None,
@@ -3636,8 +3637,8 @@ fn desugar_loop_async_fn(
             ErrorCode::from_registered(ErrorCategory::Type, 60),
             DiagSeverity::Error,
             "`.await` inside a loop body is not yet supported by the async state-machine \
-             lowering for this shape (`for` over a non-range iterable, destructuring \
-             loop patterns; tracked: KNOWN_GAPS.md async-v2). Hoist the \
+             lowering for this shape (a destructuring loop pattern over a range; \
+             tracked: KNOWN_GAPS.md async-v2). Hoist the \
              await out of the loop, or collect futures into a Vec and await them \
              sequentially outside the loop.",
             glyim_diag::MultiSpan::from_span(span),
