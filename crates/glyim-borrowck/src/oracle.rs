@@ -225,11 +225,7 @@ impl<'a> ReferenceBorrowck<'a> {
                     StatementKind::Assign(place, _) => {
                         // A projected write reads its base local; only a
                         // whole-local write kills it.
-                        if place.projection.is_empty() {
-                            cur[place.local.to_raw() as usize] = false;
-                        } else {
-                            cur[place.local.to_raw() as usize] = true;
-                        }
+                        cur[place.local.to_raw() as usize] = !place.projection.is_empty();
                     }
                     StatementKind::StorageDead(local) => {
                         cur[local.to_raw() as usize] = false;
