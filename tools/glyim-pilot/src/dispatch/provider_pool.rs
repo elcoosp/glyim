@@ -1,7 +1,7 @@
 use crate::config::types::ProviderConfig;
-use chrono::{DateTime, Duration, Utc};
 use std::collections::HashMap;
 use std::sync::Arc;
+use time::{Duration, OffsetDateTime};
 
 /// `ProviderPool`.
 pub struct ProviderPool {
@@ -12,7 +12,7 @@ pub struct ProviderPool {
 struct ProviderState {
     config: Arc<ProviderConfig>,
     active_slots: usize,
-    cooldown_until: Option<DateTime<Utc>>,
+    cooldown_until: Option<OffsetDateTime>,
 }
 
 impl ProviderPool {
@@ -73,7 +73,8 @@ impl ProviderPool {
     /// cooldown.
     pub fn cooldown(&mut self, provider_id: &str, duration_secs: u64) {
         if let Some(state) = self.providers.get_mut(provider_id) {
-            state.cooldown_until = Some(Utc::now() + Duration::seconds(duration_secs as i64));
+            state.cooldown_until =
+                Some(OffsetDateTime::now_utc() + Duration::seconds(duration_secs as i64));
         }
     }
 }

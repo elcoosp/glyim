@@ -1,5 +1,5 @@
 //! Data-driven MIR pass tests — plan §6 M5.7 / §5.3 CO-2 (LLVM `opt` +
-//! FileCheck style).
+//! `FileCheck` style).
 //!
 //! Plan acceptance line (M5.7): *"Textual MIR `.gmir` + `glyim-mir-opt` +
 //! FileCheck-style tests; migrate pass unit tests to data-driven fixtures

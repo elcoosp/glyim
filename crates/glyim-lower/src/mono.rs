@@ -3,11 +3,21 @@
 use glyim_core::arena::IndexVec;
 use glyim_core::def_id::{ConstDefId, CrateId, DefId, FnDefId, LocalDefId, StaticDefId};
 
-/// Script 589: the reserved id range for compiler-synthesized builtin
-/// have no HIR body — codegen lowers them as intrinsics — so mono
-/// collection must not enqueue them.
+/// Script 589: compiler-synthesized fn ids have no HIR body — codegen
+/// lowers them as intrinsics (builtins), ctor thunks, or closure bodies
+/// emitted directly from their registrations — so mono collection must
+/// not enqueue them as user-function mono items.
+///
+/// Synthetic ranges above the user def-map index space: builtin methods
+/// at the top of the `FnDefId` space (`is_synthetic_builtin`), ctor fns
+/// from `500_000` (`TyCtxMut::next_ctor_fn_id`), and closure fns whose ids
+/// derive from synthetic closure ADT ids at `2_000_000`
+/// (`TyCtxMut::synthetic_adt_counter`). The pre-fix guard was a single
+/// `>= 9_000` that conflated all three (and collided with the 9000th
+/// user definition); user programs with ≥500k top-level items remain
+/// unsupported by mono collection, as before.
 fn is_builtin_fn_id(def_id: FnDefId) -> bool {
-    def_id.to_raw() >= 9_000
+    def_id.is_synthetic_builtin() || def_id.to_raw() >= 500_000
 }
 use glyim_mir::{self, MirConstKind, Operand, Rvalue, StatementKind, TerminatorKind};
 use glyim_type::*;
@@ -412,10 +422,11 @@ impl<'a> MonoCtx<'a> {
                 }
                 // Script 589: builtin methods (`str::as_bytes`, `Vec::push`,
                 // `Result::expect`, …) get synthetic `FnDefId`s in the
-                // reserved 9_000+ range with NO HIR body — they're codegen
+                // synthetic-builtin range at the top of the FnDefId space (see
+                // `SYNTHETIC_FN_BASE`) with NO HIR body — they're codegen
                 // intrinsics. Enqueueing them as mono items makes
                 // `make_mir_body_provider` report
-                // 'MIR body not found for DefId(9104)'. Skip them; codegen
+                // 'MIR body not found for a synthetic builtin'. Skip them; codegen
                 // emits the intrinsic directly.
                 if is_builtin_fn_id(*def_id) {
                     return;

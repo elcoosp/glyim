@@ -170,8 +170,12 @@ pub struct TyCtxMut {
     /// `Ty`. Primitive types are not ADTs, so they cannot share
     /// `builtin_method_fns`'s `AdtId` key.
     pub primitive_method_fns: FxHashMap<(Ty, Name), (FnDefId, FnSig)>,
-    /// Counter for synthetic `FnDefId`s handed out to builtin methods. Seeded
-    /// far above user/closure fn ids so it can never collide.
+    /// Counter for synthetic `FnDefId`s handed out to builtin methods.
+    /// Allocated *downward* from `u32::MAX - 100` (see
+    /// `SYNTHETIC_FN_BASE` in glyim-core): user fn ids are def-map-local
+    /// indices allocated upward from 0, so the ranges cannot collide in
+    /// practice. (The previous upward-from-9000 scheme collided with
+    /// the 9000th user definition.)
     next_builtin_fn_id: usize,
     next_ctor_fn_id: usize,
 }
@@ -223,7 +227,7 @@ impl TyCtxMut {
             extern_fns: FxHashMap::default(),
             const_fns: FxHashMap::default(),
             primitive_method_fns: FxHashMap::default(),
-            next_builtin_fn_id: 9_000,
+            next_builtin_fn_id: (u32::MAX - 100) as usize,
             next_ctor_fn_id: 500_000,
         };
         // sentinels
@@ -372,7 +376,7 @@ impl TyCtxMut {
             extern_fns: FxHashMap::default(),
             const_fns: FxHashMap::default(),
             primitive_method_fns: FxHashMap::default(),
-            next_builtin_fn_id: 9_000,
+            next_builtin_fn_id: (u32::MAX - 100) as usize,
             next_ctor_fn_id: 500_000,
         }
     }
@@ -2898,7 +2902,7 @@ impl TyCtxMut {
             if std::env::var("GLYIM_DBG_FNID").is_ok() {
                 eprintln!("[FNID] prim_bit fn_id={} name={}", fn_id.to_raw(), name);
             }
-            self.next_builtin_fn_id += 1;
+            self.next_builtin_fn_id -= 1;
             let n = self.resolver.intern(name);
             let inputs_subst =
                 self.intern_substitution(inputs.iter().map(|t| GenericArg::Ty(*t)).collect());
@@ -2969,7 +2973,7 @@ impl TyCtxMut {
             if std::env::var("GLYIM_DBG_FNID").is_ok() {
                 eprintln!("[FNID] prim fn_id={} name={}", fn_id.to_raw(), name);
             }
-            self.next_builtin_fn_id += 1;
+            self.next_builtin_fn_id -= 1;
             let n = self.resolver.intern(name);
             let inputs_subst =
                 self.intern_substitution(inputs.iter().map(|t| GenericArg::Ty(*t)).collect());
@@ -2994,7 +2998,7 @@ impl TyCtxMut {
                     name
                 );
             }
-            self.next_builtin_fn_id += 1;
+            self.next_builtin_fn_id -= 1;
             let n = self.resolver.intern(name);
             let inputs_subst =
                 self.intern_substitution(inputs.iter().map(|t| GenericArg::Ty(*t)).collect());

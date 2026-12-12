@@ -193,12 +193,7 @@ impl TestPlan {
                     super::evidence::EvidenceRecord::from_result(result, backend, opt)
                 })
                 .collect();
-            match super::evidence::write_evidence(std::path::Path::new(&path), &records) {
-                Ok(bytes) => eprintln!("evidence written to {path} ({bytes} bytes)"),
-                // Loud failure with a remedy; the diagnostic names the env
-                // var and the schema rule that was violated.
-                Err(err) => eprintln!("{:?}", miette::Report::new(err)),
-            }
+            emit_evidence(&path, &records);
         }
 
         ExecutionResult { results, summary }
@@ -235,6 +230,51 @@ pub struct TestSummary {
     pub failed: usize,
     /// `Struct`.
     pub ignored: usize,
+}
+
+/// Writes evidence records to `path`, failing the run loudly on error.
+///
+/// A run that asked for evidence (`GLYIM_TEST_EVIDENCE` set) but could
+/// not persist it must not pass silently: the old `eprintln!` seam was
+/// captured by libtest and invisible, so a relative path resolved
+/// against the package-root test cwd produced no file at all while the
+/// corpus test stayed green (nightly full-suite, 2026-12-11). Panicking
+/// here makes a wrong path a test failure at the phase edge instead.
+fn emit_evidence(path: &str, records: &[super::evidence::EvidenceRecord]) {
+    match super::evidence::write_evidence(std::path::Path::new(path), records) {
+        Ok(bytes) => eprintln!("evidence written to {path} ({bytes} bytes)"),
+        Err(err) => panic!(
+            "failed to write evidence to {path}: {:?}",
+            miette::Report::new(err)
+        ),
+    }
+}
+
+#[cfg(test)]
+mod emit_evidence_tests {
+    use super::emit_evidence;
+
+    #[test]
+    fn emit_evidence_panics_when_the_file_cannot_be_written() {
+        // Witness for the 2026-12-11 nightly loss: a relative
+        // GLYIM_TEST_EVIDENCE path whose parent does not exist under the
+        // test process cwd errored here but was swallowed by eprintln.
+        let result = std::panic::catch_unwind(|| {
+            emit_evidence("/nonexistent-dir-for-glyim-evidence/evidence.jsonl", &[]);
+        });
+        assert!(
+            result.is_err(),
+            "an unwritable evidence path must fail the run, not pass silently"
+        );
+    }
+
+    #[test]
+    fn emit_evidence_writes_when_the_parent_exists() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("evidence.jsonl");
+        emit_evidence(path.to_str().expect("utf-8 temp path"), &[]);
+        assert!(path.exists(), "evidence file must be created");
+    }
 }
 
 #[cfg(test)]

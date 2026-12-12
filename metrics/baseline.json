@@ -1,6 +1,6 @@
 {
   "HashMap_hot_sites": 0,
-  "code_lines": 375015,
+  "code_lines": 375224,
   "documented_items": 3883,
   "from_raw_count": 0,
   "inline_allows": 0,
@@ -8,7 +8,7 @@
   "public_items": 4402,
   "rust_files": 1441,
   "test_functions": 6805,
-  "unsafe_count": 202,
+  "unsafe_count": 203,
   "unwrap_count": 1493,
   "workspace_members": 42
 }

@@ -32,7 +32,11 @@ pub fn render_status_table(sessions: &[SessionState]) -> String {
             Cell::new(s.turn),
             Cell::new(s.fix_round),
             Cell::new(s.commits),
-            Cell::new(s.last_activity.format("%H:%M:%S")),
+            Cell::new(
+                s.last_activity
+                    .format(&time::format_description::well_known::Rfc3339)
+                    .unwrap_or_default(),
+            ),
         ]);
     }
     table.to_string()

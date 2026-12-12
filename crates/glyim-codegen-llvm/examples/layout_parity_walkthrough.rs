@@ -3,7 +3,7 @@
 //! Prints every corpus type's two layout faces side by side — the
 //! canonical `glyim-layout` `Size`/`Align` and the production LLVM
 //! lowering measured with LLVM's own `TargetData` — then asserts the
-//! plan-M4.9 DoD ("layout disagreements = 0"). This is the runnable
+//! plan-M4.9 `DoD` ("layout disagreements = 0"). This is the runnable
 //! proof that the backend's emitted types agree with the ABI the
 //! interpreter and the bytecode backend share.
 //!

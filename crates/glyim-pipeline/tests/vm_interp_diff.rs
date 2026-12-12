@@ -35,7 +35,6 @@
 use glyim_core::TargetInfo;
 use glyim_core::def_id::{CrateId, DefId, LocalDefId};
 use glyim_db::{CrateConfig, Database};
-use glyim_mir::Body;
 use glyim_mir_interp::{InterpValue, Interpreter};
 use glyim_pipeline::{Pipeline, compile_file_to_mir};
 

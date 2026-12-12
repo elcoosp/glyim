@@ -30,7 +30,7 @@ fn owner() -> DefId {
 }
 
 /// The CO-2 property on one generated body: render → parse →
-/// bodies_equal, plus render idempotence.
+/// `bodies_equal`, plus render idempotence.
 fn assert_round_trip(body: &Body, ctx: &mut TyCtxMut) {
     let text = render_body(body, ctx).expect("v1 generator bodies must render");
     let parsed = parse_body(&text, ctx).expect("rendered v1 text must parse");

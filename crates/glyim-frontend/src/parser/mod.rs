@@ -44,6 +44,11 @@ pub(crate) struct Parser<'a> {
     /// further. It is never decremented — monotonic tracking is sufficient for
     /// a depth guard and avoids per-return cleanup in a large function.
     recursion_depth: u32,
+    /// Open-node depth in the `GreenNodeBuilder`, tracked here so `finish`
+    /// can close any nodes a parser path left open (error-recovery early
+    /// returns) instead of panicking in rowan's `finish` assertion — the
+    /// fuzz-found ICE (depth 3 vs 1) is a diagnostic, never a panic.
+    node_depth: usize,
 }
 
 /// Plan §3.6: maximum expression nesting depth before the parser bails with a
@@ -64,6 +69,7 @@ impl<'a> Parser<'a> {
             gsx_child_context: false,
             gsx_depth: 0,
             recursion_depth: 0,
+            node_depth: 0,
         }
     }
 
@@ -186,6 +192,7 @@ impl<'a> Parser<'a> {
     fn start_node_at(&mut self, checkpoint: rowan::Checkpoint, kind: SyntaxKind) {
         self.builder
             .start_node_at(checkpoint, GlyimLang::kind_to_raw(kind));
+        self.node_depth += 1;
     }
 
     fn peek_kind(&mut self) -> Option<SyntaxKind> {
@@ -210,10 +217,12 @@ impl<'a> Parser<'a> {
     fn start_node(&mut self, kind: SyntaxKind) {
         let raw_kind = GlyimLang::kind_to_raw(kind);
         self.builder.start_node(raw_kind);
+        self.node_depth += 1;
     }
 
     fn finish_node(&mut self) {
         self.builder.finish_node();
+        self.node_depth = self.node_depth.saturating_sub(1);
     }
 
     pub(crate) fn parse_source_file(&mut self) {
@@ -229,7 +238,15 @@ impl<'a> Parser<'a> {
 
     // ---- FINISH ----
 
-    fn finish(self) -> (GreenNode, Vec<GlyimDiagnostic>) {
+    fn finish(mut self) -> (GreenNode, Vec<GlyimDiagnostic>) {
+        // Balance the tree: close any nodes left open by error-recovery
+        // paths so rowan's finish assertion can never panic on adversarial
+        // input (fuzz smoke M4.6). The tokens are already in the tree; we
+        // only close node scopes, preserving lossless round-trip.
+        while self.node_depth > 0 {
+            self.builder.finish_node();
+            self.node_depth -= 1;
+        }
         (self.builder.finish(), self.diagnostics)
     }
 }

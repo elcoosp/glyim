@@ -46,8 +46,10 @@ compose_readme() {
     # Compose the full README: everything up to the start marker, the
     # regenerated block, everything from the end marker on.
     block="$(compose_block)"
-    awk -v start="$START" -v end="$END" -v block="$block" '
-        BEGIN { inblock = 0; printed = 0; n = split(block, lines, "\n") }
+    # Pass the multi-line block via the environment, not `-v`: BSD awk
+    # rejects newlines in `-v` assignments ("newline in string").
+    BLOCK="$block" awk -v start="$START" -v end="$END" '
+        BEGIN { block = ENVIRON["BLOCK"]; inblock = 0; printed = 0; n = split(block, lines, "\n") }
         index($0, start) {
             inblock = 1; print
             for (i = 1; i <= n; i++) print lines[i]

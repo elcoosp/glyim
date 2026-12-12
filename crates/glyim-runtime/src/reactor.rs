@@ -301,7 +301,19 @@ fn run_reactor(
                     // Wrap the raw fd in a mio TcpStream and keep it alive in
                     // `sources` so the fd stays registered. The caller must have
                     // already put the fd in non-blocking mode.
+                    #[cfg(unix)]
                     let src = unsafe { mio::net::TcpStream::from_raw_fd(fd) };
+                    #[cfg(windows)]
+                    let src = {
+                        use std::os::windows::io::FromRawSocket;
+                        // SAFETY: caller guarantees `fd` bits are a valid
+                        // socket handle (truncated through u32, as handles fit).
+                        unsafe { mio::net::TcpStream::from_raw_socket(fd as u32 as u64) }
+                    };
+                    #[cfg(not(any(unix, windows)))]
+                    {
+                        continue;
+                    }
                     lock_recover(&sources).insert(token, Box::new(src));
                     if let Some(s) = lock_recover(&sources).get_mut(&token) {
                         let _ = s.register_with(&mut poll, mt, interest);
@@ -430,7 +442,11 @@ mod tests {
         let _ = _peer_addr;
     }
 
+    // The raw-fd registration path is a POSIX interface (`fd: i32`); on
+    // Windows the same FFI entry compiles via the raw-socket shim but this
+    // test constructs the fd with `IntoRawFd`, which is unix-only.
     #[test]
+    #[cfg(unix)]
     fn reactor_fd_registration_detects_readiness() {
         // Verify the fd-based registration path that the `.g` async futures use:
         // register a raw fd (interest=READABLE) and confirm the reactor reports

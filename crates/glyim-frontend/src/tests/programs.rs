@@ -256,13 +256,7 @@ fn use_path() {
     let kinds = lex_kinds("rustc_hash::FxHashMap");
     assert_eq!(
         kinds,
-        vec![
-            SyntaxKind::Ident,
-            SyntaxKind::ColonColon,
-            SyntaxKind::Ident,
-            SyntaxKind::ColonColon,
-            SyntaxKind::Ident,
-        ]
+        vec![SyntaxKind::Ident, SyntaxKind::ColonColon, SyntaxKind::Ident]
     );
 }
 

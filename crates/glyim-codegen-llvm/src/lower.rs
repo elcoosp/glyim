@@ -8706,7 +8706,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         cleanup: &Option<BasicBlockIdx>,
     ) -> CompResult<()> {
         // Builtin intrinsic methods (`str::as_bytes`, `String::as_bytes`,
-        // `str::as_ptr`, …) have synthetic FnDefIds in the 9_000+ range with
+        // `str::as_ptr`, …) have synthetic FnDefIds at the top of the FnDefId space with
         // NO MIR body. Before this dispatcher existed, `lower_call` fell
         // through to the FnDef arm below, which emitted a *call* to a symbol
         // `__glyim_fn_{id}` that was never defined — so `nm h.o` reported
@@ -8715,13 +8715,13 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         // emitting the intrinsic inline.
         if let Operand::Constant(c) = func
             && let MirConstKind::Fn(fn_id, _) = &c.kind
-            && fn_id.to_raw() >= 9_000
+            && fn_id.is_synthetic_builtin()
         {
             if self.try_lower_builtin_intrinsic(*fn_id, args, destination, target)? {
                 return Ok(());
             }
             // P1-C2 (production-readiness plan §6): a builtin-method FnDefId
-            // in the 9_000+ range was resolved by typeck's registry but the
+            // in the synthetic-builtin range was resolved by typeck's registry but the
             // LLVM backend has no lowering for it. Previously we fell through
             // to the generic FnDef arm below, which emitted a call to
             // `__glyim_fn_{id}` (undefined) — the user saw only

@@ -57,18 +57,22 @@ jobs:
         run: |
           mkdir -p target/ledger-evidence
           for t in run_pass_corpus compile_pass_corpus compile_fail_corpus run_fail_corpus no_ice_corpus ui_corpus; do
-            GLYIM_TEST_EVIDENCE="target/ledger-evidence/gam_${t}.jsonl" \
+            # Absolute path: cargo runs test binaries with cwd = the
+            # glyim-test package dir, so a relative target/... path
+            # resolves under crates/glyim-test/target/ and nothing lands
+            # in the workspace evidence dir the record step globs.
+            GLYIM_TEST_EVIDENCE="$GITHUB_WORKSPACE/target/ledger-evidence/gam_${t}.jsonl" \
               cargo test -q -p glyim-test --features glyim-test/real-llvm --test "$t" --no-fail-fast
           done
       - name: LLVM evidence sweep (needs-llvm / differential subset)
         env:
           GLYIM_TEST_REAL_LLVM: "1"
         run: |
-          GLYIM_TEST_EVIDENCE=target/ledger-evidence/llvm_run_pass.jsonl \
+          GLYIM_TEST_EVIDENCE="$GITHUB_WORKSPACE/target/ledger-evidence/llvm_run_pass.jsonl" \
             cargo test -q -p glyim-test --features glyim-test/real-llvm --test run_pass_corpus --no-fail-fast
-          GLYIM_TEST_EVIDENCE=target/ledger-evidence/llvm_runtime_two_step.jsonl \
+          GLYIM_TEST_EVIDENCE="$GITHUB_WORKSPACE/target/ledger-evidence/llvm_runtime_two_step.jsonl" \
             cargo test -q -p glyim-test --features glyim-test/real-llvm --test runtime -- m5_two_step_multi_await_compiles_cleanly
-          GLYIM_TEST_EVIDENCE=target/ledger-evidence/llvm_runtime_one_step.jsonl \
+          GLYIM_TEST_EVIDENCE="$GITHUB_WORKSPACE/target/ledger-evidence/llvm_runtime_one_step.jsonl" \
             cargo test -q -p glyim-test --features glyim-test/real-llvm --test runtime -- m5_one_step_single_await_must_not_miscompile
       - name: Differential gate (native vs interpreter, release blocker)
         env:
@@ -169,6 +173,65 @@ jobs:
   # const-eval leg to every pair (`GLYIM_EXHAUSTIVE_CONST=1`) and runs
   # the sweep-throughput bench. The native LLVM leg rides the existing
   # LLVM-evidence job's toolchain where `real-llvm` is available.
+  # Full Miri suites for the pure-Rust analysis crates, sharded across
+  # parallel runners. The PR tier (ci.yml `miri-check`) runs only a
+  # smoke subset: under interpretation even a trivial lib test costs
+  # ~30s (measured 2026-12-11), so glyim-type's 632 lib tests take
+  # ~4.5h on one core (measured 2026-12-10) — a single leg per crate
+  # can only ever approach its timeout. Sharding by test list keeps
+  # the coverage identical (the union of shards is the full suite,
+  # partitioned from the live `--list` output at run time) while
+  # cutting wall-clock by roughly the shard count. Consecutive tests
+  # (same module, incl. the heavy oracle/proptest ones) land on
+  # different shards, which balances the heavy tail. `+nightly` is
+  # required because rust-toolchain.toml pins stable. Miri can't run
+  # LLVM-heavy crates; glyim-type/glyim-borrowck/glyim-solve are the
+  # pure-Rust set.
+  nightly-miri:
+    name: Nightly — Miri full suite (${{ matrix.crate }} shard ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 36
+      matrix:
+        crate: [glyim-type, glyim-borrowck, glyim-solve]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri, rust-src
+      - uses: Swatinem/rust-cache@v2
+      - name: Run Miri shard ${{ matrix.shard }} on ${{ matrix.crate }}
+        # Isolation disabled: oracle tests call `getcwd`, which Miri
+        # isolation rejects before UB detection runs (see ci.yml).
+        env:
+          MIRIFLAGS: "-Zmiri-disable-isolation"
+          SHARD: ${{ matrix.shard }}
+          SHARDS: "12"
+          # Proptest/oracle case counts under interpretation: at the
+          # default 256 cases a single glyim-solve proptest test ran
+          # >1h57m on its shard (run 48890701544: only 4/28 tests done
+          # in 120 min; the same test takes 325s at 16 cases). Tiering
+          # the generated-case count keeps every test executing under
+          # Miri (UB-checked) while the full 256-case property runs
+          # natively in the PR suite; the native nightly oracle job
+          # separately widens GLYIM_ORACLE_CASES to 4096.
+          PROPTEST_CASES: "16"
+          GLYIM_ORACLE_CASES: "16"
+        run: |
+          set -o pipefail
+          cargo +nightly miri test -p "${{ matrix.crate }}" --lib -- --list 2>/dev/null \
+            | sed -n 's/: test$//p' > all-tests.txt
+          awk -v s="$SHARD" -v n="$SHARDS" 'NR % n == s' all-tests.txt > shard-tests.txt
+          count=$(wc -l < shard-tests.txt)
+          echo "crate ${{ matrix.crate }}: total=$(wc -l < all-tests.txt) shard=$SHARD/$SHARDS tests=$count"
+          test "$count" -gt 0
+          TESTS=()
+          while IFS= read -r t; do TESTS+=("$t"); done < shard-tests.txt
+          cargo +nightly miri test -p "${{ matrix.crate }}" --lib -- --exact "${TESTS[@]}"
+
   nightly-exhaustive:
     name: Nightly — per-operator exhaustive oracle, const leg widened
     runs-on: ubuntu-latest

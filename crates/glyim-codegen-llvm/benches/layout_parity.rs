@@ -16,7 +16,6 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use glyim_core::primitives::TargetInfo;
 use glyim_test::with_fresh_ty_ctx;
 
 use glyim_codegen_llvm::layout_oracle::{
@@ -26,7 +25,6 @@ use glyim_codegen_llvm::layout_oracle::{
 const ITERATIONS: u32 = 64;
 
 fn main() {
-    let target = TargetInfo::x86_64();
     let (ctx, corpus) = with_fresh_ty_ctx(parity_corpus);
     println!("corpus types: {}", corpus.len());
 
@@ -35,8 +33,7 @@ fn main() {
     let warm = collect_layout_disagreements(&ctx, black_box(&corpus));
     assert!(
         warm.is_empty(),
-        "the benched corpus must be in parity before timing; got {:?}",
-        warm
+        "the benched corpus must be in parity before timing; got {warm:?}"
     );
 
     let start = Instant::now();

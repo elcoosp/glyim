@@ -323,6 +323,16 @@ pub struct FileSnapshotStore;
 
 impl SnapshotStore for FileSnapshotStore {
     fn load(&self, path: &Path) -> SnapshotBatch {
+        // Tree form: `ledger diff <BASE_TREE> <CURRENT_TREE>` (the CI
+        // ledger-diff job and AGENTS.md invoke it this way) computes the
+        // snapshot from that tree's registry instead of reading a document.
+        if path.is_dir() {
+            let outcome = crate::run_compute(path, None);
+            return SnapshotBatch {
+                snapshot: Some(ComputeSnapshot::from_outcome(&outcome)),
+                diagnostics: Vec::new(),
+            };
+        }
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
             Err(err) => {

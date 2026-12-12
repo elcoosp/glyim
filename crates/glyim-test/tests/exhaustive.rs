@@ -96,20 +96,20 @@ fn const_eval_leg_agrees_or_pins_the_documented_boundary() {
     let mut covered = 0usize;
     for sweep in BINARY_SWEEPS {
         let pairs = sampled_const_pairs(sweep);
-        let outcome = check_const_leg(&runner, sweep, &pairs);
-        if let glyim_test::exhaustive::ConstOutcome::Agrees {
-            safe_pairs,
-            boundary_pairs,
-        } = &outcome
-        {
-            covered += safe_pairs + boundary_pairs;
-        }
-        if let outcome @ (glyim_test::exhaustive::ConstOutcome::SumMismatch { .. }
-        | glyim_test::exhaustive::ConstOutcome::Invalid { .. }
-        | glyim_test::exhaustive::ConstOutcome::BoundaryNotDiagnosed { .. }) =
-            check_const_leg(&runner, sweep, &pairs)
-        {
-            failures.push(format!("{}: {outcome:?}", sweep.op_id));
+        // One check per sweep: the widened nightly leg is expensive, and
+        // re-running it for the coverage count doubled the cost.
+        match check_const_leg(&runner, sweep, &pairs) {
+            glyim_test::exhaustive::ConstOutcome::Agrees {
+                safe_pairs,
+                boundary_pairs,
+            } => {
+                covered += safe_pairs + boundary_pairs;
+            }
+            outcome @ (glyim_test::exhaustive::ConstOutcome::SumMismatch { .. }
+            | glyim_test::exhaustive::ConstOutcome::Invalid { .. }
+            | glyim_test::exhaustive::ConstOutcome::BoundaryNotDiagnosed { .. }) => {
+                failures.push(format!("{}: {outcome:?}", sweep.op_id));
+            }
         }
     }
     assert!(

@@ -105,7 +105,8 @@ fn main() {
     };
     match &args.out {
         Some(path) => {
-            std::fs::write(path, &text).unwrap_or_else(|e| panic!("cannot write {path:?}: {e}"));
+            std::fs::write(path, &text)
+                .unwrap_or_else(|e| panic!("cannot write {}: {e}", path.display()));
             println!("wrote {}", path.display());
         }
         None => print!("{text}"),

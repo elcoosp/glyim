@@ -1,7 +1,7 @@
 //! M4.11 reference oracle v1 — the naive unifier (plan §6 M4.11 / §5.3 CO-10).
 //!
 //! Plan acceptance line (M4.11): *"Reference oracles prototypes: Datalog
-//! borrowck core, naive unifier, brute-force layout (CO-10) | DoD:
+//! borrowck core, naive unifier, brute-force layout (CO-10) | `DoD`:
 //! differential tests run in nightly tier."* This slice delivers the
 //! **naive unifier**: a slow-but-obviously-correct substitution-list
 //! unifier compared against the production [`InferenceTable`] on the

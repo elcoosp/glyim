@@ -85,19 +85,27 @@ fn builtin_ids_are_unique() {
 
 #[test]
 fn builtin_ids_are_in_the_synthetic_range() {
-    // The registry hands out ids from `9_000` up (see `next_builtin_fn_id`).
-    // An id below that would collide with a real user/parser FnDefId.
+    // The registry allocates ids downward from `u32::MAX - 100` (see
+    // `next_builtin_fn_id`); every handed-out id must satisfy the shared
+    // synthetic-builtin predicate, and ordinary user-range ids (like
+    // 9_000, where the pre-fix upward allocator collided with the 9000th
+    // user definition) must NOT be classified synthetic.
     let ctx = test_ty_ctx().freeze();
     let bad: Vec<u32> = ctx
         .builtin_fn_ids()
         .into_iter()
-        .map(|id| id.to_raw())
-        .filter(|raw| *raw < 9_000)
+        .filter(|id| !id.is_synthetic_builtin())
+        .map(glyim_core::def_id::FnDefId::to_raw)
         .collect();
     assert!(
         bad.is_empty(),
-        "builtin registry handed out id(s) {bad:?} below the synthetic range \
-         (9_000); these collide with real FnDefIds"
+        "builtin registry handed out id(s) {bad:?} outside the synthetic \
+         range; these collide with real FnDefIds"
+    );
+    assert!(
+        !glyim_core::def_id::FnDefId::from_usize(9_000).is_synthetic_builtin(),
+        "user-range id 9_000 classified synthetic — the 9000-def collision \
+         regression is back"
     );
 }
 

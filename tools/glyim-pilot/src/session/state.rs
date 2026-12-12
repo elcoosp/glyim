@@ -1,6 +1,6 @@
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use time::OffsetDateTime;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -60,22 +60,22 @@ pub struct SessionState {
     /// `Struct`.
     pub worktree_path: String,
     /// `Struct`.
-    pub created_at: DateTime<Utc>,
+    pub created_at: OffsetDateTime,
     /// `Struct`.
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: OffsetDateTime,
     /// `Struct`.
-    pub last_activity: DateTime<Utc>,
+    pub last_activity: OffsetDateTime,
     /// `Struct`.
     pub error_message: Option<String>,
     /// `Struct`.
-    pub provider_cooldown_until: Option<DateTime<Utc>>,
+    pub provider_cooldown_until: Option<OffsetDateTime>,
 }
 
 impl SessionState {
     /// new.
     #[must_use]
     pub fn new(stream_id: String, provider_id: String, worktree_path: String) -> Self {
-        let now = Utc::now();
+        let now = OffsetDateTime::now_utc();
         Self {
             session_id: uuid::Uuid::new_v4().to_string(),
             stream_id,
@@ -96,7 +96,7 @@ impl SessionState {
         }
     }
     pub(crate) fn transition(&mut self, new_status: StreamStatus) {
-        let now = Utc::now();
+        let now = OffsetDateTime::now_utc();
         self.status = new_status;
         self.updated_at = now;
         self.last_activity = now;
@@ -104,14 +104,14 @@ impl SessionState {
 
     pub(crate) fn record_turn(&mut self) {
         self.turn += 1;
-        self.last_activity = Utc::now();
+        self.last_activity = OffsetDateTime::now_utc();
     }
 
     /// `is_provider_in_cooldown`.
     #[must_use]
     pub fn is_provider_in_cooldown(&self) -> bool {
         self.provider_cooldown_until
-            .is_some_and(|until| Utc::now() < until)
+            .is_some_and(|until| OffsetDateTime::now_utc() < until)
     }
 }
 

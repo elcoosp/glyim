@@ -231,22 +231,44 @@ jobs:
   miri-check:
     name: Miri (nightly, type/check crates)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      # Miri ships as a rustup component, not a cargo-binstall tool
+      # (`taiki-e/install-action` with `tool: miri` fails with
+      # "no version matching requirement '*'").
       - uses: dtolnay/rust-toolchain@nightly
-      - uses: Swatinem/rust-cache@v2
-      - name: Install Miri
-        uses: taiki-e/install-action@v2
         with:
-          tool: miri
-      - name: Run Miri on type-checking crates
+          components: miri, rust-src
+      - uses: Swatinem/rust-cache@v2
+      - name: Run Miri smoke subset on type-checking crates
         # Miri can't run LLVM-heavy crates; exercise the pure-Rust
         # analysis crates (glyim-type, glyim-borrowck, glyim-solve).
+        # `+nightly` is required: the repo's rust-toolchain.toml pins
+        # stable, and the rustup proxy would otherwise resolve
+        # `cargo miri` against stable (where the component is absent).
+        #
+        # PR-tier smoke only: the full lib suites under interpretation
+        # take ~4.5h for glyim-type alone (measured 2026-12-10: 208/632
+        # tests in 88 min), and even the `intern` filter (40 tests)
+        # burned ~26 min before hitting `getcwd`. That cannot live in
+        # the PR tier (20-min budget, AGENTS.md §2.9). The full suites
+        # run nightly in .github/workflows/nightly.yml (`nightly-miri`
+        # matrix); this job keeps one targeted test per crate that
+        # exercises the unsafe-heavy internals (type interning arena,
+        # borrowck palette core, solve occurs-check unit test — the
+        # naive-unifier oracle tests each take >25 min under
+        # interpretation, measured 2026-12-10) on every PR.
+        #
+        # Isolation is disabled because the tests call
+        # `std::env::current_dir` (`getcwd`), which Miri isolation
+        # rejects before any UB-detecting code runs.
+        env:
+          MIRIFLAGS: "-Zmiri-disable-isolation"
         run: |
-          cargo miri test -p glyim-type
-          cargo miri test -p glyim-borrowck
-          cargo miri test -p glyim-solve
+          cargo +nightly miri test -p glyim-type --lib -- error_types_intern_to_one_slot
+          cargo +nightly miri test -p glyim-borrowck --lib -- palette_field_disjointness
+          cargo +nightly miri test -p glyim-solve --lib -- test_occurs_check_prevents_infinite_type
 
   lint:
     name: Format + Clippy (-D warnings)
@@ -256,6 +278,17 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build the runtime staticlib
         run: cargo build -p glyim-runtime
+      - name: Install LLVM 23
+        # Workspace clippy reaches `glyim-codegen-llvm` -> `llvm-sys`,
+        # which hard-fails without an LLVM 23 prefix ("No suitable
+        # version of LLVM was found"). The other compile jobs install
+        # it; this job must too.
+        run: |
+          wget -q https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+          sudo apt-get install -y llvm-23-dev libpolly-23-dev
+          echo "LLVM_SYS_231_PREFIX=/usr/lib/llvm-23" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -459,7 +492,12 @@ jobs:
   mutation-report:
     name: Mutation (advisory, sampled)
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # Advisory and sampled by design (AGENTS.md §2.9: full mutation
+    # testing is weekly-tier). The step below is time-boxed to 20 min
+    # of mutants execution; without the bound, 1304 mutants at
+    # build+test apiece simply ran out the old 120-min job timeout
+    # and cancelled the whole run's conclusion (measured 2026-12-10).
+    timeout-minutes: 30
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7
@@ -472,8 +510,11 @@ jobs:
       # The whole workspace is far too slow for one CI job, so sample two
       # crates with dense pure logic and no LLVM dependency.
       - name: Measure mutation kill rate (glyim-type, glyim-solve)
+        # Time-boxed sample: whatever mutants complete in 20 min are
+        # the sample; partial progress is summarised below like a
+        # finished run (the full suites belong to the weekly tier).
         run: |
-          cargo mutants -p glyim-type -p glyim-solve --no-times | tee /tmp/mut.txt || true
+          timeout 1200 cargo mutants -p glyim-type -p glyim-solve --no-times 2>&1 | tee /tmp/mut.txt || true
           echo "## Mutation" >> "$GITHUB_STEP_SUMMARY"
           grep -E 'kill rate|mutants tested' /tmp/mut.txt >> "$GITHUB_STEP_SUMMARY" || true
 

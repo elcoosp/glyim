@@ -5984,6 +5984,25 @@ mod tests {
     /// (M1.2 spec-path validation).
     fn write_spec(root: &Path) {
         write_file(&root.join("docs/specs"), "v0.1.0.md", "# spec fixture\n");
+        // A project root in this repo always carries the error-code
+        // registry; `run_check` errors loudly when it is missing (and the
+        // inventory extractor rejects an empty one), so seed one code
+        // plus its covering fixture for temp-root tests.
+        write_file(
+            root,
+            "crates/glyim-diag/errors/codes.toml",
+            "[[code]]\ncategory = \"Type\"\nnumber = 50\ntitle = \"t\"\nexplanation = \"x\"\n",
+        );
+        write_file(
+            root,
+            "crates/glyim-test/tests/compile-fail/seeded_code.g",
+            "//@ expect-error-code: T0050\nfn main() {}\n",
+        );
+        write_file(
+            &root.join("ledger"),
+            "inventory-ignore.toml",
+            "[[ignore]]\nitem = \"diag.error_code.T0050\"\nreason = \"seed: no per-code feature yet\"\n",
+        );
     }
 
     fn gap_toml(id: &str, affects: &str) -> String {
@@ -6185,7 +6204,10 @@ mod tests {
     }
 
     fn write_ignore(root: &Path, items: &[&str]) {
-        let mut body = String::new();
+        // The seeded error code (see `write_spec`) is always ignored here
+        // too, since this helper rewrites the whole ignore file.
+        let mut body =
+            String::from("[[ignore]]\nitem = \"diag.error_code.T0050\"\nreason = \"seed\"\n");
         for item in items {
             let _ = writeln!(
                 body,
@@ -6215,7 +6237,8 @@ mod tests {
             "fully registered inventory must pass: {:?}",
             outcome.diagnostics
         );
-        assert_eq!(outcome.inventory, 2);
+        // 2 seeded MIR variants + the seeded diag error code (write_spec).
+        assert_eq!(outcome.inventory, 3);
     }
 
     #[test]
