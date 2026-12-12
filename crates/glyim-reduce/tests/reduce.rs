@@ -164,8 +164,8 @@ fn reduction_ladder_descends_to_statement_and_token_levels() {
 /// (exactly one diagnostic, position-aligned).
 #[test]
 fn reduces_compile_fail_repro_through_diagnostic_check() {
-    // GAP-0006's live shape: `.await` inside a `for` over a non-range
-    // iterable is rejected by async-v2 lowering with T0060. Bloated
+    // GAP-0006's live shape: `.await` inside a `for` with a DESTRUCTURING
+    // pattern is rejected by async-v2 lowering with T0060. Bloated
     // with inert helper items and statements around the defect.
     let bloated = "
 fn inert_padding_fn(x: i32) -> i32 {
@@ -180,12 +180,12 @@ trait Future {
     fn poll(&mut self) -> Poll<Self::Output>;
 }
 async fn tick(v: i32) -> i32 { v + 1 }
-async fn drain(vals: Vec<i32>) -> i32 {
+async fn drain(vals: Vec<(i32, i32)>) -> i32 {
     let mut acc = 0;
     let mut unused = 0;
     unused = unused + 1;
-    for v in vals {
-        acc = acc + tick(v).await;
+    for (a, b) in vals {
+        acc = acc + tick(a).await + b;
     }
     acc + unused
 }
