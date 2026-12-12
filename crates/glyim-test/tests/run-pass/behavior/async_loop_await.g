@@ -16,20 +16,17 @@
 // pins exactly (stdout matching would let a silent miscompile that *adds*
 // output slip past).
 //
-// GAP-0007 (backend divergence): on the native LLVM backend this program
-// dies by signal while the interpreter exits 11 — the class-b differential
-// disagreement filed in ledger/gaps/known/0007-differential-await-loop.toml
-// (the canonical strict-xfail witness is
-// `async_for_loop_await_differential_gap.g`). The `//@ known-gap-backend-divergence:` header makes this fixture a
-// corroborating divergence witness (same contract as the canonical
-// `async_for_loop_await_differential_gap.g`): the pinned exit holds on
-// the gam side, the native failure is the declared gap state, and a
-// native run that starts passing must retire the witness (GAP-0007 closed).
+// GAP-0007 closed: the native LLVM backend used to die by signal on
+// this shape. Root cause was generic, not async: typeck typed every
+// `loop` expression `!`, so the loop result place was never-typed and
+// LLVM stored break values through a null slot. Typeck now unifies
+// the loop type from its break operands (see `collect_loop_break_tys`
+// in glyim-typeck, the glyim-lower break-value guard, and MIR
+// validator family 8); both backends run this to the pinned exit.
 //@ mode: run-pass
 //@ expect-exit: 11
 //@ feature: LANG-ASYNC-AWAIT, TOOL-TEST-RUN-PASS
 //@ backends: gam, llvm
-//@ known-gap-backend-divergence: GAP-0007
 enum Poll<T> { Ready(T), Pending }
 trait Future {
     type Output;

@@ -12,7 +12,7 @@ registry holds only *open* gaps; closed entries retire to the git history
 of this file and of the registry (the RG-10 verdict's contract, see
 `tools/glyim-ledger/src/gates.rs`).
 
-Registry snapshot: 6 open gaps — 6 witnessed, 0 unwitnessed (witness debt,
+Registry snapshot: 5 open gaps — 5 witnessed, 0 unwitnessed (witness debt,
 plan §3.3: allowed, but never silent).
 
 ## GAP-0002 — Windows SEH cleanup edges are unreachable: no lowering site sets cleanup (panic exits 101)
@@ -60,14 +60,5 @@ plan §3.3: allowed, but never silent).
 - status: witnessed
 - witness: `crates/glyim-test/tests/compile-fail/async-await-in-non-range-for-known-gap.g` (strict xfail)
 - expect: witness must produce diagnostic `T0060`
-
-## GAP-0007 — Async loop-await shapes die by signal on the native LLVM backend while the interpreter runs them to the pinned exit (differential backend divergence)
-
-- class: `b` (silent wrong behaviour — always first in the work queue)
-- affects: `LANG-ASYNC-AWAIT`
-- caps affected features at `L2`
-- opened in: v0.10.0
-- status: witnessed
-- witness: `crates/glyim-test/tests/run-pass/behavior/async_for_loop_await_differential_gap.g` (strict xfail)
 
 <!-- ledger:known-gaps:end -->
