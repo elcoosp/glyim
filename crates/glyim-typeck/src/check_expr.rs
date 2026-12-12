@@ -118,6 +118,137 @@ fn collect_covered_variants(
     }
 }
 
+/// Collect the value types (and spans) of every `break` in `expr` that
+/// targets the loop whose body `expr` is — i.e. breaks at loop depth 0,
+/// not descending into nested `loop`/`while`/`for` bodies or closures
+/// (their breaks target them). A bare `break;` contributes `()`.
+///
+/// This is the THIR-level twin of glyim-lower's `loop_stack`: both walk
+/// the checked tree with the same depth rule, so the loop type typeck
+/// computes and the result place lowering allocates always agree
+/// (GAP-0007).
+fn collect_loop_break_tys(expr: &thir::Expr, out: &mut Vec<(Ty, Span)>) {
+    match &expr.kind {
+        thir::ExprKind::Break { value } => match value {
+            Some(v) => {
+                out.push((v.ty, expr.span));
+                collect_loop_break_tys(v, out);
+            }
+            None => out.push((Ty::UNIT, expr.span)),
+        },
+        // Nested loops and closures own their breaks.
+        thir::ExprKind::Loop { .. }
+        | thir::ExprKind::While { .. }
+        | thir::ExprKind::For { .. }
+        | thir::ExprKind::Closure { .. } => {}
+        thir::ExprKind::Block { stmts, tail } => {
+            for stmt in stmts {
+                match stmt {
+                    thir::Stmt::Let { init, .. } => {
+                        if let Some(init) = init {
+                            collect_loop_break_tys(init, out);
+                        }
+                    }
+                    thir::Stmt::Assign { lhs, rhs, .. } => {
+                        collect_loop_break_tys(lhs, out);
+                        collect_loop_break_tys(rhs, out);
+                    }
+                    thir::Stmt::Return { value, .. } => {
+                        if let Some(v) = value {
+                            collect_loop_break_tys(v, out);
+                        }
+                    }
+                    thir::Stmt::Expr { expr } => collect_loop_break_tys(expr, out),
+                }
+            }
+            if let Some(tail) = tail {
+                collect_loop_break_tys(tail, out);
+            }
+        }
+        thir::ExprKind::If {
+            cond,
+            then_branch,
+            else_branch,
+        } => {
+            collect_loop_break_tys(cond, out);
+            collect_loop_break_tys(then_branch, out);
+            if let Some(e) = else_branch {
+                collect_loop_break_tys(e, out);
+            }
+        }
+        thir::ExprKind::Match { scrutinee, arms } => {
+            collect_loop_break_tys(scrutinee, out);
+            for arm in arms {
+                if let Some(g) = &arm.guard {
+                    collect_loop_break_tys(g, out);
+                }
+                collect_loop_break_tys(&arm.body, out);
+            }
+        }
+        thir::ExprKind::Binary { lhs, rhs, .. } => {
+            collect_loop_break_tys(lhs, out);
+            collect_loop_break_tys(rhs, out);
+        }
+        thir::ExprKind::Unary { operand, .. } => collect_loop_break_tys(operand, out),
+        thir::ExprKind::Call { func, args } => {
+            collect_loop_break_tys(func, out);
+            for a in args {
+                collect_loop_break_tys(a, out);
+            }
+        }
+        thir::ExprKind::DynamicCall { receiver, args, .. } => {
+            collect_loop_break_tys(receiver, out);
+            for a in args {
+                collect_loop_break_tys(a, out);
+            }
+        }
+        thir::ExprKind::Ref { operand, .. } => collect_loop_break_tys(operand, out),
+        thir::ExprKind::Field { receiver, .. } => collect_loop_break_tys(receiver, out),
+        thir::ExprKind::Index { base, index } => {
+            collect_loop_break_tys(base, out);
+            collect_loop_break_tys(index, out);
+        }
+        thir::ExprKind::Cast { expr } => collect_loop_break_tys(expr, out),
+        thir::ExprKind::Array(elems) | thir::ExprKind::Tuple(elems) => {
+            for e in elems {
+                collect_loop_break_tys(e, out);
+            }
+        }
+        thir::ExprKind::Struct { fields, spread, .. } => {
+            for (_name, e) in fields {
+                collect_loop_break_tys(e, out);
+            }
+            if let Some(s) = spread {
+                collect_loop_break_tys(s, out);
+            }
+        }
+        thir::ExprKind::Return { value } => {
+            if let Some(v) = value {
+                collect_loop_break_tys(v, out);
+            }
+        }
+        thir::ExprKind::Range { start, end, .. } => {
+            if let Some(s) = start {
+                collect_loop_break_tys(s, out);
+            }
+            if let Some(e) = end {
+                collect_loop_break_tys(e, out);
+            }
+        }
+        thir::ExprKind::Try { expr } => collect_loop_break_tys(expr, out),
+        thir::ExprKind::Literal(_)
+        | thir::ExprKind::VarRef(_)
+        | thir::ExprKind::FnRef(_)
+        | thir::ExprKind::ConstRef(_)
+        | thir::ExprKind::StaticRef(_)
+        | thir::ExprKind::VariantRef(_, _)
+        | thir::ExprKind::VariantCtor { .. }
+        | thir::ExprKind::TraitMethodRef { .. }
+        | thir::ExprKind::Continue
+        | thir::ExprKind::Err => {}
+    }
+}
+
 /// Align an impl-level generic parameter carried inside a formal receiver type
 /// with the corresponding concrete argument type, recording the mapping
 /// `param_index -> concrete_arg` into `subst`.
@@ -483,15 +614,35 @@ impl FnCtxt<'_> {
 
             Expr::Loop { body } => {
                 let (body_expr, _) = self.check_expr(*body);
+                // GAP-0007: a `loop` expression's type is the unanimous
+                // type of its depth-0 `break` operands (`()` for bare
+                // breaks, `!` when the loop never breaks). Hardcoding
+                // NEVER here made glyim-lower allocate the loop result
+                // place as never-typed, so LLVM codegen stored real
+                // break values through a null slot — a native segfault
+                // on every `loop { break v }` shape while the
+                // type-ignoring interpreter ran them correctly.
+                let mut break_tys = Vec::new();
+                collect_loop_break_tys(&body_expr, &mut break_tys);
+                let ty = if break_tys.is_empty() {
+                    Ty::NEVER
+                } else {
+                    let var = self.infer.new_ty_var(self.ctx);
+                    let loop_ty = self.ctx.mk_ty(TyKind::Infer(InferVar::Ty(var)));
+                    for (break_ty, break_span) in break_tys {
+                        self.unify(loop_ty, break_ty, break_span);
+                    }
+                    loop_ty
+                };
                 (
                     thir::Expr {
                         kind: thir::ExprKind::Loop {
                             body: Box::new(body_expr),
                         },
-                        ty: Ty::NEVER,
+                        ty,
                         span,
                     },
-                    Ty::NEVER,
+                    ty,
                 )
             }
 
