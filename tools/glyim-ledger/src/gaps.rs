@@ -2568,13 +2568,10 @@ mod tests {
         // or retiring the last gap silently deletes that prose.
         let trailing = "\n# Trailing curated prose must survive retirement.\n";
         let retirer = InMemoryGapRetirer::default();
-        retirer
-            .doc
-            .borrow_mut()
-            .insert(
-                PathBuf::from("gaps.toml"),
-                format!("{CURATED_SEED}{trailing}"),
-            );
+        retirer.doc.borrow_mut().insert(
+            PathBuf::from("gaps.toml"),
+            format!("{CURATED_SEED}{trailing}"),
+        );
         let removed = retirer
             .retire(Path::new("gaps.toml"), "GAP-0002")
             .expect("the in-memory retire lands");

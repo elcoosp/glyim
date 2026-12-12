@@ -1239,8 +1239,8 @@ mod tests {
                 ),
                 source_info: SourceInfo::new(Span::DUMMY),
             });
-        let errs = validate_body(&ctx, &body)
-            .expect_err("zero-sized boundary crossings must be flagged");
+        let errs =
+            validate_body(&ctx, &body).expect_err("zero-sized boundary crossings must be flagged");
         assert_eq!(
             errs.iter()
                 .filter(|v| matches!(v.kind, ViolationKind::AssignZeroSizedMismatch { .. }))

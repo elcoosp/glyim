@@ -1785,10 +1785,9 @@ impl MirBuilder<'_> {
                         // Rust's break-value-in-while error.
                         let place_ty = self.locals[info.break_place].ty;
                         let value_ty = val_expr.ty;
-                        let writes_into_zst_place =
-                            (place_ty == Ty::UNIT || place_ty == Ty::NEVER)
-                                && value_ty != Ty::UNIT
-                                && value_ty != Ty::NEVER;
+                        let writes_into_zst_place = (place_ty == Ty::UNIT || place_ty == Ty::NEVER)
+                            && value_ty != Ty::UNIT
+                            && value_ty != Ty::NEVER;
                         if writes_into_zst_place {
                             self.diagnostics.push(GlyimDiagnostic::type_error(
                                 expr.span,
@@ -1799,10 +1798,7 @@ impl MirBuilder<'_> {
                             ));
                         } else {
                             let place = glyim_mir::Place::new(info.break_place);
-                            self.push_stmt(
-                                glyim_mir::StatementKind::Assign(place, rv),
-                                expr.span,
-                            );
+                            self.push_stmt(glyim_mir::StatementKind::Assign(place, rv), expr.span);
                         }
                     }
                 }
