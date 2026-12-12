@@ -48,7 +48,7 @@ A method or operation required a trait the receiver type does not implement. Imp
 
 ### T0060 — await in a non-range for iterable / destructuring loop pattern
 
-.await inside a non-range for iterable or a destructuring loop pattern is rejected by async lowering (GAP-0006). This is a diagnosed gap: every use site gets T0060, so the program is not silently miscompiled. Restructure the loop to await a range-based iterable.
+.await inside a loop body whose shape the async state-machine lowering cannot re-drive is rejected (GAP-0006). This is a diagnosed gap: every use site gets T0060, so the program is not silently miscompiled. The remaining shape is a destructuring loop pattern over a range; restructure the pattern to a simple binding.
 
 ### T0061 — async lowering error
 
