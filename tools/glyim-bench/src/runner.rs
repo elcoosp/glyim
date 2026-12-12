@@ -28,6 +28,11 @@ pub struct RunPlan {
     pub args: Vec<String>,
     /// Iterations to execute.
     pub iterations: usize,
+    /// Unmeasured warmup executions before sampling (discarded). The first
+    /// launch of a freshly built binary pays cold-start cost (dynamic
+    /// linking, page cache) that is 10-30x the steady state and would
+    /// otherwise dominate the mean the budget gate compares.
+    pub warmup: usize,
     /// Counter source.
     pub source: MeasurementSource,
     /// Allowed coefficient of variation for the stability gate, in percent.
@@ -44,6 +49,7 @@ impl RunPlan {
             program: program.into(),
             args: Vec::new(),
             iterations: 10,
+            warmup: 0,
             source: MeasurementSource::WallOnly,
             max_cov_pct: stats::DEFAULT_MAX_COV_PCT,
         }
@@ -53,6 +59,13 @@ impl RunPlan {
     #[must_use]
     pub const fn with_iterations(mut self, iterations: usize) -> Self {
         self.iterations = iterations;
+        self
+    }
+
+    /// Set the warmup execution count (unmeasured, discarded).
+    #[must_use]
+    pub const fn with_warmup(mut self, warmup: usize) -> Self {
+        self.warmup = warmup;
         self
     }
 
@@ -279,6 +292,12 @@ pub fn run_iterated(plan: &RunPlan) -> Result<BenchReport, BenchError> {
             source: plan.source,
             program: wrapper.to_string(),
         });
+    }
+
+    // Warmup: execute unmeasured so cold-start cost never enters the
+    // samples the mean is computed from.
+    for warmup in 0..plan.warmup {
+        let _ = run_once(plan, warmup)?;
     }
 
     let mut samples = Vec::with_capacity(plan.iterations);

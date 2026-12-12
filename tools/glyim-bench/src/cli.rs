@@ -3,7 +3,7 @@
 //!
 //! Seven subcommands:
 //!
-//! - `glyim-bench run [--iterations N] [--source S] [--json OUT] -- CMD...`
+//! - `glyim-bench run [--iterations N] [--warmup W] [--source S] [--json OUT] -- CMD...`
 //!   executes the command and prints the report (text to stdout, JSON to
 //!   `--json`).
 //! - `glyim-bench gate [--max-cov-pct P] REPORT` re-checks a written report
@@ -74,6 +74,9 @@ pub enum Command {
         /// Number of iterations (the M2.2 gate expects 10).
         #[arg(long, default_value_t = 10)]
         iterations: usize,
+        /// Unmeasured warmup executions before sampling (discarded).
+        #[arg(long, default_value_t = 0)]
+        warmup: usize,
         /// Counter source; default auto-detects `perf`, falling back to wall.
         #[arg(long)]
         source: Option<MeasurementSource>,
@@ -313,6 +316,7 @@ pub fn load_report(path: &PathBuf) -> Result<BenchReport, BenchError> {
 /// Any runner error, or a report-write failure on the `--json` path.
 pub fn execute_run(
     iterations: usize,
+    warmup: usize,
     source: Option<MeasurementSource>,
     json: Option<&PathBuf>,
     command: &[String],
@@ -326,6 +330,7 @@ pub fn execute_run(
     let source = source.unwrap_or_else(detect_source);
     let mut plan = RunPlan::new(program)
         .with_iterations(iterations)
+        .with_warmup(warmup)
         .with_source(source);
     for arg in args {
         plan = plan.push_arg(arg);
@@ -698,6 +703,7 @@ mod tests {
     fn run_defaults_match_the_m2_2_gate_shape() {
         let Command::Run {
             iterations,
+            warmup,
             source,
             json,
             command,
@@ -706,6 +712,7 @@ mod tests {
             panic!("run subcommand expected");
         };
         assert_eq!(iterations, 10);
+        assert_eq!(warmup, 0, "no warmup unless requested");
         assert!(source.is_none(), "auto-detect by default");
         assert!(json.is_none());
         assert_eq!(command, vec!["true".to_string()]);

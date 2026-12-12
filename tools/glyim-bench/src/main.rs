@@ -27,14 +27,14 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Command::Run {
             iterations,
+            warmup,
             source,
             json,
             command,
-        } => glyim_bench::cli::execute_run(iterations, source, json.as_ref(), &command).map(
-            |report: BenchReport| {
+        } => glyim_bench::cli::execute_run(iterations, warmup, source, json.as_ref(), &command)
+            .map(|report: BenchReport| {
                 print!("{}", report.render_text());
-            },
-        ),
+            }),
         Command::Gate {
             max_cov_pct,
             report,

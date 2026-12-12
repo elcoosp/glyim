@@ -246,7 +246,7 @@ bench-ci:
         } > "$wrapper"
         chmod +x "$wrapper"
         (cd "$bin_dir" && GLYIM_BIN="$target/release/glyim-cli" \
-            "$target/release/glyim-bench" run --iterations 10 --source wall \
+            "$target/release/glyim-bench" run --iterations 10 --warmup 1 --source wall \
             --json "$reports_dir/$name.json" -- \
             "./glyim-$name")
     done
