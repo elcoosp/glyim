@@ -201,8 +201,8 @@ mod tests {
 
     /// End-to-end: the gate runs the REAL ledger over THIS repository's
     /// registry and consumes the real queue (queue→gate→verdict). The
-    /// repo's queue is non-empty (gap seed data), so the verdict passes
-    /// and names the ranked head item.
+    /// repo's queue is non-empty (features and gaps), so the verdict
+    /// passes and names the ranked head item.
     #[tokio::test]
     async fn ledger_gate_consumes_the_real_queue_end_to_end() {
         // Repo root from the pilot crate's manifest location
@@ -227,8 +227,10 @@ mod tests {
             result.details
         );
         let note = result.message.clone();
+        // The head is whatever the ledger ranks first (a gap when one is
+        // open, otherwise the next feature) — assert the shape, not an ID.
         assert!(
-            note.starts_with("queue head (rank 1): GAP-"),
+            note.starts_with("queue head (rank 1): ") && note.contains(" — "),
             "the verdict must name the ledger-ranked head item, got: {note}"
         );
     }

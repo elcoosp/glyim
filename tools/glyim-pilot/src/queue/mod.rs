@@ -403,9 +403,15 @@ mod tests {
     #[test]
     fn resolve_start_prompt_prefers_the_queue_head() {
         let source = LedgerQueueSource::new(repo_root());
+        let head = head_task(&source, None)
+            .expect("fetch head")
+            .expect("the repo queue is non-empty");
         let prompt = resolve_start_prompt(None, true, None, &source).expect("queue head resolves");
         assert!(
-            prompt.starts_with("Implement the ledger-ranked work item GAP-"),
+            prompt.starts_with(&format!(
+                "Implement the ledger-ranked work item {} (rank {})",
+                head.id, head.rank
+            )),
             "the dispatch prompt must be the ledger-ranked task, got: {prompt}"
         );
     }
