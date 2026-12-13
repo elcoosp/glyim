@@ -1,9 +1,9 @@
 [[gap]]
-id        = "GAP-0013"
+id        = "GAP-0014"
 class     = "b"
-title     = "Use-after-move of a String compiles silently (lowering temp-copy aliasing masks the moved read from move analysis)"
+title     = "Operand-position moves (call arguments) are not recorded: consuming the same owned value twice compiles silently"
 affects   = ["LANG-BUILTIN-STRING"]
 caps      = "L2"
 opened_in = "v0.10.0"
 status    = "witnessed"
-witness   = "crates/glyim-test/tests/run-pass/behavior/use_after_move_string_known_gap.g"
+witness   = "crates/glyim-test/tests/run-pass/behavior/double_consume_known_gap.g"

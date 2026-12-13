@@ -183,14 +183,7 @@ impl MirBuilder<'_> {
                 )
             }
             thir::ExprKind::VarRef(var_id) => {
-                let local = self.local_for_var(*var_id);
-                // HIR-31: a by-ref capture holds `&T`; the body reads `T`.
-                let place = if self.byref_capture_vars.contains(var_id) {
-                    self.place_with_projection(glyim_mir::Place::new(local), ProjectionElem::Deref)
-                } else {
-                    glyim_mir::Place::new(local)
-                };
-                glyim_mir::Rvalue::Use(glyim_mir::Operand::Copy(place))
+                glyim_mir::Rvalue::Use(self.varref_operand(*var_id, expr.ty, expr.span))
             }
             thir::ExprKind::FnRef(_def_id) => {
                 let (fn_def_id, substs) =
@@ -2251,6 +2244,45 @@ impl MirBuilder<'_> {
             LocalIdx::from_usize(var_id.index())
         }
     }
+    /// Rvalue operand for a by-value read of variable `var_id`
+    /// (GAP-0013): a `Copy` type reads as `Copy`, a non-`Copy` type as
+    /// `Move` — mirroring the `Field` arm — so move analysis can see the
+    /// transfer (the old unconditional `Copy` made `let _b = a; take(a)`
+    /// invisible and silently read moved-from storage). A whole-variable
+    /// move clears the source's drop flag (ownership now lives in the
+    /// destination; unlike GAP-0004's partial field move, no remainder
+    /// needs its destructor). Exceptions kept as `Copy`: by-ref captures
+    /// (reading `T` through `&T` cannot move) and `&mut T` (yielding a
+    /// `&mut` variable as an rvalue reborrows in Rust semantics).
+    /// Operand-position reads (`lower_expr_to_operand`) keep `Copy` —
+    /// see the comment there for the autoref-receiver constraint.
+    fn varref_operand(
+        &mut self,
+        var_id: thir::LocalVarId,
+        ty: glyim_type::Ty,
+        span: glyim_span::Span,
+    ) -> glyim_mir::Operand {
+        let local = self.local_for_var(var_id);
+        // HIR-31: a by-ref capture holds `&T`; the body reads `T`.
+        let byref = self.byref_capture_vars.contains(&var_id);
+        let place = if byref {
+            self.place_with_projection(glyim_mir::Place::new(local), ProjectionElem::Deref)
+        } else {
+            glyim_mir::Place::new(local)
+        };
+        let ty_ctx = self.ctx.ty_ctx();
+        let reborrow = matches!(
+            ty_ctx.ty_kind(ty),
+            glyim_type::TyKind::Ref(_, _, glyim_core::primitives::Mutability::Mut)
+        );
+        if byref || reborrow || ty_ctx.is_copy(ty) {
+            return glyim_mir::Operand::Copy(place);
+        }
+        if ty_ctx.needs_drop(ty) {
+            self.register_partial_move(local, span);
+        }
+        glyim_mir::Operand::Move(place)
+    }
     /// Lowers `expr` to a MIR operand, specializing the literal,
     /// function-reference, and variable-reference cases so simple
     /// operands are produced directly instead of through an
@@ -2272,6 +2304,16 @@ impl MirBuilder<'_> {
                 } else {
                     glyim_mir::Place::new(local)
                 };
+                // Operand position (call args, receivers, binop/index
+                // operands): keep the historic `Copy`. Method receivers
+                // arrive here as bare `VarRef`s even for `&mut self`
+                // builtins (typeck only autorefs field receivers — see
+                // check_expr.rs), so a `Move` here would both break the
+                // receiver reborrow shape and flag legitimate re-reads
+                // (the format!-block tail after a `push_str` receiver).
+                // Reads are still checked against move analysis' moved
+                // set, so a local moved in rvalue position (let-init,
+                // assign, return) is diagnosed when read here.
                 glyim_mir::Operand::Copy(place)
             }
             // AUTO-REBORROW-&MUT-FIELD: `&mut T` is not Copy, so passing a

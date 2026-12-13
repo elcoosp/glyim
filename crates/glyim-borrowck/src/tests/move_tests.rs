@@ -1328,3 +1328,54 @@ fn v10_t20_partial_move_then_borrow_whole_error() {
         "V10-T20: Expected error when borrowing whole struct after partial move"
     );
 }
+
+/// Regression (GAP-0013 fix fallout): a `Move` operand whose place carries
+/// a `Downcast` projection must not ICE move analysis. `find()` lazily
+/// pushes Downcast child paths; before arena pre-registration in
+/// `build_move_paths`, that push happened after the dataflow bitsets were
+/// sized, so `record_move` panicked with "insert at index N exceeds
+/// fixedbitset size". The regression is the panic itself — reaching
+/// `check_borrows` returning at all is the assertion.
+#[test]
+fn move_of_downcast_projection_does_not_ice() {
+    let (ctx, body) = with_fresh_ty_ctx(|ctx_mut| {
+        let subst = ctx_mut.intern_substitution(vec![]);
+        let adt_ty = ctx_mut.mk_ty(glyim_type::TyKind::Adt(
+            glyim_core::AdtId::from_usize(1),
+            subst,
+        ));
+        let i32_ty = ctx_mut.mk_ty(glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32));
+
+        let locals = vec![
+            local_decl(ctx_mut.unit_ty()), // 0: return
+            local_decl_mut(adt_ty),        // 1: the enum local
+            local_decl(i32_ty),            // 2: dest for the field move
+        ];
+
+        let payload_place = Place {
+            local: LocalIdx::from_usize(1),
+            projection: Box::new([
+                ProjectionElem::Downcast(glyim_mir::VariantIdx::from_usize(0)),
+                ProjectionElem::Field(FieldIdx::from_usize(0)),
+            ]),
+        };
+
+        make_body(
+            vec![Statement {
+                kind: StatementKind::Assign(
+                    Place::new(LocalIdx::from_usize(2)),
+                    Rvalue::Use(Operand::Move(payload_place)),
+                ),
+                source_info: SourceInfo::new(Span::DUMMY),
+            }],
+            locals,
+        )
+    });
+
+    let mock = MoveMockCtx {
+        ty_ctx: ctx,
+        body,
+        copy_types: vec![],
+    };
+    let _ = check_borrows(&mock, &mock.body);
+}

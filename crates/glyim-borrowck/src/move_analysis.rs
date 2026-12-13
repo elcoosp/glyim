@@ -259,6 +259,32 @@ fn build_move_paths(body: &Body, ctx: &dyn BorrowckCtx) -> MovePathArena {
         }
     }
 
+    // Pre-register every place `find()` may be called on during dataflow
+    // and checking. `find()` lazily PUSHES child paths for Downcast /
+    // ConstantIndex projections not yet in the arena; if that happens
+    // after any BitSet has been sized to `arena.len()`, `record_move`
+    // inserts past the end and ICEs ("insert at index N exceeds
+    // fixedbitset size"). Walking all dest/used/terminator places here
+    // makes the arena immutable afterwards. (Surfaced by GAP-0013's
+    // VarRef-Move lowering, which created Move operands on
+    // Downcast-projection places the summary pass had not visited.)
+    for block in body.basic_blocks.iter() {
+        for stmt in &block.statements {
+            if let StatementKind::Assign(dest, _) = &stmt.kind {
+                let _ = arena.find(dest);
+            }
+            for used in collect_used_places(stmt) {
+                let place = match used {
+                    UsedPlace::Operand(p) | UsedPlace::Borrow(p) | UsedPlace::Inspect(p) => p,
+                };
+                let _ = arena.find(place);
+            }
+        }
+        for place in terminator_used_places(&block.terminator.kind) {
+            let _ = arena.find(&place);
+        }
+    }
+
     debug!(num_paths = arena.len(), "built move paths");
     arena
 }
@@ -685,7 +711,6 @@ fn apply_stmt_move_effects(
 
 pub(crate) fn check_moves(ctx: &dyn BorrowckCtx, body: &Body) -> Vec<GlyimDiagnostic> {
     let mut errors = Vec::new();
-
     let move_paths = build_move_paths(body, ctx);
     if move_paths.len() == 0 {
         return errors;
@@ -728,13 +753,6 @@ pub(crate) fn check_moves(ctx: &dyn BorrowckCtx, body: &Body) -> Vec<GlyimDiagno
             }
         }
         for (stmt_idx, stmt) in block_data.statements.iter().enumerate() {
-            if std::env::var("BCK_DEBUG").is_ok() {
-                eprintln!(
-                    "[MOVES] bb{block_idx:?} st{stmt_idx} moved={:?} stmt={:?}",
-                    stmt_moved[stmt_idx].ones().collect::<Vec<_>>(),
-                    stmt.kind
-                );
-            }
             let current_moved = &stmt_moved[stmt_idx];
             let current_dead = &stmt_dead[stmt_idx];
             check_stmt_use_after_move(
