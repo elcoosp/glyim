@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 255,
-  "records": 632,
+  "records": 655,
   "summary": {
-    "L0": 242,
-    "L1": 7,
+    "L0": 238,
+    "L1": 6,
     "L2": 2,
     "L3": 0,
-    "L4": 4,
+    "L4": 9,
     "L5": 0
   },
   "entries": [
@@ -702,7 +702,7 @@
       "id": "LANG-GSX-VIEWS",
       "tier": "experimental",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -875,7 +875,7 @@
       "id": "LANG-SYN-ENUM",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L1",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1150,7 +1150,7 @@
       "id": "LANG-TRAIT-IMPL",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L1",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1295,7 +1295,7 @@
       "id": "LANG-VIEW-ELEMENTS",
       "tier": "experimental",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1327,7 +1327,7 @@
       "id": "LANG-VIEW-SSR",
       "tier": "experimental",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1343,7 +1343,7 @@
       "id": "LANG-VIEW-VIEWIR",
       "tier": "experimental",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },

@@ -5700,15 +5700,19 @@ impl FnCtxt<'_> {
     /// (the caller keeps the stage hand-off diagnostic), so a dynamic view can
     /// never be silently reduced to a partial string.
     fn gsx_static_ssr(&self, g: &GsxExpr) -> Option<String> {
-        fn node(interner: &glyim_core::interner::Interner, g: &GsxExpr) -> Option<glyim_gsx::ast::GsxNode> {
+        fn node(
+            interner: &glyim_core::interner::Interner,
+            g: &GsxExpr,
+        ) -> Option<glyim_gsx::ast::GsxNode> {
             use glyim_gsx::ast::{GsxAttr, GsxChild, GsxNode, TagName, TextPiece};
             // A fragment is a component tag with an empty path (HIR lowering).
             let is_fragment = matches!(&g.tag, GsxTag::Component(segs) if segs.is_empty());
             let tag = match &g.tag {
                 GsxTag::Intrinsic(n) => TagName::Intrinsic(interner.resolve(*n).to_string()),
-                GsxTag::Dialect(a, b) => {
-                    TagName::Dialect(interner.resolve(*a).to_string(), interner.resolve(*b).to_string())
-                }
+                GsxTag::Dialect(a, b) => TagName::Dialect(
+                    interner.resolve(*a).to_string(),
+                    interner.resolve(*b).to_string(),
+                ),
                 // Fragments are handled below; other components need
                 // def-map resolution and dynamic props.
                 GsxTag::Component(_) if !is_fragment => return None,
@@ -5719,7 +5723,9 @@ impl FnCtxt<'_> {
                 let value = |v: &GsxAttrValue| -> Option<glyim_gsx::ast::AttrValue> {
                     use glyim_gsx::ast::AttrValue;
                     match v {
-                        GsxAttrValue::Lit(n) => Some(AttrValue::Lit(interner.resolve(*n).to_string())),
+                        GsxAttrValue::Lit(n) => {
+                            Some(AttrValue::Lit(interner.resolve(*n).to_string()))
+                        }
                         GsxAttrValue::Bare => Some(AttrValue::Bare),
                         GsxAttrValue::Expr(_) => None,
                     }
@@ -5749,7 +5755,9 @@ impl FnCtxt<'_> {
                         children.push(GsxChild::Text(vec![TextPiece::Static(text.to_string())]));
                     }
                     GsxChildHIR::Expr(_) => return None,
-                    GsxChildHIR::Node(nested) => children.push(GsxChild::Node(node(interner, nested)?)),
+                    GsxChildHIR::Node(nested) => {
+                        children.push(GsxChild::Node(node(interner, nested)?))
+                    }
                 }
             }
             if is_fragment {
@@ -5765,11 +5773,8 @@ impl FnCtxt<'_> {
 
         let root = node(&self.hir.interner, g)?;
         let registry = glyim_gsx::schema::SchemaRegistry::standard();
-        let vir = glyim_gsx::vir::VirBuilder::new(
-            glyim_gsx::vir::VirOptions::default(),
-            &registry,
-        )
-        .build(&root);
+        let vir = glyim_gsx::vir::VirBuilder::new(glyim_gsx::vir::VirOptions::default(), &registry)
+            .build(&root);
         // A static view has zero slots and zero holes, so its SSR program is
         // pure static chunks; anything else means the bridge let a dynamic
         // piece through, and `static_content` returns `None` (the caller

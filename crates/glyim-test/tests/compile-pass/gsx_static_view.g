@@ -2,7 +2,7 @@
 // view is compiled by the wired slice of the glyim-gsx stage into its
 // SSR string value. No holes, no dynamic attributes.
 //@ mode: compile-pass
-//@ feature: LANG-GSX-VIEWS, TOOL-TEST-COMPILE-PASS
+//@ feature: LANG-GSX-VIEWS, LANG-VIEW-ELEMENTS, LANG-VIEW-VIEWIR, LANG-VIEW-SSR, TOOL-TEST-COMPILE-PASS
 //@ backends: gam
 fn main() {
     let _view = <p class="greeting">"hello"</p>;
