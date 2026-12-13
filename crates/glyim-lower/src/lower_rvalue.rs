@@ -2229,7 +2229,7 @@ impl MirBuilder<'_> {
             }
 
             thir::ExprKind::DynamicCall {
-                receiver: _,
+                receiver,
                 trait_def_id,
                 method_name,
                 args,
@@ -2243,7 +2243,33 @@ impl MirBuilder<'_> {
                 // it on the fly against the (concrete) receiver type.
                 //
                 // `args` already has the receiver as its first element
-                // (typeck prepends it), so we lower them verbatim.
+                // (typeck prepends it) for method calls; associated-function
+                // calls (`T::make(v)`) carry an `Err` placeholder receiver
+                // and no receiver argument.
+                //
+                // GAP-0015: argument moves. A bare `VarRef` argument is a
+                // by-value operand and moves (GAP-0014 rules) — except the
+                // receiver of a by-reference trait method, which typeck
+                // leaves bare for local receivers (async-desugar
+                // constraint) and which must keep the operand `Copy`. The
+                // trait declaration's recorded self kind
+                // (`MethodDef.sig.inputs[0]`, populated at registration)
+                // distinguishes the two; unknown traits keep `Copy`.
+                let has_receiver = !matches!(receiver.kind, thir::ExprKind::Err);
+                let self_by_value = has_receiver && {
+                    let ty_ctx = self.ctx.ty_ctx();
+                    ty_ctx
+                        .trait_def(*trait_def_id)
+                        .and_then(|def| def.methods.iter().find(|m| m.name == *method_name))
+                        .and_then(|m| ty_ctx.substitution_args(m.sig.inputs).first())
+                        .map(|a| match a {
+                            glyim_type::GenericArg::Ty(t) => {
+                                !matches!(ty_ctx.ty_kind(*t), glyim_type::TyKind::Ref(..))
+                            }
+                            _ => false,
+                        })
+                        .unwrap_or(false)
+                };
                 let resolved_self_ty = self_ty.or_else(|| args.first().map(|a| a.ty));
                 let func_const = glyim_mir::MirConst {
                     kind: glyim_mir::MirConstKind::VirtualMethod {
@@ -2255,8 +2281,14 @@ impl MirBuilder<'_> {
                     span: expr.span,
                 };
                 let mut mir_args = Vec::with_capacity(args.len());
-                for arg in args {
-                    mir_args.push(self.lower_expr_to_operand(arg));
+                for (i, arg) in args.iter().enumerate() {
+                    if i == 0 && has_receiver && !self_by_value {
+                        mir_args.push(self.lower_expr_to_operand(arg));
+                    } else if let thir::ExprKind::VarRef(var_id) = &arg.kind {
+                        mir_args.push(self.varref_operand(*var_id, arg.ty, arg.span));
+                    } else {
+                        mir_args.push(self.lower_expr_to_operand(arg));
+                    }
                 }
 
                 let dest_local =

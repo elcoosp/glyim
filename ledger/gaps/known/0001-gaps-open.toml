@@ -1,9 +1,0 @@
-[[gap]]
-id        = "GAP-0015"
-class     = "b"
-title     = "DynamicCall (generic trait-bound) arguments keep operand Copy: double-consume inside generic bodies compiles silently"
-affects   = ["LANG-BUILTIN-STRING"]
-caps      = "L2"
-opened_in = "v0.10.0"
-status    = "witnessed"
-witness   = "crates/glyim-test/tests/run-pass/behavior/generic_trait_double_consume_known_gap.g"

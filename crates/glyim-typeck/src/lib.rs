@@ -639,21 +639,44 @@ pub fn typeck_crate(
                 let methods = trait_item
                     .methods
                     .iter()
-                    .map(|m| MethodDef {
-                        name: m.name,
-                        sig: FnSig {
-                            inputs: ctx.intern_substitution(vec![]),
-                            output: Ty::UNIT,
-                            c_variadic: false,
-                            unsafety: Safety::Safe,
-                            abi: Abi::Glyim,
-                        },
-                        fn_def_id: None,
-                        // T178-PATCHED [TCK-28]: surface the method's
-                        // declared generic-parameter list so the
-                        // object-safety check rejects generic methods on
-                        // `dyn Trait`.
-                        has_generic_params: !m.generic_params.is_empty(),
+                    .map(|m| {
+                        // GAP-0015: record the declared self kind in
+                        // `sig.inputs[0]` (a `Ref` type for `&self`/
+                        // `&mut self`, `Ty::UNKNOWN` for by-value self,
+                        // absent for associated functions). MIR lowering
+                        // of generic-bound `DynamicCall`s consults it to
+                        // tell a by-value receiver (a move) from a
+                        // borrowed one; the remaining inputs stay stubbed.
+                        // A present first param is the receiver: `&`/
+                        // `&mut` type refs record a reference type; a
+                        // bare `self` (no type ref) or any other type
+                        // records the owned marker.
+                        let self_ty = m.params.first().map(|p| match p.ty.as_ref() {
+                            Some(glyim_hir::TypeRef::Ref { mutability, .. }) => {
+                                ctx.mk_ref(glyim_type::Region::Erased, Ty::UNKNOWN, *mutability)
+                            }
+                            _ => Ty::UNKNOWN,
+                        });
+                        let inputs = match self_ty {
+                            Some(t) => ctx.intern_substitution(vec![GenericArg::Ty(t)]),
+                            None => ctx.intern_substitution(vec![]),
+                        };
+                        MethodDef {
+                            name: m.name,
+                            sig: FnSig {
+                                inputs,
+                                output: Ty::UNIT,
+                                c_variadic: false,
+                                unsafety: Safety::Safe,
+                                abi: Abi::Glyim,
+                            },
+                            fn_def_id: None,
+                            // T178-PATCHED [TCK-28]: surface the method's
+                            // declared generic-parameter list so the
+                            // object-safety check rejects generic methods on
+                            // `dyn Trait`.
+                            has_generic_params: !m.generic_params.is_empty(),
+                        }
                     })
                     .collect();
                 ctx.register_trait_def(
