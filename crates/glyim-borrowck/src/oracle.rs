@@ -48,6 +48,13 @@ struct LoanFact {
     created_stmt: usize,
 }
 
+/// Whether `place` is an access through `loan`'s own reference
+/// (`v[Deref]...`): a use of the loan, never a conflict with it.
+fn accesses_through_loan(place: &Place, loan: &LoanFact) -> bool {
+    place.local.to_raw() as usize == loan.dest
+        && matches!(place.projection.first(), Some(ProjectionElem::Deref))
+}
+
 /// The reference core over one MIR body.
 pub struct ReferenceBorrowck<'a> {
     body: &'a Body,
@@ -90,6 +97,9 @@ impl<'a> ReferenceBorrowck<'a> {
                         // (a) reads of mutably-borrowed places
                         for read in rvalue_reads(rvalue) {
                             for loan in &active {
+                                if accesses_through_loan(&read, loan) {
+                                    continue;
+                                }
                                 if !places_overlap(&read, &loan.borrowed_place) {
                                     continue;
                                 }
@@ -105,6 +115,9 @@ impl<'a> ReferenceBorrowck<'a> {
                         // (b) writes to any borrowed place (no reservation grace);
                         // the FULL destination place (with projections) is compared.
                         for loan in &active {
+                            if accesses_through_loan(dest, loan) {
+                                continue;
+                            }
                             if places_overlap(dest, &loan.borrowed_place) {
                                 count += 1;
                             }
@@ -120,6 +133,9 @@ impl<'a> ReferenceBorrowck<'a> {
             let active: Vec<&LoanFact> = self.active_at(&loans, &live, b, n);
             for read in terminator_reads(&block.terminator.kind) {
                 for loan in &active {
+                    if accesses_through_loan(&read, loan) {
+                        continue;
+                    }
                     if !places_overlap(&read, &loan.borrowed_place) {
                         continue;
                     }
@@ -133,6 +149,9 @@ impl<'a> ReferenceBorrowck<'a> {
             }
             for write in terminator_writes(&block.terminator.kind) {
                 for loan in &active {
+                    if accesses_through_loan(&write, loan) {
+                        continue;
+                    }
                     if places_overlap(&write, &loan.borrowed_place) {
                         count += 1;
                     }
@@ -262,11 +281,10 @@ impl<'a> ReferenceBorrowck<'a> {
                     }
                     if place.projection.is_empty() {
                         defs[b][place.local.to_raw() as usize] = true;
-                    } else {
-                        // Projected write: the base local is read.
-                        if !defs[b][place.local.to_raw() as usize] {
-                            uses[b][place.local.to_raw() as usize] = true;
-                        }
+                    } else if !defs[b][place.local.to_raw() as usize] {
+                        // Projected write: the base local is read (only an
+                        // upward-exposed read counts in the summary).
+                        uses[b][place.local.to_raw() as usize] = true;
                     }
                 }
             }

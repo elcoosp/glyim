@@ -169,6 +169,18 @@ fn conflicts_with_active(
     }
 }
 
+/// Whether `place` is an access *through* `loan`'s own reference
+/// (`v[Deref]`, `v[Deref].field`) rather than a conflicting access to the
+/// borrowed storage: reading or writing through the reference is exactly
+/// what the borrow was created for, so it never conflicts with it.
+fn accesses_through_loan(place: &Place, loan: &Loan) -> bool {
+    place.local == loan.dest_local
+        && matches!(
+            place.projection.first(),
+            Some(glyim_mir::ProjectionElem::Deref)
+        )
+}
+
 /// Helper to collect places read by an rvalue without capturing generic parameters.
 struct PlaceCollector<'a> {
     places: &'a mut SmallVec<[Place; 4]>,
@@ -204,6 +216,9 @@ fn check_terminator_conflicts(
 
     for place in &read_places {
         for loan in active_loans.iter().copied() {
+            if accesses_through_loan(place, loan) {
+                continue;
+            }
             if places_conflict(place, &loan.borrowed_place) {
                 let activation = activation_cache.get(&loan.index);
                 let in_reservation = if let Some(act) = activation {
@@ -250,6 +265,9 @@ fn check_terminator_conflicts(
     }
     for place in &write_places {
         for loan in active_loans.iter().copied() {
+            if accesses_through_loan(place, loan) {
+                continue;
+            }
             if places_conflict(place, &loan.borrowed_place) {
                 let name = ctx.local_name(place.local);
                 let msg = format!(
@@ -328,6 +346,9 @@ fn check_stmt_conflicts(
 
                 for place in &read_places {
                     for loan in active_loans.iter().copied() {
+                        if accesses_through_loan(place, loan) {
+                            continue;
+                        }
                         if places_conflict(place, &loan.borrowed_place) {
                             let activation = activation_cache.get(&loan.index);
                             let in_reservation = if let Some(act) = activation {
@@ -366,6 +387,9 @@ fn check_stmt_conflicts(
                 // `&UnsafeCell`. Therefore, any active loan (Shared, Mut, or Unique)
                 // conflicts with a write to an overlapping place.
                 for loan in active_loans {
+                    if accesses_through_loan(dest, loan) {
+                        continue;
+                    }
                     if places_conflict(dest, &loan.borrowed_place) {
                         let name = ctx.local_name(dest.local);
                         let msg = format!("cannot assign to `{name}` because it is borrowed");

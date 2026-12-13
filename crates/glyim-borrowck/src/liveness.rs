@@ -95,7 +95,13 @@ fn compute_block_summaries(body: &Body) -> BlockSummary {
                 if place.projection.is_empty() {
                     bd.insert(place.local.to_raw() as usize);
                 } else {
-                    bu.insert(place.local.to_raw() as usize);
+                    // Projected write: the base is READ. Only an
+                    // upward-exposed read counts in the block summary (a
+                    // read after the base's own definition is not live-in).
+                    let l = place.local.to_raw() as usize;
+                    if !bd.contains(l) {
+                        bu.insert(l);
+                    }
                 }
             }
         }
