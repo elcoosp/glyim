@@ -445,6 +445,11 @@ impl TyCtx {
     /// `is_copy`.
     #[must_use]
     pub fn is_copy(&self, ty: Ty) -> bool {
+        let mut visited = FxHashSet::default();
+        self.is_copy_rec(ty, &mut visited)
+    }
+
+    fn is_copy_rec(&self, ty: Ty, visited: &mut FxHashSet<Ty>) -> bool {
         match self.ty_kind(ty) {
             TyKind::Bool | TyKind::Int(_) | TyKind::Uint(_) | TyKind::Float(_) | TyKind::Char => {
                 true
@@ -468,19 +473,75 @@ impl TyCtx {
             // Script 577: raw pointers ARE Copy in Rust.
             TyKind::RawPtr(_, _) => true,
             TyKind::Slice(_) => false,
-            TyKind::Array(inner, _) => self.is_copy(*inner),
+            TyKind::Array(inner, _) => self.is_copy_rec(*inner, visited),
             TyKind::Tuple(substs) => {
                 for arg in self.substitution_args(*substs) {
                     if let GenericArg::Ty(t) = arg
-                        && !self.is_copy(*t)
+                        && !self.is_copy_rec(*t, visited)
                     {
                         return false;
                     }
                 }
                 true
             }
+            // Structural ADT copy (GAP-0014): an ADT is `Copy` iff it has
+            // no `Drop` impl and every field of every variant is `Copy`
+            // under the ADT's substitution — mirroring the Tuple arm and
+            // `needs_drop_rec`'s field walk. Previously every ADT was
+            // non-Copy, which operand-`Copy` masking hid until by-value
+            // `Move` emission (GAP-0013/0014) flagged legitimate re-reads
+            // of all-scalar structs (stdlib `Layout { size, align }` in
+            // `RawVec::grow` is the witnessed case). Unregistered ADTs
+            // and unions stay conservatively non-Copy.
+            TyKind::Adt(adt_id, substs) => {
+                if self.has_drop_impl(*adt_id) {
+                    return false;
+                }
+                if !visited.insert(ty) {
+                    // Recursive ADT under exploration: conservative false.
+                    return false;
+                }
+                // Struct fields live in `def.fields`; enum payloads in
+                // `variants[].fields` — consult the kind-appropriate
+                // source (an empty source must not vacuously pass for a
+                // struct whose `variants` list is unpopulated).
+                let result = match self.adt_def(*adt_id) {
+                    Some(adt) => match adt.kind {
+                        crate::adt_def::AdtKind::Struct => adt
+                            .fields
+                            .iter()
+                            .all(|f| self.is_copy_field(f.ty, *substs, visited)),
+                        crate::adt_def::AdtKind::Enum => adt.variants.iter().all(|v| {
+                            v.fields
+                                .iter()
+                                .all(|f| self.is_copy_field(f.ty, *substs, visited))
+                        }),
+                        crate::adt_def::AdtKind::Union => false,
+                    },
+                    None => false,
+                };
+                visited.remove(&ty);
+                result
+            }
             _ => false,
         }
+    }
+
+    /// `is_copy` for one ADT field type, resolving a `Param` field
+    /// through the ADT instantiation's substitution first.
+    fn is_copy_field(
+        &self,
+        field_ty: Ty,
+        substs: crate::substitution::Substitution,
+        visited: &mut FxHashSet<Ty>,
+    ) -> bool {
+        if let TyKind::Param(param) = self.ty_kind(field_ty) {
+            return match self.substitution_args(substs).get(param.index as usize) {
+                Some(GenericArg::Ty(t)) => self.is_copy_rec(*t, visited),
+                _ => false,
+            };
+        }
+        self.is_copy_rec(field_ty, visited)
     }
 
     /// Whether `ty` is `Sized` (has a known, non-zero/complete layout).

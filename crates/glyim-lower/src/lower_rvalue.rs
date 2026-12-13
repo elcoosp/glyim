@@ -501,7 +501,16 @@ impl MirBuilder<'_> {
                 {
                     let mut mir_args = Vec::new();
                     for arg in args {
-                        mir_args.push(self.lower_expr_to_operand(arg));
+                        // Variant payloads are by-value field inits
+                        // (GAP-0014): a bare variable moves into the
+                        // aggregate. (A payload whose field type is a
+                        // reference arrives already typed `Ref` and
+                        // `varref_operand` keeps it `Copy`.)
+                        if let thir::ExprKind::VarRef(var_id) = &arg.kind {
+                            mir_args.push(self.varref_operand(*var_id, arg.ty, arg.span));
+                        } else {
+                            mir_args.push(self.lower_expr_to_operand(arg));
+                        }
                     }
                     // Derive the aggregate's substitution from the call
                     // expression's type. The previous `Substitution::empty()`
@@ -640,9 +649,59 @@ impl MirBuilder<'_> {
                 // program the coarse version accepted.
                 let saved_flag = self.lowering_call_arg;
                 let tp_flags = compute_two_phase_flags(args);
+                // GAP-0014: signature-aware call-arg lowering (autoref
+                // reborrow vs. by-value move). Empty when the callee has
+                // no registered signature — args then keep `Copy`.
+                //
+                // Builtin-method signatures (synthetic ids counting down
+                // from `u32::MAX - 100`) EXCLUDE the receiver from
+                // `inputs` — the call's `args[0]` is the receiver, and
+                // `inputs[i]` describes `args[i + 1]`. Detect that shape
+                // by length and shift; for shifted calls the receiver
+                // and any reference-typed params keep the historic
+                // operand `Copy` (builtin receivers are tolerated as
+                // bare places by the backends), while by-value params
+                // still move.
+                let param_tys: Vec<Option<glyim_type::Ty>> =
+                    match self.ctx.ty_ctx().ty_kind(func.ty) {
+                        glyim_type::TyKind::FnDef(def_id, _) => {
+                            let sig_tys: Vec<Option<glyim_type::Ty>> = self
+                                .ctx
+                                .ty_ctx()
+                                .fn_sig(*def_id)
+                                .map(|sig| {
+                                    self.ctx
+                                        .ty_ctx()
+                                        .substitution_args(sig.inputs)
+                                        .iter()
+                                        .map(|a| match a {
+                                            glyim_type::GenericArg::Ty(t) => Some(*t),
+                                            _ => None,
+                                        })
+                                        .collect()
+                                })
+                                .unwrap_or_default();
+                            let shifted = def_id.to_raw() > u32::MAX - 1000
+                                && sig_tys.len() + 1 == args.len();
+                            if shifted {
+                                let ty_ctx = self.ctx.ty_ctx();
+                                let mut v = vec![None];
+                                v.extend(sig_tys.into_iter().map(|t| {
+                                    t.filter(|ty| {
+                                        !matches!(ty_ctx.ty_kind(*ty), glyim_type::TyKind::Ref(..))
+                                    })
+                                }));
+                                v
+                            } else {
+                                sig_tys
+                            }
+                        }
+                        _ => Vec::new(),
+                    };
                 for (i, arg) in args.iter().enumerate() {
                     self.lowering_call_arg = tp_flags.get(i).copied().unwrap_or(false);
-                    mir_args.push(self.lower_expr_to_operand(arg));
+                    let param_ty = param_tys.get(i).copied().flatten();
+                    mir_args.push(self.call_arg_operand(arg, param_ty));
                 }
                 self.lowering_call_arg = saved_flag;
                 let func_op = self.lower_expr_to_operand(func);
@@ -2255,7 +2314,8 @@ impl MirBuilder<'_> {
     /// (reading `T` through `&T` cannot move) and `&mut T` (yielding a
     /// `&mut` variable as an rvalue reborrows in Rust semantics).
     /// Operand-position reads (`lower_expr_to_operand`) keep `Copy` —
-    /// see the comment there for the autoref-receiver constraint.
+    /// see the comment there for the autoref-receiver constraint. Call
+    /// arguments go through `call_arg_operand`, which is signature-aware.
     fn varref_operand(
         &mut self,
         var_id: thir::LocalVarId,
@@ -2283,6 +2343,61 @@ impl MirBuilder<'_> {
         }
         glyim_mir::Operand::Move(place)
     }
+    /// Operand for one call argument (GAP-0014): signature-aware dispatch
+    /// for bare `VarRef` arguments.
+    ///
+    /// - Param is `&T`/`&mut T` and the argument is an owned variable
+    ///   (autoref receiver — typeck only wraps *field* receivers, so a
+    ///   variable receiver arrives bare): emit a reborrow temp
+    ///   (`temp = &place; Move(temp)`), mirroring the
+    ///   AUTO-REBORROW-&MUT-FIELD operand arm. The variable is borrowed,
+    ///   not moved, so later reads stay legal.
+    /// - Param is by-value: delegate to `varref_operand` (`Move` for
+    ///   non-`Copy`), so consuming the same owned variable twice is
+    ///   diagnosed by move analysis.
+    /// - Param unknown (no registered signature — synthetic builtins,
+    ///   closure calls): keep the historic operand `Copy`.
+    fn call_arg_operand(
+        &mut self,
+        arg: &thir::Expr,
+        param_ty: Option<glyim_type::Ty>,
+    ) -> glyim_mir::Operand {
+        if let thir::ExprKind::VarRef(var_id) = &arg.kind
+            && !self.byref_capture_vars.contains(var_id)
+            && let Some(param_ty) = param_ty
+        {
+            let ty_ctx = self.ctx.ty_ctx();
+            let arg_is_ref = matches!(ty_ctx.ty_kind(arg.ty), glyim_type::TyKind::Ref(..));
+            if !arg_is_ref {
+                if let glyim_type::TyKind::Ref(_, _, mutability) = *ty_ctx.ty_kind(param_ty) {
+                    let place = glyim_mir::Place::new(self.local_for_var(*var_id));
+                    let borrow = match mutability {
+                        glyim_core::primitives::Mutability::Mut => glyim_mir::BorrowKind::Mut {
+                            allow_two_phase_borrow: self.lowering_call_arg,
+                        },
+                        _ => glyim_mir::BorrowKind::Shared,
+                    };
+                    let temp = self.alloc_local(
+                        param_ty,
+                        glyim_core::primitives::Mutability::Mut,
+                        arg.span,
+                    );
+                    let temp_place = glyim_mir::Place::new(temp);
+                    self.push_stmt(glyim_mir::StatementKind::StorageLive(temp), arg.span);
+                    self.push_stmt(
+                        glyim_mir::StatementKind::Assign(
+                            temp_place.clone(),
+                            glyim_mir::Rvalue::Ref(place, borrow),
+                        ),
+                        arg.span,
+                    );
+                    return glyim_mir::Operand::Move(temp_place);
+                }
+                return self.varref_operand(*var_id, arg.ty, arg.span);
+            }
+        }
+        self.lower_expr_to_operand(arg)
+    }
     /// Lowers `expr` to a MIR operand, specializing the literal,
     /// function-reference, and variable-reference cases so simple
     /// operands are produced directly instead of through an
@@ -2304,16 +2419,18 @@ impl MirBuilder<'_> {
                 } else {
                     glyim_mir::Place::new(local)
                 };
-                // Operand position (call args, receivers, binop/index
-                // operands): keep the historic `Copy`. Method receivers
-                // arrive here as bare `VarRef`s even for `&mut self`
-                // builtins (typeck only autorefs field receivers — see
-                // check_expr.rs), so a `Move` here would both break the
+                // Operand position: keep the historic `Copy`. Bare
+                // receivers arrive here even for `&mut self` builtins
+                // (typeck only autorefs field receivers — see
+                // check_expr.rs), so a blanket `Move` would break the
                 // receiver reborrow shape and flag legitimate re-reads
                 // (the format!-block tail after a `push_str` receiver).
-                // Reads are still checked against move analysis' moved
-                // set, so a local moved in rvalue position (let-init,
-                // assign, return) is diagnosed when read here.
+                // Call arguments are intercepted signature-aware by
+                // `call_arg_operand` (GAP-0014); remaining operand
+                // positions (binop/index/cond/aggregate reads) keep
+                // `Copy` — tracked as GAP-0015. Reads are still checked
+                // against move analysis' moved set, so a local moved in
+                // rvalue or by-value-arg position is diagnosed here.
                 glyim_mir::Operand::Copy(place)
             }
             // AUTO-REBORROW-&MUT-FIELD: `&mut T` is not Copy, so passing a

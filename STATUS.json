@@ -1,7 +1,7 @@
 {
   "schema": "glyim.status/1",
   "features": 255,
-  "records": 658,
+  "records": 659,
   "summary": {
     "L0": 238,
     "L1": 6,
@@ -572,7 +572,7 @@
       "target_level": "L5",
       "computed_level": "L0",
       "capped_by": [
-        "GAP-0014"
+        "GAP-0015"
       ],
       "unmeasured": [
         "fuzz_cpu_hours",

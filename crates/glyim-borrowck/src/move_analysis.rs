@@ -401,14 +401,22 @@ fn compute_move_dataflow(
         }
         // Terminator move operands (`Call` args moved into the callee, a
         // `Drop` place) move after the block's statements: feed them into
-        // the same summary so successors see them as moved.
+        // the same summary so successors see them as moved. They occur
+        // after every statement write in the block, so they must clear
+        // the corresponding inits — otherwise `moved_out = moves − inits`
+        // erases a terminator move of a local the block also initialized
+        // (`$4 = ...; take($4)`), and the moved state never reaches
+        // successors (GAP-0014's second `take(a)` escaped detection).
+        let mut terminator_moves = BitSet::with_capacity(num_paths);
         collect_terminator_move_operands(
             &block_data.terminator.kind,
             &mut move_paths,
-            &mut block_moves[bi],
+            &mut terminator_moves,
             ctx,
             &body.locals,
         );
+        block_inits[bi].difference_with(&terminator_moves);
+        block_moves[bi].union_with(&terminator_moves);
         // A `Call` terminator writes its `destination` local, which behaves
         // like an assignment (it (re)initializes that move path). The
         // dataflow below must treat it as an init so that a value produced by

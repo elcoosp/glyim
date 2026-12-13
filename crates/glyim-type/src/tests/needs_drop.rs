@@ -221,6 +221,193 @@ fn unknown_unregistered_adt_does_not_need_drop() {
     assert!(!ctx.needs_drop(ty));
 }
 
+/// GAP-0014: structural ADT `Copy` — an ADT with no `Drop` impl whose
+/// fields are all `Copy` (under its substitution) is itself `Copy`;
+/// any non-Copy field, a `Drop` marker, or a recursive occurrence
+/// makes it non-Copy. Pins the `Layout { size, align }` shape that
+/// stdlib `RawVec::grow` re-reads by value.
+#[test]
+fn structural_adt_is_copy() {
+    let (ctx, (pair_ty, drop_ty, marked_ty, wrap_usize, wrap_string, node_ty, opt_ty)) =
+        with_fresh_ty_ctx(|c| {
+            let usize_ty = c.mk_ty(TyKind::Uint(UintTy::Usize));
+            let string_ty = c.mk_ty(TyKind::String);
+            let f = c.resolver().intern("f");
+            let mk_fields = |c: &mut crate::TyCtxMut, tys: &[crate::Ty]| {
+                let mut fields: IndexVec<FieldIdx, FieldDef> = IndexVec::new();
+                for t in tys {
+                    fields.push(FieldDef { name: f, ty: *t });
+                }
+                let _ = c;
+                fields
+            };
+
+            let empty = c.intern_substitution(vec![]);
+
+            // Pair { usize, usize } — the Layout shape.
+            let pair_id = AdtId::from_usize(10);
+            let pf = mk_fields(c, &[usize_ty, usize_ty]);
+            c.register_adt(
+                pair_id,
+                AdtDef {
+                    kind: AdtKind::Struct,
+                    fields: pf.clone(),
+                    variants: vec![VariantDef {
+                        name: f,
+                        fields: pf,
+                        style: crate::adt_def::VariantStyle::Unit,
+                    }],
+                    generic_params: vec![],
+                },
+            );
+            let pair_ty = c.mk_adt(pair_id, empty);
+
+            // Drop-marked inner, and an outer struct holding it.
+            let inner_id = AdtId::from_usize(11);
+            c.register_adt(
+                inner_id,
+                AdtDef {
+                    kind: AdtKind::Struct,
+                    fields: IndexVec::new(),
+                    variants: vec![VariantDef {
+                        name: f,
+                        style: crate::adt_def::VariantStyle::Unit,
+                        fields: IndexVec::new(),
+                    }],
+                    generic_params: vec![],
+                },
+            );
+            c.mark_has_drop(inner_id);
+            let inner_ty = c.mk_adt(inner_id, empty);
+            let drop_id = AdtId::from_usize(12);
+            let df = mk_fields(c, &[inner_ty]);
+            c.register_adt(
+                drop_id,
+                AdtDef {
+                    kind: AdtKind::Struct,
+                    fields: df.clone(),
+                    variants: vec![VariantDef {
+                        name: f,
+                        fields: df,
+                        style: crate::adt_def::VariantStyle::Unit,
+                    }],
+                    generic_params: vec![],
+                },
+            );
+            let drop_ty = c.mk_adt(drop_id, empty);
+
+            // Scalar fields but Drop-marked: never Copy.
+            let marked_id = AdtId::from_usize(13);
+            let mf = mk_fields(c, &[usize_ty]);
+            c.register_adt(
+                marked_id,
+                AdtDef {
+                    kind: AdtKind::Struct,
+                    fields: mf.clone(),
+                    variants: vec![VariantDef {
+                        name: f,
+                        fields: mf,
+                        style: crate::adt_def::VariantStyle::Unit,
+                    }],
+                    generic_params: vec![],
+                },
+            );
+            c.mark_has_drop(marked_id);
+            let marked_ty = c.mk_adt(marked_id, empty);
+
+            // Generic Wrap<T>: copy-ness follows the substitution.
+            let t_param = c.mk_ty(TyKind::Param(crate::ty::ParamTy {
+                index: 0,
+                name: c.resolver().intern("T"),
+            }));
+            let wrap_id = AdtId::from_usize(14);
+            let wf = mk_fields(c, &[t_param]);
+            c.register_adt(
+                wrap_id,
+                AdtDef {
+                    kind: AdtKind::Struct,
+                    fields: wf.clone(),
+                    variants: vec![VariantDef {
+                        name: f,
+                        fields: wf,
+                        style: crate::adt_def::VariantStyle::Unit,
+                    }],
+                    generic_params: vec![c.resolver().intern("T")],
+                },
+            );
+            let wrap_usize_subst = c.intern_substitution(vec![crate::GenericArg::Ty(usize_ty)]);
+            let wrap_usize = c.mk_adt(wrap_id, wrap_usize_subst);
+            let wrap_string_subst = c.intern_substitution(vec![crate::GenericArg::Ty(string_ty)]);
+            let wrap_string = c.mk_adt(wrap_id, wrap_string_subst);
+
+            // Recursive Node { next: Node }: conservative, must terminate.
+            let node_id = AdtId::from_usize(15);
+            let node_ty = c.mk_adt(node_id, empty);
+            let nf = mk_fields(c, &[node_ty]);
+            c.register_adt(
+                node_id,
+                AdtDef {
+                    kind: AdtKind::Struct,
+                    fields: nf.clone(),
+                    variants: vec![VariantDef {
+                        name: f,
+                        fields: nf,
+                        style: crate::adt_def::VariantStyle::Unit,
+                    }],
+                    generic_params: vec![],
+                },
+            );
+
+            // Enum with one scalar-payload variant: Copy.
+            let opt_id = AdtId::from_usize(16);
+            let of = mk_fields(c, &[usize_ty]);
+            c.register_adt(
+                opt_id,
+                AdtDef {
+                    kind: AdtKind::Enum,
+                    fields: IndexVec::new(),
+                    variants: vec![
+                        VariantDef {
+                            name: f,
+                            fields: of,
+                            style: crate::adt_def::VariantStyle::Tuple,
+                        },
+                        VariantDef {
+                            name: f,
+                            fields: IndexVec::new(),
+                            style: crate::adt_def::VariantStyle::Unit,
+                        },
+                    ],
+                    generic_params: vec![],
+                },
+            );
+            let opt_ty = c.mk_adt(opt_id, empty);
+
+            (
+                pair_ty,
+                drop_ty,
+                marked_ty,
+                wrap_usize,
+                wrap_string,
+                node_ty,
+                opt_ty,
+            )
+        });
+    assert!(ctx.is_copy(pair_ty), "all-scalar struct must be Copy");
+    assert!(
+        !ctx.is_copy(drop_ty),
+        "struct holding a Drop field must not be Copy"
+    );
+    assert!(!ctx.is_copy(marked_ty), "Drop-marked ADT must not be Copy");
+    assert!(ctx.is_copy(wrap_usize), "Wrap<usize> must be Copy");
+    assert!(!ctx.is_copy(wrap_string), "Wrap<String> must not be Copy");
+    assert!(
+        !ctx.is_copy(node_ty),
+        "recursive ADT must conservatively not be Copy"
+    );
+    assert!(ctx.is_copy(opt_ty), "scalar-payload enum must be Copy");
+}
+
 #[test]
 fn generic_param_needs_drop_conservatively() {
     // GAP-0005: a generic parameter returns `true`. Drop-glue placement
