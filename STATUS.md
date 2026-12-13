@@ -66,7 +66,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-BUILTIN-OPTION` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-BUILTIN-PHANTOMDATA` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-BUILTIN-RESULT` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-STRING` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-BUILTIN-STRING` | core | L5 | L0 | GAP-0013 | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-BUILTIN-UNSAFECELL` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-BUILTIN-VEC` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-CLOSURE-CAPTURE-BYREF` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |

@@ -1,0 +1,9 @@
+[[gap]]
+id        = "GAP-0013"
+class     = "b"
+title     = "Use-after-move of a String compiles silently (lowering temp-copy aliasing masks the moved read from move analysis)"
+affects   = ["LANG-BUILTIN-STRING"]
+caps      = "L2"
+opened_in = "v0.10.0"
+status    = "witnessed"
+witness   = "crates/glyim-test/tests/run-pass/behavior/use_after_move_string_known_gap.g"
