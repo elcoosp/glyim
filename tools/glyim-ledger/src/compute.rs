@@ -506,10 +506,17 @@ fn compute_feature(
                 backend_note,
             ));
         }
-        // A level whose rules are all backend-gated away (e.g. the L4
-        // llvm rule for a gam-only feature) cannot be *evidenced* — the
-        // ladder honestly stops below it instead of advancing vacuously.
-        if satisfied && applicable {
+        // A level whose rules are all backend-gated away for this
+        // feature (e.g. the L3 gam rule for an llvm-only feature, or
+        // the L4 llvm rule for a gam-only one) cannot be evidenced,
+        // but it must not block the ladder either: later levels may
+        // still apply (an llvm-only feature evidences L4 directly).
+        // For a gam-only feature the loop simply ends below L4, which
+        // is the same honest cap as stopping here.
+        if !applicable {
+            continue;
+        }
+        if satisfied {
             computed = level;
         } else {
             missing.extend(unmet);
@@ -1153,6 +1160,110 @@ mutation_kill_rate_pct = 75
         assert_eq!(computed(&records[..2]), Level::L2);
         assert_eq!(computed(&records[..3]), Level::L3);
         assert_eq!(computed(&records), Level::L4);
+    }
+
+    /// An llvm-only feature (e.g. CODEGEN-LLVM-OBJ) has its L3 (gam)
+    /// rule backend-gated away; the ladder must skip that level, not
+    /// stop below it, so complete llvm evidence still reaches L4.
+    #[test]
+    fn llvm_only_feature_skips_gam_gated_level() {
+        let dir = seed_project(
+            &[FeatureSeed {
+                id: "CODEGEN-LLVM-OBJ",
+                tier: "core",
+                target: "L5",
+                backends: "llvm",
+            }],
+            &[],
+            Some(SEED_POLICY),
+        );
+        let registry = registry_of(&dir);
+        let policy = policy_of(&dir);
+        let records = [
+            rec(
+                "cp",
+                sha(1),
+                "compile-pass",
+                EvidenceOutcome::Passed,
+                Backend::Llvm,
+                &["CODEGEN-LLVM-OBJ"],
+            ),
+            rec(
+                "cf",
+                sha(2),
+                "compile-fail",
+                EvidenceOutcome::Passed,
+                Backend::Llvm,
+                &["CODEGEN-LLVM-OBJ"],
+            ),
+            rec(
+                "rp",
+                sha(3),
+                "run-pass",
+                EvidenceOutcome::Passed,
+                Backend::Llvm,
+                &["CODEGEN-LLVM-OBJ"],
+            ),
+        ];
+        let computed = |evidence: &[LedgerEvidence]| {
+            entry(
+                &compute_levels(&registry, &policy, evidence),
+                "CODEGEN-LLVM-OBJ",
+            )
+            .computed_level
+        };
+        assert_eq!(computed(&records[..2]), Level::L2);
+        assert_eq!(computed(&records), Level::L4);
+    }
+
+    /// Symmetric guard: a gam-only feature still caps below the
+    /// llvm-gated L4 even with complete gam evidence.
+    #[test]
+    fn gam_only_feature_stops_below_llvm_level() {
+        let dir = seed_project(
+            &[FeatureSeed {
+                id: "LANG-GAM-ONLY",
+                tier: "core",
+                target: "L4",
+                backends: "gam",
+            }],
+            &[],
+            Some(SEED_POLICY),
+        );
+        let registry = registry_of(&dir);
+        let policy = policy_of(&dir);
+        let records = [
+            rec(
+                "cp",
+                sha(1),
+                "compile-pass",
+                EvidenceOutcome::Passed,
+                Backend::Gam,
+                &["LANG-GAM-ONLY"],
+            ),
+            rec(
+                "cf",
+                sha(2),
+                "compile-fail",
+                EvidenceOutcome::Passed,
+                Backend::Gam,
+                &["LANG-GAM-ONLY"],
+            ),
+            rec(
+                "rp",
+                sha(3),
+                "run-pass",
+                EvidenceOutcome::Passed,
+                Backend::Gam,
+                &["LANG-GAM-ONLY"],
+            ),
+        ];
+        let computed = entry(
+            &compute_levels(&registry, &policy, &records),
+            "LANG-GAM-ONLY",
+        )
+        .computed_level;
+        assert_eq!(computed, Level::L3);
     }
 
     #[test]

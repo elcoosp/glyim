@@ -216,6 +216,61 @@ fn test_lto_fat_compiles_to_object() {
     );
 }
 
+/// CODEGEN-LLVM-OBJ: `--emit=obj` writes a real host object file
+/// (Mach-O/ELF magic) carrying the mangled glyim function symbols for
+/// a program exercising composite ABI shapes (struct by value).
+#[test]
+fn test_emit_obj_writes_host_object_with_symbols() {
+    let mut tmp = NamedTempFile::new().unwrap();
+    writeln!(
+        tmp,
+        "struct Pair {{ a: i32, b: i32 }}\nfn add(p: Pair) -> i32 {{ p.a + p.b }}\nfn main() -> i32 {{ add(Pair {{ a: 20, b: 22 }}) }}"
+    )
+    .unwrap();
+    let path = tmp.into_temp_path();
+    let out_dir = tempfile::tempdir().unwrap();
+    let obj_path = out_dir.path().join("out.o");
+
+    let args = CliArgs {
+        input: path.to_path_buf(),
+        output: Some(obj_path.clone()),
+        opt_level: 0,
+        target: None,
+        backend: "llvm".to_string(),
+        emit: "obj".to_string(),
+        linker: None,
+        link_flags: None,
+        lto: "off".to_string(),
+        codegen_units: None,
+        proc_macro_deps: None,
+        error_format: "human".to_string(),
+        with_stdlib: false,
+        allow: Vec::new(),
+        warn: Vec::new(),
+        deny: Vec::new(),
+        time_passes: false,
+        self_profile: None,
+        explain_rebuild: false,
+        opt_bisect_limit: None,
+    };
+    let result = run_with_args(args);
+    assert!(result.is_ok(), "obj emission failed: {result:?}");
+
+    let bytes = std::fs::read(&obj_path).expect("object file written");
+    assert!(!bytes.is_empty(), "object file must be non-empty");
+    let is_elf = bytes.starts_with(&[0x7f, b'E', b'L', b'F']);
+    let is_mach_o = bytes.starts_with(&[0xfe, 0xed, 0xfa, 0xcf])
+        || bytes.starts_with(&[0xcf, 0xfa, 0xed, 0xfe])
+        || bytes.starts_with(&[0xfe, 0xed, 0xfa, 0xce])
+        || bytes.starts_with(&[0xce, 0xfa, 0xed, 0xfe]);
+    assert!(is_elf || is_mach_o, "object must carry ELF/Mach-O magic");
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(
+        text.contains("__glyim_fn_"),
+        "object string table must contain mangled glyim symbols"
+    );
+}
+
 /// `--lto thin` used to be a tracked gap; it now runs `llvm-lto2` (with
 /// the `-r=` symbol-resolution directives it requires). When `llvm-lto2`
 /// is unavailable the compile must fail with an actionable diagnostic
