@@ -1752,18 +1752,7 @@ fn copy_expr_renamed(
                     *e = copy_expr_renamed(src, dst, *e, rename, interner);
                 }
             }
-            for child in &mut g2.children {
-                match child {
-                    GsxChildHIR::Expr(e) => {
-                        *e = copy_expr_renamed(src, dst, *e, rename, interner);
-                    }
-                    GsxChildHIR::Node(inner) => {
-                        // Recursive structure copy: holes re-allocated in place.
-                        copy_gsx_holes(src, dst, inner, rename, interner);
-                    }
-                    GsxChildHIR::Text(_) => {}
-                }
-            }
+            copy_gsx_children_holes(src, dst, &mut g2.children, rename, interner);
             Expr::Gsx(Box::new(g2))
         }
         Expr::Block { stmts, tail } => Expr::Block {
@@ -2048,18 +2037,7 @@ fn copy_expr_subst_await(
                     *e = copy_expr_renamed(src, dst, *e, rename, interner);
                 }
             }
-            for child in &mut g2.children {
-                match child {
-                    GsxChildHIR::Expr(e) => {
-                        *e = copy_expr_renamed(src, dst, *e, rename, interner);
-                    }
-                    GsxChildHIR::Node(inner) => {
-                        // Recursive structure copy: holes re-allocated in place.
-                        copy_gsx_holes(src, dst, inner, rename, interner);
-                    }
-                    GsxChildHIR::Text(_) => {}
-                }
-            }
+            copy_gsx_children_holes(src, dst, &mut g2.children, rename, interner);
             Expr::Gsx(Box::new(g2))
         }
         Expr::Block { stmts, tail } => Expr::Block {
@@ -3551,33 +3529,88 @@ fn translate_loop_ctrl(
                             );
                         }
                     }
-                    for child in &mut g.children {
-                        match child {
-                            GsxChildHIR::Expr(e) => {
-                                walk(
-                                    body,
-                                    *e,
-                                    depth,
-                                    state_name,
-                                    state_field_name,
-                                    on_continue,
-                                    on_break,
-                                );
+                    fn walk_gsx_children(
+                        body: &mut Body,
+                        children: &mut [GsxChildHIR],
+                        depth: u32,
+                        state_name: &str,
+                        state_field_name: crate::Name,
+                        on_continue: &mut impl FnMut(&mut Body) -> ExprId,
+                        on_break: &mut impl FnMut(&mut Body, Option<ExprId>) -> ExprId,
+                    ) {
+                        for child in children {
+                            match child {
+                                GsxChildHIR::Expr(e) => {
+                                    walk(
+                                        body,
+                                        *e,
+                                        depth,
+                                        state_name,
+                                        state_field_name,
+                                        on_continue,
+                                        on_break,
+                                    );
+                                }
+                                GsxChildHIR::Node(inner) => {
+                                    walk_gsx(
+                                        body,
+                                        inner,
+                                        depth,
+                                        state_name,
+                                        state_field_name,
+                                        on_continue,
+                                        on_break,
+                                    );
+                                }
+                                GsxChildHIR::Text(_) => {}
+                                GsxChildHIR::For {
+                                    iter,
+                                    key,
+                                    body: for_body,
+                                    ..
+                                } => {
+                                    walk(
+                                        body,
+                                        *iter,
+                                        depth,
+                                        state_name,
+                                        state_field_name,
+                                        on_continue,
+                                        on_break,
+                                    );
+                                    if let Some(k) = key {
+                                        walk(
+                                            body,
+                                            *k,
+                                            depth,
+                                            state_name,
+                                            state_field_name,
+                                            on_continue,
+                                            on_break,
+                                        );
+                                    }
+                                    walk_gsx_children(
+                                        body,
+                                        for_body,
+                                        depth,
+                                        state_name,
+                                        state_field_name,
+                                        on_continue,
+                                        on_break,
+                                    );
+                                }
                             }
-                            GsxChildHIR::Node(inner) => {
-                                walk_gsx(
-                                    body,
-                                    inner,
-                                    depth,
-                                    state_name,
-                                    state_field_name,
-                                    on_continue,
-                                    on_break,
-                                );
-                            }
-                            GsxChildHIR::Text(_) => {}
                         }
                     }
+                    walk_gsx_children(
+                        body,
+                        &mut g.children,
+                        depth,
+                        state_name,
+                        state_field_name,
+                        on_continue,
+                        on_break,
+                    );
                 }
                 let mut g2 = (*g).clone();
                 walk_gsx(
@@ -5147,9 +5180,41 @@ fn copy_gsx_holes(
             *e = copy_expr_renamed(src, dst, *e, rename, interner);
         }
     }
-    for child in &mut g.children {
-        if let GsxChildHIR::Expr(e) = child {
-            *e = copy_expr_renamed(src, dst, *e, rename, interner);
+    copy_gsx_children_holes(src, dst, &mut g.children, rename, interner);
+}
+
+/// Copy every hole expr id in a GSX children list into `dst` (renaming
+/// per `rename`), recursing into nested elements and keyed-iteration
+/// regions (pattern re-allocated like `Expr::For`).
+fn copy_gsx_children_holes(
+    src: &Body,
+    dst: &mut Body,
+    children: &mut [GsxChildHIR],
+    rename: &rustc_hash::FxHashMap<crate::Name, crate::Name>,
+    interner: &Interner,
+) {
+    for child in children {
+        match child {
+            GsxChildHIR::Expr(e) => {
+                *e = copy_expr_renamed(src, dst, *e, rename, interner);
+            }
+            GsxChildHIR::Node(inner) => {
+                copy_gsx_holes(src, dst, inner, rename, interner);
+            }
+            GsxChildHIR::Text(_) => {}
+            GsxChildHIR::For {
+                pat,
+                iter,
+                key,
+                body,
+            } => {
+                *pat = copy_pat_renamed(src, dst, *pat, rename, interner);
+                *iter = copy_expr_renamed(src, dst, *iter, rename, interner);
+                if let Some(k) = key {
+                    *k = copy_expr_renamed(src, dst, *k, rename, interner);
+                }
+                copy_gsx_children_holes(src, dst, body, rename, interner);
+            }
         }
     }
 }

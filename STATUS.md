@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **255** features over **679** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **255** features over **685** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 235 |
+| L0 | 234 |
 | L1 | 6 |
 | L2 | 2 |
 | L3 | 0 |
-| L4 | 12 |
+| L4 | 13 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -135,7 +135,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-VIEW-DIRECTIVES` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-ELEMENTS` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-HOLES` | experimental | L3 | L4 | - | - |
-| `LANG-VIEW-KEYED-ITER` | experimental | L3 | L0 | - | - |
+| `LANG-VIEW-KEYED-ITER` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-REACTIVITY` | experimental | L3 | L0 | - | - |
 | `LANG-VIEW-SSR` | experimental | L3 | L1 | - | - |
 | `LANG-VIEW-TEST-HOST` | experimental | L3 | L0 | - | - |

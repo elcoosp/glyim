@@ -18,11 +18,17 @@ fn test_is_copy_for_primitives() {
 
 #[test]
 fn test_is_copy_for_refs_is_false() {
+    // Unified `TypeLookup::is_copy` (GAP-0014/0015): shared references
+    // are `Copy`, `&mut` is not — the same definition the frozen
+    // `TyCtx` has always used. (This test previously pinned the stale
+    // `TyCtxMut`-local copy where every reference was non-Copy.)
     let mut ctx = TyCtxMut::new(Interner::new());
     let inner = ctx.bool_ty();
-    let ref_ty = ctx.mk_ref(Region::Erased, inner, Mutability::Not);
+    let shared_ty = ctx.mk_ref(Region::Erased, inner, Mutability::Not);
+    let mut_ty = ctx.mk_ref(Region::Erased, inner, Mutability::Mut);
 
-    assert!(!ctx.is_copy(ref_ty));
+    assert!(ctx.is_copy(shared_ty));
+    assert!(!ctx.is_copy(mut_ty));
 }
 
 #[test]

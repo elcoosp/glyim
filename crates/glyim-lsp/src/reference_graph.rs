@@ -964,13 +964,25 @@ fn collect_gsx_holes(g: &glyim_hir::GsxExpr) -> Vec<ExprId> {
                 out.push(*e);
             }
         }
-        for child in &g.children {
-            match child {
-                glyim_hir::GsxChildHIR::Expr(e) => out.push(*e),
-                glyim_hir::GsxChildHIR::Node(nested) => push_tree(nested, out),
-                glyim_hir::GsxChildHIR::Text(_) => {}
+        fn push_children(children: &[glyim_hir::GsxChildHIR], out: &mut Vec<ExprId>) {
+            for child in children {
+                match child {
+                    glyim_hir::GsxChildHIR::Expr(e) => out.push(*e),
+                    glyim_hir::GsxChildHIR::Node(nested) => push_tree(nested, out),
+                    glyim_hir::GsxChildHIR::Text(_) => {}
+                    glyim_hir::GsxChildHIR::For {
+                        iter, key, body, ..
+                    } => {
+                        out.push(*iter);
+                        if let Some(k) = key {
+                            out.push(*k);
+                        }
+                        push_children(body, out);
+                    }
+                }
             }
         }
+        push_children(&g.children, out);
     }
     push_tree(g, &mut out);
     out

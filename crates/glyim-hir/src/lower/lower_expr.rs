@@ -2604,7 +2604,14 @@ fn collect_gsx_children(
                 ));
             }
             SyntaxKind::GsxBlockChild => {
-                if let Some(expr_node) = c.children().find(is_expr_node) {
+                // Keyed-iteration region (`{for pat in iter by key { … }}`):
+                // a `ForExpr` whose body block holds GSX children.
+                if let Some(for_node) = c.children().find(|n| n.kind() == SyntaxKind::ForExpr)
+                    && let Some(child) =
+                        try_lower_gsx_for(&for_node, interner, body, diags, struct_field_map)
+                {
+                    out.push(child);
+                } else if let Some(expr_node) = c.children().find(is_expr_node) {
                     let eid = lower_expr(&expr_node, interner, body, diags, struct_field_map)
                         .unwrap_or_else(|| body.alloc_missing(node_span(&expr_node)));
                     out.push(GsxChildHIR::Expr(eid));
@@ -2618,9 +2625,87 @@ fn collect_gsx_children(
                     }
                 }
             }
+            SyntaxKind::ExprStmt => {
+                collect_gsx_children(&c, interner, body, diags, struct_field_map, out);
+            }
             _ => {}
         }
     }
+}
+
+/// Lower a GSX keyed-iteration region (`{for pat in iter by key { body }}`)
+/// inside a block child. Returns `None` when the `ForExpr` is an ordinary
+/// statement loop (body block holds no GSX children), so the caller falls
+/// through to the ordinary expression path.
+fn try_lower_gsx_for(
+    node: &SyntaxNode,
+    interner: &mut Interner,
+    body: &mut Body,
+    diags: &mut Vec<GlyimDiagnostic>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
+) -> Option<GsxChildHIR> {
+    let block_node = node.children().find(|c| c.kind() == SyntaxKind::Block)?;
+    let body_is_gsx = block_node.descendants().any(|c| {
+        matches!(
+            c.kind(),
+            SyntaxKind::GsxElement
+                | SyntaxKind::GsxSelfClosing
+                | SyntaxKind::GsxFragment
+                | SyntaxKind::GsxTextLit
+                | SyntaxKind::GsxBlockChild
+        )
+    });
+    if !body_is_gsx {
+        return None;
+    }
+    let mut children = node.children();
+    let pat_node = children.find(|c| {
+        matches!(
+            c.kind(),
+            SyntaxKind::PatIdent
+                | SyntaxKind::PatWild
+                | SyntaxKind::PatLit
+                | SyntaxKind::PatRange
+                | SyntaxKind::PatTuple
+                | SyntaxKind::PatStruct
+                | SyntaxKind::PatOr
+                | SyntaxKind::PatSlice
+        )
+    })?;
+    let iter_node = children.find(|c| {
+        (is_expr_node(c) || c.kind() == SyntaxKind::RangeExpr) && c.kind() != SyntaxKind::GsxForBy
+    })?;
+    let key_node = node
+        .children()
+        .find(|c| c.kind() == SyntaxKind::GsxForBy)
+        .and_then(|b| b.children().find(is_expr_node));
+    let pat_id = lower_pat(
+        &pat_node,
+        interner,
+        &mut body.pats,
+        &mut body.pat_spans,
+        diags,
+    )?;
+    let iter_id = lower_expr(&iter_node, interner, body, diags, struct_field_map)?;
+    let key_id = match key_node {
+        Some(k) => Some(lower_expr(&k, interner, body, diags, struct_field_map)?),
+        None => None,
+    };
+    let mut body_children = Vec::new();
+    collect_gsx_children(
+        &block_node,
+        interner,
+        body,
+        diags,
+        struct_field_map,
+        &mut body_children,
+    );
+    Some(GsxChildHIR::For {
+        pat: pat_id,
+        iter: iter_id,
+        key: key_id,
+        body: body_children,
+    })
 }
 
 /// Text interpolation holes stay verbatim (§3.2); escapes resolve like

@@ -807,6 +807,19 @@ pub enum GsxChildHIR {
     Expr(ExprId),
     /// A nested element.
     Node(Box<GsxExpr>),
+    /// `{for pat in iter by key { body }}` keyed-iteration region (§7.6):
+    /// the pattern, iterable and optional key expressions, plus the body
+    /// fragment's children (GSX nodes/text/holes).
+    For {
+        /// Loop pattern (`PatId` into the body arena).
+        pat: PatId,
+        /// Iterable expression.
+        iter: ExprId,
+        /// Key expression (`by <expr>`), when present.
+        key: Option<ExprId>,
+        /// Body fragment children.
+        body: Vec<GsxChildHIR>,
+    },
 }
 
 #[derive(Clone, Debug)]

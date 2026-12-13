@@ -442,106 +442,11 @@ impl TyCtx {
             })
     }
 
-    /// `is_copy`.
+    /// `is_copy`. Delegates to the shared `TypeLookup` definition so
+    /// the frozen and mutable contexts cannot diverge.
     #[must_use]
     pub fn is_copy(&self, ty: Ty) -> bool {
-        let mut visited = FxHashSet::default();
-        self.is_copy_rec(ty, &mut visited)
-    }
-
-    fn is_copy_rec(&self, ty: Ty, visited: &mut FxHashSet<Ty>) -> bool {
-        match self.ty_kind(ty) {
-            TyKind::Bool | TyKind::Int(_) | TyKind::Uint(_) | TyKind::Float(_) | TyKind::Char => {
-                true
-            }
-            TyKind::Never | TyKind::Unit => true,
-            // Script 523: function pointers and function items are `Copy`.
-            // Rust treats both `fn()` and non-capturing function items as
-            // Copy; the compiler models non-capturing function items as
-            // `FnDef` and only true closures (with captures) as `Closure`.
-            // Marking `FnPtr` non-Copy made the borrow checker treat
-            // `(self.predicate)(&item)` as a MOVE of the field
-            // `self.predicate`; the second loop iteration then failed with
-            // 'use of partially moved value: `local_1.*`'. This is what
-            // broke `iter::Filter::next` in the stdlib.
-            TyKind::FnPtr(_) | TyKind::FnDef(_, _) => true,
-            // Shared references are `Copy` (Rust semantics); `&mut` is not.
-            // Treating `&str`/`&T` as move-only made move analysis flag
-            // every re-borrow of a shared reference inside a loop as a
-            // use-after-move (the `str::parse` false positive).
-            TyKind::Ref(_, _, m) => *m == Mutability::Not,
-            // Script 577: raw pointers ARE Copy in Rust.
-            TyKind::RawPtr(_, _) => true,
-            TyKind::Slice(_) => false,
-            TyKind::Array(inner, _) => self.is_copy_rec(*inner, visited),
-            TyKind::Tuple(substs) => {
-                for arg in self.substitution_args(*substs) {
-                    if let GenericArg::Ty(t) = arg
-                        && !self.is_copy_rec(*t, visited)
-                    {
-                        return false;
-                    }
-                }
-                true
-            }
-            // Structural ADT copy (GAP-0014): an ADT is `Copy` iff it has
-            // no `Drop` impl and every field of every variant is `Copy`
-            // under the ADT's substitution — mirroring the Tuple arm and
-            // `needs_drop_rec`'s field walk. Previously every ADT was
-            // non-Copy, which operand-`Copy` masking hid until by-value
-            // `Move` emission (GAP-0013/0014) flagged legitimate re-reads
-            // of all-scalar structs (stdlib `Layout { size, align }` in
-            // `RawVec::grow` is the witnessed case). Unregistered ADTs
-            // and unions stay conservatively non-Copy.
-            TyKind::Adt(adt_id, substs) => {
-                if self.has_drop_impl(*adt_id) {
-                    return false;
-                }
-                if !visited.insert(ty) {
-                    // Recursive ADT under exploration: conservative false.
-                    return false;
-                }
-                // Struct fields live in `def.fields`; enum payloads in
-                // `variants[].fields` — consult the kind-appropriate
-                // source (an empty source must not vacuously pass for a
-                // struct whose `variants` list is unpopulated).
-                let result = match self.adt_def(*adt_id) {
-                    Some(adt) => match adt.kind {
-                        crate::adt_def::AdtKind::Struct => adt
-                            .fields
-                            .iter()
-                            .all(|f| self.is_copy_field(f.ty, *substs, visited)),
-                        crate::adt_def::AdtKind::Enum => adt.variants.iter().all(|v| {
-                            v.fields
-                                .iter()
-                                .all(|f| self.is_copy_field(f.ty, *substs, visited))
-                        }),
-                        crate::adt_def::AdtKind::Union => false,
-                    },
-                    None => false,
-                };
-                visited.remove(&ty);
-                result
-            }
-            _ => false,
-        }
-    }
-
-    /// `is_copy` for one ADT field type, resolving a `Param` field
-    /// through the ADT instantiation's substitution first.
-    fn is_copy_field(
-        &self,
-        field_ty: Ty,
-        substs: crate::substitution::Substitution,
-        visited: &mut FxHashSet<Ty>,
-    ) -> bool {
-        if let TyKind::Param(param) = self.ty_kind(field_ty) {
-            return match self.substitution_args(substs).get(param.index as usize) {
-                Some(GenericArg::Ty(t)) => self.is_copy_rec(*t, visited),
-                _ => false,
-            };
-        }
-        self.is_copy_rec(field_ty, visited)
+        <Self as TypeLookup>::is_copy(self, ty)
     }
 
     /// Whether `ty` is `Sized` (has a known, non-zero/complete layout).
@@ -1111,6 +1016,9 @@ impl TyCtx {
 }
 
 impl TypeLookup for TyCtx {
+    fn has_drop_impl(&self, adt_id: AdtId) -> bool {
+        self.drop_impls.contains(&adt_id)
+    }
     fn ty_kind(&self, ty: Ty) -> &TyKind {
         self.ty_kind(ty)
     }

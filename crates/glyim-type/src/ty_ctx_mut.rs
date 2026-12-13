@@ -776,43 +776,12 @@ impl TyCtxMut {
         self.resolver.resolve(name)
     }
 
-    /// `is_copy`.
+    /// `is_copy`. Delegates to the shared `TypeLookup` definition so
+    /// the frozen and mutable contexts cannot diverge.
     #[must_use]
     pub fn is_copy(&self, ty: Ty) -> bool {
-        match self.ty_kind(ty) {
-            TyKind::Bool | TyKind::Int(_) | TyKind::Uint(_) | TyKind::Float(_) | TyKind::Char => {
-                true
-            }
-            TyKind::Never | TyKind::Unit => true,
-            // Script 523: function pointers and function items are `Copy`.
-            // Rust treats both `fn()` and non-capturing function items as
-            // Copy; the compiler models non-capturing function items as
-            // `FnDef` and only true closures (with captures) as `Closure`.
-            // Marking `FnPtr` non-Copy made the borrow checker treat
-            // `(self.predicate)(&item)` as a MOVE of the field
-            // `self.predicate`; the second loop iteration then failed with
-            // 'use of partially moved value: `local_1.*`'. This is what
-            // broke `iter::Filter::next` in the stdlib.
-            TyKind::FnPtr(_) | TyKind::FnDef(_, _) => true,
-            TyKind::Ref(_, _, _) => false,
-            // Script 577: raw pointers ARE Copy in Rust.
-            TyKind::RawPtr(_, _) => true,
-            TyKind::Slice(_) => false,
-            TyKind::Array(inner, _) => self.is_copy(*inner),
-            TyKind::Tuple(substs) => {
-                for arg in self.substitution_args(*substs) {
-                    if let GenericArg::Ty(t) = arg
-                        && !self.is_copy(*t)
-                    {
-                        return false;
-                    }
-                }
-                true
-            }
-            _ => false,
-        }
+        <Self as TypeLookup>::is_copy(self, ty)
     }
-
     /// `new_region_var`.
     pub fn new_region_var(&mut self, initial: Region) -> RegionVid {
         self.regions.push(initial)
@@ -3081,6 +3050,9 @@ impl crate::builtin_traits::BuiltinTraitSink for TyCtxMut {
 }
 
 impl TypeLookup for TyCtxMut {
+    fn has_drop_impl(&self, adt_id: AdtId) -> bool {
+        self.drop_impls.contains(&adt_id)
+    }
     fn ty_kind(&self, ty: Ty) -> &TyKind {
         self.ty_kind(ty)
     }

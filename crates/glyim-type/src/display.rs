@@ -43,6 +43,101 @@ pub trait TypeLookup {
     fn opaque_hidden_ty(&self, _id: OpaqueTyId) -> Option<Ty> {
         None
     }
+    /// Whether the ADT has a `Drop` impl (or is an owning builtin).
+    /// Default `false`; the concrete contexts override from their
+    /// `drop_impls` sets.
+    fn has_drop_impl(&self, _adt_id: AdtId) -> bool {
+        false
+    }
+
+    /// `is_copy` — the single structural definition shared by `TyCtx`
+    /// and `TyCtxMut` (GAP-0014): primitives, shared refs, raw pointers,
+    /// fn pointers/items, arrays/tuples of Copy, and ADTs with no `Drop`
+    /// impl whose fields are all Copy under the substitution. (The two
+    /// contexts previously carried divergent copies of this logic.)
+    fn is_copy(&self, ty: Ty) -> bool {
+        let mut visited = rustc_hash::FxHashSet::default();
+        self.is_copy_rec(ty, &mut visited)
+    }
+
+    /// Recursive worker for [`TypeLookup::is_copy`]; `visited` guards
+    /// recursive ADTs (a revisit conservatively reads as non-Copy).
+    fn is_copy_rec(&self, ty: Ty, visited: &mut rustc_hash::FxHashSet<Ty>) -> bool {
+        match self.ty_kind(ty) {
+            TyKind::Bool | TyKind::Int(_) | TyKind::Uint(_) | TyKind::Float(_) | TyKind::Char => {
+                true
+            }
+            TyKind::Never | TyKind::Unit => true,
+            TyKind::FnPtr(_) | TyKind::FnDef(_, _) => true,
+            // Shared references are `Copy`; `&mut` is not.
+            TyKind::Ref(_, _, m) => *m == Mutability::Not,
+            // Raw pointers ARE Copy in Rust.
+            TyKind::RawPtr(_, _) => true,
+            TyKind::Slice(_) => false,
+            TyKind::Array(inner, _) => self.is_copy_rec(*inner, visited),
+            TyKind::Tuple(substs) => {
+                for arg in self.substitution_args(*substs) {
+                    if let GenericArg::Ty(t) = arg
+                        && !self.is_copy_rec(*t, visited)
+                    {
+                        return false;
+                    }
+                }
+                true
+            }
+            TyKind::Adt(adt_id, substs) => {
+                if self.has_drop_impl(*adt_id) {
+                    return false;
+                }
+                if !visited.insert(ty) {
+                    return false;
+                }
+                // Struct fields live in `def.fields`; enum payloads in
+                // `variants[].fields` — consult the kind-appropriate
+                // source (an empty source must not vacuously pass for a
+                // struct whose `variants` list is unpopulated).
+                let result = match self.adt_def(*adt_id) {
+                    Some(adt) => match adt.kind {
+                        crate::adt_def::AdtKind::Struct => adt
+                            .fields
+                            .iter()
+                            .all(|f| self.is_copy_field(f.ty, *substs, visited)),
+                        crate::adt_def::AdtKind::Enum => adt.variants.iter().all(|v| {
+                            v.fields
+                                .iter()
+                                .all(|f| self.is_copy_field(f.ty, *substs, visited))
+                        }),
+                        crate::adt_def::AdtKind::Union => false,
+                    },
+                    None => false,
+                };
+                visited.remove(&ty);
+                result
+            }
+            _ => false,
+        }
+    }
+
+    /// `is_copy` for one ADT field type, resolving a `Param` field
+    /// through the ADT instantiation's substitution first.
+    /// `is_copy` for one ADT field type, resolving a `Param` field
+    /// through the ADT instantiation's substitution first. Worker for
+    /// [`TypeLookup::is_copy`].
+    fn is_copy_field(
+        &self,
+        field_ty: Ty,
+        substs: Substitution,
+        visited: &mut rustc_hash::FxHashSet<Ty>,
+    ) -> bool {
+        if let TyKind::Param(param) = self.ty_kind(field_ty) {
+            return match self.substitution_args(substs).get(param.index as usize) {
+                Some(GenericArg::Ty(t)) => self.is_copy_rec(*t, visited),
+                _ => false,
+            };
+        }
+        self.is_copy_rec(field_ty, visited)
+    }
+
     /// Returns the type of the field at the given index in the ADT.
     /// Default implementation uses `adt_def`; returns `unknown_ty()` if
     /// not found (CT-2 M3.4: a missing lookup is a fill, not a reported

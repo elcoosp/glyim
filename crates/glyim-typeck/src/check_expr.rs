@@ -311,6 +311,13 @@ fn align_impl_param_subst(
     }
 }
 
+/// One captured GSX hole for the dynamic-SSR fold: a leaf expression
+/// (escaped per hole context) or a pre-rendered region (raw insert).
+enum GsxHoleEntry {
+    Expr(thir::Expr),
+    Raw(thir::Expr),
+}
+
 impl FnCtxt<'_> {
     pub fn check_expr(&mut self, expr_id: ExprId) -> (thir::Expr, Ty) {
         if let Some(cached) = self.expr_cache.get(&expr_id) {
@@ -5734,7 +5741,7 @@ impl FnCtxt<'_> {
         &mut self,
         g: &GsxExpr,
         span: Span,
-        holes: &mut Vec<thir::Expr>,
+        holes: &mut Vec<GsxHoleEntry>,
     ) -> (thir::Expr, Ty) {
         let registry = glyim_gsx::schema::SchemaRegistry::standard();
 
@@ -5848,7 +5855,7 @@ impl FnCtxt<'_> {
                     // precede child holes, matching VIR chunk order).
                     // Directive handler exprs are validated above but
                     // not rendered, so they are not captured.
-                    holes.push(expr);
+                    holes.push(GsxHoleEntry::Expr(expr));
                 }
             }
         }
@@ -5856,6 +5863,7 @@ impl FnCtxt<'_> {
         // 3. Children: block children checked; nested elements validated
         //    recursively. Text children are string literals (§3.2) — no
         //    holes to check here (the GSX stage splits them).
+        let mut for_unsupported = false;
         for child in &g.children {
             match child {
                 GsxChildHIR::Expr(e) => {
@@ -5863,10 +5871,30 @@ impl FnCtxt<'_> {
                     // the dynamic-SSR fold (step 4b); the VIR/ssr chunk
                     // walk consumes them in the same order.
                     let (expr, _ty) = self.check_expr(*e);
-                    holes.push(expr);
+                    holes.push(GsxHoleEntry::Expr(expr));
                 }
                 GsxChildHIR::Node(nested) => {
                     self.check_gsx(nested, span, holes);
+                }
+                GsxChildHIR::For {
+                    pat,
+                    iter,
+                    key,
+                    body,
+                } => {
+                    // Keyed-iteration region: checked + folded into one
+                    // loop THIR occupying exactly one hole slot (the
+                    // bridge placeholder). Unsupported shapes push an
+                    // error placeholder to keep slot alignment and set
+                    // the flag that suppresses the dynamic fold (the
+                    // hand-off diagnostic below is the outcome).
+                    match self.check_gsx_for_region(*pat, *iter, *key, body, span) {
+                        Some(loop_expr) => holes.push(GsxHoleEntry::Raw(loop_expr)),
+                        None => {
+                            for_unsupported = true;
+                            holes.push(GsxHoleEntry::Raw(thir::Expr::err(span)));
+                        }
+                    }
                 }
                 GsxChildHIR::Text(_) => {}
             }
@@ -5899,7 +5927,7 @@ impl FnCtxt<'_> {
         //     Anything the fold cannot represent (attr holes, text
         //     interpolation, listeners/regions, components) falls through
         //     to the hand-off.
-        if let Some((expr, ty)) = self.gsx_dynamic_ssr(g, span, holes) {
+        if !for_unsupported && let Some((expr, ty)) = self.gsx_dynamic_ssr(g, span, holes) {
             return (expr, ty);
         }
 
@@ -5926,6 +5954,256 @@ impl FnCtxt<'_> {
     /// children without interpolation holes. Anything dynamic returns `None`
     /// (the caller keeps the stage hand-off diagnostic), so a dynamic view can
     /// never be silently reduced to a partial string.
+    /// Check a GSX keyed-iteration region (`{for pat in iter by key { body }}`)
+    /// and fold it into one runtime loop THIR: an index-`While` over a
+    /// `Vec<T>`/array/slice of `Copy` elements appending each body's SSR
+    /// rendering to an accumulator string. The `by` key is checked (the
+    /// pattern is in scope) but unused in SSR v1 — identity matters only
+    /// for client reconciliation. Returns `None` for shapes this slice
+    /// cannot represent (non-indexable iterable, non-`Copy` element,
+    /// unresolved `len`/`__glyim_str_concat`).
+    fn check_gsx_for_region(
+        &mut self,
+        pat: PatId,
+        iter: ExprId,
+        key: Option<ExprId>,
+        body: &[GsxChildHIR],
+        span: Span,
+    ) -> Option<thir::Expr> {
+        let (iter_expr, iter_ty) = self.check_expr(iter);
+        let elem_ty = match self.ctx.ty_kind(iter_ty) {
+            TyKind::Adt(id, substs) if id.to_raw() == 1020 => self
+                .ctx
+                .substitution_args(*substs)
+                .first()
+                .and_then(|a| match a {
+                    GenericArg::Ty(t) => Some(*t),
+                    _ => None,
+                }),
+            TyKind::Array(e, _) => Some(*e),
+            TyKind::Slice(e) => Some(*e),
+            _ => None,
+        }?;
+        // Unresolved element inference vars (array-literal elements)
+        // default like numeric holes: resolve shallowly through the
+        // inference table, then Int -> i32, Float -> f64, still-free
+        // -> i32 (the zonk default for unconstrained literal elements);
+        // the copy check runs on the resolved type.
+        let elem_ty = self.infer.resolve_ty_shallow(self.ctx, elem_ty);
+        let elem_ty = match self.ctx.ty_kind(elem_ty).clone() {
+            TyKind::Infer(InferVar::Int(_) | InferVar::Ty(_)) => {
+                self.ctx.mk_ty(TyKind::Int(IntTy::I32))
+            }
+            TyKind::Infer(InferVar::Float(_)) => self.ctx.mk_ty(TyKind::Float(FloatTy::F64)),
+            // Arrays of literals carry the unresolved var one level down.
+            TyKind::Array(inner, len) => {
+                let inner = self.infer.resolve_ty_shallow(self.ctx, inner);
+                let inner = match self.ctx.ty_kind(inner) {
+                    TyKind::Infer(InferVar::Int(_) | InferVar::Ty(_)) => {
+                        self.ctx.mk_ty(TyKind::Int(IntTy::I32))
+                    }
+                    TyKind::Infer(InferVar::Float(_)) => {
+                        self.ctx.mk_ty(TyKind::Float(FloatTy::F64))
+                    }
+                    _ => inner,
+                };
+                self.ctx.mk_ty(TyKind::Array(inner, len))
+            }
+            _ => elem_ty,
+        };
+        if !self.ctx.is_copy(elem_ty) {
+            return None;
+        }
+        let concat_id = self.gsx_resolve_helper(&["__glyim_str_concat"])?;
+        self.try_builtin_method(iter_ty, self.ctx.resolver().intern("len"))?;
+        let str_ty = self.ctx.mk_ty(TyKind::String);
+        self.try_builtin_method(str_ty, self.ctx.resolver().intern("to_string"))?;
+        let empty_subst = self.ctx.intern_substitution(vec![]);
+        let adt_str_ty = self.ctx.mk_ty(TyKind::Adt(
+            glyim_core::AdtId::from_usize(1050),
+            empty_subst,
+        ));
+        let usize_ty = self.ctx.mk_ty(TyKind::Uint(UintTy::Usize));
+        let concat_ty = self.ctx.mk_ty(TyKind::FnDef(concat_id, empty_subst));
+
+        self.env.enter_scope();
+        let xs_name = self.ctx.resolver().intern("__gsx_xs");
+        let xs_id = self.env.add_binding(xs_name, iter_ty);
+        let acc_name = self.ctx.resolver().intern("__gsx_acc");
+        let acc_id = self.env.add_binding(acc_name, adt_str_ty);
+        let i_name = self.ctx.resolver().intern("__gsx_i");
+        let i_id = self.env.add_binding(i_name, usize_ty);
+        let pat_thir = self.check_pattern(pat, elem_ty, span);
+        if let Some(k) = key {
+            self.check_expr(k);
+        }
+        let frag = GsxExpr {
+            tag: GsxTag::Component(vec![]),
+            attrs: vec![],
+            children: body.to_vec(),
+            self_closing: false,
+        };
+        let mut local_holes: Vec<GsxHoleEntry> = Vec::new();
+        let (body_expr, _body_ty) = self.check_gsx(&frag, span, &mut local_holes);
+        self.env.leave_scope();
+
+        let var_ref = |id: thir::LocalVarId, ty: Ty| thir::Expr {
+            kind: thir::ExprKind::VarRef(thir::LocalVarId::from_usize(id.index())),
+            ty,
+            span,
+        };
+        let binding_pat =
+            |name: Name, id: thir::LocalVarId, ty: Ty, mutability: Mutability| thir::Pattern {
+                kind: thir::PatternKind::Binding {
+                    var_id: thir::LocalVarId::from_usize(id.index()),
+                    name,
+                    mutability,
+                    binding_ty: None,
+                    subpattern: None,
+                },
+                ty,
+                span,
+            };
+
+        // acc = "" (owned ADT via to_string on the empty fat literal)
+        let empty_name = self.ctx.resolver().intern("");
+        let lit = thir::Expr {
+            kind: thir::ExprKind::Literal(thir::Literal::String(empty_name)),
+            ty: str_ty,
+            span,
+        };
+        let mut acc_init = self.gsx_builtin_call(lit, str_ty, "to_string", span);
+        acc_init.ty = adt_str_ty;
+
+        // cond: __i < __xs.len()
+        let len_call = self.gsx_builtin_call(var_ref(xs_id, iter_ty), iter_ty, "len", span);
+        let cond = thir::Expr {
+            kind: thir::ExprKind::Binary {
+                op: BinOp::Lt,
+                lhs: Box::new(var_ref(i_id, usize_ty)),
+                rhs: Box::new(len_call),
+            },
+            ty: Ty::BOOL,
+            span,
+        };
+
+        // body_ref: &str view of the per-iteration SSR string
+        let body_ty = body_expr.ty;
+        let body_ref = if matches!(self.ctx.ty_kind(body_ty), TyKind::Ref(..)) {
+            body_expr
+        } else {
+            self.gsx_builtin_call(body_expr, body_ty, "as_str", span)
+        };
+        let concat_call = thir::Expr {
+            kind: thir::ExprKind::Call {
+                func: Box::new(thir::Expr {
+                    kind: thir::ExprKind::FnRef(concat_id),
+                    ty: concat_ty,
+                    span,
+                }),
+                args: vec![var_ref(acc_id, adt_str_ty), body_ref],
+            },
+            ty: adt_str_ty,
+            span,
+        };
+        let index_expr = thir::Expr {
+            kind: thir::ExprKind::Index {
+                base: Box::new(var_ref(xs_id, iter_ty)),
+                index: Box::new(var_ref(i_id, usize_ty)),
+            },
+            ty: elem_ty,
+            span,
+        };
+        let pat_name = match &pat_thir.kind {
+            thir::PatternKind::Binding { name, .. } => *name,
+            _ => self.ctx.resolver().intern("_"),
+        };
+        let incr = thir::Expr {
+            kind: thir::ExprKind::Binary {
+                op: BinOp::Add,
+                lhs: Box::new(var_ref(i_id, usize_ty)),
+                rhs: Box::new(thir::Expr {
+                    kind: thir::ExprKind::Literal(thir::Literal::Uint(1, None)),
+                    ty: usize_ty,
+                    span,
+                }),
+            },
+            ty: usize_ty,
+            span,
+        };
+
+        let while_body = thir::Expr {
+            kind: thir::ExprKind::Block {
+                stmts: vec![
+                    thir::Stmt::Let {
+                        name: pat_name,
+                        ty: elem_ty,
+                        pat: pat_thir,
+                        init: Some(index_expr),
+                        span,
+                    },
+                    thir::Stmt::Assign {
+                        lhs: var_ref(acc_id, adt_str_ty),
+                        rhs: concat_call,
+                        span,
+                    },
+                    thir::Stmt::Assign {
+                        lhs: var_ref(i_id, usize_ty),
+                        rhs: incr,
+                        span,
+                    },
+                ],
+                tail: None,
+            },
+            ty: Ty::UNIT,
+            span,
+        };
+        let while_expr = thir::Expr {
+            kind: thir::ExprKind::While {
+                cond: Box::new(cond),
+                body: Box::new(while_body),
+            },
+            ty: Ty::UNIT,
+            span,
+        };
+
+        Some(thir::Expr {
+            kind: thir::ExprKind::Block {
+                stmts: vec![
+                    thir::Stmt::Let {
+                        name: xs_name,
+                        ty: iter_ty,
+                        pat: binding_pat(xs_name, xs_id, iter_ty, Mutability::Not),
+                        init: Some(iter_expr),
+                        span,
+                    },
+                    thir::Stmt::Let {
+                        name: acc_name,
+                        ty: adt_str_ty,
+                        pat: binding_pat(acc_name, acc_id, adt_str_ty, Mutability::Mut),
+                        init: Some(acc_init),
+                        span,
+                    },
+                    thir::Stmt::Let {
+                        name: i_name,
+                        ty: usize_ty,
+                        pat: binding_pat(i_name, i_id, usize_ty, Mutability::Mut),
+                        init: Some(thir::Expr {
+                            kind: thir::ExprKind::Literal(thir::Literal::Uint(0, None)),
+                            ty: usize_ty,
+                            span,
+                        }),
+                        span,
+                    },
+                    thir::Stmt::Expr { expr: while_expr },
+                ],
+                tail: Some(Box::new(var_ref(acc_id, adt_str_ty))),
+            },
+            ty: adt_str_ty,
+            span,
+        })
+    }
+
     /// HIR -> `glyim-gsx` AST bridge. Supports intrinsic/dialect tags,
     /// fragments, literal/bare attribute values, and text children without
     /// interpolation. With `allow_holes`, block-hole children become
@@ -5998,7 +6276,7 @@ impl FnCtxt<'_> {
                         }
                         children.push(GsxChild::Text(vec![TextPiece::Static(text.to_string())]));
                     }
-                    GsxChildHIR::Expr(_) => {
+                    GsxChildHIR::Expr(_) | GsxChildHIR::For { .. } => {
                         if !allow_holes {
                             return None;
                         }
@@ -6050,11 +6328,12 @@ impl FnCtxt<'_> {
         &mut self,
         g: &GsxExpr,
         span: Span,
-        holes: &[thir::Expr],
+        holes: &[GsxHoleEntry],
     ) -> Option<(thir::Expr, Ty)> {
         enum Part {
             Static(String),
             Hole(thir::Expr, glyim_gsx::schema::EscapeCtx),
+            Raw(thir::Expr),
         }
         let root = self.gsx_ast_bridge(g, true)?;
         let registry = glyim_gsx::schema::SchemaRegistry::standard();
@@ -6076,7 +6355,12 @@ impl FnCtxt<'_> {
                         }
                         _ => return None,
                     }
-                    parts.push(Part::Hole(holes.get(hole_idx)?.clone(), *escape));
+                    match holes.get(hole_idx)? {
+                        GsxHoleEntry::Expr(e) => {
+                            parts.push(Part::Hole(e.clone(), *escape));
+                        }
+                        GsxHoleEntry::Raw(e) => parts.push(Part::Raw(e.clone())),
+                    }
                     hole_idx += 1;
                 }
                 _ => return None,
@@ -6123,6 +6407,12 @@ impl FnCtxt<'_> {
                     let mut owned = self.gsx_builtin_call(lit, str_ty, "to_string", span);
                     owned.ty = adt_str_ty;
                     owned
+                }
+                Part::Raw(rendered) => {
+                    if !self.gsx_is_string_ty(rendered.ty) {
+                        return None;
+                    }
+                    rendered
                 }
                 Part::Hole(hole, escape_ctx) => {
                     let (escape_id, escape_ty) = match escape_ctx {
