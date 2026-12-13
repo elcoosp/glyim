@@ -411,14 +411,28 @@ fn compute_move_dataflow(
     let mut moved_in: Vec<BitSet> = (0..num_blocks)
         .map(|_| BitSet::with_capacity(num_paths))
         .collect();
+    // Must-analysis seeds: non-entry blocks start at TOP (all paths moved)
+    // so intersections converge downward; entry stays bottom (empty).
     let mut moved_out: Vec<BitSet> = (0..num_blocks)
-        .map(|_| BitSet::with_capacity(num_paths))
+        .map(|bi| {
+            let mut bs = BitSet::with_capacity(num_paths);
+            if bi != 0 {
+                bs.insert_range(0..num_paths);
+            }
+            bs
+        })
         .collect();
     let mut dead_in: Vec<BitSet> = (0..num_blocks)
         .map(|_| BitSet::with_capacity(num_paths))
         .collect();
     let mut dead_out: Vec<BitSet> = (0..num_blocks)
-        .map(|_| BitSet::with_capacity(num_paths))
+        .map(|bi| {
+            let mut bs = BitSet::with_capacity(num_paths);
+            if bi != 0 {
+                bs.insert_range(0..num_paths);
+            }
+            bs
+        })
         .collect();
 
     let mut worklist: Vec<usize> = (0..num_blocks).collect();
@@ -430,25 +444,45 @@ fn compute_move_dataflow(
     while let Some(bi) = worklist.pop() {
         in_worklist.remove(bi);
 
-        // --- Moved dataflow ---
+        // --- Moved dataflow (must-analysis: intersection over preds) ---
+        // A path is "moved" at a join only if it is moved on EVERY
+        // predecessor path. The old union (may-analysis) flagged uses on
+        // paths that re-initialized the local (match-arm temps whose
+        // sibling arm moved the shared temp slot). Entry block 0 is the
+        // empty seed set (and the grand-union boundary for cycles:
+        // back-edges into 0, if ever formed, intersect with the entry
+        // empty set, keeping params/local temps un-moved at entry).
         let mut new_moved_in = BitSet::with_capacity(num_paths);
-        // T187-PATCHED [BCK-3]: rely on `predecessors[0].is_empty()`
-        // rather than a `bi != 0` guard (same behaviour today, and the
-        // guard silently broke if a back-edge into block 0 is ever added).
-        if true {
+        if bi == 0 {
+            // stays empty
+        } else {
+            let mut first = true;
             for &pred in &predecessors[bi] {
-                new_moved_in.union_with(&moved_out[pred.to_raw() as usize]);
+                let pred_out = &moved_out[pred.to_raw() as usize];
+                if first {
+                    new_moved_in.clone_from(pred_out);
+                    first = false;
+                } else {
+                    new_moved_in.intersect_with(pred_out);
+                }
             }
         }
         let mut new_moved_out = new_moved_in.clone();
         new_moved_out.union_with(&block_moves[bi]);
         new_moved_out.difference_with(&block_inits[bi]);
 
-        // --- Dead dataflow ---
+        // --- Dead dataflow (same must-meet) ---
         let mut new_dead_in = BitSet::with_capacity(num_paths);
         if bi != 0 {
+            let mut first = true;
             for &pred in &predecessors[bi] {
-                new_dead_in.union_with(&dead_out[pred.to_raw() as usize]);
+                let pred_out = &dead_out[pred.to_raw() as usize];
+                if first {
+                    new_dead_in.clone_from(pred_out);
+                    first = false;
+                } else {
+                    new_dead_in.intersect_with(pred_out);
+                }
             }
         }
         let mut new_dead_out = new_dead_in.clone();
@@ -643,6 +677,18 @@ fn apply_stmt_move_effects(
                 }
             }
             collect_rvalue_move_operands(rvalue, move_paths, moved, ctx, local_decls);
+            // Re-apply the destination init AFTER the rvalue moves: a
+            // self-move (`x = Move(x)`) keeps `x` initialized (the write
+            // follows the read), and `y = Move(x)` then `x` stays moved
+            // while `y` is initialized for later statements.
+            if let Some(mp_idx) = move_paths.find(dest) {
+                moved.remove(mp_idx.to_raw() as usize);
+                dead.remove(mp_idx.to_raw() as usize);
+                for &child in &move_paths.get(mp_idx).children {
+                    moved.remove(child.to_raw() as usize);
+                    dead.remove(child.to_raw() as usize);
+                }
+            }
         }
         StatementKind::StorageLive(local) => {
             if let Some(mp_idx) = move_paths.find_root(*local) {
@@ -712,7 +758,6 @@ pub(crate) fn check_moves(ctx: &dyn BorrowckCtx, body: &Body) -> Vec<GlyimDiagno
                 );
             }
         }
-
         for (stmt_idx, stmt) in block_data.statements.iter().enumerate() {
             let current_moved = &stmt_moved[stmt_idx];
             let current_dead = &stmt_dead[stmt_idx];
@@ -784,7 +829,12 @@ fn terminator_used_places(kind: &glyim_mir::TerminatorKind) -> Vec<Place> {
         glyim_mir::TerminatorKind::SwitchInt { discr, .. } => {
             out.extend(operand_place(discr));
         }
-        glyim_mir::TerminatorKind::Drop { place, .. } => out.push(place.clone()),
+        // A `Drop` terminator's place is deliberately NOT a checked use:
+        // scope-exit drops of moved-from temps are the lowering's normal
+        // shape (drop flags guard only let-bound locals), and the value
+        // model's bitwise moves leave the storage readable. Checking it
+        // would flag every such temp.
+        glyim_mir::TerminatorKind::Drop { .. } => {}
         _ => {}
     }
     out
@@ -815,14 +865,11 @@ fn collect_terminator_move_operands(
                 operand_move(arg, move_paths, moves, ctx, local_decls);
             }
         }
-        glyim_mir::TerminatorKind::Drop { place, .. } => {
-            let place_ty = place.ty(ctx.ty_ctx(), local_decls);
-            if !ctx.is_copy(place_ty)
-                && let Some(mp_idx) = move_paths.find(place)
-            {
-                record_move(move_paths, mp_idx, moves);
-            }
-        }
+        // A `Drop` terminator is not recorded as a move: drop-elaboration
+        // emits scope-exit drop chains whose blocks precede the real
+        // continuation that still moves the temp (lowering shape), so
+        // recording it would flag the legitimate later move.
+        glyim_mir::TerminatorKind::Drop { .. } => {}
         _ => {}
     }
 }

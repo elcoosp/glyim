@@ -460,7 +460,11 @@ impl TyCtx {
             // 'use of partially moved value: `local_1.*`'. This is what
             // broke `iter::Filter::next` in the stdlib.
             TyKind::FnPtr(_) | TyKind::FnDef(_, _) => true,
-            TyKind::Ref(_, _, _) => false,
+            // Shared references are `Copy` (Rust semantics); `&mut` is not.
+            // Treating `&str`/`&T` as move-only made move analysis flag
+            // every re-borrow of a shared reference inside a loop as a
+            // use-after-move (the `str::parse` false positive).
+            TyKind::Ref(_, _, m) => *m == Mutability::Not,
             // Script 577: raw pointers ARE Copy in Rust.
             TyKind::RawPtr(_, _) => true,
             TyKind::Slice(_) => false,
