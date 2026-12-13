@@ -455,6 +455,52 @@ fn exec_emit_links_and_runs() {
     assert!(status.success(), "produced binary exited non-zero");
 }
 
+/// CODEGEN-LLVM-EXEC: a host-target executable exercising runtime
+/// allocation linkage (`String` growth through realloc) links and
+/// runs with the computed exit code.
+#[test]
+fn exec_emit_host_string_growth_runs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("grow.g");
+    std::fs::write(
+        &src,
+        "fn main() -> i32 {\n    let mut s = String::new();\n    let mut i = 0;\n    while i < 50 { s.push_str(\"a\"); i = i + 1; }\n    s.len() as i32\n}\n",
+    )
+    .unwrap();
+    let out = tmp.path().join("grow_bin");
+
+    let args = CliArgs {
+        input: src.clone(),
+        output: Some(out.clone()),
+        opt_level: 0,
+        target: None,
+        backend: "llvm".to_string(),
+        emit: "exec".to_string(),
+        linker: None,
+        link_flags: None,
+        lto: "off".to_string(),
+        codegen_units: None,
+        proc_macro_deps: None,
+        error_format: "human".to_string(),
+        with_stdlib: true,
+        allow: Vec::new(),
+        warn: Vec::new(),
+        deny: Vec::new(),
+        time_passes: false,
+        self_profile: None,
+        explain_rebuild: false,
+        opt_bisect_limit: None,
+    };
+    let result = run_with_args(args);
+    assert!(result.is_ok(), "glyim-cli --emit=exec failed: {result:?}");
+    assert!(out.exists(), "executable not produced");
+
+    let status = std::process::Command::new(&out)
+        .status()
+        .expect("execute produced binary");
+    assert_eq!(status.code(), Some(50), "grown string length must be 50");
+}
+
 // ---------------------------------------------------------------------------
 // M2.1: phase instrumentation flags (`--time-passes`, `--self-profile`,
 // `--emit=stats`). The parse-level tests pin the clap wiring — especially
