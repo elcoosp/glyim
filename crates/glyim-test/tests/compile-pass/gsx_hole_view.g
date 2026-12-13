@@ -10,4 +10,8 @@ fn render(name: &str, n: i32) -> String {
     let view = <p>{name}{n}</p>;
     view
 }
+fn render_attr(cls: &str) -> String {
+    let view = <p class={cls}>"hi"</p>;
+    view
+}
 fn main() {}

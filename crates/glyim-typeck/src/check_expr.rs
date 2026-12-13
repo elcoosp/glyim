@@ -5841,7 +5841,15 @@ impl FnCtxt<'_> {
                 _ => {}
             }
             if let GsxAttrValue::Expr(e) = value {
-                self.check_expr(*e);
+                let (expr, _ty) = self.check_expr(*e);
+                if kind_name.is_none() {
+                    // Plain attr hole (`class={...}`): captured for the
+                    // dynamic SSR fold in document order (attr holes
+                    // precede child holes, matching VIR chunk order).
+                    // Directive handler exprs are validated above but
+                    // not rendered, so they are not captured.
+                    holes.push(expr);
+                }
             }
         }
 
@@ -5953,6 +5961,9 @@ impl FnCtxt<'_> {
                             Some(AttrValue::Lit(interner.resolve(*n).to_string()))
                         }
                         GsxAttrValue::Bare => Some(AttrValue::Bare),
+                        GsxAttrValue::Expr(_) if allow_holes => Some(AttrValue::Expr(
+                            glyim_gsx::expr::Expr::Lit(glyim_gsx::expr::Lit::Str(String::new())),
+                        )),
                         GsxAttrValue::Expr(_) => None,
                     }
                 };
@@ -6043,7 +6054,7 @@ impl FnCtxt<'_> {
     ) -> Option<(thir::Expr, Ty)> {
         enum Part {
             Static(String),
-            Hole(thir::Expr),
+            Hole(thir::Expr, glyim_gsx::schema::EscapeCtx),
         }
         let root = self.gsx_ast_bridge(g, true)?;
         let registry = glyim_gsx::schema::SchemaRegistry::standard();
@@ -6059,11 +6070,13 @@ impl FnCtxt<'_> {
                         parts.push(Part::Static(s.clone()));
                     }
                 }
-                glyim_gsx::emit::SsrChunk::Hole {
-                    escape: glyim_gsx::schema::EscapeCtx::Text,
-                    ..
-                } => {
-                    parts.push(Part::Hole(holes.get(hole_idx)?.clone()));
+                glyim_gsx::emit::SsrChunk::Hole { escape, .. } => {
+                    match escape {
+                        glyim_gsx::schema::EscapeCtx::Text | glyim_gsx::schema::EscapeCtx::Attr => {
+                        }
+                        _ => return None,
+                    }
+                    parts.push(Part::Hole(holes.get(hole_idx)?.clone(), *escape));
                     hole_idx += 1;
                 }
                 _ => return None,
@@ -6089,6 +6102,9 @@ impl FnCtxt<'_> {
         ));
         let concat_ty = self.ctx.mk_ty(TyKind::FnDef(concat_id, empty_subst));
         let escape_ty = self.ctx.mk_ty(TyKind::FnDef(escape_id, empty_subst));
+        let escape_attr_id = self.gsx_resolve_helper(&["__glyim_escape_html_attr"]);
+        let escape_attr_ty =
+            escape_attr_id.map(|id| self.ctx.mk_ty(TyKind::FnDef(id, empty_subst)));
         let mut acc: Option<thir::Expr> = None;
         for part in parts {
             // Owned-String form of this part.
@@ -6108,7 +6124,17 @@ impl FnCtxt<'_> {
                     owned.ty = adt_str_ty;
                     owned
                 }
-                Part::Hole(hole) => {
+                Part::Hole(hole, escape_ctx) => {
+                    let (escape_id, escape_ty) = match escape_ctx {
+                        glyim_gsx::schema::EscapeCtx::Text => (escape_id, escape_ty),
+                        glyim_gsx::schema::EscapeCtx::Attr => {
+                            match (escape_attr_id, escape_attr_ty) {
+                                (Some(id), Some(ty)) => (id, ty),
+                                _ => return None,
+                            }
+                        }
+                        _ => return None,
+                    };
                     // Hole -> &str (as-is for references, `as_str` for
                     // owned Strings, `to_string` otherwise), then escape.
                     // Resolve `to_string` against the hole's type,

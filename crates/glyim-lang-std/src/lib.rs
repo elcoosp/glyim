@@ -295,6 +295,7 @@ static FULL_PUBS: &[(&str, &[&str])] = &[
         &[
             "__glyim_str_concat",
             "__glyim_escape_html_text",
+            "__glyim_escape_html_attr",
             "i32_to_string",
             "u32_to_string",
             "u16_to_string",
@@ -415,6 +416,7 @@ static MINIMAL_PUBS: &[(&str, &[&str])] = &[
         &[
             "__glyim_str_concat",
             "__glyim_escape_html_text",
+            "__glyim_escape_html_attr",
             "i32_to_string",
             "u32_to_string",
             "u16_to_string",

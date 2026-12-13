@@ -35,6 +35,33 @@ fn __glyim_escape_html_text(s: &str) -> String {
     String::from_utf8(out).unwrap_or_default()
 }
 
+/// HTML attribute-value escaper for GSX SSR attr holes (G6): like the
+/// text escaper, plus `"` -> `&quot;` and `'` -> `&#39;` so the value
+/// cannot break out of its double-quoted attribute.
+fn __glyim_escape_html_attr(s: &str) -> String {
+    let mut out: Vec<u8> = Vec::new();
+    let b = s.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c == 38 {
+            out.push(38); out.push(97); out.push(109); out.push(112); out.push(59);
+        } else if c == 60 {
+            out.push(38); out.push(108); out.push(116); out.push(59);
+        } else if c == 62 {
+            out.push(38); out.push(103); out.push(116); out.push(59);
+        } else if c == 34 {
+            out.push(38); out.push(113); out.push(117); out.push(111); out.push(116); out.push(59);
+        } else if c == 39 {
+            out.push(38); out.push(35); out.push(51); out.push(57); out.push(59);
+        } else {
+            out.push(c);
+        }
+        i = i + 1;
+    }
+    String::from_utf8(out).unwrap_or_default()
+}
+
 fn i32_to_string(n: i32) -> String {
     let mut s = String::new();
     if n == 0 { s.push_str("0"); return s; }
