@@ -11,6 +11,30 @@ fn __glyim_str_concat(mut s: String, suffix: &str) -> String {
     s
 }
 
+/// HTML text escaper for GSX SSR holes (G6): `&`, `<`, `>` become entity
+/// references; every other byte passes through (byte-wise, so multi-byte
+/// UTF-8 sequences survive intact). Built as a byte vector (per-byte
+/// `&str` slicing is avoided) and converted with `String::from_utf8`.
+fn __glyim_escape_html_text(s: &str) -> String {
+    let mut out: Vec<u8> = Vec::new();
+    let b = s.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c == 38 {
+            out.push(38); out.push(97); out.push(109); out.push(112); out.push(59);
+        } else if c == 60 {
+            out.push(38); out.push(108); out.push(116); out.push(59);
+        } else if c == 62 {
+            out.push(38); out.push(103); out.push(116); out.push(59);
+        } else {
+            out.push(c);
+        }
+        i = i + 1;
+    }
+    String::from_utf8(out).unwrap_or_default()
+}
+
 fn i32_to_string(n: i32) -> String {
     let mut s = String::new();
     if n == 0 { s.push_str("0"); return s; }

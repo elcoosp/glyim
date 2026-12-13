@@ -457,9 +457,6 @@ impl FnCtxt<'_> {
                         }
                         matches!(ctx.ty_kind(t), TyKind::Ref(_, inner, _) if is_string_ty(ctx, *inner) || is_str_ty(ctx, *inner))
                     }
-                    fn is_owned_string(ctx: &glyim_type::TyCtxMut, t: Ty) -> bool {
-                        is_string_ty(ctx, t)
-                    }
                     if str_like(self.ctx, lhs_ty) && str_like(self.ctx, rhs_ty) {
                         // Resolve the concat helper through the def-map (same
                         // resolution the integer to_string helpers use).
@@ -479,10 +476,53 @@ impl FnCtxt<'_> {
                         let resolved = resolver.resolve_path(&core_path);
 
                         if let Some((local, _vis)) = resolved.values.or(resolved.types) {
-                            let str_ty = self.ctx.mk_ty(TyKind::String);
-                            // lhs: String as-is; &str -> to_string() call.
-                            let lhs_owned = if is_owned_string(self.ctx, lhs_ty) {
+                            // The helper writes the 24-byte ADT String
+                            // layout; type the result (and owned
+                            // conversions) as the ADT, not the fat
+                            // spelling (GAP-0012).
+                            let adt_subst = self.ctx.intern_substitution(vec![]);
+                            let adt_str_ty = self
+                                .ctx
+                                .mk_ty(TyKind::Adt(glyim_core::AdtId::from_usize(1050), adt_subst));
+                            // lhs: ADT String as-is; fat String ->
+                            // String::from(...) (the helper's by-value
+                            // `String` param is ADT-shaped — passing the
+                            // 16-byte fat value leaves the len word
+                            // garbage and UBs natively in push_str);
+                            // &str -> to_string() call.
+                            let lhs_owned = if matches!(
+                                self.ctx.ty_kind(lhs_ty),
+                                TyKind::Adt(id, _) if id.to_raw() == 1050
+                            ) {
                                 lhs_expr
+                            } else if matches!(self.ctx.ty_kind(lhs_ty), TyKind::String) {
+                                // Fat `String` -> ADT via the universal
+                                // `to_string` builtin (its accepted gate
+                                // includes the fat spelling; the result
+                                // carries the ADT layout).
+                                match self.try_builtin_method(
+                                    lhs_ty,
+                                    self.ctx.resolver().intern("to_string"),
+                                ) {
+                                    Some((_, fn_id)) => {
+                                        let empty_subst = self.ctx.intern_substitution(vec![]);
+                                        let func_ty =
+                                            self.ctx.mk_ty(TyKind::FnDef(fn_id, empty_subst));
+                                        thir::Expr {
+                                            kind: thir::ExprKind::Call {
+                                                func: Box::new(thir::Expr {
+                                                    kind: thir::ExprKind::FnRef(fn_id),
+                                                    ty: func_ty,
+                                                    span,
+                                                }),
+                                                args: vec![lhs_expr],
+                                            },
+                                            ty: adt_str_ty,
+                                            span,
+                                        }
+                                    }
+                                    None => lhs_expr,
+                                }
                             } else if let Some((_, fn_id)) = self
                                 .try_builtin_method(lhs_ty, self.ctx.resolver().intern("to_string"))
                             {
@@ -497,7 +537,7 @@ impl FnCtxt<'_> {
                                         }),
                                         args: vec![lhs_expr],
                                     },
-                                    ty: str_ty,
+                                    ty: adt_str_ty,
                                     span,
                                 }
                             } else {
@@ -542,10 +582,10 @@ impl FnCtxt<'_> {
                                         }),
                                         args: vec![lhs_owned, rhs_ref],
                                     },
-                                    ty: str_ty,
+                                    ty: adt_str_ty,
                                     span,
                                 },
-                                str_ty,
+                                adt_str_ty,
                             );
                         }
                     }
@@ -3589,7 +3629,10 @@ impl FnCtxt<'_> {
             // that stage has not run, this is a clean diagnostic (same
             // contract as `await` reaching typeck without desugaring), never
             // an ICE.
-            Expr::Gsx(g) => self.check_gsx(g, span),
+            Expr::Gsx(g) => {
+                let mut holes = Vec::new();
+                self.check_gsx(g, span, &mut holes)
+            }
 
             // Defensive: `await` must be desugared to a poll loop by the async
             // desugaring pass (`lower_async`) before type-checking. If it
@@ -5687,7 +5730,12 @@ impl FnCtxt<'_> {
     /// The element's own value is produced by the `glyim-gsx` stage; when
     /// this function is reached the stage has not run, so the result is
     /// `Ty::ERROR` plus a clean diagnostic (no ICE downstream).
-    fn check_gsx(&mut self, g: &GsxExpr, span: Span) -> (thir::Expr, Ty) {
+    fn check_gsx(
+        &mut self,
+        g: &GsxExpr,
+        span: Span,
+        holes: &mut Vec<thir::Expr>,
+    ) -> (thir::Expr, Ty) {
         let registry = glyim_gsx::schema::SchemaRegistry::standard();
 
         // 1. Tag resolution (§3.2 classification).
@@ -5803,10 +5851,14 @@ impl FnCtxt<'_> {
         for child in &g.children {
             match child {
                 GsxChildHIR::Expr(e) => {
-                    self.check_expr(*e);
+                    // Block-hole THIRs are captured in document order for
+                    // the dynamic-SSR fold (step 4b); the VIR/ssr chunk
+                    // walk consumes them in the same order.
+                    let (expr, _ty) = self.check_expr(*e);
+                    holes.push(expr);
                 }
                 GsxChildHIR::Node(nested) => {
-                    self.check_gsx(nested, span);
+                    self.check_gsx(nested, span, holes);
                 }
                 GsxChildHIR::Text(_) => {}
             }
@@ -5830,9 +5882,21 @@ impl FnCtxt<'_> {
             );
         }
 
-        // 5. Dynamic views: the stage hand-off (see the arm comment): their
-        //    values compile in the `glyim-gsx` stage, which this driver does
-        //    not run yet.
+        // 4b. Dynamic SSR views (block holes): the view's SSR program is a
+        //     sequence of static chunks and escaped holes; fold it into a
+        //     runtime string construction (`__glyim_str_concat` chain over
+        //     `__glyim_escape_html_text`-escaped hole values). Anything the
+        //     fold cannot represent (attr holes, text interpolation,
+        //     listeners/regions, components) falls through to the hand-off.
+        if !holes.is_empty()
+            && let Some((expr, ty)) = self.gsx_dynamic_ssr(g, span, holes)
+        {
+            return (expr, ty);
+        }
+
+        // 5. Remaining dynamic views: the stage hand-off (see the arm
+        //    comment): their values compile in the `glyim-gsx` stage, which
+        //    this driver does not run yet.
         // CT-2 M3.4: emit + carry the minted token.
         let token = emit_error_diag(
             &mut *self.diagnostics,
@@ -5853,10 +5917,17 @@ impl FnCtxt<'_> {
     /// children without interpolation holes. Anything dynamic returns `None`
     /// (the caller keeps the stage hand-off diagnostic), so a dynamic view can
     /// never be silently reduced to a partial string.
-    fn gsx_static_ssr(&self, g: &GsxExpr) -> Option<String> {
+    /// HIR -> `glyim-gsx` AST bridge. Supports intrinsic/dialect tags,
+    /// fragments, literal/bare attribute values, and text children without
+    /// interpolation. With `allow_holes`, block-hole children become
+    /// placeholder `Block` children (the VIR/ssr walk only needs their
+    /// position/count; the real hole THIRs are captured by `check_gsx`).
+    /// Anything else (components, attr holes) returns `None`.
+    fn gsx_ast_bridge(&self, g: &GsxExpr, allow_holes: bool) -> Option<glyim_gsx::ast::GsxNode> {
         fn node(
             interner: &glyim_core::interner::Interner,
             g: &GsxExpr,
+            allow_holes: bool,
         ) -> Option<glyim_gsx::ast::GsxNode> {
             use glyim_gsx::ast::{GsxAttr, GsxChild, GsxNode, TagName, TextPiece};
             // A fragment is a component tag with an empty path (HIR lowering).
@@ -5908,9 +5979,16 @@ impl FnCtxt<'_> {
                         }
                         children.push(GsxChild::Text(vec![TextPiece::Static(text.to_string())]));
                     }
-                    GsxChildHIR::Expr(_) => return None,
+                    GsxChildHIR::Expr(_) => {
+                        if !allow_holes {
+                            return None;
+                        }
+                        children.push(GsxChild::Block(glyim_gsx::expr::Expr::Lit(
+                            glyim_gsx::expr::Lit::Str(String::new()),
+                        )));
+                    }
                     GsxChildHIR::Node(nested) => {
-                        children.push(GsxChild::Node(node(interner, nested)?));
+                        children.push(GsxChild::Node(node(interner, nested, allow_holes)?));
                     }
                 }
             }
@@ -5925,7 +6003,11 @@ impl FnCtxt<'_> {
             })
         }
 
-        let root = node(&self.hir.interner, g)?;
+        node(&self.hir.interner, g, allow_holes)
+    }
+
+    fn gsx_static_ssr(&self, g: &GsxExpr) -> Option<String> {
+        let root = self.gsx_ast_bridge(g, false)?;
         let registry = glyim_gsx::schema::SchemaRegistry::standard();
         let vir = glyim_gsx::vir::VirBuilder::new(glyim_gsx::vir::VirOptions::default(), &registry)
             .build(&root);
@@ -5937,5 +6019,221 @@ impl FnCtxt<'_> {
             return None;
         }
         glyim_gsx::emit::ssr_program(&vir).static_content()
+    }
+
+    /// Dynamic SSR: fold the view's SSR program (static chunks + text
+    /// holes) into a runtime string construction. `holes` are the block-
+    /// hole THIRs captured by `check_gsx` in document order; the chunk
+    /// walk consumes them in the same order. Returns `None` on any shape
+    /// this slice cannot represent (attr holes already bail in the
+    /// bridge; listener/region chunks bail here).
+    fn gsx_dynamic_ssr(
+        &mut self,
+        g: &GsxExpr,
+        span: Span,
+        holes: &[thir::Expr],
+    ) -> Option<(thir::Expr, Ty)> {
+        enum Part {
+            Static(String),
+            Hole(thir::Expr),
+        }
+        let root = self.gsx_ast_bridge(g, true)?;
+        let registry = glyim_gsx::schema::SchemaRegistry::standard();
+        let vir = glyim_gsx::vir::VirBuilder::new(glyim_gsx::vir::VirOptions::default(), &registry)
+            .build(&root);
+        let program = glyim_gsx::emit::ssr_program(&vir);
+        let mut parts: Vec<Part> = Vec::new();
+        let mut hole_idx = 0usize;
+        for chunk in &program.chunks {
+            match chunk {
+                glyim_gsx::emit::SsrChunk::Static(s) => {
+                    if !s.is_empty() {
+                        parts.push(Part::Static(s.clone()));
+                    }
+                }
+                glyim_gsx::emit::SsrChunk::Hole {
+                    escape: glyim_gsx::schema::EscapeCtx::Text,
+                    ..
+                } => {
+                    parts.push(Part::Hole(holes.get(hole_idx)?.clone()));
+                    hole_idx += 1;
+                }
+                _ => return None,
+            }
+        }
+        if hole_idx != holes.len() {
+            return None;
+        }
+        // Fold parts into a runtime String: `acc = part0`, then
+        // `acc = __glyim_str_concat(acc, part_i)` with leaf holes
+        // HTML-text-escaped (G6). Static chunks arrive pre-escaped
+        // from the SSR program.
+        let concat_id = self.gsx_resolve_helper(&["__glyim_str_concat"])?;
+        let escape_id = self.gsx_resolve_helper(&["__glyim_escape_html_text"])?;
+        let str_ty = self.ctx.mk_ty(TyKind::String);
+        // Result/calls are typed as the ADT `String` (1050), not the fat
+        // `TyKind::String`: the helpers write the 24-byte ADT layout, and
+        // a fat-typed destination truncates it (the GAP-0012 lesson).
+        let empty_subst = self.ctx.intern_substitution(vec![]);
+        let adt_str_ty = self.ctx.mk_ty(TyKind::Adt(
+            glyim_core::AdtId::from_usize(1050),
+            empty_subst,
+        ));
+        let concat_ty = self.ctx.mk_ty(TyKind::FnDef(concat_id, empty_subst));
+        let escape_ty = self.ctx.mk_ty(TyKind::FnDef(escape_id, empty_subst));
+        let mut acc: Option<thir::Expr> = None;
+        for part in parts {
+            // Owned-String form of this part.
+            let owned: thir::Expr = match part {
+                Part::Static(text) => {
+                    let name = self.ctx.resolver().intern(&text);
+                    let lit = thir::Expr {
+                        kind: thir::ExprKind::Literal(thir::Literal::String(name)),
+                        ty: str_ty,
+                        span,
+                    };
+                    // Owned form must be ADT-shaped for the concat
+                    // helper's by-value `String` param (see desugar):
+                    // convert the fat literal through `to_string`.
+                    self.try_builtin_method(str_ty, self.ctx.resolver().intern("to_string"))?;
+                    let mut owned = self.gsx_builtin_call(lit, str_ty, "to_string", span);
+                    owned.ty = adt_str_ty;
+                    owned
+                }
+                Part::Hole(hole) => {
+                    // Hole -> &str (as-is for references, `as_str` for
+                    // owned Strings, `to_string` otherwise), then escape.
+                    // Resolve `to_string` against the hole's type,
+                    // defaulting an unresolved integer inference var to
+                    // i32 (the zonk default for unsuffixed literals).
+                    let to_string_ty =
+                        if matches!(self.ctx.ty_kind(hole.ty), TyKind::Infer(InferVar::Int(_))) {
+                            self.ctx.mk_ty(TyKind::Int(IntTy::I32))
+                        } else {
+                            hole.ty
+                        };
+                    let convertible = matches!(self.ctx.ty_kind(hole.ty), TyKind::Ref(..))
+                        || self.gsx_is_string_ty(hole.ty)
+                        || self
+                            .try_builtin_method(
+                                to_string_ty,
+                                self.ctx.resolver().intern("to_string"),
+                            )
+                            .is_some();
+                    if !convertible {
+                        return None;
+                    }
+                    let hole_ty = hole.ty;
+                    let r = if matches!(self.ctx.ty_kind(hole_ty), TyKind::Ref(..)) {
+                        hole
+                    } else if self.gsx_is_string_ty(hole_ty) {
+                        self.gsx_builtin_call(hole, hole_ty, "as_str", span)
+                    } else {
+                        self.gsx_builtin_call(hole, to_string_ty, "to_string", span)
+                    };
+                    thir::Expr {
+                        kind: thir::ExprKind::Call {
+                            func: Box::new(thir::Expr {
+                                kind: thir::ExprKind::FnRef(escape_id),
+                                ty: escape_ty,
+                                span,
+                            }),
+                            args: vec![r],
+                        },
+                        ty: adt_str_ty,
+                        span,
+                    }
+                }
+            };
+            acc = Some(match acc {
+                None => owned,
+                Some(acc_expr) => {
+                    let owned_ty = owned.ty;
+                    let rhs = if matches!(self.ctx.ty_kind(owned_ty), TyKind::Ref(..)) {
+                        owned
+                    } else {
+                        self.gsx_builtin_call(owned, owned_ty, "as_str", span)
+                    };
+                    thir::Expr {
+                        kind: thir::ExprKind::Call {
+                            func: Box::new(thir::Expr {
+                                kind: thir::ExprKind::FnRef(concat_id),
+                                ty: concat_ty,
+                                span,
+                            }),
+                            args: vec![acc_expr, rhs],
+                        },
+                        ty: adt_str_ty,
+                        span,
+                    }
+                }
+            });
+        }
+        acc.map(|expr| (expr, adt_str_ty))
+    }
+
+    /// Resolve a stdlib helper (`__glyim_str_concat`, the escape helper)
+    /// through the def-map, mirroring the String-`+` desugar.
+    fn gsx_resolve_helper(&mut self, segments: &[&str]) -> Option<glyim_core::def_id::FnDefId> {
+        let core_path = glyim_core::Path {
+            segments: segments
+                .iter()
+                .map(|name| glyim_core::PathSegment {
+                    name: self.ctx.resolver().intern(name),
+                    generic_args: None,
+                })
+                .collect(),
+            kind: glyim_core::PathKind::Plain,
+        };
+        let resolver = glyim_def_map::Resolver::new(
+            &self.def_map.modules,
+            self.def_map.root,
+            self.current_module,
+        );
+        let resolved = resolver.resolve_path(&core_path);
+        resolved
+            .values
+            .or(resolved.types)
+            .map(|(local, _vis)| glyim_core::def_id::FnDefId::from_usize(local.index()))
+    }
+
+    /// Call a universal builtin method (`to_string`/`as_str`) on `e`
+    /// (resolved against `lookup_ty`, which may differ from `e.ty` for
+    /// unresolved inference variables); falls back to `e` itself when
+    /// no builtin resolves.
+    fn gsx_builtin_call(
+        &mut self,
+        e: thir::Expr,
+        lookup_ty: Ty,
+        method: &str,
+        span: Span,
+    ) -> thir::Expr {
+        let name = self.ctx.resolver().intern(method);
+        match self.try_builtin_method(lookup_ty, name) {
+            Some((out_ty, fn_id)) => {
+                let empty_subst = self.ctx.intern_substitution(vec![]);
+                let func_ty = self.ctx.mk_ty(TyKind::FnDef(fn_id, empty_subst));
+                thir::Expr {
+                    kind: thir::ExprKind::Call {
+                        func: Box::new(thir::Expr {
+                            kind: thir::ExprKind::FnRef(fn_id),
+                            ty: func_ty,
+                            span,
+                        }),
+                        args: vec![e],
+                    },
+                    ty: out_ty,
+                    span,
+                }
+            }
+            None => e,
+        }
+    }
+
+    /// Whether `t` is an owned-String spelling (fat `TyKind::String` or
+    /// the registered `String` ADT 1050), mirroring the String-`+` desugar.
+    fn gsx_is_string_ty(&self, t: Ty) -> bool {
+        matches!(self.ctx.ty_kind(t), TyKind::String)
+            || matches!(self.ctx.ty_kind(t), TyKind::Adt(id, _) if id.to_raw() == 1050)
     }
 }

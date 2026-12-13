@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 255,
-  "records": 659,
+  "records": 665,
   "summary": {
-    "L0": 238,
+    "L0": 237,
     "L1": 6,
     "L2": 2,
     "L3": 0,
-    "L4": 9,
+    "L4": 10,
     "L5": 0
   },
   "entries": [
@@ -1303,7 +1303,7 @@
       "id": "LANG-VIEW-HOLES",
       "tier": "experimental",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
