@@ -83,6 +83,7 @@ inventory    = [
     "stdlib.std.int_str.i32_to_string",
     "stdlib.std.int_str.i64_to_string",
     "stdlib.std.int_str.u16_to_string",
+    "stdlib.std.int_str.__glyim_str_concat",
     "stdlib.std.int_str.u32_to_string",
     "stdlib.std.int_str.u64_to_string",
 ]

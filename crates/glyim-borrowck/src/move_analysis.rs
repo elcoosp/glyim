@@ -411,28 +411,14 @@ fn compute_move_dataflow(
     let mut moved_in: Vec<BitSet> = (0..num_blocks)
         .map(|_| BitSet::with_capacity(num_paths))
         .collect();
-    // Must-analysis seeds: non-entry blocks start at TOP (all paths moved)
-    // so intersections converge downward; entry stays bottom (empty).
     let mut moved_out: Vec<BitSet> = (0..num_blocks)
-        .map(|bi| {
-            let mut bs = BitSet::with_capacity(num_paths);
-            if bi != 0 {
-                bs.insert_range(0..num_paths);
-            }
-            bs
-        })
+        .map(|_| BitSet::with_capacity(num_paths))
         .collect();
     let mut dead_in: Vec<BitSet> = (0..num_blocks)
         .map(|_| BitSet::with_capacity(num_paths))
         .collect();
     let mut dead_out: Vec<BitSet> = (0..num_blocks)
-        .map(|bi| {
-            let mut bs = BitSet::with_capacity(num_paths);
-            if bi != 0 {
-                bs.insert_range(0..num_paths);
-            }
-            bs
-        })
+        .map(|_| BitSet::with_capacity(num_paths))
         .collect();
 
     let mut worklist: Vec<usize> = (0..num_blocks).collect();
@@ -444,45 +430,28 @@ fn compute_move_dataflow(
     while let Some(bi) = worklist.pop() {
         in_worklist.remove(bi);
 
-        // --- Moved dataflow (must-analysis: intersection over preds) ---
-        // A path is "moved" at a join only if it is moved on EVERY
-        // predecessor path. The old union (may-analysis) flagged uses on
-        // paths that re-initialized the local (match-arm temps whose
-        // sibling arm moved the shared temp slot). Entry block 0 is the
-        // empty seed set (and the grand-union boundary for cycles:
-        // back-edges into 0, if ever formed, intersect with the entry
-        // empty set, keeping params/local temps un-moved at entry).
+        // --- Moved dataflow (may-analysis: union over preds) ---
         let mut new_moved_in = BitSet::with_capacity(num_paths);
         if bi == 0 {
-            // stays empty
-        } else {
-            let mut first = true;
+            // Entry seed stays empty (params and temps start un-moved);
+            // back-edges into block 0 union on top of the empty seed.
             for &pred in &predecessors[bi] {
-                let pred_out = &moved_out[pred.to_raw() as usize];
-                if first {
-                    new_moved_in.clone_from(pred_out);
-                    first = false;
-                } else {
-                    new_moved_in.intersect_with(pred_out);
-                }
+                new_moved_in.union_with(&moved_out[pred.to_raw() as usize]);
+            }
+        } else {
+            for &pred in &predecessors[bi] {
+                new_moved_in.union_with(&moved_out[pred.to_raw() as usize]);
             }
         }
         let mut new_moved_out = new_moved_in.clone();
         new_moved_out.union_with(&block_moves[bi]);
         new_moved_out.difference_with(&block_inits[bi]);
 
-        // --- Dead dataflow (same must-meet) ---
+        // --- Dead dataflow ---
         let mut new_dead_in = BitSet::with_capacity(num_paths);
         if bi != 0 {
-            let mut first = true;
             for &pred in &predecessors[bi] {
-                let pred_out = &dead_out[pred.to_raw() as usize];
-                if first {
-                    new_dead_in.clone_from(pred_out);
-                    first = false;
-                } else {
-                    new_dead_in.intersect_with(pred_out);
-                }
+                new_dead_in.union_with(&dead_out[pred.to_raw() as usize]);
             }
         }
         let mut new_dead_out = new_dead_in.clone();
@@ -759,6 +728,13 @@ pub(crate) fn check_moves(ctx: &dyn BorrowckCtx, body: &Body) -> Vec<GlyimDiagno
             }
         }
         for (stmt_idx, stmt) in block_data.statements.iter().enumerate() {
+            if std::env::var("BCK_DEBUG").is_ok() {
+                eprintln!(
+                    "[MOVES] bb{block_idx:?} st{stmt_idx} moved={:?} stmt={:?}",
+                    stmt_moved[stmt_idx].ones().collect::<Vec<_>>(),
+                    stmt.kind
+                );
+            }
             let current_moved = &stmt_moved[stmt_idx];
             let current_dead = &stmt_dead[stmt_idx];
             check_stmt_use_after_move(
