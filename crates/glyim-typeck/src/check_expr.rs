@@ -427,6 +427,129 @@ impl FnCtxt<'_> {
             Expr::Binary { op, lhs, rhs } => {
                 let (lhs_expr, lhs_ty) = self.check_expr(*lhs);
                 let (rhs_expr, rhs_ty) = self.check_expr(*rhs);
+                // String concatenation (`String`/`&str` `+`): desugar to the
+                // stdlib helper `__glyim_str_concat(String, &str) -> String`
+                // (int_str.g), converting operands through the registered
+                // `to_string`/`as_str` builtins. This is the runtime seam
+                // GSX hole rendering builds on; without it `String + &str`
+                // unified to String and then panicked in the interpreter as
+                // an unsupported binop.
+                if *op == BinOp::Add
+                    && !self.ctx.is_unresolved(lhs_ty)
+                    && !self.ctx.is_unresolved(rhs_ty)
+                {
+                    // `String` has two spellings in this compiler: the
+                    // `TyKind::String` builtin AND a registered ADT
+                    // (AdtId 1050) used for `String::from(..)` results.
+                    // `str` is `&[u8]`-like (Slice) or the 1061 ADT table
+                    // via `&str` refs. Accept all of them.
+                    fn is_string_ty(ctx: &glyim_type::TyCtxMut, t: Ty) -> bool {
+                        matches!(ctx.ty_kind(t), TyKind::String)
+                            || matches!(ctx.ty_kind(t), TyKind::Adt(id, _) if id.to_raw() == 1050)
+                    }
+                    fn is_str_ty(ctx: &glyim_type::TyCtxMut, t: Ty) -> bool {
+                        matches!(ctx.ty_kind(t), TyKind::Slice(e) if matches!(ctx.ty_kind(*e), TyKind::Uint(UintTy::U8)))
+                            || matches!(ctx.ty_kind(t), TyKind::Adt(id, _) if id.to_raw() == 1061)
+                    }
+                    fn str_like(ctx: &glyim_type::TyCtxMut, t: Ty) -> bool {
+                        if is_string_ty(ctx, t) || is_str_ty(ctx, t) {
+                            return true;
+                        }
+                        matches!(ctx.ty_kind(t), TyKind::Ref(_, inner, _) if is_string_ty(ctx, *inner) || is_str_ty(ctx, *inner))
+                    }
+                    fn is_owned_string(ctx: &glyim_type::TyCtxMut, t: Ty) -> bool {
+                        is_string_ty(ctx, t)
+                    }
+                    if str_like(self.ctx, lhs_ty) && str_like(self.ctx, rhs_ty) {
+                        // Resolve the concat helper through the def-map (same
+                        // resolution the integer to_string helpers use).
+                        let helper_name = self.ctx.resolver().intern("__glyim_str_concat");
+                        let core_path = glyim_core::Path {
+                            segments: vec![glyim_core::PathSegment {
+                                name: helper_name,
+                                generic_args: None,
+                            }],
+                            kind: glyim_core::PathKind::Plain,
+                        };
+                        let resolver = glyim_def_map::Resolver::new(
+                            &self.def_map.modules,
+                            self.def_map.root,
+                            self.current_module,
+                        );
+                        let resolved = resolver.resolve_path(&core_path);
+
+                        if let Some((local, _vis)) = resolved.values.or(resolved.types) {
+                            let str_ty = self.ctx.mk_ty(TyKind::String);
+                            // lhs: String as-is; &str -> to_string() call.
+                            let lhs_owned = if is_owned_string(self.ctx, lhs_ty) {
+                                lhs_expr
+                            } else if let Some((_, fn_id)) = self
+                                .try_builtin_method(lhs_ty, self.ctx.resolver().intern("to_string"))
+                            {
+                                let empty_subst = self.ctx.intern_substitution(vec![]);
+                                let func_ty = self.ctx.mk_ty(TyKind::FnDef(fn_id, empty_subst));
+                                thir::Expr {
+                                    kind: thir::ExprKind::Call {
+                                        func: Box::new(thir::Expr {
+                                            kind: thir::ExprKind::FnRef(fn_id),
+                                            ty: func_ty,
+                                            span,
+                                        }),
+                                        args: vec![lhs_expr],
+                                    },
+                                    ty: str_ty,
+                                    span,
+                                }
+                            } else {
+                                lhs_expr
+                            };
+                            // rhs: &str as-is; String -> as_str() call.
+                            let rhs_ref =
+                                if matches!(self.ctx.ty_kind(rhs_ty), TyKind::Ref(_, _, _)) {
+                                    rhs_expr
+                                } else if let Some((rhs_as_ty, fn_id)) = self.try_builtin_method(
+                                    rhs_ty,
+                                    self.ctx.resolver().intern("as_str"),
+                                ) {
+                                    let empty_subst = self.ctx.intern_substitution(vec![]);
+                                    let func_ty = self.ctx.mk_ty(TyKind::FnDef(fn_id, empty_subst));
+                                    thir::Expr {
+                                        kind: thir::ExprKind::Call {
+                                            func: Box::new(thir::Expr {
+                                                kind: thir::ExprKind::FnRef(fn_id),
+                                                ty: func_ty,
+                                                span,
+                                            }),
+                                            args: vec![rhs_expr],
+                                        },
+                                        ty: rhs_as_ty,
+                                        span,
+                                    }
+                                } else {
+                                    rhs_expr
+                                };
+                            let _ = rhs_ref;
+                            let helper_id = glyim_core::def_id::FnDefId::from_usize(local.index());
+                            let empty_subst = self.ctx.intern_substitution(vec![]);
+                            let helper_ty = self.ctx.mk_ty(TyKind::FnDef(helper_id, empty_subst));
+                            return (
+                                thir::Expr {
+                                    kind: thir::ExprKind::Call {
+                                        func: Box::new(thir::Expr {
+                                            kind: thir::ExprKind::FnRef(helper_id),
+                                            ty: helper_ty,
+                                            span,
+                                        }),
+                                        args: vec![lhs_owned, rhs_ref],
+                                    },
+                                    ty: str_ty,
+                                    span,
+                                },
+                                str_ty,
+                            );
+                        }
+                    }
+                }
                 // CT-2 M3.4: a failed unification carries its diagnostic's
                 // token into the operand type; an unresolved-input bail
                 // (Ok(false)) stays a tokenless unknown fill.
@@ -4025,7 +4148,17 @@ impl FnCtxt<'_> {
                         return Some((out_ty, fn_id));
                     }
                     if mn == "to_owned" || mn == "to_string" {
-                        let out_ty = self.ctx.mk_ty(TyKind::String);
+                        // The result is the ADT `String` (1050, `{[3 x i64]}`),
+                        // matching the registered builtin signatures — NOT the
+                        // fat-pointer `TyKind::String` (16 bytes). Returning the
+                        // fat-pointer type made codegen allocate a 16-byte
+                        // destination for a 24-byte value: `push_str` on the
+                        // result read an uninitialized third word and crashed
+                        // natively (GAP-0012 follow-up, found via String `+`).
+                        let string_subst = self.ctx.intern_substitution(vec![]);
+                        let out_ty = self
+                            .ctx
+                            .mk_ty(TyKind::Adt(AdtId::from_usize(1050), string_subst));
                         // TO_STRING-BUILTIN-FIRST: `str::to_string` and
                         // `String::to_string` have *registered* builtins
                         // (`ty_ctx_mut.rs` 2335 / 2379) with real intrinsic

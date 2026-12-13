@@ -1,0 +1,80 @@
+fn crate[0]::330() {
+  $0: i32
+  $1: Adt1050
+  $2: Adt1050
+  $3: Adt1050
+  $4: bool
+  $5: bool
+  $6: Adt1050
+  $7: Adt1050
+  $8: bool
+  $9: bool
+  $10: usize
+  $11: usize
+bb0:
+  Assign(Place { local: LocalIdx(9), projection: [] }, Use(Constant(MirConst { kind: Bool(false), ty: Ty(3), span: Span { file: FileId(0), lo: ByteIdx(121692), len: 87, ctx: SyntaxContext(0) } })))
+  Assign(Place { local: LocalIdx(5), projection: [] }, Use(Constant(MirConst { kind: Bool(false), ty: Ty(3), span: Span { file: FileId(0), lo: ByteIdx(121692), len: 87, ctx: SyntaxContext(0) } })))
+  Assign(Place { local: LocalIdx(4), projection: [] }, Use(Constant(MirConst { kind: Bool(false), ty: Ty(3), span: Span { file: FileId(0), lo: ByteIdx(121692), len: 87, ctx: SyntaxContext(0) } })))
+  Assign(Place { local: LocalIdx(8), projection: [] }, Use(Constant(MirConst { kind: Bool(false), ty: Ty(3), span: Span { file: FileId(0), lo: ByteIdx(121692), len: 87, ctx: SyntaxContext(0) } })))
+  StorageLive(LocalIdx(1))
+  Call { func: Constant(MirConst { kind: Fn(FnDefId(4294967051), Substitution(index=2, len=0)), ty: Ty(77717), span: Span { file: FileId(0), lo: ByteIdx(121723), len: 12, ctx: SyntaxContext(0) } }), args: [Constant(MirConst { kind: String(Name(668)), ty: Ty(22), span: Span { file: FileId(0), lo: ByteIdx(121736), len: 4, ctx: SyntaxContext(0) } })], destination: Place { local: LocalIdx(2), projection: [] }, target: Some(BasicBlockIdx(1)) }
+bb1:
+  Assign(Place { local: LocalIdx(1), projection: [] }, Use(Move(Place { local: LocalIdx(2), projection: [] })))
+  StorageLive(LocalIdx(3))
+  StorageLive(LocalIdx(4))
+  Assign(Place { local: LocalIdx(4), projection: [] }, Use(Constant(MirConst { kind: Bool(true), ty: Ty(3), span: Span { file: FileId(0), lo: ByteIdx(121715), len: 27, ctx: SyntaxContext(0) } })))
+  StorageLive(LocalIdx(5))
+  Assign(Place { local: LocalIdx(5), projection: [] }, Use(Constant(MirConst { kind: Bool(false), ty: Ty(3), span: Span { file: FileId(0), lo: ByteIdx(121715), len: 27, ctx: SyntaxContext(0) } })))
+  Assign(Place { local: LocalIdx(3), projection: [] }, Use(Move(Place { local: LocalIdx(1), projection: [] })))
+  StorageLive(LocalIdx(6))
+  Assign(Place { local: LocalIdx(6), projection: [] }, Use(Copy(Place { local: LocalIdx(3), projection: [] })))
+  StorageLive(LocalIdx(7))
+  StorageLive(LocalIdx(8))
+  Assign(Place { local: LocalIdx(8), projection: [] }, Use(Constant(MirConst { kind: Bool(true), ty: Ty(3), span: Span { file: FileId(0), lo: ByteIdx(121747), len: 11, ctx: SyntaxContext(0) } })))
+  StorageLive(LocalIdx(9))
+  Assign(Place { local: LocalIdx(9), projection: [] }, Use(Constant(MirConst { kind: Bool(false), ty: Ty(3), span: Span { file: FileId(0), lo: ByteIdx(121747), len: 11, ctx: SyntaxContext(0) } })))
+  Assign(Place { local: LocalIdx(7), projection: [] }, Use(Move(Place { local: LocalIdx(6), projection: [] })))
+  Call { func: Constant(MirConst { kind: Fn(FnDefId(4294967096), Substitution(index=2, len=0)), ty: Ty(77718), span: Span { file: FileId(0), lo: ByteIdx(121763), len: 7, ctx: SyntaxContext(0) } }), args: [Copy(Place { local: LocalIdx(3), projection: [] })], destination: Place { local: LocalIdx(10), projection: [] }, target: Some(BasicBlockIdx(2)) }
+bb2:
+  Assign(Place { local: LocalIdx(11), projection: [] }, Use(Move(Place { local: LocalIdx(10), projection: [] })))
+  Assign(Place { local: LocalIdx(0), projection: [] }, Cast(IntToInt, Move(Place { local: LocalIdx(11), projection: [] }), Ty(11)))
+  Goto { target: BasicBlockIdx(12) }
+bb3:
+  Return
+bb4:
+  Drop { place: Place { local: LocalIdx(7), projection: [] }, target: BasicBlockIdx(3) }
+bb5:
+  SwitchInt { discr: Copy(Place { local: LocalIdx(8), projection: [] }), switch_ty: Ty(3), targets: SwitchTargets { branches: [(1, BasicBlockIdx(4))], otherwise: BasicBlockIdx(3) } }
+bb6:
+  Drop { place: Place { local: LocalIdx(6), projection: [] }, target: BasicBlockIdx(5) }
+bb7:
+  SwitchInt { discr: Copy(Place { local: LocalIdx(9), projection: [] }), switch_ty: Ty(3), targets: SwitchTargets { branches: [(1, BasicBlockIdx(6))], otherwise: BasicBlockIdx(5) } }
+bb8:
+  Drop { place: Place { local: LocalIdx(3), projection: [] }, target: BasicBlockIdx(7) }
+bb9:
+  SwitchInt { discr: Copy(Place { local: LocalIdx(4), projection: [] }), switch_ty: Ty(3), targets: SwitchTargets { branches: [(1, BasicBlockIdx(8))], otherwise: BasicBlockIdx(7) } }
+bb10:
+  Drop { place: Place { local: LocalIdx(2), projection: [] }, target: BasicBlockIdx(9) }
+bb11:
+  Drop { place: Place { local: LocalIdx(1), projection: [] }, target: BasicBlockIdx(10) }
+bb12:
+  SwitchInt { discr: Copy(Place { local: LocalIdx(5), projection: [] }), switch_ty: Ty(3), targets: SwitchTargets { branches: [(1, BasicBlockIdx(11))], otherwise: BasicBlockIdx(10) } }
+}
+
+
+fn crate[0]::2147483648() {
+  $0: ()
+bb0:
+  Drop { place: Place { local: LocalIdx(0), projection: [Field(FieldIdx(0))] }, target: BasicBlockIdx(1) }
+bb1:
+  Return
+}
+
+
+fn crate[0]::2147483649() {
+  $0: ()
+bb0:
+  Return
+}
+
+

@@ -4,6 +4,13 @@
 //! through these free functions. `String` has no inherent `push(char)`;
 //! digits are appended with `push_str` on a one-char `&str`.
 
+/// String concatenation seam for `String`/`&str` `+` (desugared in typeck):
+/// owned left operand cloned by the caller shape, right borrowed.
+fn __glyim_str_concat(mut s: String, suffix: &str) -> String {
+    s.push_str(suffix);
+    s
+}
+
 fn i32_to_string(n: i32) -> String {
     let mut s = String::new();
     if n == 0 { s.push_str("0"); return s; }

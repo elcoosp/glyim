@@ -17,6 +17,7 @@ use glyim_diag::GlyimDiagnostic;
 use glyim_mir::{
     BasicBlockIdx, Body, LocalDecl, LocalIdx, Operand, Place, ProjectionElem, Rvalue, StatementKind,
 };
+use glyim_span::Span;
 use glyim_type::TyCtx;
 use smallvec::SmallVec;
 use tracing::debug;
@@ -372,6 +373,16 @@ fn compute_move_dataflow(
                 &body.locals,
             );
         }
+        // Terminator move operands (`Call` args moved into the callee, a
+        // `Drop` place) move after the block's statements: feed them into
+        // the same summary so successors see them as moved.
+        collect_terminator_move_operands(
+            &block_data.terminator.kind,
+            &mut move_paths,
+            &mut block_moves[bi],
+            ctx,
+            &body.locals,
+        );
         // A `Call` terminator writes its `destination` local, which behaves
         // like an assignment (it (re)initializes that move path). The
         // dataflow below must treat it as an init so that a value produced by
@@ -485,14 +496,26 @@ fn collect_stmt_move_effects(
 ) {
     match &stmt.kind {
         StatementKind::Assign(dest, rvalue) => {
+            collect_rvalue_move_operands(rvalue, move_paths, moves, ctx, local_decls);
             if let Some(mp_idx) = move_paths.find(dest) {
+                // Initialization clears any earlier move of the destination
+                // within this block (order-sensitive summary: a move that
+                // happens AFTER the last write to a path must survive to
+                // moved_out; the old flow-insensitive union dropped it and
+                // let uses in successor blocks escape).
+                moves.remove(mp_idx.to_raw() as usize);
+                for &child in &move_paths.get(mp_idx).children {
+                    moves.remove(child.to_raw() as usize);
+                }
+                deads.remove(mp_idx.to_raw() as usize);
                 record_init(move_paths, mp_idx, inits);
                 record_init(move_paths, mp_idx, dead_inits);
             }
-            collect_rvalue_move_operands(rvalue, move_paths, moves, ctx, local_decls);
         }
         StatementKind::StorageLive(local) => {
             if let Some(mp_idx) = move_paths.find_root(*local) {
+                moves.remove(mp_idx.to_raw() as usize);
+                deads.remove(mp_idx.to_raw() as usize);
                 record_init(move_paths, mp_idx, inits);
                 record_init(move_paths, mp_idx, dead_inits);
             }
@@ -669,6 +692,27 @@ pub(crate) fn check_moves(ctx: &dyn BorrowckCtx, body: &Body) -> Vec<GlyimDiagno
             ctx,
         );
 
+        // Terminator uses (call arguments, switch discriminant, drop
+        // place) are checked against the moved/dead state at block end —
+        // they were previously invisible to move analysis entirely.
+        {
+            let end_moved = &stmt_moved[stmt_moved.len() - 1];
+            let end_dead = &stmt_dead[stmt_dead.len() - 1];
+            for place in terminator_used_places(&block_data.terminator.kind) {
+                check_place_use_after_move(
+                    &UsedPlace::Operand(&place),
+                    block_data.terminator.source_info.span,
+                    block_idx,
+                    end_moved,
+                    end_dead,
+                    &mut move_result.move_paths,
+                    ctx,
+                    &body.locals,
+                    &mut errors,
+                );
+            }
+        }
+
         for (stmt_idx, stmt) in block_data.statements.iter().enumerate() {
             let current_moved = &stmt_moved[stmt_idx];
             let current_dead = &stmt_dead[stmt_idx];
@@ -707,7 +751,7 @@ fn check_stmt_use_after_move(
     for used_place in used_places {
         check_place_use_after_move(
             &used_place,
-            stmt,
+            stmt.source_info.span,
             block_idx,
             moved,
             dead,
@@ -716,6 +760,70 @@ fn check_stmt_use_after_move(
             local_decls,
             errors,
         );
+    }
+}
+
+/// Places a terminator reads (call func/args, assert cond, switch discr) plus
+/// a `Drop` terminator's place (dropping a moved-from value is a use).
+fn terminator_used_places(kind: &glyim_mir::TerminatorKind) -> Vec<Place> {
+    fn operand_place(op: &Operand) -> Option<Place> {
+        match op {
+            Operand::Copy(p) | Operand::Move(p) => Some(p.clone()),
+            Operand::Constant(_) => None,
+        }
+    }
+    let mut out = Vec::new();
+    match kind {
+        glyim_mir::TerminatorKind::Call { func, args, .. } => {
+            out.extend(operand_place(func));
+            out.extend(args.iter().filter_map(operand_place));
+        }
+        glyim_mir::TerminatorKind::Assert { cond, .. } => {
+            out.extend(operand_place(cond));
+        }
+        glyim_mir::TerminatorKind::SwitchInt { discr, .. } => {
+            out.extend(operand_place(discr));
+        }
+        glyim_mir::TerminatorKind::Drop { place, .. } => out.push(place.clone()),
+        _ => {}
+    }
+    out
+}
+
+/// Record terminator move operands (moved call args / drop place of a
+/// non-Copy value) into the block move summary.
+fn collect_terminator_move_operands(
+    kind: &glyim_mir::TerminatorKind,
+    move_paths: &mut MovePathArena,
+    moves: &mut BitSet,
+    ctx: &dyn BorrowckCtx,
+    local_decls: &IndexVec<LocalIdx, LocalDecl>,
+) {
+    fn operand_move(
+        op: &Operand,
+        move_paths: &mut MovePathArena,
+        moves: &mut BitSet,
+        ctx: &dyn BorrowckCtx,
+        local_decls: &IndexVec<LocalIdx, LocalDecl>,
+    ) {
+        collect_operand_move(op, move_paths, moves, ctx, local_decls);
+    }
+    match kind {
+        glyim_mir::TerminatorKind::Call { func, args, .. } => {
+            operand_move(func, move_paths, moves, ctx, local_decls);
+            for arg in args {
+                operand_move(arg, move_paths, moves, ctx, local_decls);
+            }
+        }
+        glyim_mir::TerminatorKind::Drop { place, .. } => {
+            let place_ty = place.ty(ctx.ty_ctx(), local_decls);
+            if !ctx.is_copy(place_ty)
+                && let Some(mp_idx) = move_paths.find(place)
+            {
+                record_move(move_paths, mp_idx, moves);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -775,7 +883,7 @@ fn collect_rvalue_used_places<'a>(rvalue: &'a Rvalue, places: &mut SmallVec<[Use
 
 fn check_place_use_after_move(
     used_place: &UsedPlace<'_>,
-    stmt: &glyim_mir::Statement,
+    span: Span,
     _block_idx: glyim_mir::BasicBlockIdx,
     moved: &BitSet,
     dead: &BitSet,
@@ -802,7 +910,7 @@ fn check_place_use_after_move(
         } else {
             format!("use of dead local `{name}.*`")
         };
-        errors.push(GlyimDiagnostic::borrow_error(stmt.source_info.span, msg));
+        errors.push(GlyimDiagnostic::borrow_error(span, msg));
         return;
     }
     // For a bare local, also check if any field has been dead'd
@@ -817,7 +925,7 @@ fn check_place_use_after_move(
         if any_child_dead {
             let name = ctx.local_name(place.local);
             let msg = format!("use of partially dead local `{name}`");
-            errors.push(GlyimDiagnostic::borrow_error(stmt.source_info.span, msg));
+            errors.push(GlyimDiagnostic::borrow_error(span, msg));
             return;
         }
     }
@@ -839,7 +947,7 @@ fn check_place_use_after_move(
         } else {
             format!("use of partially moved value: `{name}.*`")
         };
-        errors.push(GlyimDiagnostic::borrow_error(stmt.source_info.span, msg));
+        errors.push(GlyimDiagnostic::borrow_error(span, msg));
         return;
     }
 
@@ -854,7 +962,7 @@ fn check_place_use_after_move(
         if any_child_moved {
             let name = ctx.local_name(place.local);
             let msg = format!("use of partially moved value: `{name}`");
-            errors.push(GlyimDiagnostic::borrow_error(stmt.source_info.span, msg));
+            errors.push(GlyimDiagnostic::borrow_error(span, msg));
         }
     }
 }
