@@ -262,52 +262,6 @@ impl FnCtxt<'_> {
                         }
                         None => value_ty,
                     };
-                    if std::env::var("GLYIM_DBG_PAT").is_ok() {
-                        let desc = match &self.body.pats[*pat] {
-                            glyim_hir::Pat::Struct { path, fields, .. } => format!(
-                                "Struct {} fields={:?}",
-                                path.segments
-                                    .iter()
-                                    .map(|s| self.ctx.name_str(s.name).to_string())
-                                    .collect::<Vec<_>>()
-                                    .join("::"),
-                                fields
-                                    .iter()
-                                    .map(|(n, _)| self.ctx.name_str(*n).to_string())
-                                    .collect::<Vec<_>>()
-                            ),
-                            other => format!("{other:?}"),
-                        };
-                        let vdesc = match &self.body.exprs[*value] {
-                            glyim_hir::Expr::MethodCall {
-                                receiver, method, ..
-                            } => {
-                                let recv = match &self.body.exprs[*receiver] {
-                                    glyim_hir::Expr::Path(pp) => pp
-                                        .as_name()
-                                        .map(|n| self.ctx.name_str(n).to_string())
-                                        .unwrap_or_default(),
-                                    other => format!("{other:?}"),
-                                };
-                                format!(
-                                    "MethodCall recv={recv} method={}",
-                                    self.ctx.name_str(*method)
-                                )
-                            }
-                            other => format!("{other:?}"),
-                        };
-                        if desc.contains("Start") {
-                            for (i, pp) in self.body.pats.iter_enumerated() {
-                                eprintln!("[DBG-PATS] {i:?} => {pp:?}");
-                            }
-                        }
-                        eprintln!(
-                            "[DBG-LET] body={:?} n_pats={} pat_id={} pat={desc} value_ty={value_ty:?} value_expr={vdesc}",
-                            self.body.owner,
-                            self.body.pats.len(),
-                            pat.to_raw()
-                        );
-                    }
                     let pat_thir = self.check_pattern(*pat, value_ty, span);
                     if is_tail {
                         self.unify(Ty::UNIT, self.return_ty, span);
@@ -411,52 +365,6 @@ impl FnCtxt<'_> {
                     }
                     None => value_ty,
                 };
-                if std::env::var("GLYIM_DBG_PAT").is_ok() {
-                    let desc = match &self.body.pats[*pat] {
-                        glyim_hir::Pat::Struct { path, fields, .. } => format!(
-                            "Struct {} fields={:?}",
-                            path.segments
-                                .iter()
-                                .map(|s| self.ctx.name_str(s.name).to_string())
-                                .collect::<Vec<_>>()
-                                .join("::"),
-                            fields
-                                .iter()
-                                .map(|(n, _)| self.ctx.name_str(*n).to_string())
-                                .collect::<Vec<_>>()
-                        ),
-                        other => format!("{other:?}"),
-                    };
-                    let vdesc = match &self.body.exprs[*value] {
-                        glyim_hir::Expr::MethodCall {
-                            receiver, method, ..
-                        } => {
-                            let recv = match &self.body.exprs[*receiver] {
-                                glyim_hir::Expr::Path(pp) => pp
-                                    .as_name()
-                                    .map(|n| self.ctx.name_str(n).to_string())
-                                    .unwrap_or_default(),
-                                other => format!("{other:?}"),
-                            };
-                            format!(
-                                "MethodCall recv={recv} method={}",
-                                self.ctx.name_str(*method)
-                            )
-                        }
-                        other => format!("{other:?}"),
-                    };
-                    if desc.contains("Start") {
-                        for (i, pp) in self.body.pats.iter_enumerated() {
-                            eprintln!("[DBG-PATS] {i:?} => {pp:?}");
-                        }
-                    }
-                    eprintln!(
-                        "[DBG-LET] body={:?} n_pats={} pat_id={} pat={desc} value_ty={value_ty:?} value_expr={vdesc}",
-                        self.body.owner,
-                        self.body.pats.len(),
-                        pat.to_raw()
-                    );
-                }
                 let pat_thir = self.check_pattern(*pat, value_ty, span);
                 if is_tail {
                     self.unify(Ty::UNIT, self.return_ty, span);

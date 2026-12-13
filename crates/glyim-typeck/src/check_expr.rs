@@ -5658,8 +5658,27 @@ impl FnCtxt<'_> {
             }
         }
 
-        // 4. The stage hand-off (see the arm comment): GSX values compile in
-        //    the `glyim-gsx` stage, which this driver does not run.
+        // 4. Static views: a fully static view's SSR program is a single
+        //    compile-time string (design §6.2/G7), so the expression's value
+        //    is that string literal. This is the first wired slice of the
+        //    `glyim-gsx` stage: it runs VIR construction for views with no
+        //    holes and no dynamic attributes and emits the SSR content.
+        if let Some(ssr) = self.gsx_static_ssr(g) {
+            let name = self.ctx.resolver().intern(&ssr);
+            let str_ty = self.ctx.mk_ty(TyKind::String);
+            return (
+                thir::Expr {
+                    kind: thir::ExprKind::Literal(thir::Literal::String(name)),
+                    ty: str_ty,
+                    span,
+                },
+                str_ty,
+            );
+        }
+
+        // 5. Dynamic views: the stage hand-off (see the arm comment): their
+        //    values compile in the `glyim-gsx` stage, which this driver does
+        //    not run yet.
         // CT-2 M3.4: emit + carry the minted token.
         let token = emit_error_diag(
             &mut *self.diagnostics,
@@ -5670,5 +5689,94 @@ impl FnCtxt<'_> {
             ),
         );
         (thir::Expr::err(span), self.error_ty_from(token))
+    }
+
+    /// Run the `glyim-gsx` stage over a HIR view and return its SSR content
+    /// when the view is fully static (no holes, no dynamic attributes).
+    ///
+    /// The HIR→GSX-AST bridge supports exactly the static subset: intrinsic
+    /// and dialect tags, fragments, literal/bare attribute values, and text
+    /// children without interpolation holes. Anything dynamic returns `None`
+    /// (the caller keeps the stage hand-off diagnostic), so a dynamic view can
+    /// never be silently reduced to a partial string.
+    fn gsx_static_ssr(&self, g: &GsxExpr) -> Option<String> {
+        fn node(interner: &glyim_core::interner::Interner, g: &GsxExpr) -> Option<glyim_gsx::ast::GsxNode> {
+            use glyim_gsx::ast::{GsxAttr, GsxChild, GsxNode, TagName, TextPiece};
+            // A fragment is a component tag with an empty path (HIR lowering).
+            let is_fragment = matches!(&g.tag, GsxTag::Component(segs) if segs.is_empty());
+            let tag = match &g.tag {
+                GsxTag::Intrinsic(n) => TagName::Intrinsic(interner.resolve(*n).to_string()),
+                GsxTag::Dialect(a, b) => {
+                    TagName::Dialect(interner.resolve(*a).to_string(), interner.resolve(*b).to_string())
+                }
+                // Fragments are handled below; other components need
+                // def-map resolution and dynamic props.
+                GsxTag::Component(_) if !is_fragment => return None,
+                GsxTag::Component(_) => TagName::Intrinsic(String::new()),
+            };
+            let mut attrs = Vec::new();
+            for a in &g.attrs {
+                let value = |v: &GsxAttrValue| -> Option<glyim_gsx::ast::AttrValue> {
+                    use glyim_gsx::ast::AttrValue;
+                    match v {
+                        GsxAttrValue::Lit(n) => Some(AttrValue::Lit(interner.resolve(*n).to_string())),
+                        GsxAttrValue::Bare => Some(AttrValue::Bare),
+                        GsxAttrValue::Expr(_) => None,
+                    }
+                };
+                match a {
+                    GsxAttrHIR::Plain { name, value: v } => attrs.push(GsxAttr::Plain(
+                        interner.resolve(*name).to_string(),
+                        value(v)?,
+                    )),
+                    GsxAttrHIR::Directive { ns, name, value: v } => attrs.push(GsxAttr::Directive(
+                        interner.resolve(*ns).to_string(),
+                        interner.resolve(*name).to_string(),
+                        value(v)?,
+                    )),
+                }
+            }
+            let mut children = Vec::new();
+            for c in &g.children {
+                match c {
+                    GsxChildHIR::Text(n) => {
+                        let text = interner.resolve(*n);
+                        if text.contains('{') {
+                            // Interpolation holes are split at VIR time; a
+                            // hole makes the view dynamic.
+                            return None;
+                        }
+                        children.push(GsxChild::Text(vec![TextPiece::Static(text.to_string())]));
+                    }
+                    GsxChildHIR::Expr(_) => return None,
+                    GsxChildHIR::Node(nested) => children.push(GsxChild::Node(node(interner, nested)?)),
+                }
+            }
+            if is_fragment {
+                return Some(GsxNode::Fragment { children });
+            }
+            Some(GsxNode::Element {
+                tag,
+                attrs,
+                children,
+                self_closing: g.self_closing,
+            })
+        }
+
+        let root = node(&self.hir.interner, g)?;
+        let registry = glyim_gsx::schema::SchemaRegistry::standard();
+        let vir = glyim_gsx::vir::VirBuilder::new(
+            glyim_gsx::vir::VirOptions::default(),
+            &registry,
+        )
+        .build(&root);
+        // A static view has zero slots and zero holes, so its SSR program is
+        // pure static chunks; anything else means the bridge let a dynamic
+        // piece through, and `static_content` returns `None` (the caller
+        // keeps the stage hand-off diagnostic).
+        if !vir.is_static {
+            return None;
+        }
+        glyim_gsx::emit::ssr_program(&vir).static_content()
     }
 }
