@@ -5882,15 +5882,16 @@ impl FnCtxt<'_> {
             );
         }
 
-        // 4b. Dynamic SSR views (block holes): the view's SSR program is a
-        //     sequence of static chunks and escaped holes; fold it into a
-        //     runtime string construction (`__glyim_str_concat` chain over
-        //     `__glyim_escape_html_text`-escaped hole values). Anything the
-        //     fold cannot represent (attr holes, text interpolation,
-        //     listeners/regions, components) falls through to the hand-off.
-        if !holes.is_empty()
-            && let Some((expr, ty)) = self.gsx_dynamic_ssr(g, span, holes)
-        {
+        // 4b. Dynamic SSR views (block holes and/or directive attributes):
+        //     the view's SSR program is a sequence of static chunks and
+        //     escaped holes; fold it into a runtime string construction
+        //     (`__glyim_str_concat` chain over
+        //     `__glyim_escape_html_text`-escaped hole values). Directives
+        //     are validated (step 2) but omitted from the SSR string.
+        //     Anything the fold cannot represent (attr holes, text
+        //     interpolation, listeners/regions, components) falls through
+        //     to the hand-off.
+        if let Some((expr, ty)) = self.gsx_dynamic_ssr(g, span, holes) {
             return (expr, ty);
         }
 
@@ -5960,6 +5961,13 @@ impl FnCtxt<'_> {
                         interner.resolve(*name).to_string(),
                         value(v)?,
                     )),
+                    GsxAttrHIR::Directive { .. } if allow_holes => {
+                        // Dynamic SSR slice: directive attributes
+                        // (`on:click={...}`, `bind:...`) are validated
+                        // in `check_gsx` step 2 but omitted from the SSR
+                        // string (v1: no hydration listener markers).
+                        continue;
+                    }
                     GsxAttrHIR::Directive { ns, name, value: v } => attrs.push(GsxAttr::Directive(
                         interner.resolve(*ns).to_string(),
                         interner.resolve(*name).to_string(),

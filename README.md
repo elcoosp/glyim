@@ -327,15 +327,15 @@ Readiness is computed from the ledger registry and machine-checked evidence — 
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **255** features over **665** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **255** features over **669** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 237 |
+| L0 | 236 |
 | L1 | 6 |
 | L2 | 2 |
 | L3 | 0 |
-| L4 | 10 |
+| L4 | 11 |
 | L5 | 0 |
 <!-- ledger:status:end -->
 
