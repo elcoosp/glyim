@@ -56,6 +56,12 @@ fn u32_to_string(n: u32) -> String {
     s
 }
 
+fn u16_to_string(n: u16) -> String {
+    // `u16` has no dedicated intrinsic; widen through the supported `u32`
+    // conversion (same digits).
+    u32_to_string(n as u32)
+}
+
 fn i64_to_string(n: i64) -> String {
     let mut s = String::new();
     if n == 0 { s.push_str("0"); return s; }

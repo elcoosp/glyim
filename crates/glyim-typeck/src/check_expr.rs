@@ -4073,6 +4073,9 @@ impl FnCtxt<'_> {
                             TyKind::Int(glyim_core::primitives::IntTy::I32) => {
                                 Some("i32_to_string")
                             }
+                            TyKind::Uint(glyim_core::primitives::UintTy::U16) => {
+                                Some("u16_to_string")
+                            }
                             TyKind::Int(glyim_core::primitives::IntTy::I64) => {
                                 Some("i64_to_string")
                             }
@@ -4104,8 +4107,26 @@ impl FnCtxt<'_> {
                                 return Some((out_ty, fn_id));
                             }
                         }
-                        let fn_id = FnDefId::from_usize((u32::MAX - 2) as usize);
-                        return Some((out_ty, fn_id));
+                        // Trait-generic formatting (`impl Display` params):
+                        // a documented gap (§3.5.22) - the receiver's
+                        // concrete type is unknown here, so keep the
+                        // sentinel for generic types only (it lowers to a
+                        // zeroing constant; `panic_any`'s generic message is
+                        // the known caller).
+                        if matches!(
+                            self.ctx.ty_kind(resolved_step),
+                            TyKind::Param(_) | TyKind::Projection(_)
+                        ) {
+                            let fn_id = FnDefId::from_usize((u32::MAX - 2) as usize);
+                            return Some((out_ty, fn_id));
+                        }
+                        // GAP-0012: a CONCRETE receiver with no real
+                        // `to_string` implementation. Decline so the caller's
+                        // generic resolution reports an honest "no method"
+                        // error. (The old sentinel `u32::MAX - 2` lowered to
+                        // a zeroing constant: `true.to_string()` silently
+                        // returned "" on both backends.)
+                        return None;
                     }
                     // clone
                     let inner = match self.ctx.ty_kind(step_ty) {
@@ -5756,7 +5777,7 @@ impl FnCtxt<'_> {
                     }
                     GsxChildHIR::Expr(_) => return None,
                     GsxChildHIR::Node(nested) => {
-                        children.push(GsxChild::Node(node(interner, nested)?))
+                        children.push(GsxChild::Node(node(interner, nested)?));
                     }
                 }
             }
