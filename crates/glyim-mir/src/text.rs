@@ -421,6 +421,16 @@ fn const_text(constant: &MirConst, ctx: &TyCtxMut) -> Result<String, TextError> 
                 "MirConstKind::VirtualMethod (interner-bound Name)".to_string(),
             ));
         }
+        MirConstKind::VTable { .. } => {
+            return Err(TextError::Unsupported(
+                "MirConstKind::VTable (dyn Trait vtable, PR1)".to_string(),
+            ));
+        }
+        MirConstKind::DynMethod { .. } => {
+            return Err(TextError::Unsupported(
+                "MirConstKind::DynMethod (dyn Trait dispatch, PR1)".to_string(),
+            ));
+        }
     })
 }
 

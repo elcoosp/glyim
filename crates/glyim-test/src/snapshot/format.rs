@@ -454,6 +454,16 @@ fn format_const(c: &glyim_mir::MirConst) -> String {
             method_name,
             ..
         } => format!("virtual_method({trait_def_id:?}::{method_name:?})"),
+        glyim_mir::MirConstKind::VTable {
+            trait_def_id,
+            concrete_ty,
+            ..
+        } => format!("vtable({trait_def_id:?} for {concrete_ty:?})"),
+        glyim_mir::MirConstKind::DynMethod {
+            trait_def_id,
+            method_name,
+            method_index,
+        } => format!("dyn_method({trait_def_id:?}::{method_name:?}#{method_index})"),
     }
 }
 

@@ -27,6 +27,258 @@ fn contains_param(ctx: &glyim_type::TyCtx, ty: Ty) -> bool {
 }
 
 impl MirBuilder<'_> {
+    /// PR1 dyn`Trait` fattening for let/assign sites.
+    ///
+    /// Representation (GAM-executable): a `Box<dyn T>` value is the
+    /// two-word aggregate `{data, vtable}` where `data` is a `Ref` to the
+    /// concrete value's place and `vtable` is a `MirConstKind::VTable`
+    /// constant. The builtin `Box<T>` ADT carries its one field inline as
+    /// `T` (field type `Param(0)` substituted), so a plain `Box::new(v)`
+    /// value is one word, not a heap pointer — the fattening therefore
+    /// bypasses the `Box::new` call entirely: the concrete argument is
+    /// materialized into a temp local and referenced. Dropping the fat
+    /// value must not run `Box<T>` drop glue with a `dyn` layout (leak-
+    /// on-drop in v1; the vtable drop slot is null), which the plain
+    /// two-word aggregate naturally avoids.
+    ///
+    /// Returns `None` when the destination is not a dyn form, the init is
+    /// already a fat dyn value (a move), or the concrete type does not
+    /// implement the trait (typeck already diagnosed it) — the caller
+    /// then takes the ordinary lowering path. Struct-field and return
+    /// sites are not fattened in this PR (documented hand-off).
+    pub fn lower_dyn_fatten(
+        &mut self,
+        dest_ty: Ty,
+        init: &thir::Expr,
+        span: glyim_span::Span,
+    ) -> Option<glyim_mir::Rvalue> {
+        #[derive(Clone, Copy)]
+        enum DynDest {
+            BoxDyn,
+            RefDyn,
+        }
+        fn dyn_trait_id(ctx: &glyim_type::TyCtx, ty: Ty) -> Option<glyim_core::def_id::TraitDefId> {
+            match ctx.ty_kind(ty) {
+                TyKind::Dynamic(binder, _) => {
+                    binder.as_ref().skip_binder().iter().find_map(|p| match p {
+                        glyim_type::Predicate::Trait(tp) => Some(tp.trait_ref.def_id),
+                        _ => None,
+                    })
+                }
+                TyKind::Adt(id, substs) if id.to_raw() == 1040 => ctx
+                    .substitution_args(*substs)
+                    .first()
+                    .and_then(|a| match a {
+                        glyim_type::GenericArg::Ty(t) => dyn_trait_id(ctx, *t),
+                        _ => None,
+                    }),
+                TyKind::Ref(_, inner, _) => dyn_trait_id(ctx, *inner),
+                _ => None,
+            }
+        }
+        let trait_def_id = dyn_trait_id(self.ctx.ty_ctx(), dest_ty)?;
+        let is_ref_dest = matches!(self.ctx.ty_ctx().ty_kind(dest_ty), TyKind::Ref(_, _, _));
+        // Already a fat dyn value (move of `Box<dyn T>` / `&dyn T`): the
+        // ordinary path copies the two words verbatim. Exception: a
+        // `Box::new(v)` call — its result type is zonked to `Box<dyn T>`
+        // by the destination annotation unify (the call's `T` inference
+        // var binds to `dyn T`), but the *value* is still the one-word
+        // concrete box, so it must fatten. Check the call shape first.
+        let is_box_new_call = match &init.kind {
+            thir::ExprKind::Call { func, args } if args.len() == 1 => match &func.kind {
+                thir::ExprKind::FnRef(fn_id) => self
+                    .ctx
+                    .ty_ctx()
+                    .builtin_fn_id(*fn_id)
+                    .is_some_and(|(adt_id, name)| {
+                        adt_id.to_raw() == 1040 && self.ctx.ty_ctx().name_str(name) == "new"
+                    }),
+                _ => false,
+            },
+            _ => false,
+        };
+        let init_is_dyn = {
+            let k = self.ctx.ty_ctx().ty_kind(init.ty);
+            matches!(k, TyKind::Dynamic(_, _))
+                || (matches!(k, TyKind::Adt(id, _) if id.to_raw() == 1040)
+                    && dyn_trait_id(self.ctx.ty_ctx(), init.ty).is_some())
+        };
+        if init_is_dyn && !is_box_new_call {
+            return None;
+        }
+        let dest = if is_ref_dest {
+            DynDest::RefDyn
+        } else {
+            DynDest::BoxDyn
+        };
+        // Pre-check `implements_trait` against the would-be concrete type
+        // BEFORE emitting any statements: on failure the caller falls back
+        // to ordinary lowering, which must not see a half-emitted
+        // materialization (double evaluation).
+        {
+            let candidate_ty: Option<Ty> = match &init.kind {
+                thir::ExprKind::Call { func, args } if args.len() == 1 => match &func.kind {
+                    thir::ExprKind::FnRef(fn_id) => self
+                        .ctx
+                        .ty_ctx()
+                        .builtin_fn_id(*fn_id)
+                        .and_then(|(adt_id, name)| {
+                            (adt_id.to_raw() == 1040 && self.ctx.ty_ctx().name_str(name) == "new")
+                                .then_some(args.first().expect("len checked above").ty)
+                        }),
+                    _ => None,
+                },
+                thir::ExprKind::Ref { operand, .. } if is_ref_dest => Some(operand.ty),
+                _ => match self.ctx.ty_ctx().ty_kind(init.ty) {
+                    TyKind::Adt(id, substs) if id.to_raw() == 1040 => self
+                        .ctx
+                        .ty_ctx()
+                        .substitution_args(*substs)
+                        .first()
+                        .and_then(|a| match a {
+                            glyim_type::GenericArg::Ty(t) => Some(*t),
+                            _ => None,
+                        }),
+                    _ if is_ref_dest => Some(init.ty),
+                    _ => None,
+                },
+            };
+            match candidate_ty {
+                Some(c) if !self.ctx.ty_ctx().implements_trait(trait_def_id, c) => {
+                    return None;
+                }
+                Some(_) => {}
+                None => return None,
+            }
+        }
+        // Materialize the concrete value and its place.
+        let (concrete_ty, concrete_place) = {
+            // `Box::new(v)` (builtin ADT 1040, `new`): bypass the call and
+            // reference `v`'s temp directly.
+            let box_new_arg: Option<&thir::Expr> = match &init.kind {
+                thir::ExprKind::Call { func, args } if args.len() == 1 => match &func.kind {
+                    thir::ExprKind::FnRef(fn_id) => self
+                        .ctx
+                        .ty_ctx()
+                        .builtin_fn_id(*fn_id)
+                        .and_then(|(adt_id, name)| {
+                            (adt_id.to_raw() == 1040 && self.ctx.ty_ctx().name_str(name) == "new")
+                                .then_some(args.first().expect("len checked above"))
+                        }),
+                    _ => None,
+                },
+                thir::ExprKind::Ref { operand, .. } if is_ref_dest => Some(operand),
+                _ => None,
+            };
+            if let Some(arg) = box_new_arg {
+                let local =
+                    self.alloc_local(arg.ty, glyim_core::primitives::Mutability::Mut, arg.span);
+                let rvalue = self.lower_expr_to_rvalue(arg);
+                self.push_stmt(
+                    glyim_mir::StatementKind::Assign(glyim_mir::Place::new(local), rvalue),
+                    arg.span,
+                );
+                (arg.ty, glyim_mir::Place::new(local))
+            } else if let TyKind::Adt(id, substs) = self.ctx.ty_ctx().ty_kind(init.ty)
+                && id.to_raw() == 1040
+            {
+                // A `Box<Concrete>` value: field 0 is the concrete inline.
+                let concrete = self
+                    .ctx
+                    .ty_ctx()
+                    .substitution_args(*substs)
+                    .first()
+                    .and_then(|a| match a {
+                        glyim_type::GenericArg::Ty(t) => Some(*t),
+                        _ => None,
+                    })?;
+                let local =
+                    self.alloc_local(init.ty, glyim_core::primitives::Mutability::Mut, init.span);
+                let rvalue = self.lower_expr_to_rvalue(init);
+                self.push_stmt(
+                    glyim_mir::StatementKind::Assign(glyim_mir::Place::new(local), rvalue),
+                    init.span,
+                );
+                let mut place = glyim_mir::Place::new(local);
+                place.projection = Box::new([glyim_mir::ProjectionElem::Field(
+                    glyim_type::FieldIdx::from_usize(0),
+                )]);
+                (concrete, place)
+            } else if is_ref_dest {
+                // `&dyn T` from a bare concrete place expression.
+                let local =
+                    self.alloc_local(init.ty, glyim_core::primitives::Mutability::Mut, init.span);
+                let rvalue = self.lower_expr_to_rvalue(init);
+                self.push_stmt(
+                    glyim_mir::StatementKind::Assign(glyim_mir::Place::new(local), rvalue),
+                    init.span,
+                );
+                (init.ty, glyim_mir::Place::new(local))
+            } else {
+                return None;
+            }
+        };
+        if !self
+            .ctx
+            .ty_ctx()
+            .implements_trait(trait_def_id, concrete_ty)
+        {
+            return None;
+        }
+        // `data` word: a shared reference to the concrete place. Impl
+        // methods take `&self`/`&mut self`; GAM derefs the `Ref`
+        // uniformly, so one kind serves both in v1.
+        let ref_ty = self.ctx.ty_ctx().mk_ref(
+            glyim_type::Region::Erased,
+            concrete_ty,
+            glyim_core::primitives::Mutability::Not,
+        );
+        let ref_local = self.alloc_local(ref_ty, glyim_core::primitives::Mutability::Mut, span);
+        self.push_stmt(
+            glyim_mir::StatementKind::Assign(
+                glyim_mir::Place::new(ref_local),
+                glyim_mir::Rvalue::Ref(concrete_place, glyim_mir::BorrowKind::Shared),
+            ),
+            span,
+        );
+        let vtable_const = glyim_mir::MirConst {
+            kind: glyim_mir::MirConstKind::VTable {
+                trait_def_id,
+                concrete_ty,
+                substs: glyim_type::Substitution::empty(),
+            },
+            ty: self.ctx.ty_ctx().unknown_ty(),
+            span,
+        };
+        let fat = glyim_mir::Rvalue::Aggregate(
+            glyim_mir::AggregateKind::Tuple,
+            vec![
+                glyim_mir::Operand::Copy(glyim_mir::Place::new(ref_local)),
+                glyim_mir::Operand::Constant(vtable_const),
+            ],
+        );
+        match dest {
+            DynDest::BoxDyn => Some(fat),
+            DynDest::RefDyn => {
+                // `&dyn T`: materialize the fat pair in a temp and
+                // reference it. The temp is typed as the destination
+                // `&dyn T` (not the bare unsized `dyn T`) so the
+                // post-mono unsized-local check does not flag it; GAM
+                // reads the aggregate through the reference.
+                let fat_local =
+                    self.alloc_local(dest_ty, glyim_core::primitives::Mutability::Mut, span);
+                self.push_stmt(
+                    glyim_mir::StatementKind::Assign(glyim_mir::Place::new(fat_local), fat),
+                    span,
+                );
+                Some(glyim_mir::Rvalue::Ref(
+                    glyim_mir::Place::new(fat_local),
+                    glyim_mir::BorrowKind::Shared,
+                ))
+            }
+        }
+    }
+
     // ---- Statement lowering ----
     /// `lower_stmt`.
     pub fn lower_stmt(&mut self, stmt: &thir::Stmt) {
@@ -39,15 +291,34 @@ impl MirBuilder<'_> {
                 pat,
             } => {
                 let init_local = if let Some(init_expr) = init {
-                    let temp_local =
-                        self.alloc_local(*ty, glyim_core::primitives::Mutability::Mut, *span);
-                    self.push_stmt(glyim_mir::StatementKind::StorageLive(temp_local), *span);
-                    let rvalue = self.lower_expr_to_rvalue(init_expr);
-                    self.push_stmt(
-                        glyim_mir::StatementKind::Assign(glyim_mir::Place::new(temp_local), rvalue),
-                        *span,
-                    );
-                    Some(temp_local)
+                    // PR1: `let d: Box<dyn T> = Box::new(...)` fattens to
+                    // `{data, vtable}` instead of the one-word box value.
+                    if let Some(fat_rvalue) = self.lower_dyn_fatten(*ty, init_expr, *span) {
+                        let temp_local =
+                            self.alloc_local(*ty, glyim_core::primitives::Mutability::Mut, *span);
+                        self.push_stmt(glyim_mir::StatementKind::StorageLive(temp_local), *span);
+                        self.push_stmt(
+                            glyim_mir::StatementKind::Assign(
+                                glyim_mir::Place::new(temp_local),
+                                fat_rvalue,
+                            ),
+                            *span,
+                        );
+                        Some(temp_local)
+                    } else {
+                        let temp_local =
+                            self.alloc_local(*ty, glyim_core::primitives::Mutability::Mut, *span);
+                        self.push_stmt(glyim_mir::StatementKind::StorageLive(temp_local), *span);
+                        let rvalue = self.lower_expr_to_rvalue(init_expr);
+                        self.push_stmt(
+                            glyim_mir::StatementKind::Assign(
+                                glyim_mir::Place::new(temp_local),
+                                rvalue,
+                            ),
+                            *span,
+                        );
+                        Some(temp_local)
+                    }
                 } else {
                     None
                 };
@@ -74,7 +345,11 @@ impl MirBuilder<'_> {
             }
             thir::Stmt::Assign { lhs, rhs, span } => {
                 let place = self.lower_expr_to_place(lhs);
-                let rvalue = self.lower_expr_to_rvalue(rhs);
+                // PR1: assigning a concrete box to a `Box<dyn T>` place
+                // re-fattens (runtime re-selection of the vtable).
+                let rvalue = self
+                    .lower_dyn_fatten(lhs.ty, rhs, *span)
+                    .unwrap_or_else(|| self.lower_expr_to_rvalue(rhs));
                 self.push_stmt(glyim_mir::StatementKind::Assign(place, rvalue), *span);
             }
             thir::Stmt::Return { value, span } => {
@@ -2234,6 +2509,7 @@ impl MirBuilder<'_> {
                 method_name,
                 args,
                 self_ty,
+                dyn_method,
             } => {
                 // Generic-bound method call (`f.poll()` where `f: F: Trait`).
                 // The concrete impl is unknown until monomorphization, so we
@@ -2271,11 +2547,23 @@ impl MirBuilder<'_> {
                         .unwrap_or(false)
                 };
                 let resolved_self_ty = self_ty.or_else(|| args.first().map(|a| a.ty));
+                // PR1: a true `dyn Trait` call (`dyn_method = Some(i)`)
+                // carries `DynMethod` — the impl is selected from the
+                // receiver's runtime vtable by GAM (and rejected cleanly
+                // by LLVM), never devirtualized at mono. Generic-bound
+                // calls keep `VirtualMethod`.
                 let func_const = glyim_mir::MirConst {
-                    kind: glyim_mir::MirConstKind::VirtualMethod {
-                        trait_def_id: *trait_def_id,
-                        method_name: *method_name,
-                        self_ty: resolved_self_ty,
+                    kind: match dyn_method {
+                        Some(method_index) => glyim_mir::MirConstKind::DynMethod {
+                            trait_def_id: *trait_def_id,
+                            method_name: *method_name,
+                            method_index: *method_index,
+                        },
+                        None => glyim_mir::MirConstKind::VirtualMethod {
+                            trait_def_id: *trait_def_id,
+                            method_name: *method_name,
+                            self_ty: resolved_self_ty,
+                        },
                     },
                     ty: expr.ty,
                     span: expr.span,

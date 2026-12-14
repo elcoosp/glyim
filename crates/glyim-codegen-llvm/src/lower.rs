@@ -693,6 +693,16 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             MirConstKind::VirtualMethod { .. } => Err(vec![GlyimDiagnostic::internal_error(
                 "internal compiler error: MirConstKind::VirtualMethod reached LLVM codegen (not devirtualized)",
             )]),
+            // PR1: dyn`Trait` vtable dispatch is GAM-only in this PR.
+            // Reject cleanly (diagnostic error return, never a panic or a
+            // silent miscompile); LLVM vtable lowering is PR2.
+            MirConstKind::VTable { .. } | MirConstKind::DynMethod { .. } => {
+                Err(vec![GlyimDiagnostic::internal_error(
+                    "dyn dispatch not yet supported on LLVM backend (PR2): \
+                     MirConstKind::VTable/DynMethod reached LLVM codegen; \
+                     compile with the GAM (interp) backend for now",
+                )])
+            }
         }
     }
 

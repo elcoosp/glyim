@@ -43,6 +43,12 @@ pub fn check_unsized_locals(items: &[MonoItemData], ctx: &TyCtx) -> Vec<GlyimDia
 /// here, at monomorphization time, as a clean spanned diagnostic so it never
 /// reaches codegen. Mirrors rustc's `E0277` ("the trait bound `X: Trait` is
 /// not satisfied").
+///
+/// PR1 exemption: `MirConstKind::DynMethod` callees are deliberately not
+/// flagged — a dyn call's concrete type lives in the runtime vtable, so
+/// there is no static impl to resolve (or miss) at mono time. GAM
+/// dispatches them through the vtable; LLVM rejects them in codegen with
+/// its own diagnostic.
 #[must_use]
 pub fn check_unresolved_virtual_methods(
     items: &[MonoItemData],

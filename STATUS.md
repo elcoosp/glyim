@@ -2,14 +2,14 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **801** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **804** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 184 |
+| L0 | 182 |
 | L1 | 7 |
-| L2 | 8 |
-| L3 | 2 |
+| L2 | 9 |
+| L3 | 3 |
 | L4 | 52 |
 | L5 | 0 |
 
@@ -25,7 +25,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `CODEGEN-LLVM-IR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `CODEGEN-LLVM-LTO` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `CODEGEN-LLVM-OBJ` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-VTABLES` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `CODEGEN-LLVM-VTABLES` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-BCK-DROP-FLAGS` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-BCK-LIVENESS` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-BCK-MOVE-ANALYSIS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -116,7 +116,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-TRAIT-ASSOC-TYPES` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TRAIT-DEF` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TRAIT-DEFAULT-METHODS` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TRAIT-DYN-OBJ` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-TRAIT-DYN-OBJ` | core | L5 | L3 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TRAIT-IMPL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TRAIT-STATIC-DISP` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TY-ARRAY` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |

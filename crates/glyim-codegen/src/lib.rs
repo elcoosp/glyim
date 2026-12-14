@@ -1347,6 +1347,16 @@ impl BytecodeBackend {
                                 .to_string(),
                         )]);
                     }
+                    // PR1: dyn`Trait` dispatch is GAM-only in this PR;
+                    // reject cleanly here too (never a silent zero).
+                    MirConstKind::VTable { .. } | MirConstKind::DynMethod { .. } => {
+                        return Err(vec![GlyimDiagnostic::internal_error(
+                            "dyn dispatch not yet supported on bytecode backend (PR2): \
+                             MirConstKind::VTable/DynMethod reached bytecode codegen; \
+                             compile with the GAM (interp) backend for now"
+                                .to_string(),
+                        )]);
+                    }
                     // P2-B2: `StaticRef` and `Variant` were being silently
                     // lowered to a zero `OP_LOAD_CONST` — every static
                     // reference and every enum-variant constant produced

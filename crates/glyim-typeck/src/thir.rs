@@ -224,6 +224,14 @@ pub enum ExprKind {
         /// Carry it so monomorphization resolves the impl against the
         /// substituted type. `None` for ordinary receiver-method calls.
         self_ty: Option<Ty>,
+        /// `Some(idx)` for a true `dyn Trait` vtable dispatch (PR1): the
+        /// method's index in `TraitDef::methods` (vtable slot `3 + idx`).
+        /// Lowering emits `MirConstKind::DynMethod` instead of the
+        /// generic-bound `VirtualMethod`. `None` for generic-bound
+        /// devirtualization calls. Chosen over a new `ExprKind::DynCall`
+        /// variant as the least invasive shape: one field, no new
+        /// exhaustive-match arms across zonk/lower consumers.
+        dyn_method: Option<u32>,
     },
     /// `Variant`.
     If {

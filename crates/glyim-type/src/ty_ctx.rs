@@ -1075,4 +1075,32 @@ impl TyCtx {
     pub fn trait_def(&self, id: glyim_core::def_id::TraitDefId) -> Option<&crate::TraitDef> {
         self.trait_defs.get(&id)
     }
+
+    /// Whether `concrete_ty` has a registered `impl trait_def_id for
+    /// concrete_ty` (any of the `Self` / `&Self` / `&mut Self` key shapes,
+    /// mirroring `resolve_trait_method`). This is the gate for dyn`Trait`
+    /// unsizing: a concrete type may coerce to `dyn Trait` only when this
+    /// holds. An impl providing no methods does not appear in
+    /// `impl_method_fns`; such traits have no vtable slots to dispatch
+    /// through, and the unconstrained check in `resolve_trait_method`'s
+    /// callers remains their (empty) enforcement face.
+    #[must_use]
+    pub fn implements_trait(
+        &self,
+        trait_def_id: glyim_core::def_id::TraitDefId,
+        concrete_ty: Ty,
+    ) -> bool {
+        let mut base = concrete_ty;
+        while let TyKind::Ref(_, inner, _) = self.ty_kind(base) {
+            base = *inner;
+        }
+        let candidates = [
+            base,
+            self.mk_ref(Region::Erased, base, Mutability::Not),
+            self.mk_ref(Region::Erased, base, Mutability::Mut),
+        ];
+        candidates
+            .iter()
+            .any(|c| self.impl_method_fns.contains_key(&(trait_def_id, *c)))
+    }
 }

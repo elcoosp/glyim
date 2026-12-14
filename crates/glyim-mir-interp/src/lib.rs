@@ -437,6 +437,13 @@ impl<'tcx> Interpreter<'tcx> {
                     ))
                 }
             }
+            (1040, "new") => {
+                // PR1: `Box::new(v)` — the builtin `Box<T>` ADT carries its
+                // single `ptr` field inline as `T` (field type `Param(0)`
+                // substituted), so model the box as `Aggregate([v])`. This
+                // is also the shape the dyn fattening unpacks (field 0).
+                Ok(Some(InterpValue::Aggregate(vec![receiver])))
+            }
             (1020, "new") => {
                 // Real Vec<T> = { buf: RawVec<T>, len: usize }. Model as
                 // a two-field aggregate so `len`/`push` can agree on shape.
@@ -2390,17 +2397,90 @@ impl<'tcx> Interpreter<'tcx> {
                     } else {
                         func
                     };
+                    // PR1 dyn`Trait` dispatch: the callee is
+                    // `MirConstKind::DynMethod`; the concrete impl lives in
+                    // the receiver's runtime vtable. Unpack the fat
+                    // receiver `{data, vtable}` (mirroring the closure
+                    // unpacking in `resolve_callee` below): rewrite the
+                    // callee to the vtable's `Fn` and replace arg0 with
+                    // the data word after operand evaluation.
+                    let mut dyn_data: Option<InterpValue> = None;
+                    let dyn_func_owned: Operand;
+                    let func = if let Operand::Constant(MirConst {
+                        kind:
+                            MirConstKind::DynMethod {
+                                method_index,
+                                method_name,
+                                ..
+                            },
+                        span,
+                        ..
+                    }) = &func
+                    {
+                        let recv_op = args.first().ok_or_else(|| {
+                            InterpError::Panic("dyn method call has no receiver argument".into())
+                        })?;
+                        let recv_val = self.eval_operand(recv_op)?;
+                        let fat = self.builtin_deref(&recv_val)?;
+                        let InterpValue::Aggregate(fields) = fat else {
+                            return Err(InterpError::Panic(
+                                "dyn receiver is not a trait-object aggregate".into(),
+                            ));
+                        };
+                        let data = fields.first().cloned().ok_or_else(|| {
+                            InterpError::Panic("dyn trait object has no data word".into())
+                        })?;
+                        let InterpValue::Aggregate(vtable) =
+                            fields.get(1).cloned().unwrap_or(InterpValue::Unit)
+                        else {
+                            return Err(InterpError::Panic(
+                                "dyn trait object has no vtable word".into(),
+                            ));
+                        };
+                        let slot_idx = 3 + *method_index as usize;
+                        let callee = vtable.get(slot_idx).cloned().ok_or_else(|| {
+                            InterpError::Panic(format!(
+                                "dyn vtable slot {slot_idx} out of bounds ({} slots)",
+                                vtable.len()
+                            ))
+                        })?;
+                        let InterpValue::Fn(def_id) = callee else {
+                            return Err(InterpError::Panic(format!(
+                                "dyn vtable slot {slot_idx} for method `{}` is not a function (null vtable entry)",
+                                self.tcx.name_str(*method_name)
+                            )));
+                        };
+                        let fn_def_id = glyim_core::def_id::FnDefId::from_usize(
+                            def_id.local_id.to_raw() as usize,
+                        );
+                        dyn_data = Some(data);
+                        dyn_func_owned = Operand::Constant(MirConst {
+                            kind: MirConstKind::Fn(fn_def_id, Substitution::empty()),
+                            ty: self.operand_ty(recv_op).unwrap_or(Ty::UNKNOWN),
+                            span: *span,
+                        });
+                        &dyn_func_owned
+                    } else {
+                        &func
+                    };
                     // Plan §12.1: a closure value is an aggregate
                     // `[Fn(def_id), captures...]`. `resolve_callee` unpacks that,
                     // returning the callee id *and* the captured values so they
                     // can be passed as leading arguments — matching the calling
                     // convention the closure body was lowered with
                     // (`arg_count = captures.len() + params.len()`).
-                    let (callee_id, captured) = self.resolve_callee(&func, &args)?;
+                    let (callee_id, captured) = self.resolve_callee(func, &args)?;
 
                     let mut arg_values = captured;
                     for arg_op in &args {
                         arg_values.push(self.eval_operand(arg_op)?);
+                    }
+                    // PR1: arg0 was the fat trait object; the impl method
+                    // takes the data word as `self`.
+                    if let Some(data) = dyn_data
+                        && let Some(first) = arg_values.first_mut()
+                    {
+                        *first = data;
                     }
 
                     // T140-PATCHED-BUILTIN: dispatch compiler-synthetic
@@ -3094,10 +3174,52 @@ impl<'tcx> Interpreter<'tcx> {
                 // that this fix does not attempt to mask.
                 Ok(InterpValue::Unit)
             }
+            // PR1 dyn`Trait` vtable: materialize as
+            // `[drop=null, size, align, Fn(def) per trait method]` in
+            // `TraitDef::methods` order. The drop slot stays null in v1
+            // (leak-on-drop; see `MirConstKind::VTable`). A method with no
+            // resolved impl fills `Int(0)` so a dispatch to it panics
+            // loudly at the call instead of silently calling nothing.
+            MirConstKind::VTable {
+                trait_def_id,
+                concrete_ty,
+                substs: _,
+            } => {
+                let lc = glyim_layout::SimpleLayoutComputer::new(
+                    self.tcx,
+                    glyim_core::primitives::TargetInfo::x86_64(),
+                );
+                let (size, align) = lc
+                    .layout_of(*concrete_ty)
+                    .map_or((0, 1), |l| (l.size.as_u64(), l.align.as_u64()));
+                let mut slots = vec![
+                    InterpValue::Int(0),
+                    InterpValue::Int(i128::from(size)),
+                    InterpValue::Int(i128::from(align)),
+                ];
+                if let Some(def) = self.tcx.trait_def(*trait_def_id) {
+                    for m in &def.methods {
+                        match self
+                            .tcx
+                            .resolve_trait_method(*trait_def_id, *concrete_ty, m.name)
+                        {
+                            Some(fn_def_id) => slots.push(InterpValue::Fn(DefId::new(
+                                CrateId::from_usize(0),
+                                LocalDefId::from_usize(fn_def_id.index()),
+                            ))),
+                            None => slots.push(InterpValue::Int(0)),
+                        }
+                    }
+                }
+                Ok(InterpValue::Aggregate(slots))
+            }
             // Devirtualized at the `Call` terminator before being evaluated as a
             // value; should never be reached as an operand constant.
             MirConstKind::VirtualMethod { .. } => Err(InterpError::Panic(
                 "VirtualMethod const reached eval_const".into(),
+            )),
+            MirConstKind::DynMethod { .. } => Err(InterpError::Panic(
+                "DynMethod const reached eval_const (dyn dispatch is resolved at the Call terminator)".into(),
             )),
         }
     }

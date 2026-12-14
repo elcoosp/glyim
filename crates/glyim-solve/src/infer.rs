@@ -619,7 +619,17 @@ impl InferenceTable {
                         self.rollback_to(snap);
                     }
                 }
-                constraints.extend(self.unify_tys(ctx, ty_a, ty_b, span)?);
+                // PR1: same bound-infer dyn resolution as the `Adt` arm —
+                // `&dyn T` unsizing must propagate the verdict.
+                let ra = self.resolve_ty_shallow_preserve_int(ctx, ty_a);
+                let rb = self.resolve_ty_shallow_preserve_int(ctx, ty_b);
+                if matches!(ctx.ty_kind(ra), TyKind::Dynamic(_, _))
+                    || matches!(ctx.ty_kind(rb), TyKind::Dynamic(_, _))
+                {
+                    constraints.extend(self.unify_tys(ctx, ra, rb, span)?);
+                } else {
+                    constraints.extend(self.unify_tys(ctx, ty_a, ty_b, span)?);
+                }
                 Ok(constraints)
             }
             (TyKind::Int(int_a), TyKind::Int(int_b)) if int_a == int_b => Ok(Vec::new()),
@@ -848,7 +858,23 @@ impl InferenceTable {
                 }
                 let mut constraints = Vec::new();
                 for (ta, tb) in pairs {
-                    constraints.extend(self.unify_tys(ctx, ta, tb, span)?);
+                    // PR1 dyn-unsizing through a bound inference var
+                    // (`Box::new(v): Box<dyn T>` — the call's `T` binds to
+                    // the concrete arg type before the annotation unify
+                    // reaches the pair): the `Infer` arm would re-unify
+                    // the bound value and swallow a failure. When either
+                    // side resolves to `dyn`, unify the resolved pair so
+                    // the unsizing arm's verdict (accept iff the concrete
+                    // type implements the trait) propagates.
+                    let ra = self.resolve_ty_shallow_preserve_int(ctx, ta);
+                    let rb = self.resolve_ty_shallow_preserve_int(ctx, tb);
+                    if matches!(ctx.ty_kind(ra), TyKind::Dynamic(_, _))
+                        || matches!(ctx.ty_kind(rb), TyKind::Dynamic(_, _))
+                    {
+                        constraints.extend(self.unify_tys(ctx, ra, rb, span)?);
+                    } else {
+                        constraints.extend(self.unify_tys(ctx, ta, tb, span)?);
+                    }
                 }
                 Ok(constraints)
             }
@@ -1090,6 +1116,70 @@ impl InferenceTable {
                     constraints.extend(self.unify_tys(ctx, ta, tb, span)?);
                 }
                 Ok(constraints)
+            }
+            // dyn`Trait` unsizing (PR1): a concrete type coerces to
+            // `dyn Trait` when it implements every trait in the binder.
+            // This arm is reached for bare let/assign/return positions
+            // (`TyKind::Dynamic` vs concrete) and, through the `Adt`/`Ref`
+            // arms above recursing into their substitutions/pointees, for
+            // the pointee forms `Box<dyn Trait>` / `&dyn Trait`. The check
+            // is a pure read of the impl table, so no snapshot/rollback is
+            // needed (unlike the speculative deref-coercion probes). Rigid
+            // `Param`/`Infer` concretes are excluded: their impl is not
+            // known here, so they keep the mismatch diagnostic below.
+            // Scope note: acceptance is position-blind at this layer;
+            // lowering fattens only let/assign sites (see
+            // `glyim-lower::lower_rvalue`). Struct-field sites type-check
+            // but hand off to the backend diagnostic rather than a
+            // vtable fattening in this PR.
+            (TyKind::Dynamic(binder_dyn, _), _) | (_, TyKind::Dynamic(binder_dyn, _))
+                if !(matches!(ctx.ty_kind(a), TyKind::Dynamic(_, _))
+                    && matches!(ctx.ty_kind(b), TyKind::Dynamic(_, _))) =>
+            {
+                // The non-`dyn` side's `Ty` handle (the pattern above binds
+                // `TyKind`s, not handles).
+                let other_dyn = if matches!(ctx.ty_kind(a), TyKind::Dynamic(_, _)) {
+                    b
+                } else {
+                    a
+                };
+                if matches!(
+                    ctx.ty_kind(other_dyn),
+                    TyKind::Param(_) | TyKind::Infer(_) | TyKind::Dynamic(_, _)
+                ) {
+                    return Err(vec![GlyimDiagnostic::type_error(
+                        span,
+                        format!(
+                            "mismatched types: {} vs {}",
+                            PrintTy::new(a, ctx),
+                            PrintTy::new(b, ctx)
+                        ),
+                    )]);
+                }
+                let preds = binder_dyn.as_ref().skip_binder().to_vec();
+                let trait_ids: Vec<_> = preds
+                    .iter()
+                    .filter_map(|p| match p {
+                        Predicate::Trait(tp) => Some(tp.trait_ref.def_id),
+                        _ => None,
+                    })
+                    .collect();
+                let all_implemented = !trait_ids.is_empty()
+                    && trait_ids
+                        .iter()
+                        .all(|tid| ctx.implements_trait(*tid, other_dyn));
+                if all_implemented {
+                    Ok(Vec::new())
+                } else {
+                    Err(vec![GlyimDiagnostic::type_error(
+                        span,
+                        format!(
+                            "mismatched types: {} vs {}",
+                            PrintTy::new(a, ctx),
+                            PrintTy::new(b, ctx)
+                        ),
+                    )])
+                }
             }
             (TyKind::Dynamic(preds_a, r_a), TyKind::Dynamic(preds_b, r_b)) => {
                 if r_a != r_b {

@@ -1614,6 +1614,26 @@ impl TyCtxMut {
         None
     }
 
+    /// Mirror of `TyCtx::implements_trait` on the mutable context (the
+    /// solver's unsizing gate runs here while impls are being registered):
+    /// whether any `impl trait_def_id for <concrete>` entry exists for the
+    /// `Self` / `&Self` / `&mut Self` key shapes.
+    #[must_use]
+    pub fn implements_trait(
+        &self,
+        trait_def_id: glyim_core::def_id::TraitDefId,
+        concrete_ty: Ty,
+    ) -> bool {
+        let mut base = concrete_ty;
+        while let crate::TyKind::Ref(_, inner, _) = self.ty_kind(base) {
+            base = *inner;
+        }
+        let candidates = [base, concrete_ty];
+        candidates
+            .iter()
+            .any(|c| self.impl_method_fns.contains_key(&(trait_def_id, *c)))
+    }
+
     /// Register Impl Method.
     pub fn register_impl_method(
         &mut self,

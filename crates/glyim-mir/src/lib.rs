@@ -657,6 +657,36 @@ pub enum MirConstKind {
         /// The variant's payload fields, in declaration order.
         fields: Vec<MirConst>,
     },
+    /// A `dyn Trait` vtable for a concrete type (PR1). Slots are
+    /// `[drop, size, align, methods...]` in `TraitDef::methods` order;
+    /// the drop slot is null in v1 (leak-on-drop: the fat `Box<dyn T>`
+    /// value must not inherit `Box<T>`'s drop glue, whose layout is the
+    /// concrete `T`'s and unknown at the `dyn` site). GAM materializes
+    /// this as `Aggregate[Int(0), Int(size), Int(align), Fn(def)..]`;
+    /// LLVM rejects it with a clean diagnostic until PR2.
+    VTable {
+        /// The trait whose methods populate the vtable.
+        trait_def_id: TraitDefId,
+        /// The concrete implementing type.
+        concrete_ty: Ty,
+        /// The trait's substitution arguments.
+        substs: Substitution,
+    },
+    /// A `dyn Trait` method call (PR1): the first argument is the fat
+    /// trait-object receiver `{data, vtable}`; the callee is
+    /// `vtable[3 + method_index]`, invoked with the data word as `self`.
+    /// Distinct from `VirtualMethod` (generic-bound devirtualization,
+    /// resolved at mono against a *static* receiver type): a dyn call's
+    /// concrete type is only in the runtime vtable, so mono must not
+    /// devirtualize it and post-mono checks exempt it.
+    DynMethod {
+        /// The trait the method belongs to.
+        trait_def_id: TraitDefId,
+        /// The method name within the trait.
+        method_name: Name,
+        /// Index into `TraitDef::methods` (vtable slot `3 + index`).
+        method_index: u32,
+    },
     /// The size in bytes of a type, resolved *after* monomorphization.
     /// The slice-range lowering (`lower_dynamic_range_slice`) needs
     /// `size_of::<T>()` to scale a start index into a byte offset, but the

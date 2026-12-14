@@ -475,6 +475,40 @@ impl<'a> MonoCtx<'a> {
                     });
                 }
             }
+            // PR1: a `VTable` constant references every impl method of the
+            // trait for the concrete type. Enqueue each resolved method so
+            // its body is in the mono set for GAM's vtable materialization
+            // (LLVM rejects `VTable` cleanly; enqueuing is harmless there).
+            // `DynMethod` callees deliberately do NOT resolve here: their
+            // concrete type is only known from the runtime vtable.
+            MirConstKind::VTable {
+                trait_def_id,
+                concrete_ty,
+                substs,
+            } => {
+                if let Some(ty_ctx) = self.ty_ctx {
+                    let method_names: Vec<glyim_core::interner::Name> = ty_ctx
+                        .trait_def(*trait_def_id)
+                        .map(|def| def.methods.iter().map(|m| m.name).collect())
+                        .unwrap_or_default();
+                    let concrete_substs = match ty_ctx.ty_kind(*concrete_ty) {
+                        TyKind::Adt(_, s) if !s.is_empty() => *s,
+                        _ => *substs,
+                    };
+                    for method_name in method_names {
+                        if let Some(fn_def_id) =
+                            ty_ctx.resolve_trait_method(*trait_def_id, *concrete_ty, method_name)
+                            && !is_builtin_fn_id(fn_def_id)
+                        {
+                            self.enqueue(MonoItem::Fn {
+                                def_id: fn_def_id,
+                                substs: concrete_substs,
+                            });
+                        }
+                    }
+                }
+            }
+            MirConstKind::DynMethod { .. } => {}
             // ConstRef constants are materialized by the backend as zero-
             // initialized globals (`__glyim_const_{id}`); full const
             // evaluation/lowering is a follow-up, so we do not enqueue a

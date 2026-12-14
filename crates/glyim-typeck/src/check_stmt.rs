@@ -10,6 +10,112 @@ use crate::check_body::FnCtxt;
 use crate::thir;
 
 impl FnCtxt<'_> {
+    /// PR1 dyn-unsizing gate for let/assign sites: when the destination
+    /// type is a dyn form (`dyn T`, `Box<dyn T>`, `&dyn T`) and the init's
+    /// concrete type is statically known, emit T0001 unless it implements
+    /// the trait. The solver's unsize arm cannot decide the
+    /// `Box::new(v): Box<dyn T>` shape on its own — the call's `T` var is
+    /// still unbound at annotation-unify time and binds to `dyn T`,
+    /// losing the concrete arg type — so the check is made here against
+    /// the init expression's concrete type (the `Box::new` argument, a
+    /// `Box<Concrete>` value's pointee, or a bare concrete/`&concrete`).
+    pub(crate) fn check_dyn_unsizing(&mut self, value_expr: &thir::Expr, dest_ty: Ty, span: Span) {
+        use glyim_diag::GlyimDiagnostic;
+        use glyim_type::{GenericArg, Predicate, TyKind};
+        fn dyn_trait_id(
+            ctx: &glyim_type::TyCtxMut,
+            ty: Ty,
+        ) -> Option<glyim_core::def_id::TraitDefId> {
+            match ctx.ty_kind(ty) {
+                TyKind::Dynamic(binder, _) => {
+                    binder.as_ref().skip_binder().iter().find_map(|p| match p {
+                        Predicate::Trait(tp) => Some(tp.trait_ref.def_id),
+                        _ => None,
+                    })
+                }
+                TyKind::Adt(id, substs) if id.to_raw() == 1040 => ctx
+                    .substitution_args(*substs)
+                    .first()
+                    .and_then(|a| match a {
+                        GenericArg::Ty(t) => dyn_trait_id(ctx, *t),
+                        _ => None,
+                    }),
+                TyKind::Ref(_, inner, _) => dyn_trait_id(ctx, *inner),
+                _ => None,
+            }
+        }
+        let Some(trait_id) = dyn_trait_id(self.ctx, dest_ty) else {
+            return;
+        };
+        // Concrete type candidates, in priority order.
+        let resolved = |this: &Self, t: Ty| this.infer.resolve_ty_shallow(this.ctx, t);
+        let concrete: Option<Ty> = match &value_expr.kind {
+            thir::ExprKind::Call { func, args } if args.len() == 1 => match &func.kind {
+                thir::ExprKind::FnRef(fn_id) => {
+                    let new_name = self.ctx.resolver().intern("new");
+                    let is_box_new = self
+                        .ctx
+                        .lookup_builtin_method(
+                            glyim_core::def_id::AdtId::from_usize(1040),
+                            new_name,
+                        )
+                        .is_some_and(|(id, _)| id == *fn_id);
+                    if is_box_new {
+                        args.first().map(|a| a.ty)
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            },
+            thir::ExprKind::Ref { operand, .. } => Some(operand.ty),
+            _ => None,
+        }
+        .map(|t| resolved(self, t))
+        .or_else(|| {
+            let v = resolved(self, value_expr.ty);
+            match self.ctx.ty_kind(v) {
+                TyKind::Adt(id, substs) if id.to_raw() == 1040 => self
+                    .ctx
+                    .substitution_args(*substs)
+                    .first()
+                    .and_then(|a| match a {
+                        GenericArg::Ty(t) => Some(resolved(self, *t)),
+                        _ => None,
+                    }),
+                TyKind::Ref(_, inner, _) => Some(resolved(self, *inner)),
+                TyKind::Dynamic(_, _) => None,
+                _ => Some(v),
+            }
+        });
+        let Some(concrete) = concrete else { return };
+        // Unresolved/rigid concretes are the solver's/signature's problem,
+        // not a provable non-implementation.
+        if matches!(
+            self.ctx.ty_kind(concrete),
+            TyKind::Param(_)
+                | TyKind::Infer(_)
+                | TyKind::Error(_)
+                | TyKind::Unknown
+                | TyKind::Dynamic(_, _)
+        ) {
+            return;
+        }
+        if !self.ctx.implements_trait(trait_id, concrete) {
+            let trait_name = self.ctx.trait_def(trait_id).map_or_else(
+                || format!("#{}", trait_id.index()),
+                |d| self.ctx.name_str(d.name).to_string(),
+            );
+            self.diagnostics.push(GlyimDiagnostic::type_error(
+                span,
+                format!(
+                    "mismatched types: trait `{trait_name}` is not implemented for `{}`",
+                    glyim_type::PrintTy::new(concrete, &*self.ctx)
+                ),
+            ));
+        }
+    }
+
     /// Collect the `ExprId`s that are part of a match arm's *guard* subtree
     /// (the guard expression plus all of its descendant expressions).
     ///
@@ -262,6 +368,7 @@ impl FnCtxt<'_> {
                         }
                         None => value_ty,
                     };
+                    self.check_dyn_unsizing(&value_expr, value_ty, span);
                     let pat_thir = self.check_pattern(*pat, value_ty, span);
                     if is_tail {
                         self.unify(Ty::UNIT, self.return_ty, span);
@@ -282,6 +389,7 @@ impl FnCtxt<'_> {
                     let (lhs_expr, lhs_ty) = self.check_expr(*lhs);
                     let (rhs_expr, rhs_ty) = self.check_expr(*rhs);
                     self.unify(rhs_ty, lhs_ty, span);
+                    self.check_dyn_unsizing(&rhs_expr, lhs_ty, span);
                     if is_tail {
                         self.unify(Ty::UNIT, self.return_ty, span);
                     }
@@ -365,6 +473,7 @@ impl FnCtxt<'_> {
                     }
                     None => value_ty,
                 };
+                self.check_dyn_unsizing(&value_expr, value_ty, span);
                 let pat_thir = self.check_pattern(*pat, value_ty, span);
                 if is_tail {
                     self.unify(Ty::UNIT, self.return_ty, span);
@@ -399,6 +508,7 @@ impl FnCtxt<'_> {
                 }
                 let (rhs_expr, rhs_ty) = self.check_expr(*rhs);
                 self.unify(rhs_ty, lhs_ty, span);
+                self.check_dyn_unsizing(&rhs_expr, lhs_ty, span);
                 if is_tail {
                     self.unify(Ty::UNIT, self.return_ty, span);
                 }

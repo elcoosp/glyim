@@ -74,6 +74,12 @@ pub(crate) enum MethodDispatch {
     /// the call can be devirtualized against the instantiated receiver type.
     /// Lowered to a `DynamicCall` carrying the trait + method identity.
     Virtual(TraitDefId),
+    /// The receiver is a `dyn Trait` trait object (`Box<dyn Trait>`,
+    /// `&dyn Trait`), so the concrete impl is selected at runtime from
+    /// the receiver's vtable. Carries the trait; the method index is
+    /// derived from the trait definition at the call site. Lowered to a
+    /// `DynamicCall` with `dyn_method = Some(index)` (PR1).
+    Dyn(TraitDefId),
     /// A raw-pointer method with no source `impl` and no MIR body
     /// (`is_null`, `addr`, `add`, `sub`). Expanded in `check_expr` into a
     /// pointer↔integer cast plus integer arithmetic, which every backend
@@ -1594,6 +1600,7 @@ impl FnCtxt<'_> {
                                 method_name: m.name,
                                 args: arg_exprs,
                                 self_ty: Some(self_ty),
+                                dyn_method: None,
                             },
                             ty: ret_ty,
                             span,
@@ -2059,6 +2066,7 @@ impl FnCtxt<'_> {
                         })
                         .unwrap_or_default(),
                     Some(MethodDispatch::Static(_)) => method_formals.clone(),
+                    Some(MethodDispatch::Dyn(_)) => method_formals.clone(),
                     _ => Vec::new(),
                 };
                 let is_static_dispatch = matches!(dispatch, Some(MethodDispatch::Static(_)));
@@ -2091,6 +2099,7 @@ impl FnCtxt<'_> {
                             Some(MethodDispatch::Virtual(_)) => "Virtual",
                             Some(MethodDispatch::Builtin(_)) => "Builtin",
                             Some(MethodDispatch::PtrArith(_, _)) => "PtrArith",
+                            Some(MethodDispatch::Dyn(_)) => "Dyn",
                             None => "None",
                         };
                         let rk = format!("{:?}", self.ctx.ty_kind(recv_expr.ty));
@@ -2529,6 +2538,36 @@ impl FnCtxt<'_> {
                                 method_name: *method,
                                 args: dyn_args,
                                 self_ty: None,
+                                dyn_method: None,
+                            },
+                            ty: ret_ty,
+                            span,
+                        }
+                    }
+                    Some(MethodDispatch::Dyn(trait_def_id)) => {
+                        // PR1 dyn dispatch: the receiver value IS the fat
+                        // trait object `{data, vtable}` (for `Box<dyn T>`)
+                        // or a reference to one. Carry the method's index
+                        // in `TraitDef::methods` (vtable slot `3 + idx`) so
+                        // lowering emits `MirConstKind::DynMethod`. The
+                        // receiver is passed as-is (no autoref wrap): the
+                        // GAM dyn handler unpacks data/vtable from it.
+                        let method_index = self
+                            .ctx
+                            .trait_def(trait_def_id)
+                            .and_then(|def| def.methods.iter().position(|m| m.name == *method))
+                            .unwrap_or(0) as u32;
+                        let mut dyn_args = Vec::with_capacity(arg_exprs.len() + 1);
+                        dyn_args.push(recv_expr.clone());
+                        dyn_args.extend(arg_exprs);
+                        thir::Expr {
+                            kind: thir::ExprKind::DynamicCall {
+                                receiver: Box::new(recv_expr),
+                                trait_def_id,
+                                method_name: *method,
+                                args: dyn_args,
+                                self_ty: None,
+                                dyn_method: Some(method_index),
                             },
                             ty: ret_ty,
                             span,
@@ -4656,6 +4695,29 @@ impl FnCtxt<'_> {
             self.ctx.mk_ref(Region::Erased, recv_ty, Mutability::Mut),
         ];
 
+        // PR1 guard: a step whose type contains `dyn Trait` (a `Box<dyn>`
+        // receiver derefs to the `Dynamic` step) must never probe concrete
+        // impls — the solver's unsizing arm would otherwise unify
+        // `dyn Trait` with *every* implementing type and statically pick
+        // the first impl, silently defeating vtable dispatch. Dyn
+        // receivers are resolved by the `MethodDispatch::Dyn` fallback
+        // below instead.
+        fn contains_dynamic(ctx: &glyim_type::TyCtxMut, ty: Ty) -> bool {
+            match ctx.ty_kind(ty) {
+                TyKind::Dynamic(_, _) => true,
+                TyKind::Ref(_, inner, _) | TyKind::RawPtr(inner, _) | TyKind::Slice(inner) => {
+                    contains_dynamic(ctx, *inner)
+                }
+                TyKind::Array(inner, _) => contains_dynamic(ctx, *inner),
+                TyKind::Adt(_, substs) | TyKind::Tuple(substs) => {
+                    ctx.substitution_args(*substs).iter().any(|a| match a {
+                        GenericArg::Ty(t) => contains_dynamic(ctx, *t),
+                        _ => false,
+                    })
+                }
+                _ => false,
+            }
+        }
         let recv_is_param = matches!(self.ctx.ty_kind(recv_ty), TyKind::Param(_));
         let collect_for =
             |this: &mut Self,
@@ -4663,6 +4725,9 @@ impl FnCtxt<'_> {
              -> Vec<(Ty, Ty, Vec<Ty>, Vec<GenericArg>, Option<MethodDispatch>)> {
                 let mut found: Vec<(Ty, Ty, Vec<Ty>, Vec<GenericArg>, Option<MethodDispatch>)> =
                     Vec::new();
+                if contains_dynamic(this.ctx, step_ty) {
+                    return found;
+                }
                 for (_id, item) in this.hir.items.iter_enumerated() {
                     if let glyim_hir::ItemKind::Impl(impl_item) = &item.kind {
                         // Instantiate the impl's generic params with *fresh
@@ -5256,6 +5321,123 @@ impl FnCtxt<'_> {
                                         break 'concrete;
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+            // PR1: method dispatch on a `dyn Trait` receiver (`d.speak()`
+            // where `d: Box<dyn Speak>`). The concrete impl is unknown
+            // statically — it lives in the receiver's vtable — so resolve
+            // the method from the trait definition carried by the
+            // `TyKind::Dynamic` binder, substituting `Self` with the
+            // peeled receiver base type (the `dyn` type itself) for the
+            // signature's return/argument types, and dispatch via
+            // `MethodDispatch::Dyn`. Peel `Ref`/`RawPtr` layers, then one
+            // `Box` deref step (`Box<dyn T>` -> `dyn T`).
+            {
+                fn dyn_trait_of(
+                    ctx: &glyim_type::TyCtxMut,
+                    ty: Ty,
+                ) -> Option<(glyim_core::def_id::TraitDefId, Ty)> {
+                    let mut base = ty;
+                    while let TyKind::Ref(_, inner, _) | TyKind::RawPtr(inner, _) =
+                        ctx.ty_kind(base)
+                    {
+                        base = *inner;
+                    }
+                    // One Box deref step: `Box<dyn T>` is `Adt(1040, [dyn T])`.
+                    if let TyKind::Adt(box_id, substs) = ctx.ty_kind(base)
+                        && box_id.to_raw() == 1040
+                    {
+                        let args = ctx.substitution_args(*substs);
+                        if let Some(glyim_type::GenericArg::Ty(inner)) = args.first()
+                            && matches!(ctx.ty_kind(*inner), TyKind::Dynamic(_, _))
+                        {
+                            base = *inner;
+                        }
+                    }
+                    if let TyKind::Dynamic(binder, _) = ctx.ty_kind(base) {
+                        let preds = binder.as_ref().skip_binder();
+                        for p in preds.iter() {
+                            if let glyim_type::Predicate::Trait(tp) = p {
+                                return Some((tp.trait_ref.def_id, base));
+                            }
+                        }
+                    }
+                    None
+                }
+                if let Some((tid, dyn_base)) = dyn_trait_of(self.ctx, recv_ty) {
+                    let self_name = self.ctx.resolver().intern("Self");
+                    let mut pm: FxHashMap<Name, Ty> = FxHashMap::default();
+                    pm.insert(self_name, dyn_base);
+                    'dyn_found: for item in self.hir.items.iter() {
+                        let glyim_hir::ItemKind::Trait(trait_item) = &item.kind else {
+                            continue;
+                        };
+                        let tp = glyim_hir::Path {
+                            segments: vec![glyim_hir::PathSegment {
+                                name: item.name,
+                                generic_args: None,
+                            }],
+                            kind: glyim_core::path::PathKind::Plain,
+                        };
+                        let Some(local) = crate::tyconv::resolve_path_to_local_def_id(
+                            self.ctx,
+                            self.def_map,
+                            &tp,
+                        ) else {
+                            continue;
+                        };
+                        if glyim_core::def_id::TraitDefId::from_usize(local.index()) != tid {
+                            continue;
+                        }
+                        for m in &trait_item.methods {
+                            if m.name == method_name {
+                                let return_ty = if let Some(rt) = &m.return_ty {
+                                    crate::tyconv::resolve_type_ref(
+                                        self.ctx,
+                                        self.infer,
+                                        self.def_map,
+                                        self.diagnostics,
+                                        rt,
+                                        &pm,
+                                        span,
+                                    )
+                                } else {
+                                    Ty::UNIT
+                                };
+                                let self_param_name = self.ctx.resolver().intern("self");
+                                let skip = usize::from(
+                                    m.params
+                                        .first()
+                                        .is_some_and(|pp| pp.name == self_param_name),
+                                );
+                                let formals: Vec<Ty> = m
+                                    .params
+                                    .iter()
+                                    .skip(skip)
+                                    .map(|pp| match &pp.ty {
+                                        Some(tr) => crate::tyconv::resolve_type_ref(
+                                            self.ctx,
+                                            self.infer,
+                                            self.def_map,
+                                            self.diagnostics,
+                                            tr,
+                                            &pm,
+                                            span,
+                                        ),
+                                        None => Ty::UNIT,
+                                    })
+                                    .collect();
+                                candidates.push((
+                                    recv_ty,
+                                    return_ty,
+                                    formals,
+                                    Vec::new(),
+                                    Some(MethodDispatch::Dyn(tid)),
+                                ));
+                                break 'dyn_found;
                             }
                         }
                     }
