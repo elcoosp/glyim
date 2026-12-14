@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 807,
+  "records": 821,
   "summary": {
-    "L0": 181,
+    "L0": 174,
     "L1": 7,
-    "L2": 9,
+    "L2": 10,
     "L3": 4,
-    "L4": 52,
+    "L4": 58,
     "L5": 0
   },
   "entries": [
@@ -1163,7 +1163,7 @@
       "id": "LANG-TY-FN-PTR",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1185,7 +1185,7 @@
       "id": "LANG-TY-RAW-PTR",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1207,7 +1207,7 @@
       "id": "LANG-TY-REF-MUT",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1240,7 +1240,7 @@
       "id": "LANG-TY-TUPLE",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1331,7 +1331,7 @@
       "id": "RUNTIME-FFI-ATOMIC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1379,7 +1379,7 @@
       "id": "RUNTIME-FFI-IO",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1395,7 +1395,7 @@
       "id": "RUNTIME-FFI-PANIC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },

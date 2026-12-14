@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **807** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **821** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 181 |
+| L0 | 174 |
 | L1 | 7 |
-| L2 | 9 |
+| L2 | 10 |
 | L3 | 4 |
-| L4 | 52 |
+| L4 | 58 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -120,14 +120,14 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-TRAIT-IMPL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TRAIT-STATIC-DISP` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TY-ARRAY` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-FN-PTR` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-TY-FN-PTR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TY-PRIMITIVES` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-RAW-PTR` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-TY-RAW-PTR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TY-REF` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-REF-MUT` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-TY-REF-MUT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TY-SLICE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TY-STR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-TUPLE` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-TY-TUPLE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-VIEW-BLUEPRINTS` | experimental | L3 | L0 | - | - |
 | `LANG-VIEW-DIRECTIVES` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-ELEMENTS` | experimental | L3 | L4 | - | - |
@@ -138,15 +138,15 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-VIEW-TEST-HOST` | experimental | L3 | L3 | - | - |
 | `LANG-VIEW-VIEWIR` | experimental | L3 | L4 | - | - |
 | `RUNTIME-FFI-ALLOC` | std | L4 | L0 | - | - |
-| `RUNTIME-FFI-ATOMIC` | std | L4 | L0 | - | - |
+| `RUNTIME-FFI-ATOMIC` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-CONDVAR` | std | L4 | L0 | - | - |
 | `RUNTIME-FFI-CSTR` | std | L4 | L0 | - | - |
 | `RUNTIME-FFI-ENV` | std | L4 | L0 | - | - |
 | `RUNTIME-FFI-ERRNO` | std | L4 | L0 | - | - |
 | `RUNTIME-FFI-FS` | std | L4 | L0 | - | - |
-| `RUNTIME-FFI-IO` | std | L4 | L0 | - | - |
+| `RUNTIME-FFI-IO` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-NET` | std | L4 | L0 | - | - |
-| `RUNTIME-FFI-PANIC` | std | L4 | L0 | - | - |
+| `RUNTIME-FFI-PANIC` | std | L4 | L2 | - | - |
 | `RUNTIME-FFI-PROCESS` | std | L4 | L0 | - | - |
 | `RUNTIME-FFI-REACTOR` | std | L4 | L0 | - | - |
 | `RUNTIME-FFI-SYNC` | std | L4 | L0 | - | - |
