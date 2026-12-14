@@ -439,6 +439,33 @@ impl Pipeline {
         path: &Path,
         proc_registry: Option<&glyim_proc_macro::Registry>,
     ) -> Option<u32> {
+        Self::local_id_for_name_with_proc_registry(db, path, proc_registry, "main")
+    }
+
+    /// Resolve the crate's `glyim_proc_macro_main` function and return its
+    /// `LocalDefId` raw index (or `None` if absent). Used to tell the codegen
+    /// backend which body must also receive a C-ABI `glyim_proc_macro_main`
+    /// entry symbol so a glyim-authored proc-macro crate compiled with
+    /// `--emit=cdylib` loads via `glyim_proc_macro::load_cdylib`.
+    pub fn proc_macro_main_local_id_with_proc_registry(
+        db: &mut Database,
+        path: &Path,
+        proc_registry: Option<&glyim_proc_macro::Registry>,
+    ) -> Option<u32> {
+        Self::local_id_for_name_with_proc_registry(db, path, proc_registry, "glyim_proc_macro_main")
+    }
+
+    /// Shared name-based lookup behind [`entry_main_local_id_with_proc_registry`]
+    /// and [`proc_macro_main_local_id_with_proc_registry`]: parse + expand
+    /// (with the proc registry, when supplied) + def-map, then resolve `name`
+    /// in the root module's value namespace. The expanded tree is essential —
+    /// see the numbering rationale on the entry-main variant.
+    pub fn local_id_for_name_with_proc_registry(
+        db: &mut Database,
+        path: &Path,
+        proc_registry: Option<&glyim_proc_macro::Registry>,
+        name: &str,
+    ) -> Option<u32> {
         let (file_id, source) = load_crate_source(db, path).ok()?;
         let parse_result = glyim_frontend::parse_to_syntax(&source, file_id);
         if parse_result
@@ -471,11 +498,11 @@ impl Pipeline {
         let (expanded_root, _) = expander.expand_crate(&parse_result.root);
         let (def_map, _def_diags) =
             glyim_def_map::build_def_map(&expanded_root, db.krate(), db.interner().clone());
-        let main_name = db.interner().intern("main");
+        let wanted_name = db.interner().intern(name);
         def_map
             .modules
             .get(def_map.root)
-            .and_then(|m| m.resolve(main_name))
+            .and_then(|m| m.resolve(wanted_name))
             .map(|(local_id, _vis): (glyim_core::def_id::LocalDefId, _)| local_id.to_raw())
     }
 

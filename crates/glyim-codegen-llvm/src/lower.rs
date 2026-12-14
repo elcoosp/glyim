@@ -9277,6 +9277,147 @@ fn lower_unsized_to_fat_ptr(ty_ctx: &TyCtx, ty: Ty) -> Ty {
     }
 }
 
+/// Create a C-convention wrapper function called `name` with the given LLVM
+/// function type, positioned in its entry block. Returns `None` when a
+/// function with that name already exists in the module (e.g. a second CGU
+/// lowering the same entry body), so callers emit each entry symbol once.
+fn create_c_wrapper<'ctx>(
+    context: &'ctx Context,
+    module: &Module<'ctx>,
+    name: &str,
+    fn_type: inkwell::types::FunctionType<'ctx>,
+) -> Option<(inkwell::values::FunctionValue<'ctx>, Builder<'ctx>)> {
+    if module.get_function(name).is_some() {
+        return None;
+    }
+    let wrapper = module.add_function(name, fn_type, None);
+    wrapper.set_call_conventions(0u32); // LLVMCCallConv::C
+    let entry = context.append_basic_block(wrapper, "entry");
+    let builder = context.create_builder();
+    builder.position_at_end(entry);
+    Some((wrapper, builder))
+}
+
+/// Coerce a wrapper argument to the callee's declared parameter type. Glyim
+/// pointers are opaque, so pointer-to-pointer is the common case; integer
+/// width differences (e.g. a host `*const c_char` vs a glyim `*const u8`)
+/// are both pointers already. Scalar mismatches fall back to a bitcast when
+/// the widths agree, and to trunc/zext for integers.
+fn coerce_wrapper_arg<'ctx>(
+    builder: &Builder<'ctx>,
+    value: BasicValueEnum<'ctx>,
+    target: inkwell::types::BasicTypeEnum<'ctx>,
+) -> CompResult<BasicMetadataValueEnum<'ctx>> {
+    use inkwell::types::BasicTypeEnum as BTE;
+    if value.get_type() == target {
+        return Ok(value.into());
+    }
+    let coerced: BasicValueEnum<'ctx> = match (value, target) {
+        (BasicValueEnum::PointerValue(p), BTE::PointerType(t)) => builder
+            .build_bit_cast(p, t, "wrapper_arg_cast")
+            .map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "proc-macro wrapper arg cast: {e:?}"
+                ))]
+            })?,
+        (BasicValueEnum::IntValue(i), BTE::IntType(t)) => {
+            let r = if i.get_type().get_bit_width() > t.get_bit_width() {
+                builder.build_int_truncate(i, t, "wrapper_arg_trunc")
+            } else {
+                builder.build_int_z_extend(i, t, "wrapper_arg_zext")
+            };
+            r.map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "proc-macro wrapper arg cast: {e:?}"
+                ))]
+            })?
+            .into()
+        }
+        (BasicValueEnum::PointerValue(p), t) => {
+            match builder.build_bit_cast(p, t, "wrapper_arg_cast") {
+                Ok(v) => v,
+                Err(e) => {
+                    return Err(vec![GlyimDiagnostic::internal_error(format!(
+                        "proc-macro wrapper arg cast: {e:?}"
+                    ))]);
+                }
+            }
+        }
+        (v, t) => match builder.build_bit_cast(v, t, "wrapper_arg_cast") {
+            Ok(c) => c,
+            Err(e) => {
+                return Err(vec![GlyimDiagnostic::internal_error(format!(
+                    "proc-macro wrapper arg cast: {e:?}"
+                ))]);
+            }
+        },
+    };
+    Ok(coerced.into())
+}
+
+/// Emit the C-convention `glyim_proc_macro_main` symbol forwarding every
+/// argument to the glyim body `callee`. The wrapper reuses the callee's own
+/// LLVM function type, so the host's ABI view
+/// (`extern "C" fn(*mut RegistryHolder, PmRegisterCallback)`, all pointers)
+/// and the glyim body's declared signature agree by construction; the
+/// C-convention forcing above makes the callee safely callable from the
+/// `ccc` wrapper on every target (the same `AArch64` return-register hazard
+/// the `main` wrapper guards against).
+fn emit_proc_macro_main_wrapper<'ctx>(
+    context: &'ctx Context,
+    module: &Module<'ctx>,
+    callee: inkwell::values::FunctionValue<'ctx>,
+) -> CompResult<()> {
+    callee.set_call_conventions(0u32); // LLVMCCallConv::C
+    let fn_type = callee.get_type();
+    let Some((wrapper, builder)) =
+        create_c_wrapper(context, module, "glyim_proc_macro_main", fn_type)
+    else {
+        return Ok(());
+    };
+    let callee_params = callee.get_params();
+    let wrapper_params = wrapper.get_params();
+    let mut args: Vec<BasicMetadataValueEnum<'ctx>> = Vec::with_capacity(wrapper_params.len());
+    for (idx, param) in wrapper_params.iter().enumerate() {
+        let target_ty = callee_params
+            .get(idx)
+            .map_or_else(|| param.get_type(), |p| p.get_type());
+        args.push(coerce_wrapper_arg(&builder, *param, target_ty)?);
+    }
+    let call = builder
+        .build_call(callee, &args, "call_glyim_proc_macro_main")
+        .map_err(|e| {
+            vec![GlyimDiagnostic::internal_error(format!(
+                "failed to build glyim_proc_macro_main call: {e:?}"
+            ))]
+        })?;
+    if callee.get_type().get_return_type().is_some() {
+        match call.try_as_basic_value().basic() {
+            Some(ret) => {
+                builder.build_return(Some(&ret)).map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "failed to build glyim_proc_macro_main return: {e:?}"
+                    ))]
+                })?;
+            }
+            None => {
+                builder.build_return(None).map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "failed to build glyim_proc_macro_main return: {e:?}"
+                    ))]
+                })?;
+            }
+        }
+    } else {
+        builder.build_return(None).map_err(|e| {
+            vec![GlyimDiagnostic::internal_error(format!(
+                "failed to build glyim_proc_macro_main return: {e:?}"
+            ))]
+        })?;
+    }
+    Ok(())
+}
+
 pub(crate) fn lower_body<'ctx>(
     context: &'ctx Context,
     module: &Module<'ctx>,
@@ -9287,6 +9428,7 @@ pub(crate) fn lower_body<'ctx>(
     source_map: FxHashMap<FileId, (String, String)>,
     hygiene: Option<HygieneCtx>,
     entry_main: Option<u32>,
+    proc_macro_main: Option<u32>,
     symbol: Option<&str>,
 ) -> CompResult<()> {
     // When the pipeline supplies a symbol, it is the mangled name minted
@@ -9389,7 +9531,9 @@ pub(crate) fn lower_body<'ctx>(
     // `main` wrapper (and by the C shim). On AArch64, calling a `fastcc` fn
     // from a `ccc` site silently drops the return value (different return
     // register), so force the entry-main body to the C convention as well.
-    if entry_main == Some(body.owner.local_id.to_raw()) {
+    if entry_main == Some(body.owner.local_id.to_raw())
+        || proc_macro_main == Some(body.owner.local_id.to_raw())
+    {
         function.set_call_conventions(0u32); // LLVMCCallConv::C
     }
     let mut is_sret_ret = false;
@@ -9585,30 +9729,38 @@ pub(crate) fn lower_body<'ctx>(
         // value. Functions with `Never`/`Unit` return are mapped to `0`.
         let i32_type = context.i32_type();
         let main_fn_type = i32_type.fn_type(&[], false);
-        let main_fn = module.add_function("main", main_fn_type, None);
-        main_fn.set_call_conventions(0u32); // LLVMCCallConv::C
-        let main_entry = context.append_basic_block(main_fn, "entry");
-        let main_builder = context.create_builder();
-        main_builder.position_at_end(main_entry);
+        if let Some((_main_fn, main_builder)) =
+            create_c_wrapper(context, module, "main", main_fn_type)
+        {
+            let callee = module.get_function(&fn_name).unwrap_or(function);
+            // The glyim `main` body is normally `fastcc` (conv 8), but the `main`
+            // wrapper is `ccc` (conv 0). Calling a `fastcc` fn from a `ccc` call
+            // site on AArch64 silently drops the return value (different return
+            // reg), so force the entry-main body to the C convention as well.
+            callee.set_call_conventions(0u32); // LLVMCCallConv::C
+            let call = main_builder
+                .build_call(callee, &[], "call_glyim_main")
+                .expect("failed to build main call");
+            let retval = if matches!(ty_ctx.ty_kind(body.return_ty), TyKind::Never | TyKind::Unit) {
+                BasicValueEnum::IntValue(i32_type.const_int(0, false))
+            } else {
+                call.try_as_basic_value()
+                    .basic()
+                    .unwrap_or_else(|| BasicValueEnum::IntValue(i32_type.const_int(0, false)))
+            };
+            main_builder
+                .build_return(Some(&retval))
+                .expect("failed to build main return");
+        }
+    }
+
+    // Proc-macro cdylib (`--emit=cdylib`): when this body is the crate's
+    // `glyim_proc_macro_main`, also emit the exact C-ABI symbol
+    // `glyim_proc_macro_main` that `glyim_proc_macro::load_cdylib` looks up.
+    // Unlike `main` it forwards all arguments to the glyim body.
+    if proc_macro_main == Some(body.owner.local_id.to_raw()) {
         let callee = module.get_function(&fn_name).unwrap_or(function);
-        // The glyim `main` body is normally `fastcc` (conv 8), but the `main`
-        // wrapper is `ccc` (conv 0). Calling a `fastcc` fn from a `ccc` call
-        // site on AArch64 silently drops the return value (different return
-        // reg), so force the entry-main body to the C convention as well.
-        callee.set_call_conventions(0u32); // LLVMCCallConv::C
-        let call = main_builder
-            .build_call(callee, &[], "call_glyim_main")
-            .expect("failed to build main call");
-        let retval = if matches!(ty_ctx.ty_kind(body.return_ty), TyKind::Never | TyKind::Unit) {
-            BasicValueEnum::IntValue(i32_type.const_int(0, false))
-        } else {
-            call.try_as_basic_value()
-                .basic()
-                .unwrap_or_else(|| BasicValueEnum::IntValue(i32_type.const_int(0, false)))
-        };
-        main_builder
-            .build_return(Some(&retval))
-            .expect("failed to build main return");
+        emit_proc_macro_main_wrapper(context, module, callee)?;
     }
 
     Ok(())

@@ -849,6 +849,14 @@ pub(crate) fn run_with_args(args: CliArgs) -> Result<i32, Vec<glyim_diag::GlyimD
     // procedural-macro invocations can be expanded during compilation. The
     // registry is `None` when no deps are supplied, leaving the pipeline's
     // behavior unchanged (no expansion pass runs).
+    // The merged registry's expand closures capture raw fn pointers into
+    // the dlopened cdylibs, so the
+    // `LoadedCrate` handles (and the temp dirs backing the cdylib files)
+    // MUST stay alive for as long as the registry is used to expand the
+    // primary crate. They are retained in these bindings, which live until
+    // the end of `run_with_args`.
+    let mut proc_crates_keep_alive: Vec<glyim_proc_macro::LoadedCrate> = Vec::new();
+    let mut proc_tmpdirs_keep_alive: Vec<tempfile::TempDir> = Vec::new();
     let proc_registry: Option<glyim_proc_macro::Registry> = match &args.proc_macro_deps {
         Some(list) if !list.trim().is_empty() => {
             let deps: Vec<std::path::PathBuf> = list
@@ -857,7 +865,11 @@ pub(crate) fn run_with_args(args: CliArgs) -> Result<i32, Vec<glyim_diag::GlyimD
                 .filter(|p| !p.as_os_str().is_empty())
                 .collect();
             match build_proc_macro_dependencies(&deps) {
-                Ok(reg) => Some(reg),
+                Ok((reg, loaded, tmpdirs)) => {
+                    proc_crates_keep_alive = loaded;
+                    proc_tmpdirs_keep_alive = tmpdirs;
+                    Some(reg)
+                }
                 Err(e) => {
                     return Err(vec![glyim_diag::GlyimDiagnostic::internal_error(format!(
                         "proc-macro dependency build failed: {e}"
@@ -867,6 +879,7 @@ pub(crate) fn run_with_args(args: CliArgs) -> Result<i32, Vec<glyim_diag::GlyimD
         }
         _ => None,
     };
+    let _ = (&proc_crates_keep_alive, &proc_tmpdirs_keep_alive);
 
     // Early return for MIR, LLVM IR, and assembly emit
     // T127-PATCHED [CLI-3]: pass the proc-macro registry through to the
@@ -1045,6 +1058,25 @@ pub(crate) fn run_with_args(args: CliArgs) -> Result<i32, Vec<glyim_diag::GlyimD
     if let (Some(main_id), EmitKind::Exec) = (entry_main, emit) {
         llvm = llvm.with_entry_main(main_id);
     }
+    // Proc-macro cdylib: when emitting a cdylib and the crate defines a
+    // `glyim_proc_macro_main` fn, ask the backend to also emit the exact
+    // C-ABI `glyim_proc_macro_main` symbol `load_cdylib` looks up. The
+    // lookup uses the same registry-threaded pre-pass as entry `main` so
+    // the LocalDefId numbering matches the real compile. This covers both a
+    // direct `--emit=cdylib` of a proc-macro crate and the recursive
+    // `compile_proc_macro_dep` build (which goes through this same path).
+    let proc_macro_main = if emit == EmitKind::Cdylib {
+        glyim_pipeline::Pipeline::proc_macro_main_local_id_with_proc_registry(
+            &mut db,
+            input,
+            proc_registry_ref,
+        )
+    } else {
+        None
+    };
+    if let Some(pm_id) = proc_macro_main {
+        llvm = llvm.with_proc_macro_main(pm_id);
+    }
 
     // ---- Incremental cache (obj / exec, non-Thin) ----
     //
@@ -1100,6 +1132,13 @@ pub(crate) fn run_with_args(args: CliArgs) -> Result<i32, Vec<glyim_diag::GlyimD
         // sections); never serve a non-debug object for a debug build.
         extra_key_bytes.extend_from_slice(b"\x1fdbg\x1f");
         extra_key_bytes.push(u8::from(args.debug_info));
+        // A `glyim_proc_macro_main` C wrapper changes the produced object
+        // (it adds the exact entry symbol a cdylib consumer dlopens), so
+        // its presence must separate cache keys. Today cdylib is not on the
+        // cacheable rung (`cacheable` is obj/exec only), so this is inert
+        // for cdylib objects; it keeps the key honest if that ever changes.
+        extra_key_bytes.extend_from_slice(b"\x1fpm-main\x1f");
+        extra_key_bytes.push(u8::from(proc_macro_main.is_some()));
         // §3.5.30 framework: mix the lint config into the cache key.
         // Without this, `-A unsafe`/`-D unsafe` on an already-cached
         // source silently serves the previously-built object and the
@@ -1588,16 +1627,32 @@ fn host_target_triple() -> String {
 /// architecture/ABI even when the final program targets a different triple.
 fn build_proc_macro_dependencies(
     deps: &[std::path::PathBuf],
-) -> Result<glyim_proc_macro::Registry, String> {
+) -> Result<
+    (
+        glyim_proc_macro::Registry,
+        Vec<glyim_proc_macro::LoadedCrate>,
+        Vec<tempfile::TempDir>,
+    ),
+    String,
+> {
     let host_triple = host_target_triple();
     let mut combined = glyim_proc_macro::Registry::new();
+    // Retained for the caller: the merged registry's expand closures hold
+    // raw fn pointers into each dlopened library, so every `LoadedCrate`
+    // (and the `TempDir` backing its cdylib file) must outlive every use
+    // of the combined registry. Dropping a `LoadedCrate` here (the old
+    // behaviour) unloaded the library — or left dangling pointers — while
+    // the merged registry still referenced its code.
+    let mut loaded_keep_alive: Vec<glyim_proc_macro::LoadedCrate> = Vec::new();
+    let mut tmpdirs_keep_alive: Vec<tempfile::TempDir> = Vec::new();
     for dep in deps {
         // Compile the proc-macro crate for the host to a cdylib. RT-31: the
         // returned `TempDir` MUST be kept alive until after the dlopen — its
         // Drop deletes the directory, so dropping it early (as the old code
         // did by returning only the path) made `load_cdylib` open a deleted
         // path and always fail.
-        let (_out_dir_keep_alive, cdylib_path) = compile_proc_macro_dep(dep, &host_triple)?;
+        let (out_dir_keep_alive, cdylib_path) = compile_proc_macro_dep(dep, &host_triple)?;
+        tmpdirs_keep_alive.push(out_dir_keep_alive);
         // dlopen it and merge its registered macros into the combined registry.
         let path_str = cdylib_path.to_str().ok_or_else(|| {
             format!(
@@ -1612,8 +1667,9 @@ fn build_proc_macro_dependencies(
             )
         })?;
         combined.merge(&loaded.registry);
+        loaded_keep_alive.push(loaded);
     }
-    Ok(combined)
+    Ok((combined, loaded_keep_alive, tmpdirs_keep_alive))
 }
 
 /// Compile a single proc-macro dependency crate for `host_triple` into a

@@ -555,6 +555,191 @@ fn test_emit_cdylib_dlopen_round_trip() {
     assert_eq!(rc, 42, "dlopened glyim main must compute 20 + 22");
 }
 
+/// PM-CDylib witness: a proc-macro crate authored in glyim itself compiles
+/// (`--emit=cdylib`) to a shared library that `glyim_proc_macro::load_cdylib`
+/// can dlopen — i.e. the emitted artifact carries the exact
+/// `glyim_proc_macro_main` C-ABI symbol (not just the mangled
+/// `__glyim_fn_N`), the glyim-authored entry registers one macro `mk`, and
+/// expanding `mk` through the host registry yields the fixed output token
+/// `42` the `.g` expand fn writes.
+///
+/// Spike notes recorded while landing this witness (all verified against the
+/// real compiler, not assumed):
+/// - `.g` can express the host ABI: `extern "C" fn` pointer types, raw
+///   `*mut`/`*const` params, local `extern "C" { fn malloc }` declarations,
+///   and string-literal `as_ptr()` for the macro name / token text.
+/// - Both the expand fn and the entry fn must be plain (non-`extern "C"`)
+///   glyim `fn`s; the C ABI is provided by the backend wrapper, exactly like
+///   entry `main`. Two verified reasons: (1) naming an `extern "C"` fn as a
+///   value lowers to the undecorated extern symbol (`_mk_expand`), which the
+///   mangled definition never satisfies, so the cdylib link fails undefined;
+///   (2) typeck registers every `extern "C"` fn in `extern_fns` regardless
+///   of body presence, and mono then skips it as a bodyless extern — an
+///   `extern "C"` entry fn alongside any plain helper fn silently drops out
+///   of the emitted object (only the empty-mono fallback saves a crate
+///   whose *only* fn is the extern entry). Calling-convention caveat: the
+///   plain expand fn is `fastcc` while the host calls it as C-ABI; for this
+///   void, pointer-args-only signature the argument registers agree on the
+///   supported targets, but a fully C-convention expand entry would need
+///   the extern-fn handling above fixed (tracked as a remaining gap).
+/// - Struct layout: `PmStr`/`PmToken`/`PmTokenStream` are declared in ABI
+///   field order and glyim's layout follows declaration order, matching the
+///   host's `#[repr(C)]` layout (verified by the expansion below reading the
+///   token text back through the host's `pm_to_tokens`).
+/// - The output token buffer is allocated with libc `malloc` (resolved from
+///   the host process at dlopen); the host frees it with `pm_ts_free`, whose
+///   system-allocator dealloc pairs with `malloc` in-process.
+#[cfg(not(windows))]
+#[test]
+fn test_glyim_emitted_proc_macro_cdylib_loads_and_expands() {
+    const DEP_SRC: &str = r#"struct PmStr {
+    ptr: *const u8,
+    len: u32,
+}
+
+struct PmToken {
+    kind: u16,
+    text: PmStr,
+}
+
+struct PmTokenStream {
+    ptr: *mut PmToken,
+    len: u32,
+    cap: u32,
+}
+
+type PmMacroFn = extern "C" fn(*mut PmTokenStream, *mut PmTokenStream);
+type PmRegisterFn = extern "C" fn(*mut u8, *const u8, PmMacroFn);
+
+fn mk_expand(_input: *mut PmTokenStream, output: *mut PmTokenStream) -> () {
+    extern "C" {
+        fn malloc(size: usize) -> *mut u8;
+    }
+    unsafe {
+        let buf = malloc(24) as *mut PmToken;
+        let text = "42";
+        (*buf).kind = 50;
+        (*buf).text.ptr = text.as_ptr();
+        (*buf).text.len = 2;
+        (*output).ptr = buf;
+        (*output).len = 1;
+        (*output).cap = 1;
+    }
+}
+
+#[no_mangle]
+pub fn glyim_proc_macro_main(reg: *mut u8, cb: PmRegisterFn) -> () {
+    let name = "mk";
+    unsafe {
+        cb(reg, name.as_ptr(), mk_expand);
+    }
+}
+"#;
+    let mut tmp = NamedTempFile::new().unwrap();
+    write!(tmp, "{DEP_SRC}").unwrap();
+    let dep_path = tmp.into_temp_path();
+    let out_dir = tempfile::tempdir().unwrap();
+    let cdylib_path = out_dir.path().join("dep.so");
+
+    let args = CliArgs {
+        input: dep_path.to_path_buf(),
+        output: Some(cdylib_path.clone()),
+        opt_level: 0,
+        target: None,
+        backend: "llvm".to_string(),
+        emit: "cdylib".to_string(),
+        linker: None,
+        link_flags: None,
+        lto: "off".to_string(),
+        codegen_units: None,
+        proc_macro_deps: None,
+        error_format: "human".to_string(),
+        with_stdlib: false,
+        allow: Vec::new(),
+        warn: Vec::new(),
+        deny: Vec::new(),
+        time_passes: false,
+        self_profile: None,
+        explain_rebuild: false,
+        opt_bisect_limit: None,
+        debug_info: false,
+    };
+    let result = run_with_args(args);
+    assert!(
+        result.is_ok(),
+        "glyim-authored proc-macro cdylib emit failed: {result:?}"
+    );
+    assert!(cdylib_path.exists(), "cdylib output should exist");
+
+    // The exact host entry symbol must be present in the artifact's string
+    // table (the mangled body alone — `__glyim_fn_N` — is what load_cdylib
+    // rejected before this work).
+    let bytes = std::fs::read(&cdylib_path).expect("cdylib written");
+    assert!(
+        bytes
+            .windows(b"glyim_proc_macro_main".len())
+            .any(|w| w == b"glyim_proc_macro_main"),
+        "cdylib must contain the exact `glyim_proc_macro_main` symbol"
+    );
+
+    // Load through the real host loader: resolves the symbol, calls it with
+    // the register callback, and collects the registered macro.
+    let loaded = glyim_proc_macro::load_cdylib(cdylib_path.to_str().unwrap())
+        .expect("load_cdylib must succeed on the glyim-emitted cdylib");
+    assert!(
+        loaded.registry.contains("mk"),
+        "loaded registry must contain the `mk` macro registered from .g"
+    );
+    // Empty input: `mk_expand` ignores its input and always emits `42`.
+    // (`&[]` keeps this test free of a direct `glyim-syntax` dependency;
+    // the token type is inferred from `expand`'s signature.)
+    let out = loaded
+        .registry
+        .expand("mk", &[])
+        .expect("mk must be registered");
+    assert_eq!(out.len(), 1, "mk must emit exactly one token, got {out:?}");
+    assert_eq!(out[0].1, "42", "mk must emit the fixed token `42`");
+
+    // End-to-end through the two-stage build: compiling an unrelated user
+    // program with `--proc-macro-deps <dep.g>` recursively compiles the dep
+    // to a cdylib, dlopens it, retains the LoadedCrate for the registry's
+    // lifetime, and compiles the user program. (No macro invocation in the
+    // user program: this asserts the build/load/retain path, while the
+    // expansion assertion above covers the ABI round trip.)
+    let mut user = NamedTempFile::new().unwrap();
+    writeln!(user, "fn main() {{}}").unwrap();
+    let user_path = user.into_temp_path();
+    let user_obj = out_dir.path().join("user.o");
+    let args = CliArgs {
+        input: user_path.to_path_buf(),
+        output: Some(user_obj),
+        opt_level: 0,
+        target: None,
+        backend: "llvm".to_string(),
+        emit: "obj".to_string(),
+        linker: None,
+        link_flags: None,
+        lto: "off".to_string(),
+        codegen_units: None,
+        proc_macro_deps: Some(dep_path.to_string_lossy().into_owned()),
+        error_format: "human".to_string(),
+        with_stdlib: false,
+        allow: Vec::new(),
+        warn: Vec::new(),
+        deny: Vec::new(),
+        time_passes: false,
+        self_profile: None,
+        explain_rebuild: false,
+        opt_bisect_limit: None,
+        debug_info: false,
+    };
+    let result = run_with_args(args);
+    assert!(
+        result.is_ok(),
+        "compile with glyim-authored proc-macro dep failed: {result:?}"
+    );
+}
+
 /// CODEGEN-LLVM-OBJ: `--emit=obj` writes a real host object file
 /// (Mach-O/ELF magic) carrying the mangled glyim function symbols for
 /// a program exercising composite ABI shapes (struct by value).

@@ -46,6 +46,14 @@ pub struct LlvmBackend {
     /// output via `--emit=exec`). `None` means no entry symbol is required
     /// (library/cdylib/object-only emission).
     entry_main: Option<u32>,
+    /// Local `DefId` raw index of the crate's `glyim_proc_macro_main`
+    /// function, if known. When set, codegen also emits a C-convention
+    /// symbol named exactly `glyim_proc_macro_main` that forwards its
+    /// arguments to the glyim body, so a glyim-authored proc-macro crate
+    /// compiled with `--emit=cdylib` can be `dlopen`ed by
+    /// `glyim_proc_macro::load_cdylib` (which looks up that exact symbol).
+    /// `None` means no proc-macro entry symbol is required.
+    proc_macro_main: Option<u32>,
 }
 
 impl Default for LlvmBackend {
@@ -75,6 +83,7 @@ impl LlvmBackend {
             hygiene_ctx: None,
             lto: crate::passes::LtoKind::None,
             entry_main: None,
+            proc_macro_main: None,
         }
     }
 
@@ -98,6 +107,7 @@ impl LlvmBackend {
             hygiene_ctx: None,
             lto: crate::passes::LtoKind::None,
             entry_main: None,
+            proc_macro_main: None,
         }
     }
 
@@ -136,6 +146,7 @@ impl LlvmBackend {
                 self.source_map.clone(),
                 self.hygiene_ctx.clone(),
                 self.entry_main,
+                self.proc_macro_main,
                 Some(symbol.as_str()),
             )?;
         }
@@ -214,6 +225,19 @@ impl LlvmBackend {
         self
     }
 
+    /// Declare which function (by its `LocalDefId` raw index) is the crate's
+    /// proc-macro entry point. When set, codegen emits a C-convention
+    /// `glyim_proc_macro_main` symbol that forwards all of its arguments to
+    /// the glyim body (the host calls it as
+    /// `extern "C" fn(*mut RegistryHolder, PmRegisterCallback)`), making the
+    /// produced object linkable into a loadable proc-macro cdylib via
+    /// `--emit=cdylib`.
+    #[must_use]
+    pub fn with_proc_macro_main(mut self, local_def_id_raw: u32) -> Self {
+        self.proc_macro_main = Some(local_def_id_raw);
+        self
+    }
+
     /// Emit one merged LLVM IR text for many bodies (a single module:
     /// one header, cross-references resolved internally). This is the
     /// `--emit=llvm-ir` path — concatenating per-body modules instead
@@ -280,6 +304,7 @@ impl LlvmBackend {
                 self.source_map.clone(),
                 self.hygiene_ctx.clone(),
                 self.entry_main,
+                self.proc_macro_main,
                 Some(symbol.as_str()),
             )?;
         }
@@ -341,6 +366,7 @@ impl LlvmBackend {
             self.source_map.clone(),
             self.hygiene_ctx.clone(),
             self.entry_main,
+            self.proc_macro_main,
             symbol,
         )?;
         Ok(module)
@@ -374,6 +400,7 @@ impl LlvmBackend {
             self.source_map.clone(),
             self.hygiene_ctx.clone(),
             self.entry_main,
+            self.proc_macro_main,
             None,
         )?;
         Ok(module)
@@ -489,6 +516,7 @@ impl LlvmBackend {
                 self.source_map.clone(),
                 self.hygiene_ctx.clone(),
                 self.entry_main,
+                self.proc_macro_main,
                 Some(symbol.as_str()),
             )?;
             // No optimization here: ThinLTO optimizes per-CGU during the
@@ -539,6 +567,7 @@ impl CodegenBackend for LlvmBackend {
                 self.source_map.clone(),
                 self.hygiene_ctx.clone(),
                 self.entry_main,
+                self.proc_macro_main,
                 Some(symbol.as_str()),
             )?;
         }
@@ -619,6 +648,7 @@ impl CodegenBackend for LlvmBackend {
             self.source_map.clone(),
             self.hygiene_ctx.clone(),
             self.entry_main,
+            self.proc_macro_main,
             None,
         )?;
         let target = Target::from_triple(&triple).map_err(|e| {
