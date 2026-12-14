@@ -2426,10 +2426,21 @@ fn lower_gsx_expr(
                 }
             }
             SyntaxKind::GsxSpread => {
-                diags.push(GlyimDiagnostic::parse_error(
-                    node_span(&a),
-                    "spread attributes in GSX are not supported yet (gsx-stage)",
-                ));
+                // `{..expr}` — mirror `glyim-gsx` ast.rs extraction of the
+                // inner expression node.
+                let spread = a
+                    .children()
+                    .find(is_expr_node)
+                    .and_then(|inner| lower_expr(&inner, interner, body, diags, struct_field_map));
+                match spread {
+                    Some(eid) => attrs.push(GsxAttrHIR::Spread(eid)),
+                    None => {
+                        diags.push(GlyimDiagnostic::parse_error(
+                            node_span(&a),
+                            "spread attributes in GSX are not supported yet (gsx-stage)",
+                        ));
+                    }
+                }
             }
             _ => {}
         }

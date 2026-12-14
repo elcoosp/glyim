@@ -783,6 +783,8 @@ pub enum GsxAttrHIR {
         /// `Value`.
         value: GsxAttrValue,
     },
+    /// `{..props}` — spread a struct value's fields as attributes (§3.2).
+    Spread(ExprId),
 }
 
 /// An attribute value: constant string, bare (`= true`), or a hole expr.

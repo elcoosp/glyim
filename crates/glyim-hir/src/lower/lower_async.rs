@@ -1745,11 +1745,15 @@ fn copy_expr_renamed(
         Expr::Gsx(g) => {
             let mut g2 = (**g).clone();
             for attr in &mut g2.attrs {
-                let value = match attr {
-                    GsxAttrHIR::Plain { value, .. } | GsxAttrHIR::Directive { value, .. } => value,
-                };
-                if let GsxAttrValue::Expr(e) = value {
-                    *e = copy_expr_renamed(src, dst, *e, rename, interner);
+                match attr {
+                    GsxAttrHIR::Spread(e) => {
+                        *e = copy_expr_renamed(src, dst, *e, rename, interner);
+                    }
+                    GsxAttrHIR::Plain { value, .. } | GsxAttrHIR::Directive { value, .. } => {
+                        if let GsxAttrValue::Expr(e) = value {
+                            *e = copy_expr_renamed(src, dst, *e, rename, interner);
+                        }
+                    }
                 }
             }
             copy_gsx_children_holes(src, dst, &mut g2.children, rename, interner);
@@ -2030,11 +2034,15 @@ fn copy_expr_subst_await(
         Expr::Gsx(g) => {
             let mut g2 = (**g).clone();
             for attr in &mut g2.attrs {
-                let value = match attr {
-                    GsxAttrHIR::Plain { value, .. } | GsxAttrHIR::Directive { value, .. } => value,
-                };
-                if let GsxAttrValue::Expr(e) = value {
-                    *e = copy_expr_renamed(src, dst, *e, rename, interner);
+                match attr {
+                    GsxAttrHIR::Spread(e) => {
+                        *e = copy_expr_renamed(src, dst, *e, rename, interner);
+                    }
+                    GsxAttrHIR::Plain { value, .. } | GsxAttrHIR::Directive { value, .. } => {
+                        if let GsxAttrValue::Expr(e) = value {
+                            *e = copy_expr_renamed(src, dst, *e, rename, interner);
+                        }
+                    }
                 }
             }
             copy_gsx_children_holes(src, dst, &mut g2.children, rename, interner);
@@ -3513,20 +3521,32 @@ fn translate_loop_ctrl(
                     on_break: &mut impl FnMut(&mut Body, Option<ExprId>) -> ExprId,
                 ) {
                     for attr in &mut g.attrs {
-                        let value = match attr {
+                        match attr {
+                            GsxAttrHIR::Spread(e) => {
+                                walk(
+                                    body,
+                                    *e,
+                                    depth,
+                                    state_name,
+                                    state_field_name,
+                                    on_continue,
+                                    on_break,
+                                );
+                            }
                             GsxAttrHIR::Plain { value, .. }
-                            | GsxAttrHIR::Directive { value, .. } => value,
-                        };
-                        if let GsxAttrValue::Expr(e) = value {
-                            walk(
-                                body,
-                                *e,
-                                depth,
-                                state_name,
-                                state_field_name,
-                                on_continue,
-                                on_break,
-                            );
+                            | GsxAttrHIR::Directive { value, .. } => {
+                                if let GsxAttrValue::Expr(e) = value {
+                                    walk(
+                                        body,
+                                        *e,
+                                        depth,
+                                        state_name,
+                                        state_field_name,
+                                        on_continue,
+                                        on_break,
+                                    );
+                                }
+                            }
                         }
                     }
                     fn walk_gsx_children(
@@ -5173,11 +5193,15 @@ fn copy_gsx_holes(
     interner: &Interner,
 ) {
     for attr in &mut g.attrs {
-        let value = match attr {
-            GsxAttrHIR::Plain { value, .. } | GsxAttrHIR::Directive { value, .. } => value,
-        };
-        if let GsxAttrValue::Expr(e) = value {
-            *e = copy_expr_renamed(src, dst, *e, rename, interner);
+        match attr {
+            GsxAttrHIR::Spread(e) => {
+                *e = copy_expr_renamed(src, dst, *e, rename, interner);
+            }
+            GsxAttrHIR::Plain { value, .. } | GsxAttrHIR::Directive { value, .. } => {
+                if let GsxAttrValue::Expr(e) = value {
+                    *e = copy_expr_renamed(src, dst, *e, rename, interner);
+                }
+            }
         }
     }
     copy_gsx_children_holes(src, dst, &mut g.children, rename, interner);

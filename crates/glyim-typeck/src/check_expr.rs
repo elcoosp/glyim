@@ -3677,7 +3677,8 @@ impl FnCtxt<'_> {
             // an ICE.
             Expr::Gsx(g) => {
                 let mut holes = Vec::new();
-                self.check_gsx(g, span, &mut holes)
+                let mut spread_fields = Vec::new();
+                self.check_gsx(g, span, &mut holes, &mut spread_fields)
             }
 
             // Defensive: `await` must be desugared to a poll loop by the async
@@ -5946,6 +5947,7 @@ impl FnCtxt<'_> {
         g: &GsxExpr,
         span: Span,
         holes: &mut Vec<GsxHoleEntry>,
+        spread_fields: &mut Vec<(ExprId, Vec<String>)>,
     ) -> (thir::Expr, Ty) {
         // Component views (`<Foo/>`, §3.2/§4.2): dispatch before the attr
         // loop so plain attr holes are consumed as call arguments, never
@@ -5989,7 +5991,124 @@ impl FnCtxt<'_> {
         }
 
         // 2. Attributes: hole exprs checked; props/events validated.
+        // `for_unsupported` is declared here (not at step 3) so a failed
+        // spread expansion in this loop can bail step 4b the same way an
+        // unsupported keyed-For does.
+        let mut for_unsupported = false;
+        let mut spread_failed = false;
+        let mut spread_token: Option<ErrorGuaranteed> = None;
         for attr in &g.attrs {
+            if let GsxAttrHIR::Spread(e) = attr {
+                // `{..props}` (v1, typeck-side expansion): check the spread
+                // expr once, require a struct value that is a place
+                // (`VarRef`, so cloning it per field is sound), then emit
+                // one field-access hole per struct field in declaration
+                // order plus the field-name list the AST bridge expands.
+                let (spread_thir, spread_ty) = self.check_expr(*e);
+                let resolved_ty = self.infer.resolve_ty_shallow(self.ctx, spread_ty);
+                if self.ctx.is_unresolved(resolved_ty) {
+                    for_unsupported = true;
+                    spread_failed = true;
+                    continue;
+                }
+                let struct_info = match self.ctx.ty_kind(resolved_ty).clone() {
+                    TyKind::Adt(id, substs)
+                        if matches!(
+                            self.ctx.adt_def(id).map(|d| d.kind),
+                            Some(AdtKind::Struct)
+                        ) =>
+                    {
+                        Some((id, substs))
+                    }
+                    _ => None,
+                };
+                let Some((adt_id, substs)) = struct_info else {
+                    let token = emit_error_diag(
+                        &mut *self.diagnostics,
+                        GlyimDiagnostic::type_error(span, "spread requires a struct value"),
+                    );
+                    spread_token.get_or_insert(token);
+                    for_unsupported = true;
+                    spread_failed = true;
+                    continue;
+                };
+                if !matches!(spread_thir.kind, thir::ExprKind::VarRef(_)) {
+                    let token = emit_error_diag(
+                        &mut *self.diagnostics,
+                        GlyimDiagnostic::type_error(
+                            span,
+                            "spread requires a place expression in this slice",
+                        ),
+                    );
+                    spread_token.get_or_insert(token);
+                    for_unsupported = true;
+                    spread_failed = true;
+                    continue;
+                }
+                let Some(field_infos) = self.ctx.adt_def(adt_id).map(|def| {
+                    def.fields
+                        .iter()
+                        .map(|f| (f.name, f.ty))
+                        .collect::<Vec<_>>()
+                }) else {
+                    let token = emit_error_diag(
+                        &mut *self.diagnostics,
+                        GlyimDiagnostic::type_error(span, "spread requires a struct value"),
+                    );
+                    spread_token.get_or_insert(token);
+                    for_unsupported = true;
+                    spread_failed = true;
+                    continue;
+                };
+                let mut field_names: Vec<String> = Vec::new();
+                let mut any_unknown = false;
+                for (field_name, field_ty) in field_infos {
+                    let field_str = self.ctx.name_str(field_name).to_string();
+                    let ok = match &g.tag {
+                        GsxTag::Intrinsic(name) => {
+                            let tag = self.hir.interner.resolve(*name);
+                            registry
+                                .resolve("web", None, tag)
+                                .and_then(|s| {
+                                    s.prop(&field_str)
+                                        .or_else(|| s.prop(&field_str.replace('-', "_")))
+                                })
+                                .is_some()
+                        }
+                        _ => true,
+                    };
+                    if !ok && field_str != "class" {
+                        let token = emit_error_diag(
+                            &mut *self.diagnostics,
+                            GlyimDiagnostic::type_error(
+                                span,
+                                format!("unknown prop `{field_str}` on this element (§5.2)"),
+                            ),
+                        );
+                        spread_token.get_or_insert(token);
+                        any_unknown = true;
+                    }
+                    let sub_ty = self.substitute_type(field_ty, substs, span);
+                    let thir_field = self.ctx.resolver().intern(&field_str);
+                    holes.push(GsxHoleEntry::Expr(thir::Expr {
+                        kind: thir::ExprKind::Field {
+                            receiver: Box::new(spread_thir.clone()),
+                            field: thir_field,
+                            ty: sub_ty,
+                        },
+                        ty: sub_ty,
+                        span,
+                    }));
+                    field_names.push(field_str);
+                }
+                if any_unknown {
+                    for_unsupported = true;
+                    spread_failed = true;
+                } else {
+                    spread_fields.push((*e, field_names));
+                }
+                continue;
+            }
             let (kind_head, kind_name, value): (&str, Option<&str>, &GsxAttrValue) = match attr {
                 GsxAttrHIR::Plain { name, value } => {
                     (self.hir.interner.resolve(*name), None, value)
@@ -5999,6 +6118,7 @@ impl FnCtxt<'_> {
                     let n = self.hir.interner.resolve(*name);
                     (ns, Some(n), value)
                 }
+                GsxAttrHIR::Spread(_) => continue,
             };
             match (kind_head, kind_name) {
                 ("on", Some(ev)) => {
@@ -6076,7 +6196,6 @@ impl FnCtxt<'_> {
         // 3. Children: block children checked; nested elements validated
         //    recursively. Text children are string literals (§3.2) — no
         //    holes to check here (the GSX stage splits them).
-        let mut for_unsupported = false;
         for child in &g.children {
             match child {
                 GsxChildHIR::Expr(e) => {
@@ -6108,7 +6227,7 @@ impl FnCtxt<'_> {
                         }
                         holes.push(GsxHoleEntry::Raw(call));
                     } else {
-                        self.check_gsx(nested, span, holes);
+                        self.check_gsx(nested, span, holes, spread_fields);
                     }
                 }
                 GsxChildHIR::For {
@@ -6162,8 +6281,20 @@ impl FnCtxt<'_> {
         //     Anything the fold cannot represent (attr holes, text
         //     interpolation, listeners/regions, components) falls through
         //     to the hand-off.
-        if !for_unsupported && let Some((expr, ty)) = self.gsx_dynamic_ssr(g, span, holes) {
+        if !for_unsupported
+            && let Some((expr, ty)) = self.gsx_dynamic_ssr(g, span, holes, spread_fields)
+        {
             return (expr, ty);
+        }
+
+        // A spread validation failure already diagnosed in step 2: return
+        // that error instead of compounding it with the hand-off diagnostic.
+        if spread_failed {
+            let ty = match spread_token {
+                Some(token) => self.error_ty_from(token),
+                None => self.ctx.unknown_ty(),
+            };
+            return (thir::Expr::err(span), ty);
         }
 
         // 5. Remaining dynamic views: the stage hand-off (see the arm
@@ -6255,6 +6386,9 @@ impl FnCtxt<'_> {
             || g.attrs
                 .iter()
                 .any(|a| matches!(a, GsxAttrHIR::Directive { .. }))
+            || g.attrs
+                .iter()
+                .any(|a| matches!(a, GsxAttrHIR::Spread(_)))
             || g.attrs.iter().any(|a| {
                 matches!(
                     a,
@@ -6558,7 +6692,9 @@ impl FnCtxt<'_> {
             self_closing: false,
         };
         let mut local_holes: Vec<GsxHoleEntry> = Vec::new();
-        let (body_expr, _body_ty) = self.check_gsx(&frag, span, &mut local_holes);
+        let mut local_spread_fields: Vec<(ExprId, Vec<String>)> = Vec::new();
+        let (body_expr, _body_ty) =
+            self.check_gsx(&frag, span, &mut local_holes, &mut local_spread_fields);
         self.env.leave_scope();
 
         let var_ref = |id: thir::LocalVarId, ty: Ty| thir::Expr {
@@ -6724,11 +6860,17 @@ impl FnCtxt<'_> {
     /// placeholder `Block` children (the VIR/ssr walk only needs their
     /// position/count; the real hole THIRs are captured by `check_gsx`).
     /// Anything else (components, attr holes) returns `None`.
-    fn gsx_ast_bridge(&self, g: &GsxExpr, allow_holes: bool) -> Option<glyim_gsx::ast::GsxNode> {
+    fn gsx_ast_bridge(
+        &self,
+        g: &GsxExpr,
+        allow_holes: bool,
+        spread_fields: &[(ExprId, Vec<String>)],
+    ) -> Option<glyim_gsx::ast::GsxNode> {
         fn node(
             interner: &glyim_core::interner::Interner,
             g: &GsxExpr,
             allow_holes: bool,
+            spread_fields: &[(ExprId, Vec<String>)],
         ) -> Option<glyim_gsx::ast::GsxNode> {
             use glyim_gsx::ast::{GsxAttr, GsxChild, GsxNode, TagName, TextPiece};
             // A fragment is a component tag with an empty path (HIR lowering).
@@ -6776,6 +6918,26 @@ impl FnCtxt<'_> {
                         interner.resolve(*name).to_string(),
                         value(v)?,
                     )),
+                    GsxAttrHIR::Spread(e) => {
+                        // Expand to one placeholder `Plain` per struct field
+                        // (declaration order, matching the holes captured in
+                        // `check_gsx` step 2). Static bridge: no expansion.
+                        if !allow_holes {
+                            return None;
+                        }
+                        let fields = spread_fields
+                            .iter()
+                            .find(|(id, _)| id == e)
+                            .map(|(_, fields)| fields)?;
+                        for field in fields {
+                            attrs.push(GsxAttr::Plain(
+                                field.clone(),
+                                glyim_gsx::ast::AttrValue::Expr(glyim_gsx::expr::Expr::Lit(
+                                    glyim_gsx::expr::Lit::Str(String::new()),
+                                )),
+                            ));
+                        }
+                    }
                 }
             }
             let mut children = Vec::new();
@@ -6827,7 +6989,12 @@ impl FnCtxt<'_> {
                                 glyim_gsx::expr::Lit::Str(String::new()),
                             )));
                         } else {
-                            children.push(GsxChild::Node(node(interner, nested, allow_holes)?));
+                            children.push(GsxChild::Node(node(
+                                interner,
+                                nested,
+                                allow_holes,
+                                spread_fields,
+                            )?));
                         }
                     }
                 }
@@ -6843,11 +7010,11 @@ impl FnCtxt<'_> {
             })
         }
 
-        node(&self.hir.interner, g, allow_holes)
+        node(&self.hir.interner, g, allow_holes, spread_fields)
     }
 
     fn gsx_static_ssr(&self, g: &GsxExpr) -> Option<String> {
-        let root = self.gsx_ast_bridge(g, false)?;
+        let root = self.gsx_ast_bridge(g, false, &[])?;
         let registry = glyim_gsx::schema::SchemaRegistry::standard();
         let vir = glyim_gsx::vir::VirBuilder::new(glyim_gsx::vir::VirOptions::default(), &registry)
             .build(&root);
@@ -6872,13 +7039,14 @@ impl FnCtxt<'_> {
         g: &GsxExpr,
         span: Span,
         holes: &[GsxHoleEntry],
+        spread_fields: &[(ExprId, Vec<String>)],
     ) -> Option<(thir::Expr, Ty)> {
         enum Part {
             Static(String),
             Hole(thir::Expr, glyim_gsx::schema::EscapeCtx),
             Raw(thir::Expr),
         }
-        let root = self.gsx_ast_bridge(g, true)?;
+        let root = self.gsx_ast_bridge(g, true, spread_fields)?;
         let registry = glyim_gsx::schema::SchemaRegistry::standard();
         let vir = glyim_gsx::vir::VirBuilder::new(glyim_gsx::vir::VirOptions::default(), &registry)
             .build(&root);

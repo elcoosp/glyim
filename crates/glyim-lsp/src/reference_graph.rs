@@ -956,12 +956,14 @@ fn collect_gsx_holes(g: &glyim_hir::GsxExpr) -> Vec<ExprId> {
     let mut out = Vec::new();
     fn push_tree(g: &glyim_hir::GsxExpr, out: &mut Vec<ExprId>) {
         for attr in &g.attrs {
-            let value = match attr {
+            match attr {
+                glyim_hir::GsxAttrHIR::Spread(e) => out.push(*e),
                 glyim_hir::GsxAttrHIR::Plain { value, .. }
-                | glyim_hir::GsxAttrHIR::Directive { value, .. } => value,
-            };
-            if let glyim_hir::GsxAttrValue::Expr(e) = value {
-                out.push(*e);
+                | glyim_hir::GsxAttrHIR::Directive { value, .. } => {
+                    if let glyim_hir::GsxAttrValue::Expr(e) = value {
+                        out.push(*e);
+                    }
+                }
             }
         }
         fn push_children(children: &[glyim_hir::GsxChildHIR], out: &mut Vec<ExprId>) {
