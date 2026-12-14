@@ -84,6 +84,13 @@ pub struct Interpreter<'tcx> {
     /// through a dead-frame ref still fail (`write_target_locals_mut` does
     /// not consult the archive): no live alias exists to observe them.
     dead_frames: std::collections::VecDeque<ArchivedFrame>,
+    /// Monotonic id source for archived frames. Archived frames are keyed by a
+    /// synthetic id (starting high, counting down) instead of their former
+    /// stack depth: the depth is immediately reused by the next call, so a
+    /// `Ref` into the archived frame would otherwise resolve against the *new*
+    /// frame occupying that depth (wrong-value / non-aggregate panics). A
+    /// synthetic id can never collide with a live depth.
+    next_archive_id: usize,
     /// Optional per-step observer (M1 observability seam — mirrors the
     /// bytecode VM's `*Sink` convention). `None` is the zero-cost default:
     /// the dispatch loop's `Option::is_some` branch falls through without a
@@ -96,7 +103,9 @@ pub struct Interpreter<'tcx> {
 /// A popped interpreter frame retained so `Ref`s that escaped into the
 /// caller stay readable (see `Interpreter::dead_frames`).
 struct ArchivedFrame {
-    /// Absolute depth the frame occupied when it was popped.
+    /// Synthetic archive id the frame was filed under when it was popped
+    /// (not its stack depth, which is reused). Escaping `Ref`s are retargeted
+    /// to this id.
     depth: usize,
     locals: Vec<Option<InterpValue>>,
     /// The frame's local declarations (types), so `decls_for_ref_frame` can
@@ -118,6 +127,26 @@ fn value_references_frame(value: &InterpValue, depth: usize) -> bool {
         InterpValue::Ref { frame, .. } => *frame == depth,
         InterpValue::Aggregate(fields) => fields.iter().any(|f| value_references_frame(f, depth)),
         _ => false,
+    }
+}
+
+/// Rewrite every `Ref` in `value` that points at frame `from` to point at
+/// `to` instead. Used when a frame is archived under a synthetic id: the
+/// escaping return value is the only place such refs can live, and its refs
+/// must follow the frame to its archive slot (the depth itself is reused).
+fn rewrite_ref_frame(value: &mut InterpValue, from: usize, to: usize) {
+    match value {
+        InterpValue::Ref { frame, .. } => {
+            if *frame == from {
+                *frame = to;
+            }
+        }
+        InterpValue::Aggregate(fields) => {
+            for f in fields {
+                rewrite_ref_frame(f, from, to);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -164,6 +193,7 @@ impl<'tcx> Interpreter<'tcx> {
             next_frame_gen: 0,
             globals: std::cell::RefCell::new(rustc_hash::FxHashMap::default()),
             dead_frames: std::collections::VecDeque::new(),
+            next_archive_id: usize::MAX / 2,
             observer: None,
         }
     }
@@ -2301,7 +2331,7 @@ impl<'tcx> Interpreter<'tcx> {
                         // `-> !` stub whose body is just `StorageLive(1); Return`).
                         // Treat an uninitialized local 0 as `Unit` rather than a
                         // hard "read from uninitialized local 0" panic.
-                        let ret_val = self
+                        let mut ret_val = self
                             .locals
                             .first()
                             .and_then(std::clone::Clone::clone)
@@ -2315,10 +2345,19 @@ impl<'tcx> Interpreter<'tcx> {
                         // frame" the moment the caller dereferenced it.
                         let callee_depth = self.frame_depth;
                         if value_references_frame(&ret_val, callee_depth) {
+                            // Archive under a synthetic id and retarget the
+                            // escaping refs to it: `callee_depth` is reused by
+                            // the very next call, and a depth-keyed archive
+                            // entry would be shadowed by that new frame
+                            // (`locals_for_ref_frame` checks the live depth
+                            // first).
+                            let archive_id = self.next_archive_id;
+                            self.next_archive_id = self.next_archive_id.wrapping_sub(1);
+                            rewrite_ref_frame(&mut ret_val, callee_depth, archive_id);
                             let locals = std::mem::take(&mut self.locals);
                             let decls = std::mem::take(&mut self.local_decls);
                             self.dead_frames.push_back(ArchivedFrame {
-                                depth: callee_depth,
+                                depth: archive_id,
                                 locals,
                                 decls,
                             });

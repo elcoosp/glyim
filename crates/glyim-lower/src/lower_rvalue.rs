@@ -44,8 +44,15 @@ impl MirBuilder<'_> {
     /// Returns `None` when the destination is not a dyn form, the init is
     /// already a fat dyn value (a move), or the concrete type does not
     /// implement the trait (typeck already diagnosed it) — the caller
-    /// then takes the ordinary lowering path. Struct-field and return
-    /// sites are not fattened in this PR (documented hand-off).
+    /// then takes the ordinary lowering path.
+    ///
+    /// Call sites cover every position where a concrete box coerces to a
+    /// dyn shape: `let`/`assign` destinations, `return` (both the
+    /// statement and the tail-expression path), struct-literal field
+    /// values (through [`Self::lower_dyn_fatten_operand`]) and by-value
+    /// call arguments. The representation is the same `{data, vtable}`
+    /// pair everywhere, so a value fattened in one position can be moved
+    /// through another unchanged.
     pub fn lower_dyn_fatten(
         &mut self,
         dest_ty: Ty,
@@ -277,6 +284,30 @@ impl MirBuilder<'_> {
                 ))
             }
         }
+    }
+
+    /// Fatten `init` into the dyn shape `dest_ty` and hand it back as an
+    /// operand, materializing the `{data, vtable}` pair in a temp local.
+    ///
+    /// This is the operand-position counterpart of [`Self::lower_dyn_fatten`]
+    /// (which produces an `Rvalue` for let/assign/return destinations): it
+    /// covers struct-literal field values and by-value call arguments.
+    /// Returns `None` when `dest_ty` is not a dyn form or `init` needs no
+    /// fattening, so callers fall back to their ordinary lowering.
+    fn lower_dyn_fatten_operand(
+        &mut self,
+        dest_ty: Ty,
+        init: &thir::Expr,
+        span: glyim_span::Span,
+    ) -> Option<glyim_mir::Operand> {
+        let fat = self.lower_dyn_fatten(dest_ty, init, span)?;
+        let temp = self.alloc_local(dest_ty, glyim_core::primitives::Mutability::Mut, span);
+        self.push_stmt(glyim_mir::StatementKind::StorageLive(temp), span);
+        self.push_stmt(
+            glyim_mir::StatementKind::Assign(glyim_mir::Place::new(temp), fat),
+            span,
+        );
+        Some(glyim_mir::Operand::Move(glyim_mir::Place::new(temp)))
     }
 
     // ---- Statement lowering ----
@@ -2022,18 +2053,33 @@ impl MirBuilder<'_> {
                 // temporary into the aggregate. This is what `..p` desugars
                 // to in rustc.
                 let variant = glyim_mir::VariantIdx::from_usize(*variant_idx as usize);
-                let mut resolved: Vec<(usize, glyim_mir::Operand)> = fields
-                    .iter()
-                    .enumerate()
-                    .map(|(src_idx, (name, field_expr))| {
-                        let operand = self.lower_expr_to_operand(field_expr);
-                        let idx = self
-                            .ctx
-                            .field_index_by_name(*adt_id, *variant_idx, *name)
-                            .map_or(src_idx, glyim_type::FieldIdx::index);
-                        (idx, operand)
-                    })
-                    .collect();
+                let mut resolved: Vec<(usize, glyim_mir::Operand)> =
+                    Vec::with_capacity(fields.len());
+                for (src_idx, (name, field_expr)) in fields.iter().enumerate() {
+                    let idx = self
+                        .ctx
+                        .field_index_by_name(*adt_id, *variant_idx, *name)
+                        .map_or(src_idx, glyim_type::FieldIdx::index);
+                    // The field's declared type (substituted with the
+                    // literal's own substitution) is the dyn destination for
+                    // fattening: `Holder { d: Box::new(Dog { .. }) }` where
+                    // `d: Box<dyn Speak>` arrives here as a one-word box.
+                    let expected_ty = self
+                        .ctx
+                        .adt_def(*adt_id)
+                        .variants
+                        .get(*variant_idx as usize)
+                        .and_then(|v| v.fields.get(idx))
+                        .copied()
+                        .map(|ty| self.ctx.ty_ctx().subst_ty_recursive(ty, *substs));
+                    let operand = match expected_ty {
+                        Some(ety) => self
+                            .lower_dyn_fatten_operand(ety, field_expr, field_expr.span)
+                            .unwrap_or_else(|| self.lower_expr_to_operand(field_expr)),
+                        None => self.lower_expr_to_operand(field_expr),
+                    };
+                    resolved.push((idx, operand));
+                }
                 resolved.sort_by_key(|(i, _)| *i);
                 let explicit_max = resolved.iter().map(|(i, _)| i + 1).max().unwrap_or(0);
                 // If a spread is present, materialise it *before* the
@@ -2694,6 +2740,15 @@ impl MirBuilder<'_> {
         arg: &thir::Expr,
         param_ty: Option<glyim_type::Ty>,
     ) -> glyim_mir::Operand {
+        // dyn `Trait` fattening in by-value argument position:
+        // `fn call_it(d: Box<dyn Speak>)` called with `Box::new(Dog { .. })`.
+        // The declared parameter type is the dyn shape; the argument keeps
+        // its pre-coercion concrete type.
+        if let Some(param_ty) = param_ty
+            && let Some(op) = self.lower_dyn_fatten_operand(param_ty, arg, arg.span)
+        {
+            return op;
+        }
         if let thir::ExprKind::VarRef(var_id) = &arg.kind
             && !self.byref_capture_vars.contains(var_id)
             && let Some(param_ty) = param_ty
