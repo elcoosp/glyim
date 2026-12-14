@@ -1,14 +1,12 @@
-// GAP-0017 witness: a fat `&str` literal stored into an ADT `String`
-// struct field reads back with a garbage length word on LLVM (GAM's
-// value model masks it). Pinned behaviour: len == 8 on GAM; the
-// native side diverges until struct-literal field coercion
-// normalizes fat→ADT String values.
+// Regression (GAP-0017 closed): a fat `&str` literal stored into an
+// ADT `String` struct field reads back correctly on both backends.
+// Struct-literal field coercion normalizes fat→ADT String values
+// (their layouts differ: 16-byte {ptr, len} vs 24-byte {[3 x i64]}).
 //@ mode: run-pass
 //@ expect-exit: 8
-//@ known-gap-backend-divergence: GAP-0017
 //@ compile-flags: --with-stdlib
 //@ feature: LANG-BUILTIN-STRING, TOOL-TEST-RUN-PASS
-//@ backends: gam
+//@ backends: gam, llvm
 struct P { class: String }
 fn main() -> i32 {
     let p = P { class: "greeting" };

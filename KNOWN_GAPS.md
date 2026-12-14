@@ -12,16 +12,7 @@ registry holds only *open* gaps; closed entries retire to the git history
 of this file and of the registry (the RG-10 verdict's contract, see
 `tools/glyim-ledger/src/gates.rs`).
 
-Registry snapshot: 1 open gaps — 1 witnessed, 0 unwitnessed (witness debt,
+Registry snapshot: 0 open gaps — 0 witnessed, 0 unwitnessed (witness debt,
 plan §3.3: allowed, but never silent).
-
-## GAP-0017 — Struct literal fat String literal into ADT String field miscompiles on LLVM (len word garbage)
-
-- class: `b` (silent wrong behaviour — always first in the work queue)
-- affects: `LANG-BUILTIN-STRING`
-- caps affected features at `L3`
-- opened in: v0.11.0
-- status: witnessed
-- witness: `crates/glyim-test/tests/run-pass/behavior/struct_lit_string_field.g` (strict xfail)
 
 <!-- ledger:known-gaps:end -->

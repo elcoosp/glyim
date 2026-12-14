@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **847** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **868** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 163 |
-| L1 | 8 |
-| L2 | 13 |
-| L3 | 4 |
-| L4 | 65 |
+| L0 | 156 |
+| L1 | 7 |
+| L2 | 14 |
+| L3 | 3 |
+| L4 | 73 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -29,7 +29,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `COMPILER-BCK-DROP-FLAGS` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-BCK-LIVENESS` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-BCK-MOVE-ANALYSIS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-BCK-NLL` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-BCK-NLL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-BCK-TWO-PHASE` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-FRONT-CST-ROUNDTRIP` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-FRONT-DEFTABLE` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -64,8 +64,8 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-BUILTIN-OPTION` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-BUILTIN-PHANTOMDATA` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-BUILTIN-RESULT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-STRING` | core | L5 | L3 | GAP-0017 | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-UNSAFECELL` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-BUILTIN-STRING` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-BUILTIN-UNSAFECELL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-BUILTIN-VEC` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-CLOSURE-CAPTURE-BYREF` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-CLOSURE-CAPTURE-BYVALUE` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -108,7 +108,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-SYN-RETURN` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-SELF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-STRUCT` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-STRUCT-UPDATE` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-SYN-STRUCT-UPDATE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-TUPLE-EXPR` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-TUPLE-STRUCT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-UNSAFE-BLOCK` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -131,7 +131,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-VIEW-BLUEPRINTS` | experimental | L3 | L0 | - | - |
 | `LANG-VIEW-DIRECTIVES` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-ELEMENTS` | experimental | L3 | L4 | - | - |
-| `LANG-VIEW-HOLES` | experimental | L3 | L1 | - | - |
+| `LANG-VIEW-HOLES` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-KEYED-ITER` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-REACTIVITY` | experimental | L3 | L0 | - | - |
 | `LANG-VIEW-SSR` | experimental | L3 | L1 | - | - |
@@ -147,17 +147,17 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `RUNTIME-FFI-IO` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-NET` | std | L4 | L0 | - | - |
 | `RUNTIME-FFI-PANIC` | std | L4 | L2 | - | - |
-| `RUNTIME-FFI-PROCESS` | std | L4 | L0 | - | - |
+| `RUNTIME-FFI-PROCESS` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-REACTOR` | std | L4 | L0 | - | - |
 | `RUNTIME-FFI-SYNC` | std | L4 | L0 | - | - |
 | `RUNTIME-FFI-THREAD` | std | L4 | L0 | - | - |
 | `RUNTIME-FFI-TIME` | std | L4 | L0 | - | - |
-| `RUNTIME-FFI-VECSTR` | std | L4 | L0 | - | - |
+| `RUNTIME-FFI-VECSTR` | std | L4 | L4 | - | - |
 | `STD-ALLOC-BOX` | std | L4 | L0 | - | - |
 | `STD-ALLOC-GLOBALALLOC` | std | L4 | L0 | - | - |
 | `STD-ALLOC-RAWVEC` | std | L4 | L0 | - | - |
 | `STD-ALLOC-RC` | std | L4 | L0 | - | - |
-| `STD-ALLOC-STRING` | std | L4 | L0 | - | - |
+| `STD-ALLOC-STRING` | std | L4 | L4 | - | - |
 | `STD-ALLOC-VEC` | std | L4 | L4 | - | - |
 | `STD-CORE-CELL` | std | L4 | L4 | - | - |
 | `STD-CORE-CMP` | std | L4 | L0 | - | - |
@@ -258,7 +258,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-LSP-WORKSPACE-DIAG` | tooling | L4 | L0 | - | - |
 | `TOOL-LSP-WORKSPACE-FOLDERS` | tooling | L4 | L0 | - | - |
 | `TOOL-METRICS-RATCHET` | tooling | L3 | L0 | - | - |
-| `TOOL-TEST-COMPILE-FAIL` | tooling | L4 | L0 | - | - |
+| `TOOL-TEST-COMPILE-FAIL` | tooling | L4 | L2 | - | - |
 | `TOOL-TEST-COMPILE-PASS` | tooling | L4 | L1 | - | - |
 | `TOOL-TEST-DIFFERENTIAL` | tooling | L4 | L0 | - | - |
 | `TOOL-TEST-MOCKS` | tooling | L4 | L0 | - | - |
@@ -267,6 +267,6 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-TEST-RUN-FAIL` | tooling | L4 | L0 | - | - |
 | `TOOL-TEST-RUN-PASS` | tooling | L4 | L4 | - | - |
 | `TOOL-TEST-SNAPSHOT` | tooling | L4 | L0 | - | - |
-| `TOOL-TEST-UI` | tooling | L4 | L0 | - | - |
+| `TOOL-TEST-UI` | tooling | L4 | L2 | - | - |
 
 <!-- ledger:status:end -->

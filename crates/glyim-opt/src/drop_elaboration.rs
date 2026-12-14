@@ -71,9 +71,11 @@ impl MaybeInitialized {
                     StatementKind::Assign(place, _) if place.projection.is_empty() => {
                         cur[place.local.to_raw() as usize] = true;
                     }
-                    StatementKind::StorageLive(local) => {
-                        cur[local.to_raw() as usize] = true;
-                    }
+                    // `StorageLive` only marks the slot as allocated, not as
+                    // holding a value: treating it as initialized made bare
+                    // `Drop`s on never-assigned locals look unconditional
+                    // (guarding is the whole point of this analysis).
+                    StatementKind::StorageLive(_) => {}
                     StatementKind::StorageDead(local) => {
                         cur[local.to_raw() as usize] = false;
                     }
@@ -360,6 +362,16 @@ pub(crate) fn run(ctx: &TyCtx, body: &mut Body) {
                 },
                 _ => None,
             };
+            // A move OUT of a loop-built array element (`s = Move(arr[i])`)
+            // clears that element's flag, or the scope-exit drop loop would
+            // drop the moved-out element a second time (double-drop).
+            let moved_element_flag = match &stmt.kind {
+                StatementKind::Assign(_, rvalue) => moved_element_of(rvalue, &flags.per_element)
+                    .map(|(flag_arr, idx_local)| {
+                        DropFlags::set_flag_stmt_indexed(flag_arr, idx_local, false, span, ctx)
+                    }),
+                _ => None,
+            };
             new_stmts.push(stmt);
             if let Some(local) = local {
                 if let Some(flag) = flags.get_flag(local) {
@@ -367,6 +379,9 @@ pub(crate) fn run(ctx: &TyCtx, body: &mut Body) {
                 }
             }
             if let Some(flag_stmt) = element_flag {
+                new_stmts.push(flag_stmt);
+            }
+            if let Some(flag_stmt) = moved_element_flag {
                 new_stmts.push(flag_stmt);
             }
         }
@@ -498,6 +513,38 @@ pub(crate) fn run(ctx: &TyCtx, body: &mut Body) {
     }
 
     body.basic_blocks = IndexVec::from_vec(new_blocks);
+}
+
+/// Find a `Move` operand that reads a loop-built array element
+/// (`Move(arr[i])` where `arr` has per-element flags): returns
+/// `(flag_array_local, index_local)` so the caller can clear the flag.
+fn moved_element_of(
+    rvalue: &Rvalue,
+    per_element: &FxHashMap<LocalIdx, (LocalIdx, u64)>,
+) -> Option<(LocalIdx, LocalIdx)> {
+    fn from_operand(
+        op: &Operand,
+        per_element: &FxHashMap<LocalIdx, (LocalIdx, u64)>,
+    ) -> Option<(LocalIdx, LocalIdx)> {
+        if let Operand::Move(place) = op {
+            let (flag_arr, _) = *per_element.get(&place.local)?;
+            for p in &place.projection {
+                if let ProjectionElem::Index(idx) = p {
+                    return Some((flag_arr, *idx));
+                }
+            }
+        }
+        None
+    }
+    match rvalue {
+        Rvalue::Use(op)
+        | Rvalue::UnaryOp(_, op)
+        | Rvalue::Cast(_, op, _)
+        | Rvalue::Repeat(op, _) => from_operand(op, per_element),
+        Rvalue::BinaryOp(_, ops) => ops.iter().find_map(|o| from_operand(o, per_element)),
+        Rvalue::Aggregate(_, ops) => ops.iter().find_map(|o| from_operand(o, per_element)),
+        Rvalue::Ref(_, _) | Rvalue::Discriminant(_) | Rvalue::Len(_) => None,
+    }
 }
 
 /// Emit the array-drop loop for a `Drop` on an array place.

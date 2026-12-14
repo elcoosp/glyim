@@ -416,3 +416,223 @@ fn array_drop_init_edge_is_not_a_self_loop() {
         }
     }
 }
+
+/// Helper for the hardening witnesses below: a struct type that needs drop
+/// (one `String` field), registered like the earlier tests in this module.
+fn struct_needing_drop(ctx_mut: &mut TyCtxMut) -> Ty {
+    use glyim_core::AdtId;
+    let string_ty = ctx_mut.mk_ty(TyKind::String);
+    let adt_id = AdtId::from_usize(100);
+    let subst = ctx_mut.intern_substitution(vec![]);
+    let field_defs = glyim_core::arena::IndexVec::from_vec(vec![glyim_type::FieldDef {
+        name: ctx_mut.resolver().intern("s"),
+        ty: string_ty,
+    }]);
+    let variant = glyim_type::VariantDef {
+        name: ctx_mut.resolver().intern("S"),
+        style: glyim_type::adt_def::VariantStyle::Unit,
+        fields: field_defs.clone(),
+    };
+    let adt_def = glyim_type::AdtDef {
+        kind: glyim_type::AdtKind::Struct,
+        fields: field_defs.clone(),
+        variants: vec![variant],
+        generic_params: vec![],
+    };
+    ctx_mut.register_adt(adt_id, adt_def);
+    ctx_mut.mk_ty(TyKind::Adt(adt_id, subst))
+}
+
+/// Witness (concern 1): moving an element out of a loop-built array
+/// (`s = Move(arr[i])`) must clear that element's per-element drop flag, or
+/// the scope-exit array drop loop drops `arr[i]` a second time after `s`
+/// itself is dropped — a double-drop on any bare/unconditional element drop.
+#[test]
+fn per_element_move_out_clears_element_flag() {
+    let mut ctx_mut = glyim_test::test_ty_ctx();
+    let struct_ty = struct_needing_drop(&mut ctx_mut);
+    let len = 3u64;
+    let usize_ty = ctx_mut.mk_ty(TyKind::Uint(glyim_core::UintTy::Usize));
+    let array_ty = ctx_mut.mk_ty(TyKind::Array(
+        struct_ty,
+        Const {
+            kind: ConstKind::Uint(len.into()),
+            ty: usize_ty,
+        },
+    ));
+    let mut body = Body::dummy(DefId::new(
+        CrateId::from_usize(0),
+        LocalDefId::from_usize(0),
+    ));
+    let arr = body.locals.push(LocalDecl {
+        ty: array_ty,
+        mutability: Mutability::Mut,
+        source_info: SourceInfo::new(Span::DUMMY),
+    });
+    let idx = body.locals.push(LocalDecl {
+        ty: ctx_mut.mk_ty(TyKind::Uint(glyim_core::UintTy::Usize)),
+        mutability: Mutability::Mut,
+        source_info: SourceInfo::new(Span::DUMMY),
+    });
+    let s = body.locals.push(LocalDecl {
+        ty: struct_ty,
+        mutability: Mutability::Mut,
+        source_info: SourceInfo::new(Span::DUMMY),
+    });
+    let elem_place = Place {
+        local: arr,
+        projection: vec![ProjectionElem::Index(idx)].into_boxed_slice(),
+    };
+    // arr[i] = <const>  (marks arr loop-built, sets per-element flag i)
+    let store = Statement {
+        kind: StatementKind::Assign(
+            elem_place.clone(),
+            Rvalue::Use(Operand::Constant(MirConst {
+                kind: MirConstKind::Unit,
+                ty: struct_ty,
+                span: Span::DUMMY,
+            })),
+        ),
+        source_info: SourceInfo::new(Span::DUMMY),
+    };
+    // s = Move(arr[i])  (partial move out of the element)
+    let move_out = Statement {
+        kind: StatementKind::Assign(Place::new(s), Rvalue::Use(Operand::Move(elem_place))),
+        source_info: SourceInfo::new(Span::DUMMY),
+    };
+    let block0 = BasicBlockData {
+        statements: vec![store, move_out],
+        terminator: Terminator {
+            kind: TerminatorKind::Drop {
+                place: Place::new(arr),
+                target: BasicBlockIdx::from_usize(1),
+            },
+            source_info: SourceInfo::new(Span::DUMMY),
+        },
+    };
+    let block1 = BasicBlockData {
+        statements: vec![],
+        terminator: Terminator {
+            kind: TerminatorKind::Return,
+            source_info: SourceInfo::new(Span::DUMMY),
+        },
+    };
+    body.basic_blocks = IndexVec::from_vec(vec![block0, block1]);
+
+    let ctx = ctx_mut.freeze();
+    crate::drop_elaboration::run(&ctx, &mut body);
+
+    // The pass-created flag array is the `[bool; 3]` local.
+    let flag_arr = body
+        .locals
+        .iter_enumerated()
+        .find(|(_, decl)| {
+            matches!(ctx.ty_kind(decl.ty), TyKind::Array(elem, _) if *elem == ctx.bool_ty())
+        })
+        .map(|(idx, _)| idx)
+        .expect("per-element flag array local");
+    let has_indexed_false_clear = body.basic_blocks.iter().any(|b| {
+        b.statements.iter().any(|stmt| {
+            matches!(
+                &stmt.kind,
+                StatementKind::Assign(place, Rvalue::Use(Operand::Constant(MirConst { kind: MirConstKind::Bool(false), .. })))
+                    if place.local == flag_arr
+                        && place.projection.iter().any(|e| matches!(e, ProjectionElem::Index(_)))
+            )
+        })
+    });
+    assert!(
+        has_indexed_false_clear,
+        "moving arr[i] out must emit `flag_arr[i] = false` so the array drop loop cannot double-drop it"
+    );
+}
+
+/// Witness (concern 2): `StorageLive(s)` alone must not count as
+/// initialization. A bare `Drop(s)` at a merge reached by a path that only
+/// StorageLive'd `s` (no assignment) must be flag-guarded, not emitted
+/// unconditionally.
+#[test]
+fn storage_live_alone_does_not_count_as_initialized() {
+    let mut ctx_mut = glyim_test::test_ty_ctx();
+    let string_ty = ctx_mut.mk_ty(TyKind::String);
+    let mut body = Body::dummy(DefId::new(
+        CrateId::from_usize(0),
+        LocalDefId::from_usize(0),
+    ));
+    let s = body.locals.push(LocalDecl {
+        ty: string_ty,
+        mutability: Mutability::Mut,
+        source_info: SourceInfo::new(Span::DUMMY),
+    });
+    // bb0: StorageLive(s); switch on true -> bb1 (init) / bb2 (merge, uninit)
+    let bb0 = BasicBlockData {
+        statements: vec![Statement {
+            kind: StatementKind::StorageLive(s),
+            source_info: SourceInfo::new(Span::DUMMY),
+        }],
+        terminator: Terminator {
+            kind: TerminatorKind::SwitchInt {
+                discr: Operand::Constant(MirConst {
+                    kind: MirConstKind::Bool(true),
+                    ty: ctx_mut.bool_ty(),
+                    span: Span::DUMMY,
+                }),
+                switch_ty: ctx_mut.bool_ty(),
+                targets: SwitchTargets::new(
+                    vec![(0, BasicBlockIdx::from_usize(2))].into_boxed_slice(),
+                    BasicBlockIdx::from_usize(1),
+                ),
+            },
+            source_info: SourceInfo::new(Span::DUMMY),
+        },
+    };
+    // bb1: s = <init>; goto bb2
+    let bb1 = BasicBlockData {
+        statements: vec![Statement {
+            kind: StatementKind::Assign(
+                Place::new(s),
+                Rvalue::Use(Operand::Constant(MirConst {
+                    kind: MirConstKind::Unit,
+                    ty: string_ty,
+                    span: Span::DUMMY,
+                })),
+            ),
+            source_info: SourceInfo::new(Span::DUMMY),
+        }],
+        terminator: Terminator {
+            kind: TerminatorKind::Goto {
+                target: BasicBlockIdx::from_usize(2),
+            },
+            source_info: SourceInfo::new(Span::DUMMY),
+        },
+    };
+    // bb2: Drop(s) -> bb3 (bare on entry; must become flag-guarded)
+    let bb2 = BasicBlockData {
+        statements: vec![],
+        terminator: Terminator {
+            kind: TerminatorKind::Drop {
+                place: Place::new(s),
+                target: BasicBlockIdx::from_usize(3),
+            },
+            source_info: SourceInfo::new(Span::DUMMY),
+        },
+    };
+    let bb3 = BasicBlockData {
+        statements: vec![],
+        terminator: Terminator {
+            kind: TerminatorKind::Return,
+            source_info: SourceInfo::new(Span::DUMMY),
+        },
+    };
+    body.basic_blocks = IndexVec::from_vec(vec![bb0, bb1, bb2, bb3]);
+
+    let ctx = ctx_mut.freeze();
+    crate::drop_elaboration::run(&ctx, &mut body);
+
+    let merge = &body.basic_blocks[BasicBlockIdx::from_usize(2)];
+    assert!(
+        matches!(merge.terminator.kind, TerminatorKind::SwitchInt { .. }),
+        "Drop(s) reachable from a StorageLive-only path must be flag-guarded, got {:?}",
+        merge.terminator.kind
+    );
+}

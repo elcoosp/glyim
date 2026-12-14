@@ -3177,6 +3177,18 @@ impl FnCtxt<'_> {
                         {
                             self.unify(field_ty, expected_field_ty, span);
                         }
+                        // GAP-0017: `unify` bridges the fat `TyKind::String`
+                        // spelling and the ADT `String` (1050) spelling, but
+                        // their layouts differ (16-byte `{ptr, len}` vs
+                        // 24-byte `{[3 x i64]}`), so a fat literal reaching
+                        // the field slot verbatim leaves the third word
+                        // garbage on LLVM. Normalize through `to_string`.
+                        let field_expr = self.coerce_fat_string_to_adt_string(
+                            field_expr,
+                            field_ty,
+                            expected_field_ty,
+                            span,
+                        );
                         thir_fields.push((field_name, field_expr));
                     }
 
@@ -3282,6 +3294,16 @@ impl FnCtxt<'_> {
                     {
                         self.unify(field_ty, expected_field_ty, span);
                     }
+                    // GAP-0017: the fat `TyKind::String` spelling and the ADT
+                    // `String` (1050) unify but have different layouts; a fat
+                    // literal stored verbatim leaves the ADT's third word
+                    // garbage. Normalize through `to_string`.
+                    let field_expr = self.coerce_fat_string_to_adt_string(
+                        field_expr,
+                        field_ty,
+                        expected_field_ty,
+                        span,
+                    );
                     thir_fields.push((field_name, field_expr));
                 }
 
@@ -7275,5 +7297,52 @@ impl FnCtxt<'_> {
     fn gsx_is_string_ty(&self, t: Ty) -> bool {
         matches!(self.ctx.ty_kind(t), TyKind::String)
             || matches!(self.ctx.ty_kind(t), TyKind::Adt(id, _) if id.to_raw() == 1050)
+    }
+
+    /// GAP-0017: normalize a fat `TyKind::String` value into the ADT
+    /// `String` (1050) layout when the target expects the ADT spelling.
+    /// The two spellings unify but have different layouts (16-byte
+    /// `{ptr, len}` vs 24-byte `{[3 x i64]}`), so storing the fat value
+    /// verbatim leaves the ADT's third word garbage. Conversion goes
+    /// through the universal `to_string` builtin (which produces the ADT
+    /// layout). Anything else passes through unchanged.
+    fn coerce_fat_string_to_adt_string(
+        &mut self,
+        expr: thir::Expr,
+        expr_ty: Ty,
+        expected_ty: Ty,
+        span: Span,
+    ) -> thir::Expr {
+        let fat_source = matches!(self.ctx.ty_kind(expr_ty), TyKind::String);
+        let adt_target = matches!(
+            self.ctx.ty_kind(expected_ty),
+            TyKind::Adt(id, _) if id.to_raw() == 1050
+        );
+        if !fat_source || !adt_target {
+            return expr;
+        }
+        let name = self.ctx.resolver().intern("to_string");
+        match self.try_builtin_method(expr_ty, name) {
+            Some((_out_ty, fn_id)) => {
+                let empty_subst = self.ctx.intern_substitution(vec![]);
+                let func_ty = self.ctx.mk_ty(TyKind::FnDef(fn_id, empty_subst));
+                thir::Expr {
+                    kind: thir::ExprKind::Call {
+                        func: Box::new(thir::Expr {
+                            kind: thir::ExprKind::FnRef(fn_id),
+                            ty: func_ty,
+                            span,
+                        }),
+                        args: vec![expr],
+                    },
+                    // The builtin's declared output for a fat receiver is
+                    // the ADT String; pin it explicitly so codegen stores
+                    // the full 24-byte value.
+                    ty: expected_ty,
+                    span,
+                }
+            }
+            None => expr,
+        }
     }
 }
