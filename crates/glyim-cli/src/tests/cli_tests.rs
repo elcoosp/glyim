@@ -375,6 +375,61 @@ fn test_emit_llvm_ir_single_module() {
     }
 }
 
+/// CODEGEN-LLVM-CROSS-AARCH64: `--emit=obj --target aarch64-unknown-linux-gnu`
+/// produces a real `AArch64` ELF object (`e_machine` = 183) on any host —
+/// cross emission needs no host linker support.
+#[test]
+fn test_emit_obj_cross_aarch64_linux() {
+    let mut tmp = NamedTempFile::new().unwrap();
+    writeln!(
+        tmp,
+        "struct Pair {{ a: i32, b: i32 }}\nfn add(p: Pair) -> i32 {{ p.a + p.b }}\nfn main() -> i32 {{ add(Pair {{ a: 20, b: 22 }}) }}"
+    )
+    .unwrap();
+    let path = tmp.into_temp_path();
+    let out_dir = tempfile::tempdir().unwrap();
+    let obj_path = out_dir.path().join("cross.o");
+
+    let args = CliArgs {
+        input: path.to_path_buf(),
+        output: Some(obj_path.clone()),
+        opt_level: 0,
+        target: Some("aarch64-unknown-linux-gnu".to_string()),
+        backend: "llvm".to_string(),
+        emit: "obj".to_string(),
+        linker: None,
+        link_flags: None,
+        lto: "off".to_string(),
+        codegen_units: None,
+        proc_macro_deps: None,
+        error_format: "human".to_string(),
+        with_stdlib: false,
+        allow: Vec::new(),
+        warn: Vec::new(),
+        deny: Vec::new(),
+        time_passes: false,
+        self_profile: None,
+        explain_rebuild: false,
+        opt_bisect_limit: None,
+        debug_info: false,
+    };
+    let result = run_with_args(args);
+    assert!(result.is_ok(), "cross obj emit failed: {result:?}");
+
+    let bytes = std::fs::read(&obj_path).expect("cross object written");
+    assert!(bytes.starts_with(&[0x7f, b'E', b'L', b'F']), "must be ELF");
+    assert_eq!(
+        u16::from_le_bytes([bytes[18], bytes[19]]),
+        183,
+        "e_machine must be AArch64 (183)"
+    );
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(
+        text.contains("__glyim_fn_"),
+        "cross object must carry mangled glyim symbols"
+    );
+}
+
 /// CODEGEN-LLVM-DEBUGINFO: `--debug-info` adds DWARF sections to the
 /// emitted object (and is mixed into the compile-cache key, so the
 /// two configurations never serve each other's objects).
