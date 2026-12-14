@@ -86,6 +86,20 @@ inventory    = [
 ]
 
 [[feature]]
+id            = "TOOL-CLI-DEBUG-INFO"
+title         = "`--debug-info` flag (DWARF emission)"
+area          = "tooling.cli"
+tier          = "tooling"
+spec          = "README.md"
+target_level  = "L4"
+backends      = ["gam", "llvm"]
+owner_lane    = "B"
+requires      = ["CODEGEN-LLVM-DEBUGINFO"]
+inventory    = [
+    "cli.flag.debug-info",
+]
+
+[[feature]]
 id            = "TOOL-CLI-CGU"
 title         = "`--codegen-units` flag"
 area          = "tooling.cli"

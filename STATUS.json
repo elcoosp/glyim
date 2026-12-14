@@ -1,9 +1,9 @@
 {
   "schema": "glyim.status/1",
-  "features": 255,
+  "features": 256,
   "records": 713,
   "summary": {
-    "L0": 229,
+    "L0": 230,
     "L1": 6,
     "L2": 2,
     "L3": 0,
@@ -1789,6 +1789,14 @@
     },
     {
       "id": "TOOL-CLI-CGU",
+      "tier": "tooling",
+      "target_level": "L4",
+      "computed_level": "L0",
+      "capped_by": [],
+      "unmeasured": []
+    },
+    {
+      "id": "TOOL-CLI-DEBUG-INFO",
       "tier": "tooling",
       "target_level": "L4",
       "computed_level": "L0",

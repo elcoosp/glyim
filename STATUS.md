@@ -2,11 +2,11 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **255** features over **713** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **256** features over **713** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 229 |
+| L0 | 230 |
 | L1 | 6 |
 | L2 | 2 |
 | L3 | 0 |
@@ -196,6 +196,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-BENCH-STABILITY-GATE` | tooling | L4 | L0 | - | - |
 | `TOOL-CLI-BACKEND-FLAG` | tooling | L4 | L0 | - | - |
 | `TOOL-CLI-CGU` | tooling | L4 | L0 | - | - |
+| `TOOL-CLI-DEBUG-INFO` | tooling | L4 | L0 | - | - |
 | `TOOL-CLI-DIAG-JSON` | tooling | L4 | L0 | - | - |
 | `TOOL-CLI-EMIT-FLAGS` | tooling | L4 | L0 | - | - |
 | `TOOL-CLI-LTO` | tooling | L4 | L0 | - | - |
