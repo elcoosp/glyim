@@ -137,7 +137,7 @@ impl LlvmBackend {
         let ty_ctx = self
             .ty_ctx_handle
             .as_ref()
-            .and_then(|h| h.read().unwrap().clone())
+            .and_then(|h| h.read().ok().and_then(|guard| guard.clone()))
             .ok_or_else(|| vec![GlyimDiagnostic::internal_error("no TyCtx available")])?;
         let ty_ctx = ty_ctx.as_ref();
         for item in items {
@@ -290,7 +290,7 @@ impl LlvmBackend {
         let ty_ctx = self
             .ty_ctx_handle
             .as_ref()
-            .and_then(|h| h.read().unwrap().clone())
+            .and_then(|h| h.read().ok().and_then(|guard| guard.clone()))
             .ok_or_else(|| vec![GlyimDiagnostic::internal_error("no TyCtx available")])?;
         let module = self.lower_body_to_module_with_ctx(&context, body, ty_ctx.as_ref(), symbol)?;
         Ok(module.print_to_string().to_string())
@@ -308,7 +308,7 @@ impl LlvmBackend {
         let ty_ctx = self
             .ty_ctx_handle
             .as_ref()
-            .and_then(|h| h.read().unwrap().clone())
+            .and_then(|h| h.read().ok().and_then(|guard| guard.clone()))
             .ok_or_else(|| vec![GlyimDiagnostic::internal_error("no TyCtx available")])?;
         let ty_ctx = ty_ctx.as_ref();
         for item in items {
@@ -407,7 +407,7 @@ impl LlvmBackend {
         let ty_ctx = self
             .ty_ctx_handle
             .as_ref()
-            .and_then(|h| h.read().unwrap().clone())
+            .and_then(|h| h.read().ok().and_then(|guard| guard.clone()))
             .ok_or_else(|| vec![GlyimDiagnostic::internal_error("no TyCtx available")])?;
         let ty_ctx = ty_ctx.as_ref();
         crate::lower::lower_body(
@@ -504,7 +504,7 @@ impl LlvmBackend {
         let ty_ctx = self
             .ty_ctx_handle
             .as_ref()
-            .and_then(|h| h.read().unwrap().clone())
+            .and_then(|h| h.read().ok().and_then(|guard| guard.clone()))
             .ok_or_else(|| vec![GlyimDiagnostic::internal_error("no TyCtx available")])?;
         let ty_ctx = ty_ctx.as_ref();
         let triple = TargetTriple::create(&self.target_triple);
@@ -605,7 +605,7 @@ impl LlvmBackend {
         let ty_ctx = self
             .ty_ctx_handle
             .as_ref()
-            .and_then(|h| h.read().unwrap().clone())
+            .and_then(|h| h.read().ok().and_then(|guard| guard.clone()))
             .ok_or_else(|| vec![GlyimDiagnostic::internal_error("no TyCtx available")])?;
         let ty_ctx = ty_ctx.as_ref();
 
@@ -692,7 +692,7 @@ impl CodegenBackend for LlvmBackend {
         let ty_ctx = self
             .ty_ctx_handle
             .as_ref()
-            .and_then(|h| h.read().unwrap().clone())
+            .and_then(|h| h.read().ok().and_then(|guard| guard.clone()))
             .ok_or_else(|| vec![GlyimDiagnostic::internal_error("no TyCtx available")])?;
         let ty_ctx = ty_ctx.as_ref();
         for item in items {
@@ -776,7 +776,7 @@ impl CodegenBackend for LlvmBackend {
         let ty_ctx = self
             .ty_ctx_handle
             .as_ref()
-            .and_then(|h| h.read().unwrap().clone())
+            .and_then(|h| h.read().ok().and_then(|guard| guard.clone()))
             .ok_or_else(|| vec![GlyimDiagnostic::internal_error("no TyCtx available")])?;
         let ty_ctx = ty_ctx.as_ref();
         crate::lower::lower_body(

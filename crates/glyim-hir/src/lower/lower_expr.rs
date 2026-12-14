@@ -2823,7 +2823,6 @@ fn utf8_len(first: u8) -> usize {
 /// current body, then remap the freshly allocated spans back onto the
 /// original file positions. Returns `None` when the snippet does not
 /// parse (caller keeps the verbatim behavior).
-#[allow(clippy::too_many_arguments)]
 fn lower_gsx_text_hole(
     src: &str,
     brace_idx: usize,

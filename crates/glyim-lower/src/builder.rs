@@ -307,7 +307,12 @@ impl<'a> MirBuilder<'a> {
                 // `()` tails this also writes a valid `Unit` so the `Return`
                 // terminator reads a populated slot.
                 if let thir::Stmt::Expr { expr } = stmt {
-                    let rvalue = self.lower_expr_to_rvalue(expr);
+                    // dyn `Trait` fattening also applies to the function's
+                    // tail expression, which typeck routes straight into the
+                    // return slot (`fn make() -> Box<dyn T> { Box::new(..) }`).
+                    let rvalue = self
+                        .lower_dyn_fatten(self.return_ty, expr, expr.span)
+                        .unwrap_or_else(|| self.lower_expr_to_rvalue(expr));
                     // Discard case (family 8 / GAP-0007): a `()`-returning
                     // fn whose last statement is a value-producing call
                     // (`Box::into_raw(slot);` in stdlib `spawn_impl`)

@@ -354,7 +354,15 @@ impl MirBuilder<'_> {
             }
             thir::Stmt::Return { value, span } => {
                 if let Some(val_expr) = value {
-                    let rvalue = self.lower_expr_to_rvalue(val_expr);
+                    // dyn `Trait` fattening also applies in return position:
+                    // `fn make() -> Box<dyn T> { Box::new(Dog { .. }) }`.
+                    // The destination is the return place's type: the
+                    // operand expression keeps its pre-coercion type
+                    // (`Box<Dog>`), so it cannot be used as the dyn shape.
+                    let ret_ty = self.locals[LocalIdx::from_usize(0)].ty;
+                    let rvalue = self
+                        .lower_dyn_fatten(ret_ty, val_expr, *span)
+                        .unwrap_or_else(|| self.lower_expr_to_rvalue(val_expr));
                     let ret_place = glyim_mir::Place::new(LocalIdx::from_usize(0));
                     self.push_stmt(glyim_mir::StatementKind::Assign(ret_place, rvalue), *span);
                 }
@@ -2102,7 +2110,11 @@ impl MirBuilder<'_> {
             }
             thir::ExprKind::Return { value } => {
                 if let Some(val_expr) = value {
-                    let rvalue = self.lower_expr_to_rvalue(val_expr);
+                    // dyn `Trait` fattening in return-expression position.
+                    let ret_ty = self.locals[LocalIdx::from_usize(0)].ty;
+                    let rvalue = self
+                        .lower_dyn_fatten(ret_ty, val_expr, expr.span)
+                        .unwrap_or_else(|| self.lower_expr_to_rvalue(val_expr));
                     let ret_place = glyim_mir::Place::new(LocalIdx::from_usize(0));
                     self.push_stmt(
                         glyim_mir::StatementKind::Assign(ret_place, rvalue),

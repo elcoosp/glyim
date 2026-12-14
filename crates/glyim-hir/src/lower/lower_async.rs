@@ -2555,7 +2555,6 @@ fn find_and_normalize_loop_stmt(
 ///
 /// Returns `None` (keeping the async-v2 diagnostic) only when the loop body
 /// is not a plain statement block (the machine re-drives statements).
-#[allow(clippy::too_many_arguments)]
 fn normalize_for_non_range(
     work_body: &mut Body,
     body_root: ExprId,

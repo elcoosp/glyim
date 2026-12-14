@@ -2249,6 +2249,27 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             })
     }
 
+    /// Byte-offset GEP into `base` (element type `i8`). The single
+    /// `unsafe` boundary for inkwell's raw-GEP API shared by the
+    /// dyn-pair helpers below.
+    fn gep_bytes(
+        &self,
+        base: PointerValue<'ctx>,
+        offset: u64,
+        name: &str,
+    ) -> CompResult<PointerValue<'ctx>> {
+        let idx = self.llvm_int_type(64).const_int(offset, false);
+        unsafe {
+            self.builder
+                .build_in_bounds_gep(self.context.i8_type(), base, &[idx], name)
+        }
+        .map_err(|e| {
+            vec![GlyimDiagnostic::internal_error(format!(
+                "byte GEP failed: {e:?}"
+            ))]
+        })
+    }
+
     /// Target pointer width in bytes (for vtable/fat-pair offsets).
     fn ptr_bytes(&self) -> u64 {
         let bits = u64::from(self.target_info.pointer_width());
@@ -2313,22 +2334,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         let i8_ptr_ty = self.context.ptr_type(AddressSpace::default());
         let ptr_bytes = self.ptr_bytes();
         for (i, val) in vals.iter().enumerate() {
-            let offset = self
-                .llvm_int_type(64)
-                .const_int((i as u64) * ptr_bytes, false);
-            let raw = unsafe {
-                self.builder.build_in_bounds_gep(
-                    self.context.i8_type(),
-                    tmp,
-                    &[offset],
-                    "dyn_fat_field_raw",
-                )
-            }
-            .map_err(|e| {
-                vec![GlyimDiagnostic::internal_error(format!(
-                    "dyn fat GEP failed: {e:?}"
-                ))]
-            })?;
+            let raw = self.gep_bytes(tmp, (i as u64) * ptr_bytes, "dyn_fat_field_raw")?;
             let field_ptr = self
                 .builder
                 .build_bit_cast(raw, i8_ptr_ty, "dyn_fat_field_ptr")
@@ -2395,19 +2401,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         };
         let ptr_ty = self.context.ptr_type(AddressSpace::default());
         let load_word = |offset: u64| -> CompResult<PointerValue<'ctx>> {
-            let slot = unsafe {
-                self.builder.build_in_bounds_gep(
-                    self.context.i8_type(),
-                    fat_addr,
-                    &[self.llvm_int_type(64).const_int(offset, false)],
-                    "dyn_fat_slot",
-                )
-            }
-            .map_err(|e| {
-                vec![GlyimDiagnostic::internal_error(format!(
-                    "dyn fat GEP failed: {e:?}"
-                ))]
-            })?;
+            let slot = self.gep_bytes(fat_addr, offset, "dyn_fat_slot")?;
             self.builder
                 .build_load(ptr_ty, slot, "dyn_fat_word")
                 .map_err(|e| {
