@@ -872,6 +872,7 @@ Each ADR is created as *proposed* in M0.4 and must be *accepted with evidence* b
 | 013 | Evaluation & drop order | Fully specified left-to-right; temporaries end of statement | M4.2 | conflict with existing fixtures (then fix fixtures) |
 | 014 | Debug-info policy | DWARF/CodeView line tables always; full variable info at `-g` | M11.3 | — |
 | 015 | Platform tiers | Tier-1: linux-x86_64, linux-aarch64, macos-aarch64; Tier-2: windows-x86_64 | M8.8 | CI capacity |
+| 016 | Retire EH/unwind registry features | unwind support wontfix under ADR-0005 abort-only panics | ADR-0005 (accepted) | EH machinery measured unreachable and deleted (GAP-0011) |
 
 ---
 

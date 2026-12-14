@@ -21,10 +21,11 @@ Index of the glyim ADRs. Every record below was created as **Proposed** in M0.4 
 | ADR-0013 | Evaluation & drop order | [`0013-evaluation-and-drop-order.md`](0013-evaluation-and-drop-order.md) | Proposed |
 | ADR-0014 | Debug-info policy | [`0014-debug-info-policy.md`](0014-debug-info-policy.md) | Proposed |
 | ADR-0015 | Platform tiers | [`0015-platform-tiers.md`](0015-platform-tiers.md) | Proposed |
+| ADR-0016 | Retire the EH/unwind registry features | [`0016-retire-eh-features.md`](0016-retire-eh-features.md) | Proposed |
 
 ## Status summary
 
-All **15** records are `Proposed`. An ADR moves to `Accepted` only with its evidence attached (spike numbers, benchmark, or the falsification test it survived); a `Falsified` record is superseded by its successor and stays here for the history.
+All **16** records are `Proposed` (ADR-0005's own file records its acceptance — this index line lags it). An ADR moves to `Accepted` only with its evidence attached (spike numbers, benchmark, or the falsification test it survived); a `Falsified` record is superseded by its successor and stays here for the history.
 
 ## How to add or retire an ADR
 

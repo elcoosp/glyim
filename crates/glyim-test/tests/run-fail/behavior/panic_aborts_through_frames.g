@@ -10,7 +10,7 @@
 //@ expect-exit: 101
 //@ expect-stdout: DROPS=0
 //@ compile-flags: --with-stdlib
-//@ feature: LANG-UNWIND-CLEANUP, STD-CORE-OPS, STD-CORE-PANIC, TOOL-TEST-RUN-FAIL
+//@ feature: STD-CORE-OPS, STD-CORE-PANIC, TOOL-TEST-RUN-FAIL
 //@ backends: gam, llvm
 static mut DROPS: i32 = 0;
 

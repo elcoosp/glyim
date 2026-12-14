@@ -56,13 +56,3 @@ spec          = "docs/design/GSX-in-Glyim.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
 owner_lane    = "M"
-
-[[feature]]
-id            = "LANG-UNWIND-CLEANUP"
-title         = "unwind cleanup edges run Drop scopes during panic unwinding"
-area          = "lang.panics"
-tier          = "experimental"
-spec          = "docs/specs/v0.1.0.md"
-target_level  = "L3"
-backends      = ["llvm"]
-owner_lane    = "B"

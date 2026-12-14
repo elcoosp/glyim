@@ -2,11 +2,11 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **256** features over **761** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **757** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 213 |
+| L0 | 210 |
 | L1 | 7 |
 | L2 | 2 |
 | L3 | 0 |
@@ -21,8 +21,6 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `CODEGEN-LLVM-CDYLIB` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `CODEGEN-LLVM-CROSS-AARCH64` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `CODEGEN-LLVM-DEBUGINFO` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-EH-ITANIUM` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-EH-SEH` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `CODEGEN-LLVM-EXEC` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `CODEGEN-LLVM-IR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `CODEGEN-LLVM-LTO` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -130,7 +128,6 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-TY-SLICE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TY-STR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TY-TUPLE` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-UNWIND-CLEANUP` | experimental | L3 | L0 | - | - |
 | `LANG-VIEW-BLUEPRINTS` | experimental | L3 | L0 | - | - |
 | `LANG-VIEW-DIRECTIVES` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-ELEMENTS` | experimental | L3 | L4 | - | - |

@@ -58,26 +58,6 @@ requires      = ["CODEGEN-LLVM-OBJ"]
 owner_lane    = "B"
 
 [[feature]]
-id            = "CODEGEN-LLVM-EH-ITANIUM"
-title         = "Itanium exception-handling tables and landing pads"
-area          = "codegen.llvm"
-tier          = "core"
-spec          = "README.md"
-target_level  = "L5"
-backends      = ["llvm"]
-owner_lane    = "B"
-
-[[feature]]
-id            = "CODEGEN-LLVM-EH-SEH"
-title         = "Windows SEH unwinding support"
-area          = "codegen.llvm"
-tier          = "core"
-spec          = "README.md"
-target_level  = "L5"
-backends      = ["llvm"]
-owner_lane    = "B"
-
-[[feature]]
 id            = "CODEGEN-LLVM-LTO"
 title         = "link-time optimization (`fat`/`thin`, clean error when unsupported)"
 area          = "codegen.llvm"
