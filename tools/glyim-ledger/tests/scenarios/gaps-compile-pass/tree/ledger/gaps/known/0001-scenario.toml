@@ -1,0 +1,9 @@
+[[gap]]
+id = "GAP-9001"
+class = "c"
+title = "scenario witnessed gap"
+affects = ["TOOL-LEDGER-GAPS"]
+caps = "L2"
+opened_in = "v0.4.0"
+status = "witnessed"
+witness = "fixtures/gaps-compile-pass-witness.g"

@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **757** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **780** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 210 |
+| L0 | 196 |
 | L1 | 7 |
-| L2 | 2 |
-| L3 | 0 |
-| L4 | 34 |
+| L2 | 7 |
+| L3 | 2 |
+| L4 | 41 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -29,15 +29,15 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `COMPILER-BCK-DROP-FLAGS` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-BCK-LIVENESS` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-BCK-MOVE-ANALYSIS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-BCK-NLL` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-BCK-NLL` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-BCK-TWO-PHASE` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-FRONT-CST-ROUNDTRIP` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-FRONT-DEFTABLE` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-FRONT-DEFTABLE` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-FRONT-HIR` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-FRONT-LEX` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-FRONT-PARSE` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-FRONT-LEX` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-FRONT-PARSE` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-INCR-FINGERPRINT` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-INTERP-CONST-EVAL` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-INTERP-CONST-EVAL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-INTERP-TEST-EXEC` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-LAYOUT-ABI-PASSING` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-LAYOUT-SIZE-ALIGN` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -58,8 +58,8 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `COMPILER-SOLVE-HRTB` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-TI-BIDI` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-TI-OCCURS` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-TI-UNIFICATION` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-ASYNC-AWAIT` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-TI-UNIFICATION` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-ASYNC-AWAIT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-BUILTIN-BOX` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-BUILTIN-OPTION` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-BUILTIN-PHANTOMDATA` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -71,18 +71,18 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-CLOSURE-CAPTURE-BYVALUE` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-CLOSURE-EXPR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-CLOSURE-FN-TRAITS` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-CLOSURE-MOVE` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-CLOSURE-MOVE` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-ERR-TRY-OPTION` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-ERR-TRY-RESULT` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-FOR-SLICE-ITER` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-ERR-TRY-RESULT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-FOR-SLICE-ITER` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-GENERIC-WHERE` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-GSX-VIEWS` | experimental | L4 | L4 | - | - |
 | `LANG-MACRO-BUILTIN-ENV` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-MACRO-BUILTIN-INCLUDE` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-MACRO-BUILTIN-INCLUDE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-MACRO-BUILTIN-SRC` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-MACRO-BUILTIN-STR` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-MACRO-PROC-DECL` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-MACRO-RULES` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-MACRO-RULES` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-MATCH-GUARDS` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SCOPE-ATTR-ALLOW` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SCOPE-MOD-DECL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -213,9 +213,9 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-LEDGER-CHECK` | tooling | L3 | L0 | - | - |
 | `TOOL-LEDGER-COMPUTE` | tooling | L3 | L0 | - | - |
 | `TOOL-LEDGER-EXPLAIN` | tooling | L3 | L0 | - | - |
-| `TOOL-LEDGER-GAPS` | tooling | L3 | L0 | - | - |
+| `TOOL-LEDGER-GAPS` | tooling | L3 | L3 | - | - |
 | `TOOL-LEDGER-NEXT` | tooling | L3 | L0 | - | - |
-| `TOOL-LEDGER-REGISTRY` | tooling | L3 | L0 | - | - |
+| `TOOL-LEDGER-REGISTRY` | tooling | L3 | L3 | - | - |
 | `TOOL-LEDGER-SCHEMA` | tooling | L3 | L0 | - | - |
 | `TOOL-LEDGER-STATUS` | tooling | L3 | L0 | - | - |
 | `TOOL-LEDGER-TAXONOMY` | tooling | L3 | L0 | - | - |

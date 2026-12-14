@@ -1,0 +1,3 @@
+[[ignore]]
+item = "diag.error_code.T0050"
+reason = "seed: scenario fixture registry"

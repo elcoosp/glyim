@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 757,
+  "records": 780,
   "summary": {
-    "L0": 210,
+    "L0": 196,
     "L1": 7,
-    "L2": 2,
-    "L3": 0,
-    "L4": 34,
+    "L2": 7,
+    "L3": 2,
+    "L4": 41,
     "L5": 0
   },
   "entries": [
@@ -163,7 +163,7 @@
       "id": "COMPILER-BCK-NLL",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -196,7 +196,7 @@
       "id": "COMPILER-FRONT-DEFTABLE",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -218,7 +218,7 @@
       "id": "COMPILER-FRONT-LEX",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -229,7 +229,7 @@
       "id": "COMPILER-FRONT-PARSE",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -251,7 +251,7 @@
       "id": "COMPILER-INTERP-CONST-EVAL",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -482,7 +482,7 @@
       "id": "COMPILER-TI-UNIFICATION",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -493,7 +493,7 @@
       "id": "LANG-ASYNC-AWAIT",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -625,7 +625,7 @@
       "id": "LANG-CLOSURE-MOVE",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -647,7 +647,7 @@
       "id": "LANG-ERR-TRY-RESULT",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -658,7 +658,7 @@
       "id": "LANG-FOR-SLICE-ITER",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -699,7 +699,7 @@
       "id": "LANG-MACRO-BUILTIN-INCLUDE",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -743,7 +743,7 @@
       "id": "LANG-MACRO-RULES",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1929,7 +1929,7 @@
       "id": "TOOL-LEDGER-GAPS",
       "tier": "tooling",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1945,7 +1945,7 @@
       "id": "TOOL-LEDGER-REGISTRY",
       "tier": "tooling",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },

@@ -1,0 +1,7 @@
+{
+  "name": "registry-run-pass",
+  "kind": "registry-run-pass",
+  "mode": "run-pass",
+  "features": ["TOOL-LEDGER-REGISTRY"],
+  "fixture": "tools/glyim-ledger/tests/scenarios/registry-run-pass/tree/ledger/features/tooling/ledger.toml"
+}

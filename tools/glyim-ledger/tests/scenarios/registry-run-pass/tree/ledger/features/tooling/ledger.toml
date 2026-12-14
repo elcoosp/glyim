@@ -1,0 +1,20 @@
+[[feature]]
+id = "TOOL-LEDGER-REGISTRY"
+title = "`ledger run` registry scenario feature"
+area = "tooling.ledger"
+tier = "tooling"
+spec = "docs/specs/v0.1.0.md"
+target_level = "L3"
+backends = ["gam", "llvm"]
+inventory = ["runtime.ffi.glyim_scenario_claimed"]
+owner_lane = "L"
+
+[[feature]]
+id = "TOOL-LEDGER-GAPS"
+title = "`ledger run` gaps scenario feature"
+area = "tooling.ledger"
+tier = "tooling"
+spec = "docs/specs/v0.1.0.md"
+target_level = "L3"
+backends = ["gam", "llvm"]
+owner_lane = "L"

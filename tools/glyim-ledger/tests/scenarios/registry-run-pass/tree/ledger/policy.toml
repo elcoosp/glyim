@@ -1,0 +1,23 @@
+schema = "glyim.ledger-policy/1"
+
+[levels.L1]
+rules = [{ mode = "compile-pass", outcome = "passed", count = 1 }]
+
+[levels.L2]
+rules = [
+    { mode = "compile-pass", outcome = "passed", count = 1 },
+    { mode = "compile-fail", outcome = "passed", count = 1 },
+]
+
+[levels.L3]
+rules = [{ mode = "run-pass", outcome = "passed", backend = "gam", count = 1 }]
+
+[levels.L4]
+rules = [{ mode = "run-pass", outcome = "passed", backend = "llvm", count = 1 }]
+
+[gap_caps]
+enabled = true
+
+[hardening]
+fuzz_cpu_hours = 24
+mutation_kill_rate_pct = 75

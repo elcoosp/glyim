@@ -1,0 +1,7 @@
+{
+  "name": "gaps-run-pass",
+  "kind": "gaps-lifecycle",
+  "mode": "run-pass",
+  "features": ["TOOL-LEDGER-GAPS"],
+  "fixture": "tools/glyim-ledger/tests/scenarios/gaps-run-pass/tree/ledger/features/tooling/ledger.toml"
+}

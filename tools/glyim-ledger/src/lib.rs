@@ -1,6 +1,6 @@
 //! CLI library for the Readiness Ledger tool (plan M1.1).
 //!
-//! Thirty subcommands:
+//! Thirty-one subcommands:
 //!
 //! - `glyim-ledger check [ROOT]` — load `ROOT/ledger`, run the schema and
 //!   semantic validators, cross-check the M1.3 inventory extractors, print
@@ -135,6 +135,13 @@
 //!   `unmeasured` blocks, being displayed, never silently passed —
 //!   evidence reproducible, no waiver active or expired, and no error
 //!   diagnostic across the composed faces); see [`release`].
+//! - `glyim-ledger run [ROOT] [--out PATH]` — the plan §3.7 evidence
+//!   producer for the ledger's own faces (`TOOL-LEDGER-GAPS` /
+//!   `TOOL-LEDGER-REGISTRY`): executes the committed scenario fixtures
+//!   under `tools/glyim-ledger/tests/scenarios/` against temporary
+//!   registry trees (never the real registry) and emits one
+//!   `glyim.evidence/1` record per scenario to `--out` (stdout by
+//!   default), ready to merge through `evidence record` (see [`run`]).
 //! - `glyim-ledger schema [OUT]` — write the JSON-Schema export document
 //!   for both entry types to `OUT` (pretty-printed), or to stdout.
 //! - `glyim-ledger inventory [ROOT]` — enumerate the source-derived
@@ -178,6 +185,7 @@ pub mod mutation;
 pub mod next;
 pub mod release;
 pub mod render;
+pub mod run;
 pub mod status;
 pub mod verify;
 pub mod waivers;
@@ -269,6 +277,7 @@ pub use render::{
     KNOWN_GAPS_SCHEMA, KnownGapDoc, KnownGapsDocument, KnownGapsRenderer, MarkdownGapRenderer,
     RenderGapsFormat, RenderGapsOutcome, run_render_gaps,
 };
+pub use run::{RUN_SCHEMA, RunOutcome, format_run_jsonl, format_run_text, run_scenarios};
 pub use status::{
     STATUS_JSON_TARGET, STATUS_MD_END, STATUS_MD_START, STATUS_MD_TARGET, STATUS_SCHEMA,
     StatusOutcome, StatusRendered, format_status_json, format_status_markdown, run_status,
@@ -1139,6 +1148,30 @@ pub enum LedgerCliError {
         /// The IO failure message.
         detail: String,
     },
+    /// `run --out` was passed without its value.
+    RunMissingValue {
+        /// The flag that was missing its value (`--out`).
+        flag: String,
+        /// The usage text.
+        usage: String,
+    },
+    /// `run` could not write the emitted evidence JSONL to `--out`.
+    RunWrite {
+        /// The output path.
+        path: String,
+        /// The IO failure message.
+        detail: String,
+    },
+    /// A committed scenario contradicted its descriptor (a pass tree that
+    /// fails, a fail tree accepted, a lifecycle step that errors, or a
+    /// manifest that disagrees) — the producer refuses to emit records
+    /// for a scenario it did not observe behaving as declared.
+    RunScenario {
+        /// The scenario name (`gaps-compile-pass`, …).
+        scenario: String,
+        /// What the scenario did instead of what was asserted.
+        detail: String,
+    },
 }
 
 impl fmt::Display for LedgerCliError {
@@ -1597,6 +1630,21 @@ impl fmt::Display for LedgerCliError {
             Self::GapsOpenWrite { path, detail } => {
                 write!(f, "cannot append to {path}: {detail}")
             }
+            Self::RunMissingValue { flag, usage } => {
+                write!(
+                    f,
+                    "{flag} expects a value (the evidence JSONL output path)\n{usage}"
+                )
+            }
+            Self::RunWrite { path, detail } => {
+                write!(f, "cannot write evidence records to {path}: {detail}")
+            }
+            Self::RunScenario { scenario, detail } => {
+                write!(
+                    f,
+                    "scenario {scenario} did not behave as declared: {detail}"
+                )
+            }
         }
     }
 }
@@ -1741,6 +1789,9 @@ impl miette::Diagnostic for LedgerCliError {
             Self::GapsOpenDuplicateId { .. } => "glyim-ledger::gaps_open_duplicate_id",
             Self::GapsOpenRegistry { .. } => "glyim-ledger::gaps_open_registry",
             Self::GapsOpenWrite { .. } => "glyim-ledger::gaps_open_write",
+            Self::RunMissingValue { .. } => "glyim-ledger::run_missing_value",
+            Self::RunWrite { .. } => "glyim-ledger::run_write",
+            Self::RunScenario { .. } => "glyim-ledger::run_scenario",
         }))
     }
 
@@ -2336,6 +2387,25 @@ impl miette::Diagnostic for LedgerCliError {
                  appends one canonical [[gap]] block and touches nothing else"
                     .to_string(),
             )),
+            Self::RunMissingValue { .. } => Some(Box::new(
+                "the flag needs its value on the same command line, e.g. \
+                 `run --out evidence.jsonl` (omit --out to print the records)"
+                    .to_string(),
+            )),
+            Self::RunWrite { .. } => Some(Box::new(
+                "check that the --out path is writable; `run` creates the \
+                 parent directory when absent and writes only the records \
+                 it produced (never the committed evidence store)"
+                    .to_string(),
+            )),
+            Self::RunScenario { .. } => Some(Box::new(
+                "a scenario tree no longer behaves as its descriptor \
+                 declares; fix the committed scenario under \
+                 tools/glyim-ledger/tests/scenarios/ (or the ledger face \
+                 it exercises) — no records are emitted for a scenario \
+                 that was not observed behaving as declared"
+                    .to_string(),
+            )),
         }
     }
 }
@@ -2838,6 +2908,21 @@ pub enum Command {
         /// Output format; [`WaiversFormat::Text`] by default.
         format: WaiversFormat,
     },
+    /// `run [ROOT] [--out PATH]` — the plan §3.7 evidence producer for
+    /// the ledger's own faces: executes the committed scenario fixtures
+    /// under `tools/glyim-ledger/tests/scenarios/` against temporary
+    /// registry trees (never the real registry) and emits one
+    /// `glyim.evidence/1` record per scenario (`TOOL-LEDGER-GAPS` /
+    /// `TOOL-LEDGER-REGISTRY`). `--out PATH` writes the JSONL records
+    /// there; without it the records print to stdout, ready to merge
+    /// through `evidence record`.
+    Run {
+        /// Project directory containing the committed scenarios (`.` by
+        /// default; falls back to this crate's own tree).
+        root: PathBuf,
+        /// File to write the JSONL records to; `None` prints to stdout.
+        out: Option<PathBuf>,
+    },
 }
 
 /// Output format of the `compute` subcommand.
@@ -2984,7 +3069,7 @@ pub fn usage() -> String {
      or: glyim-ledger verify [ROOT] [--evidence PATH] [--format text|json] [--golden PATH]\n\
      or: glyim-ledger verify [ROOT] [--write-golden PATH]\n\
      or: glyim-ledger policy-mutation [ROOT] [--evidence PATH] [--format text|json]\n\
-     or: glyim-ledger render-gaps [ROOT] [--format md|json] [--out PATH] [--check]\n   or: glyim-ledger evidence record [--out PATH] [--format text|json] <SRC...>\n   or: glyim-ledger evidence check [ROOT] [--format text|json]\n   or: glyim-ledger evidence audit [ROOT] [--format text|json]\n   or: glyim-ledger evidence retract [ROOT] --fixture <PATH> [--out PATH] [--format text|json]\n   or: glyim-ledger waivers [ROOT] [--format text|json]\n   or: glyim-ledger waivers grant [ROOT] --feature <ID> --reason <TEXT> --issue <URL> [--days N] [--format text|json]\n   or: glyim-ledger waivers revoke [ROOT] --id <WVR-ID> [--format text|json]\n   or: glyim-ledger waivers extend [ROOT] --id <WVR-ID> [--days N] [--format text|json]\n   or: glyim-ledger waivers prune [ROOT] [--format text|json]\n   or: glyim-ledger handoff [ROOT] [--items N] [--format md|json] [--out PATH] [--check]\n   or: glyim-ledger release-check <VERSION> [ROOT] [--format text|json]\n   or: glyim-ledger schema [OUT]\n   or: glyim-ledger inventory [ROOT]\n   or: glyim-ledger inventory ignore [ROOT] --item <KEY> --reason <TEXT> [--format text|json]\n   or: glyim-ledger inventory unignore [ROOT] --item <KEY> [--format text|json]\n\
+     or: glyim-ledger render-gaps [ROOT] [--format md|json] [--out PATH] [--check]\n   or: glyim-ledger evidence record [--out PATH] [--format text|json] <SRC...>\n   or: glyim-ledger evidence check [ROOT] [--format text|json]\n   or: glyim-ledger evidence audit [ROOT] [--format text|json]\n   or: glyim-ledger evidence retract [ROOT] --fixture <PATH> [--out PATH] [--format text|json]\n   or: glyim-ledger waivers [ROOT] [--format text|json]\n   or: glyim-ledger waivers grant [ROOT] --feature <ID> --reason <TEXT> --issue <URL> [--days N] [--format text|json]\n   or: glyim-ledger waivers revoke [ROOT] --id <WVR-ID> [--format text|json]\n   or: glyim-ledger waivers extend [ROOT] --id <WVR-ID> [--days N] [--format text|json]\n   or: glyim-ledger waivers prune [ROOT] [--format text|json]\n   or: glyim-ledger handoff [ROOT] [--items N] [--format md|json] [--out PATH] [--check]\n   or: glyim-ledger release-check <VERSION> [ROOT] [--format text|json]\n   or: glyim-ledger schema [OUT]\n   or: glyim-ledger inventory [ROOT]\n   or: glyim-ledger inventory ignore [ROOT] --item <KEY> --reason <TEXT> [--format text|json]\n   or: glyim-ledger inventory unignore [ROOT] --item <KEY> [--format text|json]\n   or: glyim-ledger run [ROOT] [--out PATH]\n\
      \x20 ROOT defaults to the current directory; with no subcommand `check`\n\
      \x20 is assumed. `schema` writes to OUT or stdout; `next` filters by\n\
      \x20 lane (L|F|T|M|B|Q) and prints the glyim.ledger-next/1 JSON queue;\n\
@@ -3079,7 +3164,7 @@ pub fn usage() -> String {
      \x20 green (unmeasured blocks — displayed, never silently\n\
      \x20 passed), evidence reproducible (the M1.13 self-check),\n\
      \x20 no waiver active or expired, and no error diagnostic\n\
-     \x20 across the composed faces."
+     \x20 across the composed faces; `run` is the plan §3.7 evidence producer for the ledger's own faces — it executes the committed scenarios under tools/glyim-ledger/tests/scenarios/ against temporary registry trees (never the real registry) and emits one glyim.evidence/1 record per scenario (TOOL-LEDGER-GAPS / TOOL-LEDGER-REGISTRY) to --out PATH, or stdout by default."
         .into()
 }
 
@@ -3102,7 +3187,7 @@ where
         Some(
             "check" | "gaps" | "schema" | "inventory" | "next" | "explain" | "compute" | "status"
             | "diff" | "gates" | "verify" | "policy-mutation" | "render-gaps" | "evidence"
-            | "waivers" | "handoff" | "release-check",
+            | "waivers" | "handoff" | "release-check" | "run",
         ) => {
             let rest = &items[1..];
             if items[0] == "next" {
@@ -3143,6 +3228,9 @@ where
             }
             if items[0] == "release-check" {
                 return parse_release_check(rest);
+            }
+            if items[0] == "run" {
+                return parse_run(rest);
             }
             if items[0] == "gaps" {
                 return parse_gaps(rest);
@@ -3195,6 +3283,48 @@ where
             usage: usage(),
         }),
     }
+}
+
+/// Parse the `run` subcommand's arguments: one optional ROOT positional
+/// and `--out <PATH>` in any order.
+fn parse_run(rest: &[String]) -> Result<Command, LedgerCliError> {
+    let mut root: Option<PathBuf> = None;
+    let mut out: Option<PathBuf> = None;
+    let mut index = 0;
+    while index < rest.len() {
+        match rest[index].as_str() {
+            "--out" => {
+                let Some(value) = rest.get(index + 1) else {
+                    return Err(LedgerCliError::RunMissingValue {
+                        flag: "--out".to_string(),
+                        usage: usage(),
+                    });
+                };
+                out = Some(PathBuf::from(value));
+                index += 2;
+            }
+            flag if flag.starts_with('-') => {
+                return Err(LedgerCliError::UnknownFlag {
+                    flag: flag.to_string(),
+                    usage: usage(),
+                });
+            }
+            positional => {
+                if root.is_some() {
+                    return Err(LedgerCliError::ExtraArgument {
+                        arg: positional.to_string(),
+                        usage: usage(),
+                    });
+                }
+                root = Some(PathBuf::from(positional));
+                index += 1;
+            }
+        }
+    }
+    Ok(Command::Run {
+        root: root.unwrap_or_else(|| PathBuf::from(".")),
+        out,
+    })
 }
 
 /// Parse the `next` subcommand's arguments: one optional ROOT positional,

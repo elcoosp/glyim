@@ -101,6 +101,14 @@
 //! block through the `WaiverPruner` seam and rewrites the remaining
 //! entries canonically (a non-clean document is refused; a document with
 //! no expired waiver is never rewritten).
+//! `glyim-ledger run [ROOT] [--out PATH]` is the plan §3.7 evidence
+//! producer for the ledger's own faces: it executes the committed
+//! scenario fixtures under `tools/glyim-ledger/tests/scenarios/`
+//! against temporary registry trees (never the real registry) and emits
+//! one `glyim.evidence/1` record per scenario — `--out PATH` writes the
+//! records there, otherwise they print to stdout ready to merge through
+//! `evidence record`. A scenario that does not behave as declared fails
+//! the run and emits nothing.
 
 use std::process::ExitCode;
 
@@ -1107,6 +1115,30 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             } else {
                 ExitCode::FAILURE
+            }
+        }
+        Command::Run { root, out } => {
+            // The evidence producer for the ledger's own faces: scenarios
+            // run against temporary trees only (the real registry is
+            // never mutated), and `--out` is the caller's path — the
+            // committed store is written exclusively through
+            // `evidence record`. Without `--out` the records print to
+            // stdout (the `schema` stdout-face shape).
+            match glyim_ledger::run_scenarios(&root, out.as_deref()) {
+                Ok(outcome) => match &outcome.out {
+                    Some(_) => {
+                        print!("{}", glyim_ledger::format_run_text(&outcome));
+                        ExitCode::SUCCESS
+                    }
+                    None => {
+                        print!("{}", glyim_ledger::format_run_jsonl(&outcome.records));
+                        ExitCode::SUCCESS
+                    }
+                },
+                Err(err) => {
+                    report(&err);
+                    ExitCode::FAILURE
+                }
             }
         }
         Command::Schema { out } => match out {

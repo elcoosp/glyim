@@ -1,0 +1,7 @@
+{
+  "name": "gaps-compile-pass",
+  "kind": "gaps-check-pass",
+  "mode": "compile-pass",
+  "features": ["TOOL-LEDGER-GAPS"],
+  "fixture": "tools/glyim-ledger/tests/scenarios/gaps-compile-pass/tree/ledger/gaps/known/0001-scenario.toml"
+}

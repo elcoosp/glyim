@@ -1,0 +1,9 @@
+[[gap]]
+id = "GAP-9000"
+class = "c"
+title = "scenario seed gap"
+affects = ["TOOL-LEDGER-GAPS"]
+caps = "L2"
+opened_in = "v0.4.0"
+status = "witnessed"
+witness = "fixtures/seed-witness.g"

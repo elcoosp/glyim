@@ -1,0 +1,7 @@
+{
+  "name": "registry-compile-pass",
+  "kind": "registry-check-pass",
+  "mode": "compile-pass",
+  "features": ["TOOL-LEDGER-REGISTRY"],
+  "fixture": "tools/glyim-ledger/tests/scenarios/registry-compile-pass/tree/ledger/features/tooling/ledger.toml"
+}

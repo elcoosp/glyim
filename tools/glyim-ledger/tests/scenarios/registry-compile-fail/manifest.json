@@ -1,0 +1,7 @@
+{
+  "name": "registry-compile-fail",
+  "kind": "registry-check-fail",
+  "mode": "compile-fail",
+  "features": ["TOOL-LEDGER-REGISTRY"],
+  "fixture": "tools/glyim-ledger/tests/scenarios/registry-compile-fail/tree/ledger/features/tooling/ledger.toml"
+}
