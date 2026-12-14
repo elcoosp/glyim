@@ -1,12 +1,12 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 899,
+  "records": 898,
   "summary": {
     "L0": 146,
     "L1": 7,
-    "L2": 14,
-    "L3": 13,
+    "L2": 15,
+    "L3": 12,
     "L4": 73,
     "L5": 0
   },
@@ -526,8 +526,10 @@
       "id": "LANG-BUILTIN-PHANTOMDATA",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
-      "capped_by": [],
+      "computed_level": "L2",
+      "capped_by": [
+        "GAP-0018"
+      ],
       "unmeasured": [
         "fuzz_cpu_hours",
         "mutation_kill_rate_pct"

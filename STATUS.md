@@ -2,14 +2,14 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **899** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **898** evidence record(s) (0 error(s), 1 warning(s)).
 
 | Level | Features |
 |---|---|
 | L0 | 146 |
 | L1 | 7 |
-| L2 | 14 |
-| L3 | 13 |
+| L2 | 15 |
+| L3 | 12 |
 | L4 | 73 |
 | L5 | 0 |
 
@@ -62,7 +62,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-ASYNC-AWAIT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-BUILTIN-BOX` | core | L5 | L3 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-BUILTIN-OPTION` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-PHANTOMDATA` | core | L5 | L3 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-BUILTIN-PHANTOMDATA` | core | L5 | L2 | GAP-0018 | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-BUILTIN-RESULT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-BUILTIN-STRING` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-BUILTIN-UNSAFECELL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |

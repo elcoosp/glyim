@@ -5207,6 +5207,25 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             // route by the registry's declared arg count and turn every
             // silently-zeroing constructor into either a real lowering
             // or a clean error.
+            if _recv_adt.to_raw() == 1040 && args.len() == 1 {
+                // Box<T>'s builtin representation is the inline `T` (GAM
+                // lowers `Box::new(v)` to `Aggregate([v])`), so the
+                // constructor is a store of the argument value.
+                let v = self.lower_operand(&args[0])?;
+                let dp = self.place_ptr(destination)?;
+                self.builder.build_store(dp, v).map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "Box::new store: {e:?}"
+                    ))]
+                })?;
+                if let Some(target_bb) = target {
+                    let tb = *self.bb_map.get(target_bb).expect("new target");
+                    self.builder.build_unconditional_branch(tb).map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!("branch: {e:?}"))]
+                    })?;
+                }
+                return Ok(true);
+            }
             if _recv_adt.to_raw() == 1040 && !args.is_empty() {
                 return Err(vec![GlyimDiagnostic::internal_error(format!(
                     "builtin `Box::{method}` received {} argument(s) — \

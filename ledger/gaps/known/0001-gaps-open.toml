@@ -1,0 +1,8 @@
+[[gap]]
+id        = "GAP-0018"
+class     = "b"
+title     = "Builtin PhantomData value lowers an unresolved operand on LLVM (bare PhantomData without generic args)"
+affects   = ["LANG-BUILTIN-PHANTOMDATA"]
+caps      = "L2"
+opened_in = "v0.11.0"
+status    = "unwitnessed"
