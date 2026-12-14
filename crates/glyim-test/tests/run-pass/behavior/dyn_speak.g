@@ -6,6 +6,7 @@
 // runtime, not at compile time.
 //@ mode: run-pass
 //@ expect-exit: 35
+//@ known-gap-backend-divergence: GAP-0016
 //@ compile-flags: --with-stdlib
 //@ feature: LANG-TRAIT-IMPL, LANG-TRAIT-DYN-OBJ, CODEGEN-LLVM-VTABLES, TOOL-TEST-RUN-PASS
 //@ backends: gam

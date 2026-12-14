@@ -12,7 +12,16 @@ registry holds only *open* gaps; closed entries retire to the git history
 of this file and of the registry (the RG-10 verdict's contract, see
 `tools/glyim-ledger/src/gates.rs`).
 
-Registry snapshot: 0 open gaps — 0 witnessed, 0 unwitnessed (witness debt,
+Registry snapshot: 1 open gaps — 1 witnessed, 0 unwitnessed (witness debt,
 plan §3.3: allowed, but never silent).
+
+## GAP-0016 — dyn Trait dispatch unsupported on LLVM backend (GAM-only; clean X0000 diagnostic)
+
+- class: `b` (silent wrong behaviour — always first in the work queue)
+- affects: `CODEGEN-LLVM-VTABLES`
+- caps affected features at `L2`
+- opened in: v0.11.0
+- status: witnessed
+- witness: `crates/glyim-test/tests/run-pass/behavior/dyn_speak.g` (strict xfail)
 
 <!-- ledger:known-gaps:end -->
