@@ -216,6 +216,159 @@ fn test_lto_fat_compiles_to_object() {
     );
 }
 
+/// CODEGEN-LLVM-ASM: `--emit=asm` writes host assembly that the
+/// system assembler accepts, links with a C harness, and runs.
+#[cfg(not(windows))]
+#[test]
+fn test_emit_asm_round_trip() {
+    let mut tmp = NamedTempFile::new().unwrap();
+    writeln!(
+        tmp,
+        "struct Pair {{ a: i32, b: i32 }}\nfn add(p: Pair) -> i32 {{ p.a + p.b }}\nfn main() -> i32 {{ add(Pair {{ a: 20, b: 22 }}) }}"
+    )
+    .unwrap();
+    let path = tmp.into_temp_path();
+    let out_dir = tempfile::tempdir().unwrap();
+    let asm_path = out_dir.path().join("out.s");
+
+    let args = CliArgs {
+        input: path.to_path_buf(),
+        output: Some(asm_path.clone()),
+        opt_level: 0,
+        target: None,
+        backend: "llvm".to_string(),
+        emit: "asm".to_string(),
+        linker: None,
+        link_flags: None,
+        lto: "off".to_string(),
+        codegen_units: None,
+        proc_macro_deps: None,
+        error_format: "human".to_string(),
+        with_stdlib: false,
+        allow: Vec::new(),
+        warn: Vec::new(),
+        deny: Vec::new(),
+        time_passes: false,
+        self_profile: None,
+        explain_rebuild: false,
+        opt_bisect_limit: None,
+    };
+    let result = run_with_args(args);
+    assert!(result.is_ok(), "asm emit failed: {result:?}");
+
+    let text = std::fs::read_to_string(&asm_path).expect("asm written");
+    assert!(text.contains(".globl"), "asm must export symbols:\n{text}");
+    assert!(text.contains("__glyim_fn_"), "asm must name glyim fns");
+
+    // Assemble + link with a C harness calling glyim main (fn_3 here).
+    let harness = out_dir.path().join("harness.c");
+    std::fs::write(
+        &harness,
+        "#include <stdio.h>\nint __glyim_fn_3(void);\nint main(void) { int r = __glyim_fn_3(); printf(\"%d\\n\", r); return r != 42; }\n",
+    )
+    .unwrap();
+    let bin = out_dir.path().join("asmbin");
+    let cc = std::process::Command::new("cc")
+        .args([
+            harness.as_path(),
+            asm_path.as_path(),
+            std::path::Path::new("-o"),
+            bin.as_path(),
+        ])
+        .status()
+        .expect("spawn cc");
+    assert!(cc.success(), "cc must assemble and link the emitted asm");
+    let status = std::process::Command::new(&bin)
+        .status()
+        .expect("run asm-linked binary");
+    assert_eq!(status.code(), Some(0), "asm-linked binary must exit 0 (42)");
+}
+
+/// CODEGEN-LLVM-IR: `--emit=llvm-ir` writes ONE merged module
+/// (single header; cross-references resolved internally) — the
+/// previous per-body concatenation produced invalid IR with repeated
+/// `source_filename` headers that clang rejects.
+#[test]
+fn test_emit_llvm_ir_single_module() {
+    let mut tmp = NamedTempFile::new().unwrap();
+    writeln!(
+        tmp,
+        "struct Pair {{ a: i32, b: i32 }}\nfn add(p: Pair) -> i32 {{ p.a + p.b }}\nfn main() -> i32 {{ add(Pair {{ a: 20, b: 22 }}) }}"
+    )
+    .unwrap();
+    let path = tmp.into_temp_path();
+    let out_dir = tempfile::tempdir().unwrap();
+    let ir_path = out_dir.path().join("out.ll");
+
+    let args = CliArgs {
+        input: path.to_path_buf(),
+        output: Some(ir_path.clone()),
+        opt_level: 0,
+        target: None,
+        backend: "llvm".to_string(),
+        emit: "llvm-ir".to_string(),
+        linker: None,
+        link_flags: None,
+        lto: "off".to_string(),
+        codegen_units: None,
+        proc_macro_deps: None,
+        error_format: "human".to_string(),
+        with_stdlib: false,
+        allow: Vec::new(),
+        warn: Vec::new(),
+        deny: Vec::new(),
+        time_passes: false,
+        self_profile: None,
+        explain_rebuild: false,
+        opt_bisect_limit: None,
+    };
+    let result = run_with_args(args);
+    assert!(result.is_ok(), "llvm-ir emit failed: {result:?}");
+
+    let text = std::fs::read_to_string(&ir_path).expect("ir written");
+    assert_eq!(
+        text.matches("source_filename").count(),
+        1,
+        "IR must be a single merged module:\n{text}"
+    );
+    assert!(text.contains("define fastcc"), "IR must define glyim fns");
+    assert!(
+        text.contains("@__glyim_fn_2(ptr byval"),
+        "IR must carry the byval composite ABI:\n{text}"
+    );
+
+    // Full round-trip where clang is the host compiler (macOS): compile
+    // the IR to an object, link with the C harness, run.
+    #[cfg(target_os = "macos")]
+    {
+        let obj_path = out_dir.path().join("out.o");
+        let clang = std::process::Command::new("clang")
+            .args(["-x", "ir", "-c"])
+            .arg(&ir_path)
+            .arg("-o")
+            .arg(&obj_path)
+            .status()
+            .expect("spawn clang");
+        assert!(clang.success(), "clang must accept the emitted IR");
+        let harness = out_dir.path().join("harness.c");
+        std::fs::write(
+            &harness,
+            "#include <stdio.h>\nint __glyim_fn_3(void);\nint main(void) { int r = __glyim_fn_3(); printf(\"%d\\n\", r); return r != 42; }\n",
+        )
+        .unwrap();
+        let bin = out_dir.path().join("irbin");
+        let cc = std::process::Command::new("cc")
+            .args([&harness, &obj_path, std::path::Path::new("-o"), &bin])
+            .status()
+            .expect("spawn cc");
+        assert!(cc.success(), "cc must link the IR object");
+        let status = std::process::Command::new(&bin)
+            .status()
+            .expect("run IR-linked binary");
+        assert_eq!(status.code(), Some(0), "IR-linked binary must exit 0 (42)");
+    }
+}
+
 /// CODEGEN-LLVM-CDYLIB: `--emit=cdylib` on the host triple writes a
 /// loadable shared library whose glyim entry point can be `dlopen`ed
 /// and called (the proc-macro host contract at the emission level).

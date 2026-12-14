@@ -932,21 +932,21 @@ pub fn emit_llvm_ir(
     let prepared =
         Pipeline::prepare_compilation(db, input, None, proc_registry, false, opt_level, None)?;
 
-    // Emit *every* monomorphized body (previously only `mir_bodies[0]` was
-    // emitted, silently dropping the rest of the crate from the IR).
+    // Emit *every* monomorphized body as one merged module (previously
+    // only `mir_bodies[0]` was emitted, silently dropping the rest of
+    // the crate; the per-body concatenation that followed produced
+    // invalid IR with repeated module headers).
     let backend = LlvmBackend::with_db(db).with_debug_info(false);
-    let mut ir = String::new();
-    for (symbol, body) in &prepared.all_bodies {
-        let one = backend
-            .emit_ir_to_string(&prepared.ty_ctx, body, Some(symbol.as_str()))
-            .map_err(|e| {
-                vec![GlyimDiagnostic::internal_error(format!(
-                    "LLVM IR generation failed: {e:?}"
-                ))]
-            })?;
-        ir.push_str(&one);
-        ir.push('\n');
-    }
+    let items: Vec<glyim_codegen::CodegenItem> = prepared
+        .all_bodies
+        .iter()
+        .map(|(symbol, body)| glyim_codegen::CodegenItem::new(symbol.clone(), body.clone()))
+        .collect();
+    let ir = backend.emit_ir_for_items(&items).map_err(|e| {
+        vec![GlyimDiagnostic::internal_error(format!(
+            "LLVM IR generation failed: {e:?}"
+        ))]
+    })?;
     std::fs::write(output, ir).map_err(|e| vec![GlyimDiagnostic::internal_error(e.to_string())])?;
     Ok(prepared.profile)
 }

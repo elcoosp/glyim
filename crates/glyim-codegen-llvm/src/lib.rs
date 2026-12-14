@@ -214,6 +214,16 @@ impl LlvmBackend {
         self
     }
 
+    /// Emit one merged LLVM IR text for many bodies (a single module:
+    /// one header, cross-references resolved internally). This is the
+    /// `--emit=llvm-ir` path — concatenating per-body modules instead
+    /// produces invalid IR (repeated `source_filename` headers).
+    pub fn emit_ir_for_items(&self, items: &[CodegenItem]) -> CompResult<String> {
+        let context = Context::create();
+        let module = self.lower_bodies_to_module(&context, items)?;
+        Ok(module.print_to_string().to_string())
+    }
+
     /// Emit Ir To String.
     pub fn emit_ir_to_string(
         &self,
