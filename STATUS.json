@@ -1,7 +1,7 @@
 {
   "schema": "glyim.status/1",
   "features": 256,
-  "records": 721,
+  "records": 725,
   "summary": {
     "L0": 228,
     "L1": 6,

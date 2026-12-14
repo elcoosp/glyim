@@ -5737,6 +5737,28 @@ impl FnCtxt<'_> {
     /// The element's own value is produced by the `glyim-gsx` stage; when
     /// this function is reached the stage has not run, so the result is
     /// `Ty::ERROR` plus a clean diagnostic (no ICE downstream).
+    /// Whether a HIR hole expression's value is already-rendered GSX
+    /// markup (a `Gsx` expr, or an `if`/`match`/block whose every
+    /// value-producing branch is): such holes insert raw in the SSR
+    /// fold instead of being escaped as plain text.
+    fn hir_is_gsx_rendered(&self, eid: ExprId) -> bool {
+        match &self.body.exprs[eid] {
+            Expr::Gsx(_) => true,
+            Expr::If {
+                then_branch,
+                else_branch: Some(else_branch),
+                ..
+            } => self.hir_is_gsx_rendered(*then_branch) && self.hir_is_gsx_rendered(*else_branch),
+            Expr::Match { arms, .. } => {
+                !arms.is_empty() && arms.iter().all(|a| self.hir_is_gsx_rendered(a.body))
+            }
+            Expr::Block {
+                tail: Some(tail), ..
+            } => self.hir_is_gsx_rendered(*tail),
+            _ => false,
+        }
+    }
+
     fn check_gsx(
         &mut self,
         g: &GsxExpr,
@@ -5869,9 +5891,17 @@ impl FnCtxt<'_> {
                 GsxChildHIR::Expr(e) => {
                     // Block-hole THIRs are captured in document order for
                     // the dynamic-SSR fold (step 4b); the VIR/ssr chunk
-                    // walk consumes them in the same order.
+                    // walk consumes them in the same order. A hole whose
+                    // HIR shape is GSX-rendered (`if`/`match`/block over
+                    // GSX branches) is pre-rendered markup: capture raw
+                    // so the fold does not escape it a second time.
+                    let rendered = self.hir_is_gsx_rendered(*e);
                     let (expr, _ty) = self.check_expr(*e);
-                    holes.push(GsxHoleEntry::Expr(expr));
+                    holes.push(if rendered {
+                        GsxHoleEntry::Raw(expr)
+                    } else {
+                        GsxHoleEntry::Expr(expr)
+                    });
                 }
                 GsxChildHIR::Node(nested) => {
                     self.check_gsx(nested, span, holes);
