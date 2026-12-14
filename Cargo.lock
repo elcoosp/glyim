@@ -937,6 +937,7 @@ dependencies = [
  "glyim-proc-macro",
  "glyim-test",
  "glyim-type",
+ "libloading",
  "rustc-hash 2.1.3",
  "serde_json",
  "tempfile",

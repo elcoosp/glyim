@@ -216,6 +216,65 @@ fn test_lto_fat_compiles_to_object() {
     );
 }
 
+/// CODEGEN-LLVM-CDYLIB: `--emit=cdylib` on the host triple writes a
+/// loadable shared library whose glyim entry point can be `dlopen`ed
+/// and called (the proc-macro host contract at the emission level).
+/// The fixture program's `main` is `__glyim_fn_3` (add=2, main=3 for
+/// this exact source, deterministic numbering).
+#[cfg(not(windows))]
+#[test]
+fn test_emit_cdylib_dlopen_round_trip() {
+    let mut tmp = NamedTempFile::new().unwrap();
+    writeln!(
+        tmp,
+        "struct Pair {{ a: i32, b: i32 }}\nfn add(p: Pair) -> i32 {{ p.a + p.b }}\nfn main() -> i32 {{ add(Pair {{ a: 20, b: 22 }}) }}"
+    )
+    .unwrap();
+    let path = tmp.into_temp_path();
+    let out_dir = tempfile::tempdir().unwrap();
+    let cdylib_path = out_dir.path().join("out.so");
+
+    let args = CliArgs {
+        input: path.to_path_buf(),
+        output: Some(cdylib_path.clone()),
+        opt_level: 0,
+        target: None,
+        backend: "llvm".to_string(),
+        emit: "cdylib".to_string(),
+        linker: None,
+        link_flags: None,
+        lto: "off".to_string(),
+        codegen_units: None,
+        proc_macro_deps: None,
+        error_format: "human".to_string(),
+        with_stdlib: false,
+        allow: Vec::new(),
+        warn: Vec::new(),
+        deny: Vec::new(),
+        time_passes: false,
+        self_profile: None,
+        explain_rebuild: false,
+        opt_bisect_limit: None,
+    };
+    let result = run_with_args(args);
+    assert!(result.is_ok(), "cdylib emit failed: {result:?}");
+    assert!(cdylib_path.exists(), "cdylib output should exist");
+
+    let bytes = std::fs::read(&cdylib_path).expect("cdylib written");
+    let is_elf = bytes.starts_with(&[0x7f, b'E', b'L', b'F']);
+    let is_mach_o = bytes.starts_with(&[0xfe, 0xed, 0xfa, 0xcf])
+        || bytes.starts_with(&[0xcf, 0xfa, 0xed, 0xfe])
+        || bytes.starts_with(&[0xfe, 0xed, 0xfa, 0xce])
+        || bytes.starts_with(&[0xce, 0xfa, 0xed, 0xfe]);
+    assert!(is_elf || is_mach_o, "cdylib must carry ELF/Mach-O magic");
+
+    let lib = unsafe { libloading::Library::new(&cdylib_path) }.expect("cdylib must dlopen");
+    let main_fn: libloading::Symbol<unsafe extern "C" fn() -> i32> =
+        unsafe { lib.get(b"__glyim_fn_3") }.expect("main symbol must resolve");
+    let rc = unsafe { main_fn() };
+    assert_eq!(rc, 42, "dlopened glyim main must compute 20 + 22");
+}
+
 /// CODEGEN-LLVM-OBJ: `--emit=obj` writes a real host object file
 /// (Mach-O/ELF magic) carrying the mangled glyim function symbols for
 /// a program exercising composite ABI shapes (struct by value).

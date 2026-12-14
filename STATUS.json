@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 255,
-  "records": 697,
+  "records": 701,
   "summary": {
-    "L0": 233,
+    "L0": 232,
     "L1": 6,
     "L2": 2,
     "L3": 0,
-    "L4": 14,
+    "L4": 15,
     "L5": 0
   },
   "entries": [
@@ -42,7 +42,7 @@
       "id": "CODEGEN-LLVM-CDYLIB",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
