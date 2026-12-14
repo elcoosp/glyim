@@ -330,10 +330,7 @@ fn loop_built_array_uses_per_element_flags() {
     let has_dec = body_block.statements.iter().any(|s| {
         matches!(
             &s.kind,
-            StatementKind::Assign(
-                _,
-                Rvalue::BinaryOp(glyim_core::BinOp::Sub, _)
-            )
+            StatementKind::Assign(_, Rvalue::BinaryOp(glyim_core::BinOp::Sub, _))
         )
     });
     assert!(

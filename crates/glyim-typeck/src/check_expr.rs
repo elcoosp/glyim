@@ -6386,9 +6386,7 @@ impl FnCtxt<'_> {
             || g.attrs
                 .iter()
                 .any(|a| matches!(a, GsxAttrHIR::Directive { .. }))
-            || g.attrs
-                .iter()
-                .any(|a| matches!(a, GsxAttrHIR::Spread(_)))
+            || g.attrs.iter().any(|a| matches!(a, GsxAttrHIR::Spread(_)))
             || g.attrs.iter().any(|a| {
                 matches!(
                     a,

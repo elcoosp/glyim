@@ -767,23 +767,24 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 ];
                 for m in &methods {
                     field_tys.push(ptr_ty.into());
-                    let slot = match self
-                        .ty_ctx
-                        .resolve_trait_method(*trait_def_id, *concrete_ty, m.name)
-                    {
-                        Some(fn_def_id) if !fn_def_id.is_synthetic_builtin() => {
-                            let fn_const = MirConst {
-                                kind: MirConstKind::Fn(fn_def_id, concrete_substs),
-                                ty: Ty::UNKNOWN,
-                                span: c.span,
-                            };
-                            match self.lower_const(&fn_const) {
-                                Ok(v) => v,
-                                Err(_) => ptr_ty.const_null().into(),
+                    let slot =
+                        match self
+                            .ty_ctx
+                            .resolve_trait_method(*trait_def_id, *concrete_ty, m.name)
+                        {
+                            Some(fn_def_id) if !fn_def_id.is_synthetic_builtin() => {
+                                let fn_const = MirConst {
+                                    kind: MirConstKind::Fn(fn_def_id, concrete_substs),
+                                    ty: Ty::UNKNOWN,
+                                    span: c.span,
+                                };
+                                match self.lower_const(&fn_const) {
+                                    Ok(v) => v,
+                                    Err(_) => ptr_ty.const_null().into(),
+                                }
                             }
-                        }
-                        _ => ptr_ty.const_null().into(),
-                    };
+                            _ => ptr_ty.const_null().into(),
+                        };
                     slots.push(slot);
                 }
                 let struct_ty = self.context.struct_type(&field_tys, false);
@@ -797,12 +798,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             // `DynMethod` is a call target, resolved in `lower_call`
             // against the receiver's runtime vtable; it is never a
             // value. Reject cleanly if it reaches value position.
-            MirConstKind::DynMethod { .. } => {
-                Err(vec![GlyimDiagnostic::internal_error(
-                    "DynMethod const reached LLVM codegen as a value \
+            MirConstKind::DynMethod { .. } => Err(vec![GlyimDiagnostic::internal_error(
+                "DynMethod const reached LLVM codegen as a value \
                      (dyn dispatch is resolved at the Call terminator)",
-                )])
-            }
+            )]),
         }
     }
 
@@ -2357,7 +2356,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
     /// Extract `(data word, vtable ptr)` from a `dyn` receiver operand.
     /// `Box<dyn T>` / bare `dyn T`: the place's storage *is* the pair.
     /// `&dyn T`: the operand value is a pointer to the fat temp holding
-    /// the pair (PR1's RefDyn shape), so the pair is read through it.
+    /// the pair (PR1's `RefDyn` shape), so the pair is read through it.
     fn dyn_fat_words(
         &self,
         operand: &Operand,
@@ -9442,7 +9441,9 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             // For a closure call the leading ABI args are the captured
             // environment values (already extracted from the aggregate); the
             // trailing args are the explicit call arguments.
-            let arg_val = if arg_idx == 0 && let Some(data_word) = dyn_data_word {
+            let arg_val = if arg_idx == 0
+                && let Some(data_word) = dyn_data_word
+            {
                 // PR2: the trait-object receiver's data word is `self`.
                 data_word
             } else if let Some(captures) = closure_captures.as_ref() {
