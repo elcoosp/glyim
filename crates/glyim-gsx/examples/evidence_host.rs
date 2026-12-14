@@ -70,11 +70,11 @@ fn main() {
     let fixture_bytes = std::fs::read(&fixture_path).expect("counter.rs fixture readable");
     let mut hasher = Sha256::new();
     hasher.update(&fixture_bytes);
-    let sha: String = hasher
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let mut sha = String::with_capacity(64);
+    for b in hasher.finalize() {
+        use std::fmt::Write as _;
+        let _ = write!(sha, "{b:02x}");
+    }
     let fixture_rel = "crates/glyim-gsx/tests/counter.rs";
 
     let mut records = Vec::new();
