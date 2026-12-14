@@ -20,6 +20,7 @@
 | §6.2 mount | **implemented** | `ViewRuntime::mount` in `msp.rs` |
 | §6.3 regions (if/match/for-by/component) | **implemented** | `vir.rs` + `msp.rs` |
 | §6.4 output per component per host | **implemented** (mount/patch/patch_mask/SSR; `adopt` = island spec) | `emit.rs`, `msp.rs` |
+| Typeck SSR fold (driver slice): static views, block holes, text interpolation, attr/URL holes, directives (validated, omitted), keyed `for` regions, shorthand `{name}`, spread `{..p}` | **implemented** | `glyim-typeck/src/check_expr.rs` (`check_gsx`, `gsx_dynamic_ssr`, `check_gsx_for_region`), `glyim-hir/src/lower/lower_expr.rs` |
 | §7.1–§7.5 ownership-driven reactivity, MSP | **implemented** | `analysis.rs`, `msp.rs` |
 | §7.6 indexed/structural writes, keyed reconcile | **implemented** | `analysis.rs`, `host.rs` (LIS), `msp.rs` |
 | §7.7 `Signal<T>` escape hatch | **implemented** (G0201 + fix-it; host signal bits) | `vir.rs` (diag), `host.rs` |
@@ -119,6 +120,9 @@ asserts, against the headless host:
 
 ## 5. Next steps (in design-doc order)
 
+0. **Blueprint emission** (next driver slice): splice the encoded
+   blueprint statics into codegen so mount/patch functions can consume
+   them (the SSR fold above already covers the string-rendering path).
 1. **Driver wiring** (`glyim-cli`): after typeck, run `glyim-gsx` over
    `Expr::Gsx` bodies and splice the generated artifacts (blueprint statics +
    mount/patch fns) into codegen. The `await`-desugar precedent shows where
