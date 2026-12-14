@@ -549,7 +549,7 @@ fn per_element_move_out_clears_element_flag() {
 
 /// Witness (concern 2): `StorageLive(s)` alone must not count as
 /// initialization. A bare `Drop(s)` at a merge reached by a path that only
-/// StorageLive'd `s` (no assignment) must be flag-guarded, not emitted
+/// `StorageLive`'d `s` (no assignment) must be flag-guarded, not emitted
 /// unconditionally.
 #[test]
 fn storage_live_alone_does_not_count_as_initialized() {
