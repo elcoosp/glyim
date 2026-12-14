@@ -142,6 +142,21 @@ pub(crate) fn llvm_type_for_ty<'ctx>(
                 .into()
         }
         TyKind::Adt(adt_id, subst) => {
+            // `Box<dyn T>` is a fat pair `{data, vtable}` (PR2): its
+            // layout-derived opaque form is 8 bytes (the sole field is
+            // a raw pointer), which truncated the vtable word on every
+            // generic load/store of the box. Give it the pair type all
+            // dyn-fat paths agree on.
+            if adt_id.to_raw() == 1040
+                && ctx.substitution_args(*subst).first().is_some_and(|a| {
+                    matches!(a, glyim_type::GenericArg::Ty(t) if matches!(ctx.ty_kind(*t), TyKind::Dynamic(..)))
+                })
+            {
+                let ptr_ty = context.ptr_type(inkwell::AddressSpace::default());
+                return Ok(context
+                    .struct_type(&[ptr_ty.into(), ptr_ty.into()], false)
+                    .into());
+            }
             // Mirror the tuple structural fix. For a non-enum ADT (struct
             // / union), build an LLVM struct with one field per declared
             // field so `lower_const`'s `build_insert_value(cur, val, i)`

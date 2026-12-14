@@ -260,7 +260,27 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             self.locals[local] = Some(ptr);
             return Ok(());
         }
-        let llvm_ty = self.llvm_type_for_ty(ty)?;
+        // PR2 (`dyn Trait`): a `&dyn T` local that *holds* a PR1 fat temp
+        // (`lower_dyn_fatten`'s RefDyn shape: the local is typed `&dyn T`
+        // but stores the `{data, vtable}` pair, and a `Ref` of it is the
+        // `&dyn T` value) needs a two-word slot. `llvm_type_for_ty(&dyn T)`
+        // is a thin `ptr`, which truncated the pair to its data word.
+        // Allocating the bare `dyn T` fat type (`{ptr, ptr}`) gives the
+        // pair a full slot; thin loads/stores of the `&dyn` value itself
+        // still go through the first word only.
+        let llvm_ty = if self.is_dyn_fat_ty(ty) {
+            // PR2: every dyn-fat form (`dyn T`, `&dyn T` holding a fat
+            // temp, `Box<dyn T>`) needs a two-word `{ptr, ptr}` slot.
+            // `llvm_type_for_ty(Box<dyn T>)` is the 8-byte inline-field
+            // layout — storing the pair there overflowed the slot and
+            // lost the vtable word (native segfault on dyn calls).
+            let ptr_ty = self.context.ptr_type(AddressSpace::default());
+            self.context
+                .struct_type(&[ptr_ty.into(), ptr_ty.into()], false)
+                .into()
+        } else {
+            self.llvm_type_for_ty(ty)?
+        };
         let name = format!("local_{}", local.index());
         let is_zero_sized = ty == Ty::UNIT
             || ty == Ty::NEVER
@@ -693,14 +713,94 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             MirConstKind::VirtualMethod { .. } => Err(vec![GlyimDiagnostic::internal_error(
                 "internal compiler error: MirConstKind::VirtualMethod reached LLVM codegen (not devirtualized)",
             )]),
-            // PR1: dyn`Trait` vtable dispatch is GAM-only in this PR.
-            // Reject cleanly (diagnostic error return, never a panic or a
-            // silent miscompile); LLVM vtable lowering is PR2.
-            MirConstKind::VTable { .. } | MirConstKind::DynMethod { .. } => {
+            // PR2: a `dyn Trait` vtable is a cached private constant global
+            // per `(trait_def_id, concrete_ty, substs)` with layout
+            // `{ptr, i64, i64, ptr...}` = `[drop=null, size_of(concrete),
+            // align_of(concrete), fn ptrs...]`, mirroring GAM's
+            // `eval_const` slot order exactly (`TraitDef::methods` order,
+            // each resolved via `resolve_trait_method`). The drop slot
+            // stays null (leak-on-drop, PR1 decision): a fat `Box<dyn T>`
+            // value must not inherit `Box<T>`'s drop glue. Mono enqueues
+            // the same methods with `concrete_substs` (the concrete ADT's
+            // own substitution when non-empty, else the const's), so the
+            // `Fn` mangling below uses that same substitution to agree
+            // with the body definitions.
+            MirConstKind::VTable {
+                trait_def_id,
+                concrete_ty,
+                substs,
+            } => {
+                let methods: Vec<glyim_type::MethodDef> = self
+                    .ty_ctx
+                    .trait_def(*trait_def_id)
+                    .map(|def| def.methods.clone())
+                    .unwrap_or_default();
+                let concrete_substs = match self.ty_ctx.ty_kind(*concrete_ty) {
+                    TyKind::Adt(_, s) if !s.is_empty() => *s,
+                    _ => *substs,
+                };
+                let global_name = format!(
+                    "__glyim_vtable_{}_{}_{}_{}_{}_{}",
+                    trait_def_id.to_raw(),
+                    concrete_ty.to_raw(),
+                    substs.index(),
+                    substs.len(),
+                    concrete_substs.index(),
+                    concrete_substs.len(),
+                );
+                let module = self.module;
+                if let Some(existing) = module.get_global(&global_name) {
+                    return Ok(existing.as_pointer_value().as_basic_value_enum());
+                }
+                let lc = FullLayoutComputer::new(self.ty_ctx, self.target_info.clone());
+                let (size, align) = lc
+                    .layout_of(*concrete_ty)
+                    .map_or((0, 1), |l| (l.size.as_u64(), l.align.as_u64()));
+                let ptr_ty = self.context.ptr_type(AddressSpace::default());
+                let i64_ty = self.context.i64_type();
+                let mut field_tys: Vec<inkwell::types::BasicTypeEnum<'ctx>> =
+                    vec![ptr_ty.into(), i64_ty.into(), i64_ty.into()];
+                let mut slots: Vec<BasicValueEnum<'ctx>> = vec![
+                    ptr_ty.const_null().into(),
+                    i64_ty.const_int(size, false).into(),
+                    i64_ty.const_int(align, false).into(),
+                ];
+                for m in &methods {
+                    field_tys.push(ptr_ty.into());
+                    let slot = match self
+                        .ty_ctx
+                        .resolve_trait_method(*trait_def_id, *concrete_ty, m.name)
+                    {
+                        Some(fn_def_id) if !fn_def_id.is_synthetic_builtin() => {
+                            let fn_const = MirConst {
+                                kind: MirConstKind::Fn(fn_def_id, concrete_substs),
+                                ty: Ty::UNKNOWN,
+                                span: c.span,
+                            };
+                            match self.lower_const(&fn_const) {
+                                Ok(v) => v,
+                                Err(_) => ptr_ty.const_null().into(),
+                            }
+                        }
+                        _ => ptr_ty.const_null().into(),
+                    };
+                    slots.push(slot);
+                }
+                let struct_ty = self.context.struct_type(&field_tys, false);
+                let global = module.add_global(struct_ty, None, &global_name);
+                global.set_constant(true);
+                global.set_linkage(inkwell::module::Linkage::Private);
+                let agg = struct_ty.const_named_struct(&slots);
+                global.set_initializer(&agg.as_basic_value_enum());
+                Ok(global.as_pointer_value().as_basic_value_enum())
+            }
+            // `DynMethod` is a call target, resolved in `lower_call`
+            // against the receiver's runtime vtable; it is never a
+            // value. Reject cleanly if it reaches value position.
+            MirConstKind::DynMethod { .. } => {
                 Err(vec![GlyimDiagnostic::internal_error(
-                    "dyn dispatch not yet supported on LLVM backend (PR2): \
-                     MirConstKind::VTable/DynMethod reached LLVM codegen; \
-                     compile with the GAM (interp) backend for now",
+                    "DynMethod const reached LLVM codegen as a value \
+                     (dyn dispatch is resolved at the Call terminator)",
                 )])
             }
         }
@@ -1789,7 +1889,28 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         }
                         Ok(agg.as_basic_value_enum())
                     }
-                    AggregateKind::Tuple => self.build_layout_aggregate(expected_ty, None, &vals),
+                    AggregateKind::Tuple => {
+                        // PR2: the PR1 fat shape is a plain `Tuple`
+                        // aggregate `[data, VTable{..}]` destined for a
+                        // `Box<dyn T>` / `dyn T` / `&dyn T` place. The
+                        // destination's layout only describes one field
+                        // (`Box`'s inline `dyn T` field at offset 0), so
+                        // `build_layout_aggregate` would store both words
+                        // at offset 0 and lose the data word. Build the
+                        // two-word pair explicitly at byte offsets
+                        // `0` and `ptr_size` instead.
+                        let is_dyn_fat = operands.len() == 2
+                            && matches!(
+                                &operands[1],
+                                Operand::Constant(c)
+                                    if matches!(c.kind, MirConstKind::VTable { .. })
+                            );
+                        if is_dyn_fat {
+                            self.build_dyn_fat_aggregate(expected_ty, &vals)
+                        } else {
+                            self.build_layout_aggregate(expected_ty, None, &vals)
+                        }
+                    }
                     AggregateKind::Adt(_adt_id, variant, _substs) => {
                         self.build_layout_aggregate(expected_ty, Some(*variant), &vals)
                     }
@@ -2127,6 +2248,179 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     "load failed: {e:?}"
                 ))]
             })
+    }
+
+    /// Target pointer width in bytes (for vtable/fat-pair offsets).
+    fn ptr_bytes(&self) -> u64 {
+        let bits = u64::from(self.target_info.pointer_width());
+        if bits >= 8 { bits / 8 } else { 8 }
+    }
+
+    /// Whether `ty` is a PR1/PR2 fat `dyn Trait` form: bare `dyn T`,
+    /// `&dyn T`, or `Box<dyn T>` (builtin ADT 1040 over a `dyn`).
+    fn is_dyn_fat_ty(&self, ty: Ty) -> bool {
+        match self.ty_ctx.ty_kind(ty) {
+            TyKind::Dynamic(..) => true,
+            TyKind::Ref(_, inner, _) => {
+                matches!(self.ty_ctx.ty_kind(*inner), TyKind::Dynamic(..))
+            }
+            TyKind::Adt(id, substs) if id.to_raw() == 1040 => self
+                .ty_ctx
+                .substitution_args(*substs)
+                .first()
+                .is_some_and(|a| match a {
+                    GenericArg::Ty(t) => {
+                        matches!(self.ty_ctx.ty_kind(*t), TyKind::Dynamic(..))
+                    }
+                    _ => false,
+                }),
+            _ => false,
+        }
+    }
+
+    /// Build a PR1 fat `{data, vtable}` pair value at byte offsets
+    /// `0` / `ptr_size` in a temporary of the destination's fat LLVM
+    /// type, and load it back (mirrors `build_layout_aggregate`'s
+    /// alloca-store-load shape with explicit dyn offsets).
+    fn build_dyn_fat_aggregate(
+        &self,
+        expected_ty: Ty,
+        vals: &[BasicValueEnum<'ctx>],
+    ) -> CompResult<BasicValueEnum<'ctx>> {
+        if vals.len() != 2 {
+            return Err(vec![GlyimDiagnostic::internal_error(format!(
+                "dyn fat aggregate expects 2 words (data, vtable), got {}",
+                vals.len()
+            ))]);
+        }
+        // Always build the pair as the explicit `{ptr, ptr}` fat type:
+        // `llvm_type_for_ty(Box<dyn T>)` is the 8-byte inline layout,
+        // which truncated the pair to its data word on load.
+        let _ = expected_ty;
+        let fat_ty: inkwell::types::BasicTypeEnum<'_> = {
+            let ptr_ty = self.context.ptr_type(AddressSpace::default());
+            self.context
+                .struct_type(&[ptr_ty.into(), ptr_ty.into()], false)
+                .into()
+        };
+        let tmp = self
+            .builder
+            .build_alloca(fat_ty, "dyn_fat_tmp")
+            .map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "dyn fat alloca failed: {e:?}"
+                ))]
+            })?;
+        let i8_ptr_ty = self.context.ptr_type(AddressSpace::default());
+        let ptr_bytes = self.ptr_bytes();
+        for (i, val) in vals.iter().enumerate() {
+            let offset = self
+                .llvm_int_type(64)
+                .const_int((i as u64) * ptr_bytes, false);
+            let raw = unsafe {
+                self.builder.build_in_bounds_gep(
+                    self.context.i8_type(),
+                    tmp,
+                    &[offset],
+                    "dyn_fat_field_raw",
+                )
+            }
+            .map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "dyn fat GEP failed: {e:?}"
+                ))]
+            })?;
+            let field_ptr = self
+                .builder
+                .build_bit_cast(raw, i8_ptr_ty, "dyn_fat_field_ptr")
+                .map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "dyn fat bitcast failed: {e:?}"
+                    ))]
+                })?
+                .into_pointer_value();
+            self.builder.build_store(field_ptr, *val).map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "dyn fat store failed: {e:?}"
+                ))]
+            })?;
+        }
+        self.builder
+            .build_load(fat_ty, tmp, "dyn_fat_load")
+            .map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "dyn fat load failed: {e:?}"
+                ))]
+            })
+    }
+
+    /// Extract `(data word, vtable ptr)` from a `dyn` receiver operand.
+    /// `Box<dyn T>` / bare `dyn T`: the place's storage *is* the pair.
+    /// `&dyn T`: the operand value is a pointer to the fat temp holding
+    /// the pair (PR1's RefDyn shape), so the pair is read through it.
+    fn dyn_fat_words(
+        &self,
+        operand: &Operand,
+    ) -> CompResult<(PointerValue<'ctx>, PointerValue<'ctx>)> {
+        let recv_ty = self.operand_ty(operand);
+        let fat_addr: PointerValue<'ctx> = match operand {
+            Operand::Copy(place) | Operand::Move(place) => {
+                let is_ref_dyn = matches!(self.ty_ctx.ty_kind(recv_ty), TyKind::Ref(_, inner, _) if matches!(self.ty_ctx.ty_kind(*inner), TyKind::Dynamic(..)));
+                if is_ref_dyn {
+                    let val = self.lower_operand(operand)?;
+                    if val.is_pointer_value() {
+                        val.into_pointer_value()
+                    } else if val.is_struct_value() {
+                        self.builder
+                            .build_extract_value(val.into_struct_value(), 0, "dyn_ref_data")
+                            .map_err(|e| {
+                                vec![GlyimDiagnostic::internal_error(format!(
+                                    "dyn ref extract failed: {e:?}"
+                                ))]
+                            })?
+                            .into_pointer_value()
+                    } else {
+                        return Err(vec![GlyimDiagnostic::internal_error(
+                            "dyn receiver (&dyn form) is not a pointer to the fat pair",
+                        )]);
+                    }
+                } else {
+                    self.place_ptr(place)?
+                }
+            }
+            Operand::Constant(_) => {
+                return Err(vec![GlyimDiagnostic::internal_error(
+                    "dyn receiver is a constant, expected the fat {{data, vtable}} place",
+                )]);
+            }
+        };
+        let ptr_ty = self.context.ptr_type(AddressSpace::default());
+        let load_word = |offset: u64| -> CompResult<PointerValue<'ctx>> {
+            let slot = unsafe {
+                self.builder.build_in_bounds_gep(
+                    self.context.i8_type(),
+                    fat_addr,
+                    &[self.llvm_int_type(64).const_int(offset, false)],
+                    "dyn_fat_slot",
+                )
+            }
+            .map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "dyn fat GEP failed: {e:?}"
+                ))]
+            })?;
+            self.builder
+                .build_load(ptr_ty, slot, "dyn_fat_word")
+                .map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "dyn fat load failed: {e:?}"
+                    ))]
+                })
+                .map(|v| v.into_pointer_value())
+        };
+        let data = load_word(0)?;
+        let vtable = load_word(self.ptr_bytes())?;
+        Ok((data, vtable))
     }
 
     /// Read the discriminant of an enum place using its real layout,
@@ -3878,6 +4172,21 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 }
                 let ty = self.place_ty(place);
                 if self.ty_ctx.is_unresolved(ty) || ty == Ty::UNIT {
+                    self.builder
+                        .build_unconditional_branch(target_bb)
+                        .map_err(|e| {
+                            vec![GlyimDiagnostic::internal_error(format!(
+                                "branch failed: {e:?}"
+                            ))]
+                        })?;
+                    return Ok(());
+                }
+                // PR2: a fat `dyn` value (`Box<dyn T>` especially) must
+                // not inherit `Box<T>`'s drop glue, whose layout is the
+                // concrete `T`'s and unknown at the `dyn` site. The
+                // vtable drop slot is null (leak-on-drop, PR1), so a dyn
+                // drop is a no-op branch -- never a double-free.
+                if self.is_dyn_fat_ty(ty) {
                     self.builder
                         .build_unconditional_branch(target_bb)
                         .map_err(|e| {
@@ -8567,6 +8876,31 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                  time."
             ))]);
         }
+        // PR2: a `dyn Trait` call carries a `DynMethod` constant callee
+        // (its `ty` is the call's *result* type, not an `FnDef`/`FnPtr`,
+        // so it would fall through to the "expected function pointer"
+        // arm below). Parse it here; the guarded match arm further down
+        // extracts the data word + vtable slot and builds the trait sig
+        // with `self -> ptr`, and the shared arg/indirect-call machinery
+        // below substitutes the data word for arg0 and calls through
+        // the loaded slot.
+        let dyn_info: Option<(
+            glyim_core::def_id::TraitDefId,
+            glyim_core::interner::Name,
+            u32,
+        )> = match func {
+            Operand::Constant(c) => match &c.kind {
+                MirConstKind::DynMethod {
+                    trait_def_id,
+                    method_name,
+                    method_index,
+                } => Some((*trait_def_id, *method_name, *method_index)),
+                _ => None,
+            },
+            _ => None,
+        };
+        let mut dyn_callee_ptr: Option<PointerValue<'ctx>> = None;
+        let mut dyn_data_word: Option<BasicValueEnum<'ctx>> = None;
         // Determine the call target. A function pointer is one form; a closure
         // is carried as an aggregate of its captures with the closure id encoded
         // in the (synthetic ADT) type. For a closure we reconstruct the callee
@@ -8969,6 +9303,99 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 }
                 (fn_sig, direct_fn_val, Some(captures))
             }
+            ty if dyn_info.is_some() => {
+                // PR2 dyn dispatch: receiver arg0 is the fat
+                // `{data, vtable}` value; the callee is
+                // `vtable[3 + method_index]` (byte offset
+                // `(3 + method_index) * ptr_size`), invoked with the
+                // data word as `self`. Signature: the trait method's
+                // registered sig (for ABI/variadic), with input 0
+                // replaced by a pointer type and the remaining inputs /
+                // output taken from the call's concrete (post-mono)
+                // operand and destination types -- the concrete impl's
+                // monomorphized sig agrees with those by typechecking.
+                let (trait_def_id, method_name, method_index) = match dyn_info {
+                    Some(info) => info,
+                    None => {
+                        return Err(vec![GlyimDiagnostic::internal_error(
+                            "dyn dispatch arm reached without DynMethod info",
+                        )]);
+                    }
+                };
+                let _ = ty;
+                if args.is_empty() {
+                    return Err(vec![GlyimDiagnostic::internal_error(
+                        "dyn method call has no receiver argument",
+                    )]);
+                }
+                let (data, vtable) = self.dyn_fat_words(&args[0])?;
+                let ptr_ty = self.context.ptr_type(AddressSpace::default());
+                let slot_offset = (3 + u64::from(method_index)) * self.ptr_bytes();
+                let slot_ptr = unsafe {
+                    self.builder.build_in_bounds_gep(
+                        self.context.i8_type(),
+                        vtable,
+                        &[self.llvm_int_type(64).const_int(slot_offset, false)],
+                        "dyn_vtable_slot",
+                    )
+                }
+                .map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "dyn vtable slot GEP failed: {e:?}"
+                    ))]
+                })?;
+                let callee = self
+                    .builder
+                    .build_load(ptr_ty, slot_ptr, "dyn_callee")
+                    .map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!(
+                            "dyn vtable slot load failed: {e:?}"
+                        ))]
+                    })?
+                    .into_pointer_value();
+                dyn_callee_ptr = Some(callee);
+                dyn_data_word = Some(data.as_basic_value_enum());
+                let trait_sig = self
+                    .ty_ctx
+                    .trait_def(trait_def_id)
+                    .and_then(|def| {
+                        def.methods
+                            .get(method_index as usize)
+                            .filter(|m| m.name == method_name)
+                            .or_else(|| def.methods.iter().find(|m| m.name == method_name))
+                    })
+                    .map(|m| m.sig.clone());
+                let mut sig = trait_sig.unwrap_or_else(|| glyim_type::FnSig {
+                    inputs: glyim_type::Substitution::empty(),
+                    output: Ty::UNKNOWN,
+                    c_variadic: false,
+                    unsafety: Safety::Safe,
+                    abi: Abi::Glyim,
+                });
+                let self_ptr_ty = self.ty_ctx.mk_ty(TyKind::RawPtr(
+                    Ty::UNKNOWN,
+                    glyim_core::primitives::Mutability::Not,
+                ));
+                let mut new_inputs: Vec<GenericArg> = Vec::with_capacity(args.len());
+                for (i, arg) in args.iter().enumerate() {
+                    if i == 0 {
+                        new_inputs.push(GenericArg::Ty(self_ptr_ty));
+                    } else {
+                        new_inputs.push(GenericArg::Ty(self.operand_ty(arg)));
+                    }
+                }
+                sig.inputs = self.ty_ctx.intern_substitution(new_inputs);
+                let dest_ty = self.place_ty(destination);
+                if !self.ty_ctx.is_unresolved(dest_ty)
+                    && !matches!(
+                        self.ty_ctx.ty_kind(dest_ty),
+                        TyKind::Infer(_) | TyKind::Param(_) | TyKind::Bound(..)
+                    )
+                {
+                    sig.output = dest_ty;
+                }
+                (sig, None, None)
+            }
             _ => {
                 return Err(vec![GlyimDiagnostic::internal_error(
                     "expected function pointer or closure type for call operand",
@@ -9015,7 +9442,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             // For a closure call the leading ABI args are the captured
             // environment values (already extracted from the aggregate); the
             // trailing args are the explicit call arguments.
-            let arg_val = if let Some(captures) = closure_captures.as_ref() {
+            let arg_val = if arg_idx == 0 && let Some(data_word) = dyn_data_word {
+                // PR2: the trait-object receiver's data word is `self`.
+                data_word
+            } else if let Some(captures) = closure_captures.as_ref() {
                 if arg_idx < captures.len() {
                     captures[arg_idx]
                 } else {
@@ -9103,7 +9533,13 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     "closure body function was not emitted before the call site",
                 )]);
             }
-            let func_val = self.lower_operand(func)?.into_pointer_value();
+            // PR2: for a dyn call the callee pointer was already loaded
+            // from the receiver's vtable slot; otherwise lower the
+            // function-pointer operand as usual.
+            let func_val = match dyn_callee_ptr {
+                Some(callee) => callee,
+                None => self.lower_operand(func)?.into_pointer_value(),
+            };
             // P1-C4 (production-readiness plan §6): match the
             // indirect call-site convention to the callee's declared
             // ABI. The T115 patch hardcoded fastcc (8) for all
