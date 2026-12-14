@@ -30,14 +30,12 @@
 //!   `--emit=mir` output closer to what lowering produced).
 //! * `-O1`..`-O3` (and any larger level, saturating) run the full
 //!   historical pipeline in the exact order [`crate::optimize`] has always
-//!   used, so optimized builds are unchanged bit-for-bit in pass sequence.
-//!
-//! `drop_elaboration` is registered but deliberately absent from every
-//! default level plan: running it changes terminator shapes (drop flags
-//! materialize as locals and `SetDiscriminant`-style writes), and the
-//! partial-move story it models is a registered ledger gap
-//! (`ledger/gaps/known`). Plans that need it select it explicitly via
-//! [`PassPlan::from_passes`] — it is a first-class pass, not dead API.
+//!   used, followed by `drop_elaboration` at the tail (it simplifies the
+//!   flag-guarded drops lowering already emitted and guards any bare
+//!   drops on maybe-initialized locals; it was excluded while the
+//!   partial-move gap was open and while its array-drop loop misindexed
+//!   blocks — both fixed, the latter pinned by a CFG-edge regression
+//!   test in `tests::drop_elaboration`).
 
 use crate::Body;
 use glyim_type::TyCtx;
@@ -259,6 +257,7 @@ impl PassPlan {
                     BuiltinMirPass::Dce,
                     BuiltinMirPass::CfgSimplify,
                     BuiltinMirPass::UnreachableElim,
+                    BuiltinMirPass::DropElaboration,
                 ],
             }
         }

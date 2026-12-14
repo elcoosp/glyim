@@ -290,6 +290,57 @@ fn loop_built_array_uses_per_element_flags() {
         gated_on_flag,
         "§15.2: loop-built array drop must be gated on per-element drop flags"
     );
+
+    // Edge correctness (regression): the cond block's edges must land on
+    // the blocks their precomputed indices named. Pre-fix, the cond's
+    // non-zero edge hit the drop_elem block (Drop with no index
+    // decrement → infinite loop) and its zero edge hit the dec+flag
+    // body block. Assert: cond zero → Goto exit; cond nonzero → block
+    // containing the index decrement.
+    let cond_block = body
+        .basic_blocks
+        .iter()
+        .find(|b| {
+            matches!(
+                &b.terminator.kind,
+                TerminatorKind::SwitchInt {
+                    discr: Operand::Copy(p),
+                    switch_ty,
+                    ..
+                } if p.projection.is_empty() && *switch_ty == ctx_mut.mk_ty(TyKind::Uint(glyim_core::UintTy::Usize))
+            )
+        })
+        .expect("loop cond block (SwitchInt on the index local)");
+    let TerminatorKind::SwitchInt { targets, .. } = &cond_block.terminator.kind else {
+        unreachable!()
+    };
+    let otherwise = targets.otherwise();
+    let zero_target = targets
+        .iter()
+        .find(|(v, _)| *v == 0)
+        .map(|(_, t)| t)
+        .expect("cond has a zero edge");
+    let zero_block = &body.basic_blocks[zero_target];
+    assert!(
+        matches!(zero_block.terminator.kind, TerminatorKind::Goto { .. }),
+        "cond zero edge must land on the exit Goto block, got {:?}",
+        zero_block.terminator.kind
+    );
+    let body_block = &body.basic_blocks[otherwise];
+    let has_dec = body_block.statements.iter().any(|s| {
+        matches!(
+            &s.kind,
+            StatementKind::Assign(
+                _,
+                Rvalue::BinaryOp(glyim_core::BinOp::Sub, _)
+            )
+        )
+    });
+    assert!(
+        has_dec,
+        "cond non-zero edge must land on the decrement block, got {:?}",
+        body_block.terminator.kind
+    );
 }
 
 /// MIR-10 regression: after array-drop elaboration, the original block 0's

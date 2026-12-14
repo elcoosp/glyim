@@ -518,13 +518,21 @@ fn emit_array_drop_loop(
     idx_place: Place,
     len: u64,
 ) -> TerminatorKind {
+    // Block layout (push order MUST match these indices):
+    //   init, cond, body, [drop_elem], exit
+    // The per-element path inserts `drop_elem` between body and exit;
+    // precomputing indices without it (the original layout) pointed
+    // cond's edges at the wrong blocks and looped forever on
+    // loop-built arrays (drop_elem looped to cond with no decrement).
     let init_block_idx = new_blocks.len();
     let init_block = BasicBlockIdx::from_usize(init_block_idx);
     let cond_block_idx = init_block_idx + 1;
     let cond_block = BasicBlockIdx::from_usize(cond_block_idx);
     let body_block_idx = cond_block_idx + 1;
     let body_block = BasicBlockIdx::from_usize(body_block_idx);
-    let exit_block_idx = body_block_idx + 1;
+    let drop_elem_block_idx = body_block_idx + 1;
+    let drop_elem_block = BasicBlockIdx::from_usize(drop_elem_block_idx);
+    let exit_block_idx = drop_elem_block_idx + usize::from(per_element.is_some());
     let exit_block = BasicBlockIdx::from_usize(exit_block_idx);
 
     let init_block_data = BasicBlockData {
@@ -593,20 +601,6 @@ fn emit_array_drop_loop(
     };
 
     if let Some((flag_arr, _)) = per_element {
-        let drop_elem_block_idx = new_blocks.len();
-        let drop_elem_block = BasicBlockIdx::from_usize(drop_elem_block_idx);
-        let drop_elem_data = BasicBlockData {
-            statements: vec![],
-            terminator: Terminator {
-                kind: TerminatorKind::Drop {
-                    place: elem_place,
-                    target: cond_block,
-                },
-                source_info: span.clone(),
-            },
-        };
-        new_blocks.push(drop_elem_data);
-
         let flag_elem_place = Place {
             local: flag_arr,
             projection: vec![ProjectionElem::Index(idx_local)].into_boxed_slice(),
@@ -623,6 +617,18 @@ fn emit_array_drop_loop(
             },
         };
         new_blocks.push(body_block_data);
+
+        let drop_elem_data = BasicBlockData {
+            statements: vec![],
+            terminator: Terminator {
+                kind: TerminatorKind::Drop {
+                    place: elem_place,
+                    target: cond_block,
+                },
+                source_info: span.clone(),
+            },
+        };
+        new_blocks.push(drop_elem_data);
     } else {
         let body_block_data = BasicBlockData {
             statements: vec![dec_stmt],

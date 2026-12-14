@@ -123,9 +123,9 @@ fn for_opt_level_zero_is_the_minimal_plan() {
     assert_eq!(plan.passes(), &[BuiltinMirPass::SliceDesugar]);
 }
 
-/// From `-O1` up the plan is the full historical pipeline, in the exact
-/// order `optimize` has always run — so `-O1`/`-O2`/`-O3` (and any
-/// out-of-range level, saturating) reproduce today's behavior exactly.
+/// From `-O1` up the plan is the full historical pipeline in the exact
+/// order `optimize` has always run, plus `drop_elaboration` at the tail
+/// (added once its array-loop CFG bug was fixed; see `pass_plan` docs).
 #[test]
 fn for_opt_level_matches_the_full_pipeline_from_one_on() {
     let full = [
@@ -134,6 +134,7 @@ fn for_opt_level_matches_the_full_pipeline_from_one_on() {
         BuiltinMirPass::Dce,
         BuiltinMirPass::CfgSimplify,
         BuiltinMirPass::UnreachableElim,
+        BuiltinMirPass::DropElaboration,
     ];
     for level in [1u8, 2, 3, 255] {
         let plan = PassPlan::for_opt_level(level);
@@ -231,7 +232,8 @@ fn plan_ids_render_in_run_order() {
             "constant_prop",
             "dce",
             "cfg_simplify",
-            "unreachable_elim"
+            "unreachable_elim",
+            "drop_elaboration"
         ]
     );
 }
