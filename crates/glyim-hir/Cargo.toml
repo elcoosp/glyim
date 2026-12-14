@@ -15,6 +15,7 @@ rustc-hash = { workspace = true }
 rowan = { workspace = true }
 tracing = { workspace = true }
 glyim-syntax = { workspace = true }
+glyim-frontend = { workspace = true }
 glyim-core = { workspace = true }
 glyim-span = { workspace = true }
 glyim-diag = { workspace = true }

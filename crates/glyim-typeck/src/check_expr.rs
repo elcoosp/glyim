@@ -6269,9 +6269,22 @@ impl FnCtxt<'_> {
                 match c {
                     GsxChildHIR::Text(n) => {
                         let text = interner.resolve(*n);
-                        if text.contains('{') {
-                            // Interpolation holes are split at VIR time; a
-                            // hole makes the view dynamic.
+                        // HIR lowering splits interpolation holes into
+                        // `Expr` children; a remaining unescaped `{`
+                        // means an unsplittable hole (fallback text).
+                        let mut esc = false;
+                        let mut has_unescaped_brace = false;
+                        for ch in text.chars() {
+                            if esc {
+                                esc = false;
+                            } else if ch == '\\' {
+                                esc = true;
+                            } else if ch == '{' {
+                                has_unescaped_brace = true;
+                                break;
+                            }
+                        }
+                        if has_unescaped_brace {
                             return None;
                         }
                         children.push(GsxChild::Text(vec![TextPiece::Static(text.to_string())]));

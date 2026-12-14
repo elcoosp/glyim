@@ -100,8 +100,9 @@ fn gsx_attr_values_lower() {
     }
 }
 
-/// Text children stay string literals (§3.2); dynamic children lower their
-/// hole expressions into the body.
+/// Text children stay string literals (§3.2); interpolation inside a
+/// text literal splits into static pieces + checked `Expr` hole
+/// children at HIR lowering; block holes lower likewise.
 #[test]
 fn gsx_children_lower() {
     let ctx = lower_source("fn v() { <h1>\"Hi {s.name}\"{s.count}</h1> }");
@@ -109,9 +110,13 @@ fn gsx_children_lower() {
     let body = &ctx.hir.bodies.iter_enumerated().next().unwrap().1;
     match &body.exprs[e] {
         Expr::Gsx(g) => {
-            assert_eq!(g.children.len(), 2);
-            assert!(matches!(&g.children[0], crate::GsxChildHIR::Text(_)));
+            assert_eq!(g.children.len(), 3);
+            match &g.children[0] {
+                crate::GsxChildHIR::Text(n) => assert_eq!(ctx.interner.resolve(*n), "Hi "),
+                other => panic!("{other:?}"),
+            }
             assert!(matches!(&g.children[1], crate::GsxChildHIR::Expr(_)));
+            assert!(matches!(&g.children[2], crate::GsxChildHIR::Expr(_)));
         }
         other => panic!("{other:?}"),
     }

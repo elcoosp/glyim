@@ -2594,14 +2594,7 @@ fn collect_gsx_children(
     for c in node.children() {
         match c.kind() {
             SyntaxKind::GsxTextLit => {
-                let raw = c.text().to_string();
-                let inner = raw
-                    .strip_prefix('"')
-                    .and_then(|x| x.strip_suffix('"'))
-                    .unwrap_or(&raw);
-                out.push(GsxChildHIR::Text(
-                    interner.intern(&unescape_gsx_text(inner)),
-                ));
+                push_gsx_text_children(&c, interner, body, diags, struct_field_map, out);
             }
             SyntaxKind::GsxBlockChild => {
                 // Keyed-iteration region (`{for pat in iter by key { … }}`):
@@ -2706,6 +2699,231 @@ fn try_lower_gsx_for(
         key: key_id,
         body: body_children,
     })
+}
+
+/// One piece of a split GSX text literal: a static run (raw, pre-unescape)
+/// or a `{expr}` hole (source snippet + byte index of `{` in the raw inner).
+enum GsxTextPiece {
+    Static(String),
+    Hole(String, usize),
+}
+
+/// Split a raw GSX text-literal inner on `{expr}` holes, honoring nested
+/// braces, string literals and `\{` escapes (mirrors the `glyim-gsx`
+/// splitter). Returns `None` on an unterminated hole (caller keeps the
+/// verbatim single-text behavior).
+fn split_gsx_text_pieces(inner: &str) -> Option<Vec<GsxTextPiece>> {
+    let mut pieces = Vec::new();
+    let mut run = String::new();
+    let bytes = inner.as_bytes();
+    let mut i = 0usize;
+    let mut escaped = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if escaped {
+            run.push(b as char);
+            escaped = false;
+            i += 1;
+            continue;
+        }
+        if b == b'\\' {
+            run.push('\\');
+            escaped = true;
+            i += 1;
+            continue;
+        }
+        if b != b'{' {
+            // Push one full UTF-8 char (byte-wise push would corrupt
+            // multi-byte sequences when reassembled as String).
+            let ch_len = utf8_len(b);
+            run.push_str(&inner[i..i + ch_len]);
+            i += ch_len;
+            continue;
+        }
+        // Hole: find the matching close brace (nesting + string aware).
+        let brace_idx = i;
+        let mut depth = 1usize;
+        let mut j = i + 1;
+        let mut in_str = false;
+        while j < bytes.len() {
+            let c = bytes[j];
+            if in_str {
+                if c == b'\\' {
+                    j += 1;
+                } else if c == b'"' {
+                    in_str = false;
+                }
+            } else if c == b'"' {
+                in_str = true;
+            } else if c == b'{' {
+                depth += 1;
+            } else if c == b'}' {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            j += 1;
+        }
+        if depth != 0 {
+            return None;
+        }
+        if !run.is_empty() {
+            pieces.push(GsxTextPiece::Static(std::mem::take(&mut run)));
+        }
+        pieces.push(GsxTextPiece::Hole(
+            inner[brace_idx + 1..j].to_string(),
+            brace_idx,
+        ));
+        i = j + 1;
+    }
+    if !run.is_empty() {
+        pieces.push(GsxTextPiece::Static(run));
+    }
+    Some(pieces)
+}
+
+fn utf8_len(first: u8) -> usize {
+    if first < 0x80 {
+        1
+    } else if first >= 0xF0 {
+        4
+    } else if first >= 0xE0 {
+        3
+    } else {
+        2
+    }
+}
+
+/// Lower one text-literal interpolation hole: parse the snippet through
+/// the frontend (wrapped in a dummy let), lower the expression into the
+/// current body, then remap the freshly allocated spans back onto the
+/// original file positions. Returns `None` when the snippet does not
+/// parse (caller keeps the verbatim behavior).
+#[allow(clippy::too_many_arguments)]
+fn lower_gsx_text_hole(
+    src: &str,
+    brace_idx: usize,
+    token_span: Span,
+    interner: &mut Interner,
+    body: &mut Body,
+    diags: &mut Vec<GlyimDiagnostic>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
+) -> Option<ExprId> {
+    let wrapped = format!("fn __g() {{ let _h = {src}; }}");
+    let parsed = glyim_frontend::parse_to_syntax(&wrapped, token_span.file());
+    if !parsed.diagnostics.is_empty() {
+        return None;
+    }
+    let expr_node = parsed
+        .root
+        .descendants()
+        .find(|n| n.kind() == SyntaxKind::LetStmt)
+        .and_then(|l| l.children().find(is_expr_node))?;
+    let snippet_lo = node_span(&expr_node).lo().to_usize();
+    // Original hole-expression start: token lo + opening quote + brace + 1.
+    let orig_lo = token_span.lo().to_usize() + 1 + brace_idx + 1;
+    let delta = orig_lo as i64 - snippet_lo as i64;
+    let exprs_before = body.exprs.len();
+    let pats_before = body.pats.len();
+    let eid = lower_expr(&expr_node, interner, body, diags, struct_field_map)?;
+    let remap = |span: &mut Span| {
+        if span.is_dummy() {
+            return;
+        }
+        let lo = span.lo().to_usize() as i64 + delta;
+        if lo < 0 {
+            return;
+        }
+        let lo = lo as usize;
+        let hi = lo + span.len() as usize;
+        if hi > u32::MAX as usize {
+            return;
+        }
+        if let Ok(new) = Span::new(
+            token_span.file(),
+            glyim_span::ByteIdx::from_usize(lo),
+            (hi - lo) as u32,
+            span.ctx(),
+        ) {
+            *span = new;
+        }
+    };
+    for idx in exprs_before..body.exprs.len() {
+        remap(&mut body.expr_spans[ExprId::from_usize(idx)]);
+    }
+    for idx in pats_before..body.pats.len() {
+        remap(&mut body.pat_spans[crate::PatId::from_usize(idx)]);
+    }
+    Some(eid)
+}
+
+/// Push GSX text-literal children: split interpolation holes into
+/// checked `Expr` children (like block holes); any failure keeps the
+/// whole literal as one verbatim `Text` child (the downstream stage
+/// hand-off then applies exactly as before).
+fn push_gsx_text_children(
+    node: &SyntaxNode,
+    interner: &mut Interner,
+    body: &mut Body,
+    diags: &mut Vec<GlyimDiagnostic>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
+    out: &mut Vec<GsxChildHIR>,
+) {
+    let raw = node.text().to_string();
+    let inner = raw
+        .strip_prefix('"')
+        .and_then(|x| x.strip_suffix('"'))
+        .unwrap_or(&raw);
+    if !inner.contains('{') {
+        out.push(GsxChildHIR::Text(
+            interner.intern(&unescape_gsx_text(inner)),
+        ));
+        return;
+    }
+    let Some(pieces) = split_gsx_text_pieces(inner) else {
+        out.push(GsxChildHIR::Text(
+            interner.intern(&unescape_gsx_text(inner)),
+        ));
+        return;
+    };
+    let token_span = node_span(node);
+    let mut tmp: Vec<GsxChildHIR> = Vec::new();
+    for piece in pieces {
+        match piece {
+            GsxTextPiece::Static(run) => {
+                if !run.is_empty() {
+                    tmp.push(GsxChildHIR::Text(interner.intern(&unescape_gsx_text(&run))));
+                }
+            }
+            GsxTextPiece::Hole(src, brace_idx) => {
+                if src.trim().is_empty() {
+                    out.push(GsxChildHIR::Text(
+                        interner.intern(&unescape_gsx_text(inner)),
+                    ));
+                    return;
+                }
+                match lower_gsx_text_hole(
+                    &src,
+                    brace_idx,
+                    token_span,
+                    interner,
+                    body,
+                    diags,
+                    struct_field_map,
+                ) {
+                    Some(eid) => tmp.push(GsxChildHIR::Expr(eid)),
+                    None => {
+                        out.push(GsxChildHIR::Text(
+                            interner.intern(&unescape_gsx_text(inner)),
+                        ));
+                        return;
+                    }
+                }
+            }
+        }
+    }
+    out.extend(tmp);
 }
 
 /// Text interpolation holes stay verbatim (§3.2); escapes resolve like
