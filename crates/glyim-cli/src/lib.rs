@@ -110,6 +110,11 @@ pub struct CliArgs {
     /// still applies to the compiled output.
     #[arg(long = "opt-bisect-limit", value_name = "N")]
     pub opt_bisect_limit: Option<usize>,
+    /// Emit DWARF debug info (llvm backend): compile units, subprograms
+    /// and per-instruction locations in the emitted object/executable
+    /// artifact. Mixed into the compile-cache key.
+    #[arg(long = "debug-info", default_value_t = false)]
+    pub debug_info: bool,
     /// Print the query-recompute set to stderr after a successful compile:
     /// one row per body/signature query showing whether it cache-hit, was
     /// backdated (fingerprint matched, value reused), or recomputed (miss).
@@ -916,6 +921,7 @@ pub(crate) fn run_with_args(args: CliArgs) -> Result<i32, Vec<glyim_diag::GlyimD
             &object_path,
             proc_registry_ref,
             args.opt_level,
+            args.debug_info,
         )?;
         write_profile_outputs(&args, &profile, &db)?;
         return Ok(0);
@@ -926,6 +932,7 @@ pub(crate) fn run_with_args(args: CliArgs) -> Result<i32, Vec<glyim_diag::GlyimD
             &object_path,
             proc_registry_ref,
             args.opt_level,
+            args.debug_info,
         )?;
         write_profile_outputs(&args, &profile, &db)?;
         return Ok(0);
@@ -1023,6 +1030,7 @@ pub(crate) fn run_with_args(args: CliArgs) -> Result<i32, Vec<glyim_diag::GlyimD
         .with_target(&target_triple)
         .with_opt_level(args.opt_level)
         .with_opt_for_size(false)
+        .with_debug_info(args.debug_info)
         .with_lto(lto);
     // P2-A6 (KNOWN_GAPS §8.1): only emit a C-ABI `main` entry symbol for
     // `--emit=exec`. A cdylib or plain object must not carry a `main` — it
@@ -1088,6 +1096,10 @@ pub(crate) fn run_with_args(args: CliArgs) -> Result<i32, Vec<glyim_diag::GlyimD
             glyim_codegen_llvm::passes::LtoKind::Thin => 1,
             glyim_codegen_llvm::passes::LtoKind::Fat => 2,
         });
+        // Debug-info presence changes the emitted object (DWARF
+        // sections); never serve a non-debug object for a debug build.
+        extra_key_bytes.extend_from_slice(b"\x1fdbg\x1f");
+        extra_key_bytes.push(u8::from(args.debug_info));
         // §3.5.30 framework: mix the lint config into the cache key.
         // Without this, `-A unsafe`/`-D unsafe` on an already-cached
         // source silently serves the previously-built object and the
@@ -1638,6 +1650,7 @@ fn compile_proc_macro_dep(
         self_profile: None,
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     };
     run_with_args(args).map_err(|diags| {
         let msg = diags

@@ -922,6 +922,7 @@ pub fn emit_llvm_ir(
     output: &Path,
     proc_registry: Option<&glyim_proc_macro::Registry>,
     opt_level: u8,
+    debug_info: bool,
 ) -> Result<PhaseProfile, Vec<GlyimDiagnostic>> {
     // Route through the shared front half (`prepare_compilation`) so the
     // bodies are monomorphized. The previous standalone implementation
@@ -936,7 +937,7 @@ pub fn emit_llvm_ir(
     // only `mir_bodies[0]` was emitted, silently dropping the rest of
     // the crate; the per-body concatenation that followed produced
     // invalid IR with repeated module headers).
-    let backend = LlvmBackend::with_db(db).with_debug_info(false);
+    let backend = LlvmBackend::with_db(db).with_debug_info(debug_info);
     let items: Vec<glyim_codegen::CodegenItem> = prepared
         .all_bodies
         .iter()
@@ -961,13 +962,14 @@ pub fn emit_asm(
     output: &Path,
     proc_registry: Option<&glyim_proc_macro::Registry>,
     opt_level: u8,
+    debug_info: bool,
 ) -> Result<PhaseProfile, Vec<GlyimDiagnostic>> {
     // Route through the shared front half (`prepare_compilation`) — see
     // `emit_llvm_ir` for why the standalone chain was wrong (it skipped
     // monomorphization, so generic bodies ICEd in `fn_abi_of`).
     let prepared =
         Pipeline::prepare_compilation(db, input, None, proc_registry, false, opt_level, None)?;
-    let backend = LlvmBackend::with_db(db).with_debug_info(false);
+    let backend = LlvmBackend::with_db(db).with_debug_info(debug_info);
     let items: Vec<glyim_codegen::CodegenItem> = prepared
         .all_bodies
         .iter()

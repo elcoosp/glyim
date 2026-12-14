@@ -30,6 +30,7 @@ fn test_compile_valid_file() {
         self_profile: None,
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     };
     let result = run_with_args(args);
     assert!(
@@ -65,6 +66,7 @@ fn test_compile_invalid_file() {
         self_profile: None,
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     };
     let result = run_with_args(args);
     assert!(result.is_err(), "Expected compilation to fail");
@@ -143,6 +145,7 @@ fn test_emit_asm_produces_assembly_file() {
         self_profile: None,
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     };
     let result = run_with_args(args);
     assert!(result.is_ok(), "asm emit should succeed, got: {result:?}");
@@ -195,6 +198,7 @@ fn test_lto_fat_compiles_to_object() {
         self_profile: None,
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     };
     let result = run_with_args(args);
     assert!(
@@ -252,6 +256,7 @@ fn test_emit_asm_round_trip() {
         self_profile: None,
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     };
     let result = run_with_args(args);
     assert!(result.is_ok(), "asm emit failed: {result:?}");
@@ -321,6 +326,7 @@ fn test_emit_llvm_ir_single_module() {
         self_profile: None,
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     };
     let result = run_with_args(args);
     assert!(result.is_ok(), "llvm-ir emit failed: {result:?}");
@@ -369,6 +375,71 @@ fn test_emit_llvm_ir_single_module() {
     }
 }
 
+/// CODEGEN-LLVM-DEBUGINFO: `--debug-info` adds DWARF sections to the
+/// emitted object (and is mixed into the compile-cache key, so the
+/// two configurations never serve each other's objects).
+#[test]
+fn test_emit_obj_debug_info_sections() {
+    let mut tmp = NamedTempFile::new().unwrap();
+    writeln!(
+        tmp,
+        "struct Pair {{ a: i32, b: i32 }}\nfn add(p: Pair) -> i32 {{ p.a + p.b }}\nfn main() -> i32 {{ add(Pair {{ a: 20, b: 22 }}) }}"
+    )
+    .unwrap();
+    let path = tmp.into_temp_path();
+    let out_dir = tempfile::tempdir().unwrap();
+
+    let emit_obj = |debug_info: bool, name: &str| {
+        let obj_path = out_dir.path().join(name);
+        let args = CliArgs {
+            input: path.to_path_buf(),
+            output: Some(obj_path.clone()),
+            opt_level: 0,
+            target: None,
+            backend: "llvm".to_string(),
+            emit: "obj".to_string(),
+            linker: None,
+            link_flags: None,
+            lto: "off".to_string(),
+            codegen_units: None,
+            proc_macro_deps: None,
+            error_format: "human".to_string(),
+            with_stdlib: false,
+            allow: Vec::new(),
+            warn: Vec::new(),
+            deny: Vec::new(),
+            time_passes: false,
+            self_profile: None,
+            explain_rebuild: false,
+            opt_bisect_limit: None,
+            debug_info,
+        };
+        let result = run_with_args(args);
+        assert!(
+            result.is_ok(),
+            "obj emit (debug={debug_info}) failed: {result:?}"
+        );
+        std::fs::read(&obj_path).expect("object written")
+    };
+
+    let plain = emit_obj(false, "plain.o");
+    let debug = emit_obj(true, "debug.o");
+    assert!(
+        !plain.windows(10).any(|w| w == b"debug_info"),
+        "non-debug object must not carry DWARF sections"
+    );
+    assert!(
+        debug.windows(10).any(|w| w == b"debug_info"),
+        "debug object must carry DWARF sections (.debug_info/__debug_info)"
+    );
+    assert!(
+        debug.len() > plain.len(),
+        "debug object ({}) must be larger than plain ({})",
+        debug.len(),
+        plain.len()
+    );
+}
+
 /// CODEGEN-LLVM-CDYLIB: `--emit=cdylib` on the host triple writes a
 /// loadable shared library whose glyim entry point can be `dlopen`ed
 /// and called (the proc-macro host contract at the emission level).
@@ -408,6 +479,7 @@ fn test_emit_cdylib_dlopen_round_trip() {
         self_profile: None,
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     };
     let result = run_with_args(args);
     assert!(result.is_ok(), "cdylib emit failed: {result:?}");
@@ -464,6 +536,7 @@ fn test_emit_obj_writes_host_object_with_symbols() {
         self_profile: None,
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     };
     let result = run_with_args(args);
     assert!(result.is_ok(), "obj emission failed: {result:?}");
@@ -514,6 +587,7 @@ fn test_lto_thin_is_no_longer_a_tracked_gap() {
         self_profile: None,
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     };
     let result = run_with_args(args);
     // Two acceptable outcomes: success when llvm-lto2 is present, or a
@@ -573,6 +647,7 @@ fn test_emit_cdylib_produces_shared_library() {
         self_profile: None,
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     };
     let result = run_with_args(args);
     assert!(
@@ -610,6 +685,7 @@ fn test_lto_invalid_value_rejected() {
         self_profile: None,
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     };
     let result = run_with_args(args);
     assert!(result.is_err(), "invalid --lto value must be rejected");
@@ -655,6 +731,7 @@ fn exec_emit_links_and_runs() {
         self_profile: None,
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     };
     let result = run_with_args(args);
     assert!(result.is_ok(), "glyim-cli --emit=exec failed: {result:?}");
@@ -702,6 +779,7 @@ fn exec_emit_host_string_growth_runs() {
         self_profile: None,
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     };
     let result = run_with_args(args);
     assert!(result.is_ok(), "glyim-cli --emit=exec failed: {result:?}");
@@ -791,6 +869,7 @@ fn test_emit_stats_writes_report() {
         self_profile: None,
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     };
     let result = run_with_args(args);
     assert!(result.is_ok(), "--emit=stats failed: {result:?}");
@@ -848,6 +927,7 @@ fn test_self_profile_writes_trace_file() {
         self_profile: Some(trace_path.clone()),
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     };
     let result = run_with_args(args);
     assert!(result.is_ok(), "profiled compile failed: {result:?}");
@@ -887,6 +967,7 @@ fn run_args(src_path: &std::path::Path, backend: &str, with_stdlib: bool) -> Cli
         self_profile: None,
         explain_rebuild: false,
         opt_bisect_limit: None,
+        debug_info: false,
     }
 }
 
