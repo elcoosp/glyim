@@ -2557,6 +2557,18 @@ fn lower_gsx_attr(
             }
             SyntaxKind::LBrace => {
                 if let Some(expr_node) = node.children().find(is_expr_node) {
+                    // Shorthand `{name}` = `name={name}` (§3.2): no name
+                    // tokens precede the brace, so the attribute name is
+                    // the hole identifier itself (plain path only).
+                    if !directive && hyphen_parts.is_empty() && !saw_colon {
+                        let text = expr_node.text().to_string();
+                        let trimmed = text.trim();
+                        if !trimmed.is_empty()
+                            && trimmed.chars().all(|c| c.is_alphanumeric() || c == '_')
+                        {
+                            hyphen_parts.push(trimmed.to_string());
+                        }
+                    }
                     let eid = lower_expr(&expr_node, interner, body, diags, struct_field_map)
                         .unwrap_or_else(|| body.alloc_missing(node_span(&expr_node)));
                     value_kind = Some(GsxAttrValue::Expr(eid));
