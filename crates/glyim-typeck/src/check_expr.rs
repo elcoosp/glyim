@@ -6394,8 +6394,9 @@ impl FnCtxt<'_> {
                 }
                 glyim_gsx::emit::SsrChunk::Hole { escape, .. } => {
                     match escape {
-                        glyim_gsx::schema::EscapeCtx::Text | glyim_gsx::schema::EscapeCtx::Attr => {
-                        }
+                        glyim_gsx::schema::EscapeCtx::Text
+                        | glyim_gsx::schema::EscapeCtx::Attr
+                        | glyim_gsx::schema::EscapeCtx::Url => {}
                         _ => return None,
                     }
                     match holes.get(hole_idx)? {
@@ -6432,6 +6433,8 @@ impl FnCtxt<'_> {
         let escape_attr_id = self.gsx_resolve_helper(&["__glyim_escape_html_attr"]);
         let escape_attr_ty =
             escape_attr_id.map(|id| self.ctx.mk_ty(TyKind::FnDef(id, empty_subst)));
+        let escape_url_id = self.gsx_resolve_helper(&["__glyim_escape_html_url"]);
+        let escape_url_ty = escape_url_id.map(|id| self.ctx.mk_ty(TyKind::FnDef(id, empty_subst)));
         let mut acc: Option<thir::Expr> = None;
         for part in parts {
             // Owned-String form of this part.
@@ -6466,6 +6469,10 @@ impl FnCtxt<'_> {
                                 _ => return None,
                             }
                         }
+                        glyim_gsx::schema::EscapeCtx::Url => match (escape_url_id, escape_url_ty) {
+                            (Some(id), Some(ty)) => (id, ty),
+                            _ => return None,
+                        },
                         _ => return None,
                     };
                     // Hole -> &str (as-is for references, `as_str` for

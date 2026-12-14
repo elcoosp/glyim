@@ -522,6 +522,24 @@ pub fn web_dialect() -> Dialect {
     };
     d.register(p);
 
+    let a_elem = ElementSchema {
+        tag: "a".to_string(),
+        props: BTreeMap::from([(
+            "href".to_string(),
+            prop(PropTy::Str, Invalidation::Paint, EscapeCtx::Url),
+        )]),
+        events: BTreeMap::new(),
+        content: ContentModel::Phrasing,
+        role: None,
+        serialization: Serialization {
+            void: false,
+            boolean_attrs: true,
+            self_closing_ok: false,
+        },
+        namespace: None,
+    };
+    d.register(a_elem);
+
     // The dialect-namespace escape hatch (§3.2): `<web:canvas/>`.
     let canvas = ElementSchema {
         tag: "web:canvas".to_string(),

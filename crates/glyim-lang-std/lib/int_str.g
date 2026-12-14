@@ -62,6 +62,31 @@ fn __glyim_escape_html_attr(s: &str) -> String {
     String::from_utf8(out).unwrap_or_default()
 }
 
+/// URL escaper for GSX SSR url-attr holes (G6): mirrors
+/// `glyim_gsx::emit::escape_url` — `[A-Za-z0-9\-_.~/]` pass through,
+/// every other byte percent-encodes as uppercase `%XX`.
+fn __glyim_escape_html_url(s: &str) -> String {
+    let mut out: Vec<u8> = Vec::new();
+    let b = s.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        let keep = (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57)
+            || c == 45 || c == 95 || c == 46 || c == 126 || c == 47;
+        if keep {
+            out.push(c);
+        } else {
+            out.push(37);
+            let hi = c / 16;
+            let lo = c % 16;
+            if hi < 10 { out.push(48 + hi); } else { out.push(55 + hi); }
+            if lo < 10 { out.push(48 + lo); } else { out.push(55 + lo); }
+        }
+        i = i + 1;
+    }
+    String::from_utf8(out).unwrap_or_default()
+}
+
 fn i32_to_string(n: i32) -> String {
     let mut s = String::new();
     if n == 0 { s.push_str("0"); return s; }
