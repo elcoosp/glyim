@@ -1,6 +1,8 @@
+use glyim_codegen::CodegenItem;
 use inkwell::module::Module;
 use inkwell::passes::PassBuilderOptions;
 use inkwell::targets::TargetMachine;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// Link-time optimization strategy.
@@ -63,6 +65,91 @@ pub(crate) fn run_lto<'ctx>(
             run_llvm_passes(primary, target_machine, opt_level, opt_for_size)
         }
     }
+}
+
+/// Partition `items` into codegen units for the Fat-LTO path: build one
+/// LLVM module per unit, then merge them via [`run_lto`] (`Fat`).
+///
+/// Grouping mirrors the canonical `glyim_lower::partition` (group by
+/// `source_module` deterministically, merge smallest groups into the
+/// largest until at most `max_cgus` remain) — duplicated here because this
+/// backend must not depend on `glyim-lower` (that edge would invert the
+/// crate layering; `glyim-lower` dev-depends on this crate). Two Fat-only
+/// adaptations:
+///
+/// - `max_cgus == 0` clamps to `1` (a zero-unit build is meaningless).
+/// - When module grouping yields *fewer* groups than `max_cgus` (the common
+///   case: one flattened source module), the largest group is split in half
+///   contiguously until the cap is reached or every group is a singleton.
+///   Fat merges every unit back into one module before optimizing, so the
+///   split granularity is semantically invisible — it only decides how many
+///   intermediate modules `link_in_module` merges, which is exactly what
+///   `--codegen-units=N` asks the driver to control.
+///
+/// Output is deterministic: groups are keyed by module id (`BTreeMap`),
+/// indices inside a group stay ascending, and every merge/split picks the
+/// first extremal group, matching `glyim_lower::partition`'s tie-breaking.
+pub(crate) fn partition_items(items: &[CodegenItem], max_cgus: usize) -> Vec<Vec<usize>> {
+    if items.is_empty() {
+        return Vec::new();
+    }
+    let max_cgus = max_cgus.max(1);
+    let mut by_module: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+    for (idx, item) in items.iter().enumerate() {
+        by_module.entry(item.source_module()).or_default().push(idx);
+    }
+    // Indices are pushed in ascending order, so each group is already sorted.
+    let mut groups: Vec<Vec<usize>> = by_module.into_values().collect();
+
+    // Merge smallest into largest until within the cap (canonical algorithm).
+    while groups.len() > max_cgus {
+        let (smallest_idx, _) = groups
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, g)| g.len())
+            .expect("groups is non-empty");
+        let (largest_idx, _) = groups
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, g)| g.len())
+            .expect("groups is non-empty");
+        if smallest_idx == largest_idx {
+            if groups.len() < 2 {
+                break;
+            }
+            let second = groups.remove(1);
+            groups[0].extend(second);
+            groups[0].sort_unstable();
+        } else {
+            let mut smallest = groups.remove(smallest_idx);
+            let target = if largest_idx > smallest_idx {
+                largest_idx - 1
+            } else {
+                largest_idx
+            };
+            groups[target].append(&mut smallest);
+            groups[target].sort_unstable();
+        }
+    }
+
+    // Split the largest group until the cap is reached (Fat-only, see above).
+    while groups.len() < max_cgus {
+        let Some((largest_idx, _)) = groups
+            .iter()
+            .enumerate()
+            .filter(|(_, g)| g.len() > 1)
+            .max_by_key(|(_, g)| g.len())
+        else {
+            break;
+        };
+        let mut group = std::mem::take(&mut groups[largest_idx]);
+        let mid = group.len().div_ceil(2);
+        let second_half = group.split_off(mid);
+        groups[largest_idx] = group;
+        groups.insert(largest_idx + 1, second_half);
+    }
+
+    groups
 }
 
 /// step.
@@ -425,6 +512,61 @@ mod tests {
             result.unwrap_err().contains("emit_thinlto_bitcode"),
             "error should point to the correct call path (emit_thinlto_bitcode + thin-link driver)"
         );
+    }
+
+    fn item_with_module(idx: usize, source_module: u32) -> CodegenItem {
+        let def_id = glyim_core::DefId::new(
+            glyim_core::def_id::CrateId::from_usize(0),
+            glyim_core::def_id::LocalDefId::from_usize(idx),
+        );
+        CodegenItem::new(
+            glyim_type::Symbol::extern_fn("f"),
+            std::sync::Arc::new(glyim_mir::Body::dummy(def_id)),
+        )
+        .with_source_module(source_module)
+    }
+
+    #[test]
+    fn partition_items_is_a_true_partition_capped_and_deterministic() {
+        let items: Vec<CodegenItem> = (0..12)
+            .map(|i| item_with_module(i, (i % 4) as u32))
+            .collect();
+        let cgus = partition_items(&items, 3);
+        assert!(cgus.len() <= 3, "must respect the CGU cap: {cgus:?}");
+        let mut seen = std::collections::BTreeSet::new();
+        for g in &cgus {
+            for &idx in g {
+                assert!(seen.insert(idx), "item {idx} duplicated across CGUs");
+            }
+        }
+        assert_eq!(seen.len(), items.len(), "every item placed exactly once");
+        // Deterministic: identical input yields identical buckets.
+        assert_eq!(partition_items(&items, 3), cgus);
+    }
+
+    #[test]
+    fn partition_items_splits_single_module_up_to_cap() {
+        // One source module but `--codegen-units=4`: Fat must still build
+        // four intermediate modules for the merge to exercise.
+        let items: Vec<CodegenItem> = (0..8).map(|i| item_with_module(i, 0)).collect();
+        let cgus = partition_items(&items, 4);
+        assert_eq!(cgus.len(), 4, "single-module input splits to the cap");
+        assert_eq!(cgus.iter().map(Vec::len).sum::<usize>(), 8);
+    }
+
+    #[test]
+    fn partition_items_edge_cases() {
+        assert!(
+            partition_items(&[], 4).is_empty(),
+            "no items -> no CGUs (caller substitutes one empty module)"
+        );
+        let one = vec![item_with_module(0, 7)];
+        assert_eq!(partition_items(&one, 4), vec![vec![0]]);
+        // max_cgus == 0 clamps to a single unit rather than dropping items.
+        let items: Vec<CodegenItem> = (0..3).map(|i| item_with_module(i, i as u32)).collect();
+        let cgus = partition_items(&items, 0);
+        assert_eq!(cgus.len(), 1);
+        assert_eq!(cgus[0].len(), 3);
     }
 
     #[test]

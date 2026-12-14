@@ -313,6 +313,9 @@ pub(crate) struct PreparedCompilation {
     /// instantiations of the same generic fn no longer collide on a plain
     /// `__glyim_fn_<id>`.
     pub all_bodies: Vec<(glyim_type::Symbol, Arc<Body>)>,
+    /// Source-module id aligned with `all_bodies` (the CGU partitioning key
+    /// for multi-module backends such as Fat LTO; see `EmitOutput`).
+    pub source_modules: Vec<u32>,
     /// The same bodies as `all_bodies`, but **before** `glyim_opt::optimize`.
     /// Used by `--emit=mir` so the MIR dump reflects what the lowering pass
     /// produced rather than the post-DCE image — `fn main() { let mut i =
@@ -627,6 +630,7 @@ impl Pipeline {
             typeck_result: tck.typeck_result,
             ty_ctx: ty_ctx_after_analysis(db, "codegen")?,
             all_bodies: emit.all_bodies,
+            source_modules: emit.source_modules,
             pre_opt_bodies: emit.pre_opt_bodies,
             pass_stats: lower.pass_stats,
             warnings: sink.into_inner().into_diagnostics(),
@@ -672,7 +676,11 @@ impl Pipeline {
             let items: Vec<glyim_codegen::CodegenItem> = prepared
                 .all_bodies
                 .iter()
-                .map(|(symbol, body)| glyim_codegen::CodegenItem::new(symbol.clone(), body.clone()))
+                .enumerate()
+                .map(|(i, (symbol, body))| {
+                    glyim_codegen::CodegenItem::new(symbol.clone(), body.clone())
+                        .with_source_module(prepared.source_modules.get(i).copied().unwrap_or(0))
+                })
                 .collect();
             let generate_result = {
                 let _guard = cg_recorder.enter(Phase::Codegen);

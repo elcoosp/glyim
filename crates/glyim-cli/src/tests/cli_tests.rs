@@ -160,37 +160,38 @@ fn test_emit_asm_produces_assembly_file() {
     );
 }
 
-/// T126-PATCHED: `--lto fat` is a tracked gap (`KNOWN_GAPS` Phase 10.2).
-/// The driver must emit a clear error rather than silently downgrading
-/// to thin/off. This test pins the error contract; the neighbouring
-/// `test_lto_thin_surfaces_tracked_gap` covers the same for `thin`.
+/// `--lto fat` end-to-end (replaces the former T126 error-contract test
+/// `test_lto_fat_compiles_to_object`, which pinned the tracked-gap
+/// rejection): with `--codegen-units=4` the backend partitions items into
+/// CGUs, merges the per-CGU modules in-compiler, optimizes the merged
+/// module, and emits an object the `exec` link step turns into a runnable
+/// binary. The SRC shape mirrors `thin_lto_e2e.rs`: four leaf functions
+/// that must survive partitioning + merging for `main` to compute 10.
 #[test]
-fn test_lto_fat_compiles_to_object() {
-    // T126-PATCHED: `--lto fat` is intentionally a tracked gap (see
-    // KNOWN_GAPS Phase 10.2). The driver emits a clear, actionable error
-    // rather than silently downgrading to thin/off. This test previously
-    // asserted the old silent-success behavior and went stale when T126
-    // landed; it now pins the *error* contract instead.
-    let mut tmp = NamedTempFile::new().unwrap();
-    writeln!(tmp, "fn main() {{}}").unwrap();
-    let path = tmp.into_temp_path();
-    let out_dir = tempfile::tempdir().unwrap();
-    let obj_path = out_dir.path().join("out.o");
+fn test_lto_fat_multi_cgu_links_and_runs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("fat.g");
+    std::fs::write(
+        &src,
+        "fn a() -> i32 { 1 }\nfn b() -> i32 { 2 }\nfn c() -> i32 { 3 }\nfn d() -> i32 { 4 }\nfn main() -> i32 { a() + b() + c() + d() }\n",
+    )
+    .unwrap();
+    let out = tmp.path().join("fat_bin");
 
     let args = CliArgs {
-        input: path.to_path_buf(),
-        output: Some(obj_path.clone()),
+        input: src,
+        output: Some(out.clone()),
         opt_level: 0,
         target: None,
         backend: "llvm".to_string(),
-        emit: "obj".to_string(),
+        emit: "exec".to_string(),
         linker: None,
         link_flags: None,
         lto: "fat".to_string(),
-        codegen_units: None,
+        codegen_units: Some(4),
         proc_macro_deps: None,
         error_format: "human".to_string(),
-        with_stdlib: false,
+        with_stdlib: true,
         allow: Vec::new(),
         warn: Vec::new(),
         deny: Vec::new(),
@@ -202,21 +203,18 @@ fn test_lto_fat_compiles_to_object() {
     };
     let result = run_with_args(args);
     assert!(
-        result.is_err(),
-        "`--lto fat` must surface the tracked-gap error, got success"
+        result.is_ok(),
+        "`--lto fat --codegen-units=4 --emit=exec` must succeed, got: {result:?}"
     );
-    let err_text = format!("{:?}", result.unwrap_err());
-    assert!(
-        err_text.contains("--lto fat") || err_text.contains("lto fat"),
-        "error should name the unsupported flag; got: {err_text}"
-    );
-    assert!(
-        err_text.contains("not yet wired") || err_text.contains("KNOWN_GAPS"),
-        "error should point at the tracked gap; got: {err_text}"
-    );
-    assert!(
-        !obj_path.exists(),
-        "no object output should be produced when --lto fat errors"
+    assert!(out.exists(), "executable not produced by --lto fat");
+
+    let status = std::process::Command::new(&out)
+        .status()
+        .expect("execute produced binary");
+    assert_eq!(
+        status.code(),
+        Some(10),
+        "a()+b()+c()+d() must equal 10 after fat-LTO merge"
     );
 }
 

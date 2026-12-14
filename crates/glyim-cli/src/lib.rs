@@ -579,8 +579,9 @@ impl std::fmt::Display for ConfigError {
             ),
             ConfigError::ThinLtoRequiresLlvm => write!(
                 f,
-                "ThinLTO requires the LLVM backend; `--backend=bytecode` cannot emit \
-                 per-CGU bitcode. Use the default (LLVM) backend for `--lto=thin`."
+                "Link-time optimization requires the LLVM backend; \
+                 `--backend=bytecode` cannot emit LLVM modules or per-CGU \
+                 bitcode. Use the default (LLVM) backend for `--lto=thin`/`--lto=fat`."
             ),
             ConfigError::InvalidBackend(s) => write!(
                 f,
@@ -1044,7 +1045,8 @@ pub(crate) fn run_with_args(args: CliArgs) -> Result<i32, Vec<glyim_diag::GlyimD
         .with_opt_level(args.opt_level)
         .with_opt_for_size(false)
         .with_debug_info(args.debug_info)
-        .with_lto(lto);
+        .with_lto(lto)
+        .with_codegen_units(args.codegen_units);
     // P2-A6 (KNOWN_GAPS §8.1): only emit a C-ABI `main` entry symbol for
     // `--emit=exec`. A cdylib or plain object must not carry a `main` — it
     // would be an unused/conflicting entry point, and `obj`/`cdylib`
@@ -1100,8 +1102,9 @@ pub(crate) fn run_with_args(args: CliArgs) -> Result<i32, Vec<glyim_diag::GlyimD
     let mut cache_key: Option<String> = None;
     if cacheable && let Some(c) = cache.as_ref() {
         // T128-PATCHED [CLI-4]: hash each proc-macro dependency file's
-        // bytes into the cache key. Also mix the LTO kind so fat/incremental
-        // (once implemented) do not serve cross-config objects.
+        // bytes into the cache key. Also mix the LTO kind so a future
+        // cacheable fat/thin rung can never serve a cross-config object
+        // (today `cacheable` excludes both, so this is belt-and-braces).
         let mut extra_key_bytes: Vec<u8> = Vec::new();
         if let Some(list) = args.proc_macro_deps.as_deref() {
             for p in list.split(',').map(str::trim) {

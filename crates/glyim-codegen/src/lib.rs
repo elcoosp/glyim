@@ -23,13 +23,37 @@ use std::sync::Arc;
 pub struct CodegenItem {
     symbol: glyim_type::Symbol,
     body: Arc<Body>,
+    /// Source-module id of the item's defining def (the same grouping key
+    /// `glyim_lower::MonoItemData::source_module` carries), used by
+    /// multi-module backends as the codegen-unit partitioning key.
+    /// `0` when the producer does not track modules (single-module
+    /// backends ignore it; Fat-LTO grouping then degenerates to one
+    /// group, which the backend splits up to `--codegen-units`).
+    source_module: u32,
 }
 
 impl CodegenItem {
     /// Pair a mangler-minted symbol with the monomorphized body it names.
     #[must_use]
     pub fn new(symbol: glyim_type::Symbol, body: Arc<Body>) -> Self {
-        Self { symbol, body }
+        Self {
+            symbol,
+            body,
+            source_module: 0,
+        }
+    }
+
+    /// Set the source-module id (codegen-unit partitioning key) for this item.
+    #[must_use]
+    pub fn with_source_module(mut self, source_module: u32) -> Self {
+        self.source_module = source_module;
+        self
+    }
+
+    /// The source-module id this item was defined in (partitioning key).
+    #[must_use]
+    pub fn source_module(&self) -> u32 {
+        self.source_module
     }
 
     /// The linker-visible symbol this body is defined under.

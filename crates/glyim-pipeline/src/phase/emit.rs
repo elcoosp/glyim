@@ -53,6 +53,11 @@ pub struct EmitOutput {
     /// codegen (plan M5.3: `CodegenItem` inputs, no hand-formatted
     /// strings).
     pub all_bodies: Vec<(glyim_type::Symbol, Arc<Body>)>,
+    /// Source-module id per entry of `all_bodies` (aligned by index), copied
+    /// from `MonoItemData::source_module` at collection time. Backends that
+    /// build per-CGU modules (Fat LTO) partition on this key; bodies with no
+    /// module provenance (closures, the empty-CGU fallback) carry `0`.
+    pub source_modules: Vec<u32>,
     /// The same bodies as `all_bodies`, but **before** `glyim_opt::optimize`
     /// (`--emit=mir` reads this so the dump shows lowering artifacts).
     pub pre_opt_bodies: Vec<(glyim_type::Symbol, Arc<Body>)>,
@@ -144,7 +149,10 @@ impl CompilerPhase for EmitPhase<'_> {
         // `MonoCtx::collect`), so the CGU path just reads it; the empty-CGU
         // fallback (no mono roots) uses the legacy plain form since those
         // bodies were never substituted.
-        let mut all_bodies: Vec<(glyim_type::Symbol, Arc<Body>)> = if cgus.is_empty() {
+        // Bodies travel as `(symbol, body, source_module)` triples until the
+        // raw-generic filter below, so the partitioning key stays aligned
+        // with its body through filtering; the output splits them apart.
+        let mut all_bodies: Vec<(glyim_type::Symbol, Arc<Body>, u32)> = if cgus.is_empty() {
             // P2-A4: library crate (no entry points). The primary mono pass
             // above ran with an empty root set, so `mono_items` is empty and
             // `cgus` is empty. Emitting pre-substitution bodies under plain
@@ -164,7 +172,8 @@ impl CompilerPhase for EmitPhase<'_> {
             // (`compile_file_to_mir` etc.) are unaffected — monomorphizing
             // the full stdlib surface is not legal for those
             // (`stdlib_full_probe` regression, KNOWN_GAPS §3.5.20).
-            let synthesized: Option<Vec<(glyim_type::Symbol, Arc<Body>)>> = if self.emit_object {
+            let synthesized: Option<Vec<(glyim_type::Symbol, Arc<Body>, u32)>> = if self.emit_object
+            {
                 let _guard = ctx.recorder.enter(Phase::Mono);
                 let ty_ctx_guard = ty_ctx_after_analysis(ctx.db, "monomorphization")?;
                 let ty_ctx_ref = ty_ctx_guard.as_ref();
@@ -190,7 +199,9 @@ impl CompilerPhase for EmitPhase<'_> {
                         synth_ctx
                             .items()
                             .iter()
-                            .map(|item| (item.symbol.clone(), item.body.clone()))
+                            .map(|item| {
+                                (item.symbol.clone(), item.body.clone(), item.source_module)
+                            })
                             .collect(),
                     )
                 }
@@ -217,7 +228,7 @@ impl CompilerPhase for EmitPhase<'_> {
                             FnDefId::from_usize(body.owner.local_id.to_raw() as usize),
                             Substitution::empty(),
                         );
-                        (sym, body)
+                        (sym, body, 0)
                     })
                     .collect(),
             }
@@ -226,14 +237,20 @@ impl CompilerPhase for EmitPhase<'_> {
                 .flat_map(|cgu_indices| {
                     cgu_indices.iter().map(|&idx| {
                         let item = &self.mono.mono_items[idx];
-                        (item.symbol.clone(), item.body.clone())
+                        (item.symbol.clone(), item.body.clone(), item.source_module)
                     })
                 })
                 .collect()
         };
         // Closure bodies are emitted after the functions that call them; LLVM
         // resolves the call via a forward-declared symbol, so order is fine.
-        all_bodies.extend(self.lower.closure_bodies_codegen.iter().cloned());
+        all_bodies.extend(
+            self.lower
+                .closure_bodies_codegen
+                .iter()
+                .cloned()
+                .map(|(sym, body)| (sym, body, 0)),
+        );
 
         // Step A (HANDOFF_SESSION_13_FINAL.md §2): drop *raw generic* bodies
         // (return_ty is `Param`/`Bound`/`Projection`) before emission. These
@@ -249,12 +266,12 @@ impl CompilerPhase for EmitPhase<'_> {
         {
             let ty_ctx_guard = ty_ctx_after_analysis(ctx.db, "raw-generic filtering")?;
             let ty_ctx_ref = ty_ctx_guard.as_ref();
-            let mut kept: Vec<(glyim_type::Symbol, Arc<Body>)> = Vec::new();
-            for (sym, body) in std::mem::take(&mut all_bodies) {
+            let mut kept: Vec<(glyim_type::Symbol, Arc<Body>, u32)> = Vec::new();
+            for (sym, body, source_module) in std::mem::take(&mut all_bodies) {
                 if crate::body_is_raw_generic(&body, ty_ctx_ref) {
                     dropped += 1;
                 } else {
-                    kept.push((sym, body));
+                    kept.push((sym, body, source_module));
                 }
             }
             all_bodies = kept;
@@ -269,7 +286,7 @@ impl CompilerPhase for EmitPhase<'_> {
         // version — still useful and consistent with codegen).
         let pre_opt_bodies: Vec<(glyim_type::Symbol, Arc<Body>)> = all_bodies
             .iter()
-            .map(|(sym, b)| {
+            .map(|(sym, b, _)| {
                 let pre = self
                     .lower
                     .pre_opt_bodies_map
@@ -280,8 +297,13 @@ impl CompilerPhase for EmitPhase<'_> {
             })
             .collect();
 
+        let (all_bodies, source_modules): (Vec<_>, Vec<_>) = all_bodies
+            .into_iter()
+            .map(|(sym, body, m)| ((sym, body), m))
+            .unzip();
         Ok(EmitOutput {
             all_bodies,
+            source_modules,
             pre_opt_bodies,
         })
     }

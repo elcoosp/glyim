@@ -40,6 +40,11 @@ pub struct LlvmBackend {
     /// (Phase 10.2). `None` is the default; `Fat` merges modules inside the
     /// compiler; `Thin` is a tracked gap (linker-driver integration).
     lto: crate::passes::LtoKind,
+    /// `--codegen-units` cap for the Fat-LTO partition (`None` = the
+    /// pipeline default: available parallelism clamped to 1..=16). Only
+    /// read on the Fat path in `generate`; the single-module path ignores
+    /// it, as before.
+    codegen_units: Option<usize>,
     /// Local `DefId` raw index of the crate's entry `main` function, if known.
     /// When set, codegen also emits a C-ABI `main` symbol (the OS/libc entry
     /// point) that calls the glyim `main` body (Phase: native executable
@@ -82,6 +87,7 @@ impl LlvmBackend {
             opt_for_size: false,
             hygiene_ctx: None,
             lto: crate::passes::LtoKind::None,
+            codegen_units: None,
             entry_main: None,
             proc_macro_main: None,
         }
@@ -106,6 +112,7 @@ impl LlvmBackend {
             opt_for_size: false,
             hygiene_ctx: None,
             lto: crate::passes::LtoKind::None,
+            codegen_units: None,
             entry_main: None,
             proc_macro_main: None,
         }
@@ -206,12 +213,25 @@ impl LlvmBackend {
     }
 
     /// Request a link-time optimization strategy for this compilation
-    /// (Phase 10.2). `LtoKind::None` is the default; `Fat` merges modules
-    /// inside the compiler; `Thin` is a tracked gap (linker-driver integration)
-    /// and will surface an error at codegen time rather than silently no-op.
+    /// (Phase 10.2). `LtoKind::None` is the default (single-module path);
+    /// `Fat` partitions items into CGUs, merges the per-CGU modules inside
+    /// the compiler (`passes::run_lto`), and runs the standard pipeline
+    /// once over the merged module (see `generate_fat`); `Thin` emits
+    /// per-CGU bitcode for the CLI's thin-link driver instead of an object
+    /// here.
     #[must_use]
     pub fn with_lto(mut self, lto: crate::passes::LtoKind) -> Self {
         self.lto = lto;
+        self
+    }
+
+    /// Set the `--codegen-units` cap used to partition items on the Fat
+    /// path (`None` keeps the parallelism-based default). Threaded from
+    /// the CLI's `--codegen-units` flag; the pipeline applies the same cap
+    /// when it partitions mono items, so both layers agree.
+    #[must_use]
+    pub fn with_codegen_units(mut self, codegen_units: Option<usize>) -> Self {
+        self.codegen_units = codegen_units;
         self
     }
 
@@ -419,22 +439,13 @@ impl LlvmBackend {
         module: &inkwell::module::Module<'_>,
         target_machine: &inkwell::targets::TargetMachine,
     ) -> Result<(), String> {
-        // T126-PATCHED [CLI-2]: `--lto fat` is now rejected explicitly
-        // when there are no secondary modules to merge. Previously the
-        // single-module call collapsed to the same pipeline as `--lto off`
-        // (a silent no-op); a user who passed `--lto fat` in the belief
-        // they were getting cross-module inlining got an identical object
-        // to `--lto off` with no diagnostic. Full fat LTO requires the
-        // multi-CGU compilation driver (partition() + per-CGU modules),
-        // which is in progress (see T124) but not yet wired end-to-end.
-        if matches!(self.lto, crate::passes::LtoKind::Fat) {
-            return Err(
-                "`--lto fat` requires multi-CGU compilation, which is not yet \
-                 wired end-to-end. Use `--lto off` (or `--codegen-units=1`) for \
-                 now; see KNOWN_GAPS Phase 10.2 / the T126 deferral note."
-                    .to_string(),
-            );
-        }
+        // Fat LTO on an already-merged single module (the assembly and
+        // `generate_function` paths) merges nothing and runs the standard
+        // pipeline once — that is exactly `run_lto(Fat)` with no secondary
+        // modules below. The multi-CGU Fat path (partition items -> build
+        // per-CGU modules -> merge) lives in `generate_fat`, reached from
+        // `generate`; this helper never sees the unmerged CGUs.
+        //
         // Honour the requested link-time optimization strategy (Phase 10.2).
         // `run_lto` treats `None` as running the standard pipeline once; it
         // surfaces `Thin` as an explicit tracked-gap error rather than
@@ -447,6 +458,130 @@ impl LlvmBackend {
             self.opt_level,
             self.opt_for_size,
         )
+    }
+
+    /// Build the target machine for `triple` at this backend's opt level
+    /// (the mapping `generate` has always used inline).
+    fn make_target_machine(
+        &self,
+        triple: &TargetTriple,
+    ) -> CompResult<inkwell::targets::TargetMachine> {
+        let target = Target::from_triple(triple).map_err(|e| {
+            vec![GlyimDiagnostic::internal_error(format!(
+                "Target error: {e}"
+            ))]
+        })?;
+        let opt_level = match self.opt_level {
+            0 => inkwell::OptimizationLevel::None,
+            1 => inkwell::OptimizationLevel::Less,
+            2 => inkwell::OptimizationLevel::Default,
+            _ => inkwell::OptimizationLevel::Aggressive,
+        };
+        target
+            .create_target_machine(
+                triple,
+                "generic",
+                "",
+                opt_level,
+                inkwell::targets::RelocMode::Default,
+                inkwell::targets::CodeModel::Default,
+            )
+            .ok_or_else(|| {
+                vec![GlyimDiagnostic::internal_error(
+                    "Failed to create target machine",
+                )]
+            })
+    }
+
+    /// Fat-LTO object generation: partition `items` into CGUs (respecting
+    /// `--codegen-units`), lower one LLVM module per CGU, merge them into
+    /// the first via `passes::run_lto` (`LtoKind::Fat`, which also runs the
+    /// standard opt pipeline once over the merged module), and emit the
+    /// merged module as a relocatable object — the same output `generate`
+    /// produces on the single-module path, so downstream linking (the
+    /// CLI's `--emit=exec` step) is unchanged.
+    fn generate_fat(&self, items: &[CodegenItem], output: &Path) -> CompResult<()> {
+        let ty_ctx = self
+            .ty_ctx_handle
+            .as_ref()
+            .and_then(|h| h.read().unwrap().clone())
+            .ok_or_else(|| vec![GlyimDiagnostic::internal_error("no TyCtx available")])?;
+        let ty_ctx = ty_ctx.as_ref();
+        let triple = TargetTriple::create(&self.target_triple);
+        let target_machine = self.make_target_machine(&triple)?;
+        // Same default as the pipeline's `compute_max_cgus`: available
+        // parallelism clamped to 1..=16.
+        let max_cgus = self.codegen_units.filter(|&n| n > 0).unwrap_or_else(|| {
+            std::thread::available_parallelism()
+                .map_or(1, std::num::NonZero::get)
+                .clamp(1, 16)
+        });
+        let cgus = crate::passes::partition_items(items, max_cgus);
+
+        let context = &self.context;
+        let data_layout = target_machine.get_target_data().get_data_layout();
+        let mut modules: Vec<inkwell::module::Module<'_>> = Vec::with_capacity(cgus.len().max(1));
+        if cgus.is_empty() {
+            // No items: one empty primary module (the merge below is then
+            // a no-op plus the standard pipeline over an empty module).
+            let module = context.create_module("glyim_cgu_0");
+            module.set_triple(&triple);
+            module.set_data_layout(&data_layout);
+            modules.push(module);
+        } else {
+            for (i, cgu) in cgus.iter().enumerate() {
+                let module = context.create_module(&format!("glyim_cgu_{i}"));
+                module.set_triple(&triple);
+                module.set_data_layout(&data_layout);
+                for &idx in cgu {
+                    let item = &items[idx];
+                    crate::lower::lower_body(
+                        context,
+                        &module,
+                        item.body(),
+                        self.target_info.clone(),
+                        ty_ctx,
+                        self.debug_info,
+                        self.source_map.clone(),
+                        self.hygiene_ctx.clone(),
+                        self.entry_main,
+                        self.proc_macro_main,
+                        Some(item.symbol().as_str()),
+                    )?;
+                }
+                modules.push(module);
+            }
+        }
+        let (primary, others) = modules
+            .split_first()
+            .expect("fat path always builds at least the primary module");
+        crate::passes::run_lto(
+            primary,
+            others,
+            LtoKind::Fat,
+            &target_machine,
+            self.opt_level,
+            self.opt_for_size,
+        )
+        .map_err(|e| vec![GlyimDiagnostic::internal_error(e)])?;
+        target_machine
+            .write_to_file(primary, inkwell::targets::FileType::Object, output)
+            .map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "Failed to write object file: {e:?}"
+                ))]
+            })?;
+        // Same macOS page-cache sync as `generate`: reopen read+write and
+        // `sync_all` so a linker that mmaps the file cannot read zeroed
+        // pages (see the long comment there).
+        if let Ok(f) = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(output)
+        {
+            let _ = f.sync_all();
+        }
+        Ok(())
     }
 
     /// Emit one `ThinLTO` bitcode file per body (per codegen unit) into
@@ -543,6 +678,12 @@ impl CodegenBackend for LlvmBackend {
         // writing a redundant merged object that the thin path would overwrite.
         if self.lto == LtoKind::Thin {
             return Ok(());
+        }
+        // Fat LTO: partition into CGUs, lower per-CGU modules, merge them
+        // in-compiler, optimize once, emit — see `generate_fat`. The
+        // single-module path below is kept verbatim for `LtoKind::None`.
+        if self.lto == LtoKind::Fat {
+            return self.generate_fat(items, output);
         }
         let context = &self.context;
         let module = context.create_module("glyim_module");
