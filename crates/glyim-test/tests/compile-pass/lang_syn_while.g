@@ -1,0 +1,9 @@
+//@ mode: compile-pass
+//@ feature: LANG-SYN-WHILE, TOOL-TEST-COMPILE-PASS
+//@ backends: gam
+fn main() -> i32 {
+    let mut i = 0;
+    let mut s = 0;
+    while i < 5 { s = s + i; i = i + 1; }
+    s
+}

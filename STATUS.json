@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 780,
+  "records": 801,
   "summary": {
-    "L0": 196,
+    "L0": 184,
     "L1": 7,
-    "L2": 7,
+    "L2": 8,
     "L3": 2,
-    "L4": 41,
+    "L4": 52,
     "L5": 0
   },
   "entries": [
@@ -798,7 +798,7 @@
       "id": "LANG-SCOPE-STATIC-ITEM",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -842,7 +842,7 @@
       "id": "LANG-SYN-CONST-ITEM",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -875,7 +875,7 @@
       "id": "LANG-SYN-FIELD-ACCESS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -897,7 +897,7 @@
       "id": "LANG-SYN-IF",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -908,7 +908,7 @@
       "id": "LANG-SYN-IF-LET",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -952,7 +952,7 @@
       "id": "LANG-SYN-LOOP-BREAK",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -963,7 +963,7 @@
       "id": "LANG-SYN-MUT",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -996,7 +996,7 @@
       "id": "LANG-SYN-RETURN",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1007,7 +1007,7 @@
       "id": "LANG-SYN-SELF",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1051,7 +1051,7 @@
       "id": "LANG-SYN-TUPLE-STRUCT",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1073,7 +1073,7 @@
       "id": "LANG-SYN-WHILE",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1150,7 +1150,7 @@
       "id": "LANG-TY-ARRAY",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
