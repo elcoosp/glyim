@@ -2,14 +2,14 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **804** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **807** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 182 |
+| L0 | 181 |
 | L1 | 7 |
 | L2 | 9 |
-| L3 | 3 |
+| L3 | 4 |
 | L4 | 52 |
 | L5 | 0 |
 
@@ -135,7 +135,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-VIEW-KEYED-ITER` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-REACTIVITY` | experimental | L3 | L0 | - | - |
 | `LANG-VIEW-SSR` | experimental | L3 | L1 | - | - |
-| `LANG-VIEW-TEST-HOST` | experimental | L3 | L0 | - | - |
+| `LANG-VIEW-TEST-HOST` | experimental | L3 | L3 | - | - |
 | `LANG-VIEW-VIEWIR` | experimental | L3 | L4 | - | - |
 | `RUNTIME-FFI-ALLOC` | std | L4 | L0 | - | - |
 | `RUNTIME-FFI-ATOMIC` | std | L4 | L0 | - | - |

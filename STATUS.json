@@ -1,12 +1,12 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 804,
+  "records": 807,
   "summary": {
-    "L0": 182,
+    "L0": 181,
     "L1": 7,
     "L2": 9,
-    "L3": 3,
+    "L3": 4,
     "L4": 52,
     "L5": 0
   },
@@ -1307,7 +1307,7 @@
       "id": "LANG-VIEW-TEST-HOST",
       "tier": "experimental",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },

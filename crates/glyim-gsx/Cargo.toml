@@ -17,6 +17,8 @@ glyim-frontend = { workspace = true }
 
 [dev-dependencies]
 glyim-frontend = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
 # Inherit the workspace lint set (missing_docs + clippy::pedantic baseline).
 [lints]
 workspace = true
