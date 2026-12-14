@@ -5765,6 +5765,15 @@ impl FnCtxt<'_> {
         span: Span,
         holes: &mut Vec<GsxHoleEntry>,
     ) -> (thir::Expr, Ty) {
+        // Component views (`<Foo/>`, §3.2/§4.2): dispatch before the attr
+        // loop so plain attr holes are consumed as call arguments, never
+        // double-captured as SSR holes of the enclosing view.
+        if let GsxTag::Component(segs) = &g.tag
+            && !segs.is_empty()
+        {
+            return self.check_gsx_component(g, span);
+        }
+
         let registry = glyim_gsx::schema::SchemaRegistry::standard();
 
         // 1. Tag resolution (§3.2 classification).
@@ -5904,7 +5913,21 @@ impl FnCtxt<'_> {
                     });
                 }
                 GsxChildHIR::Node(nested) => {
-                    self.check_gsx(nested, span, holes);
+                    if matches!(&nested.tag, GsxTag::Component(segs) if !segs.is_empty()) {
+                        // Component node: one raw hole slot carrying the
+                        // component call (already-rendered markup). A
+                        // failed call (error THIR + diagnostic already
+                        // emitted by `check_gsx_component`) keeps the slot
+                        // aligned and suppresses the dynamic fold, like
+                        // the keyed-For pattern below.
+                        let (call, _ty) = self.check_gsx_component(nested, span);
+                        if matches!(call.kind, thir::ExprKind::Err) {
+                            for_unsupported = true;
+                        }
+                        holes.push(GsxHoleEntry::Raw(call));
+                    } else {
+                        self.check_gsx(nested, span, holes);
+                    }
                 }
                 GsxChildHIR::For {
                     pat,
@@ -5964,7 +5987,13 @@ impl FnCtxt<'_> {
         // 5. Remaining dynamic views: the stage hand-off (see the arm
         //    comment): their values compile in the `glyim-gsx` stage, which
         //    this driver does not run yet.
-        // CT-2 M3.4: emit + carry the minted token.
+        self.gsx_stage_handoff(span)
+    }
+
+    /// The clean `glyim-gsx` stage hand-off (previously `check_gsx` step 5):
+    /// a `T0001` diagnostic plus an error THIR/error type — never a silent
+    /// partial render. CT-2 M3.4: emit + carry the minted token.
+    fn gsx_stage_handoff(&mut self, span: Span) -> (thir::Expr, Ty) {
         let token = emit_error_diag(
             &mut *self.diagnostics,
             GlyimDiagnostic::type_error(
@@ -5974,6 +6003,279 @@ impl FnCtxt<'_> {
             ),
         );
         (thir::Expr::err(span), self.error_ty_from(token))
+    }
+
+    /// Component view (`<Foo .../>`, §4.2): resolve `Foo` like any function
+    /// through the def-map and lower the element to a plain `Call` THIR —
+    /// the component's own body produces the (already-markup) `String`.
+    ///
+    /// Supported v1 shapes (anything else takes the stage hand-off, never
+    /// a partial render):
+    /// - callee resolves to a `FnDef` whose registered sig exists, whose
+    ///   return type is a string type, and whose inputs contain no generic
+    ///   `Param` (generics unsupported here);
+    /// - no children, no directive attributes, and only `Expr` (`={...}`)
+    ///   plain attribute values;
+    /// - argument mapping by arity: 0 inputs → no attributes; 1 ADT input
+    ///   → props-struct form (named attrs lowered to a struct literal in
+    ///   field-declaration order); 1 non-ADT input → exactly one attribute;
+    ///   ≥2 inputs → hand-off.
+    fn check_gsx_component(&mut self, g: &GsxExpr, span: Span) -> (thir::Expr, Ty) {
+        let segs = match &g.tag {
+            GsxTag::Component(segs) if !segs.is_empty() => segs,
+            _ => return self.gsx_stage_handoff(span),
+        };
+        let comp_name = self
+            .hir
+            .interner
+            .resolve(*segs.last().unwrap_or(&segs[0]))
+            .to_string();
+
+        // Resolve the callee like any value path: re-intern each segment
+        // in the typeck resolver (HIR names live in the HIR interner).
+        let path = glyim_hir::Path {
+            segments: segs
+                .iter()
+                .map(|s| glyim_hir::PathSegment {
+                    name: self.ctx.resolver().intern(self.hir.interner.resolve(*s)),
+                    generic_args: None,
+                })
+                .collect(),
+            kind: glyim_core::PathKind::Plain,
+        };
+        let saved_in_callee = self.in_callee_position;
+        self.in_callee_position = true;
+        let (_callee, callee_ty) = self.check_path(&path, span);
+        self.in_callee_position = saved_in_callee;
+        let TyKind::FnDef(id, _substs) = self.ctx.ty_kind(callee_ty).clone() else {
+            return self.gsx_stage_handoff(span);
+        };
+        let Some(sig) = self.ctx.fn_sig(id).cloned() else {
+            return self.gsx_stage_handoff(span);
+        };
+        let subst_args = self.ctx.substitution_args(sig.inputs).to_vec();
+        let input_tys: Vec<Ty> = subst_args
+            .iter()
+            .filter_map(|a| match a {
+                GenericArg::Ty(t) => Some(*t),
+                _ => None,
+            })
+            .collect();
+        if input_tys.len() != subst_args.len() {
+            return self.gsx_stage_handoff(span);
+        }
+
+        // Out-of-slice shapes take the hand-off (see doc comment).
+        if input_tys
+            .iter()
+            .any(|t| matches!(self.ctx.ty_kind(*t), TyKind::Param(_)))
+            || !g.children.is_empty()
+            || g.attrs
+                .iter()
+                .any(|a| matches!(a, GsxAttrHIR::Directive { .. }))
+            || g.attrs.iter().any(|a| {
+                matches!(
+                    a,
+                    GsxAttrHIR::Plain {
+                        value: GsxAttrValue::Lit(_) | GsxAttrValue::Bare,
+                        ..
+                    }
+                )
+            })
+        {
+            return self.gsx_stage_handoff(span);
+        }
+        if !self.gsx_is_string_ty(sig.output) {
+            return self.gsx_stage_handoff(span);
+        }
+
+        // All remaining attrs are plain `Expr` holes (bailed above).
+        let plain_expr_attrs: Vec<(Name, ExprId)> = g
+            .attrs
+            .iter()
+            .filter_map(|a| match a {
+                GsxAttrHIR::Plain {
+                    name,
+                    value: GsxAttrValue::Expr(e),
+                } => Some((*name, *e)),
+                _ => None,
+            })
+            .collect();
+
+        let args: Vec<thir::Expr> = match input_tys.len() {
+            0 => {
+                if !plain_expr_attrs.is_empty() {
+                    let token = emit_error_diag(
+                        &mut *self.diagnostics,
+                        GlyimDiagnostic::type_error(
+                            span,
+                            format!(
+                                "component `{comp_name}` takes no props but {} attribute(s) \
+                                 were supplied",
+                                plain_expr_attrs.len()
+                            ),
+                        ),
+                    );
+                    return (thir::Expr::err(span), self.error_ty_from(token));
+                }
+                Vec::new()
+            }
+            1 => {
+                let input_ty = input_tys[0];
+                match self.ctx.ty_kind(input_ty).clone() {
+                    TyKind::Adt(adt_id, substs) => {
+                        // Props-struct form: named attrs → struct literal.
+                        let Some(field_infos) = self.ctx.adt_def(adt_id).map(|def| {
+                            def.fields
+                                .iter()
+                                .map(|f| (f.name, f.ty))
+                                .collect::<Vec<_>>()
+                        }) else {
+                            return self.gsx_stage_handoff(span);
+                        };
+                        let field_list = field_infos
+                            .iter()
+                            .map(|(n, _)| self.ctx.name_str(*n))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        let mut seen = FxHashSet::default();
+                        let mut provided: Vec<(Name, thir::Expr)> = Vec::new();
+                        let mut err_token: Option<ErrorGuaranteed> = None;
+                        for (attr_name, value_id) in &plain_expr_attrs {
+                            let normalized =
+                                self.hir.interner.resolve(*attr_name).replace('-', "_");
+                            let field_name = self.ctx.resolver().intern(&normalized);
+                            let expected_field_ty = field_infos
+                                .iter()
+                                .find(|(n, _)| *n == field_name)
+                                .map(|(_, ty)| *ty);
+                            // Each value expr is checked exactly once,
+                            // mirroring the struct-literal arm (which
+                            // diagnoses an unknown field but still checks
+                            // the field expr).
+                            let (value_expr, value_ty) = self.check_expr(*value_id);
+                            let Some(expected_field_ty) = expected_field_ty else {
+                                let token = emit_error_diag(
+                                    &mut *self.diagnostics,
+                                    GlyimDiagnostic::type_error(
+                                        span,
+                                        format!(
+                                            "unknown prop `{normalized}` for component \
+                                             `{comp_name}` (expected one of: {field_list})"
+                                        ),
+                                    ),
+                                );
+                                err_token.get_or_insert(token);
+                                continue;
+                            };
+                            if !seen.insert(field_name) {
+                                let token = emit_error_diag(
+                                    &mut *self.diagnostics,
+                                    GlyimDiagnostic::type_error(
+                                        span,
+                                        format!(
+                                            "duplicate prop `{normalized}` for component \
+                                             `{comp_name}`"
+                                        ),
+                                    ),
+                                );
+                                err_token.get_or_insert(token);
+                                continue;
+                            }
+                            let expected_field_ty =
+                                self.substitute_type(expected_field_ty, substs, span);
+                            if !self.ctx.is_unresolved(expected_field_ty)
+                                && !self.ctx.is_unresolved(value_ty)
+                            {
+                                self.unify(value_ty, expected_field_ty, span);
+                            }
+                            provided.push((field_name, value_expr));
+                        }
+                        let missing: Vec<String> = field_infos
+                            .iter()
+                            .filter(|(n, _)| !seen.contains(n))
+                            .map(|(n, _)| self.ctx.name_str(*n).to_string())
+                            .collect();
+                        if !missing.is_empty() {
+                            let token = emit_error_diag(
+                                &mut *self.diagnostics,
+                                GlyimDiagnostic::type_error(
+                                    span,
+                                    format!(
+                                        "missing prop(s) `{}` for component `{comp_name}`",
+                                        missing.join(", ")
+                                    ),
+                                ),
+                            );
+                            err_token.get_or_insert(token);
+                        }
+                        if let Some(token) = err_token {
+                            return (thir::Expr::err(span), self.error_ty_from(token));
+                        }
+                        // Fields in declaration order (struct-literal THIR
+                        // is positional for lowering).
+                        let fields: Vec<(Name, thir::Expr)> = field_infos
+                            .iter()
+                            .filter_map(|(n, _)| {
+                                provided
+                                    .iter()
+                                    .find(|(pn, _)| pn == n)
+                                    .map(|(_, e)| (*n, e.clone()))
+                            })
+                            .collect();
+                        vec![thir::Expr {
+                            kind: thir::ExprKind::Struct {
+                                adt_id,
+                                variant_idx: 0,
+                                fields,
+                                spread: None,
+                            },
+                            ty: input_ty,
+                            span,
+                        }]
+                    }
+                    _ => {
+                        // Single non-ADT input: exactly one plain attr.
+                        if plain_expr_attrs.len() != 1 {
+                            let token = emit_error_diag(
+                                &mut *self.diagnostics,
+                                GlyimDiagnostic::type_error(
+                                    span,
+                                    format!(
+                                        "component `{comp_name}` takes exactly one attribute \
+                                         but {} were supplied",
+                                        plain_expr_attrs.len()
+                                    ),
+                                ),
+                            );
+                            return (thir::Expr::err(span), self.error_ty_from(token));
+                        }
+                        let (value_expr, value_ty) = self.check_expr(plain_expr_attrs[0].1);
+                        if !self.ctx.is_unresolved(input_ty) && !self.ctx.is_unresolved(value_ty) {
+                            self.unify(value_ty, input_ty, span);
+                        }
+                        vec![value_expr]
+                    }
+                }
+            }
+            _ => return self.gsx_stage_handoff(span),
+        };
+
+        let empty_subst = self.ctx.intern_substitution(vec![]);
+        let fn_ty = self.ctx.mk_ty(TyKind::FnDef(id, empty_subst));
+        let call = thir::Expr {
+            kind: thir::ExprKind::Call {
+                func: Box::new(thir::Expr {
+                    kind: thir::ExprKind::FnRef(id),
+                    ty: fn_ty,
+                    span,
+                }),
+                args,
+            },
+            ty: sig.output,
+            span,
+        };
+        (call, sig.output)
     }
 
     /// Run the `glyim-gsx` stage over a HIR view and return its SSR content
@@ -6328,7 +6630,23 @@ impl FnCtxt<'_> {
                         )));
                     }
                     GsxChildHIR::Node(nested) => {
-                        children.push(GsxChild::Node(node(interner, nested, allow_holes)?));
+                        // Component node: `node()` cannot represent it
+                        // (it needs a def-map call), but the dynamic walk
+                        // only needs its hole position — emit the same
+                        // placeholder block as `Expr`/`For` children (the
+                        // real call THIR is the matching `Raw` hole
+                        // captured by `check_gsx`). Intercepted before
+                        // recursing; static bridges keep returning `None`.
+                        if matches!(&nested.tag, GsxTag::Component(segs) if !segs.is_empty()) {
+                            if !allow_holes {
+                                return None;
+                            }
+                            children.push(GsxChild::Block(glyim_gsx::expr::Expr::Lit(
+                                glyim_gsx::expr::Lit::Str(String::new()),
+                            )));
+                        } else {
+                            children.push(GsxChild::Node(node(interner, nested, allow_holes)?));
+                        }
                     }
                 }
             }

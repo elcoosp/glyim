@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 256,
-  "records": 727,
+  "records": 761,
   "summary": {
-    "L0": 228,
-    "L1": 6,
+    "L0": 213,
+    "L1": 7,
     "L2": 2,
     "L3": 0,
-    "L4": 20,
+    "L4": 34,
     "L5": 0
   },
   "entries": [
@@ -174,7 +174,7 @@
       "id": "COMPILER-BCK-MOVE-ANALYSIS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -284,7 +284,7 @@
       "id": "COMPILER-INTERP-TEST-EXEC",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -306,7 +306,7 @@
       "id": "COMPILER-LAYOUT-SIZE-ALIGN",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -361,7 +361,7 @@
       "id": "COMPILER-OPT-CONST-PROP",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -537,7 +537,7 @@
       "id": "LANG-BUILTIN-OPTION",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -559,7 +559,7 @@
       "id": "LANG-BUILTIN-RESULT",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -570,7 +570,7 @@
       "id": "LANG-BUILTIN-STRING",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -592,7 +592,7 @@
       "id": "LANG-BUILTIN-VEC",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -625,7 +625,7 @@
       "id": "LANG-CLOSURE-EXPR",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1007,7 +1007,7 @@
       "id": "LANG-SYN-OPERATORS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1238,7 +1238,7 @@
       "id": "LANG-TY-SLICE",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1249,7 +1249,7 @@
       "id": "LANG-TY-STR",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1303,7 +1303,7 @@
       "id": "LANG-VIEW-HOLES",
       "tier": "experimental",
       "target_level": "L3",
-      "computed_level": "L4",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1519,7 +1519,7 @@
       "id": "STD-ALLOC-VEC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1607,7 +1607,7 @@
       "id": "STD-CORE-OPTION",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2375,7 +2375,7 @@
       "id": "TOOL-TEST-RUN-PASS",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
