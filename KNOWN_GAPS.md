@@ -15,13 +15,13 @@ of this file and of the registry (the RG-10 verdict's contract, see
 Registry snapshot: 1 open gaps — 1 witnessed, 0 unwitnessed (witness debt,
 plan §3.3: allowed, but never silent).
 
-## GAP-0016 — dyn Trait dispatch unsupported on LLVM backend (GAM-only; clean X0000 diagnostic)
+## GAP-0017 — Struct literal fat String literal into ADT String field miscompiles on LLVM (len word garbage)
 
 - class: `b` (silent wrong behaviour — always first in the work queue)
-- affects: `CODEGEN-LLVM-VTABLES`
-- caps affected features at `L2`
+- affects: `LANG-BUILTIN-STRING`
+- caps affected features at `L3`
 - opened in: v0.11.0
 - status: witnessed
-- witness: `crates/glyim-test/tests/run-pass/behavior/dyn_speak.g` (strict xfail)
+- witness: `crates/glyim-test/tests/run-pass/behavior/struct_lit_string_field.g` (strict xfail)
 
 <!-- ledger:known-gaps:end -->

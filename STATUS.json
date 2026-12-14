@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 821,
+  "records": 847,
   "summary": {
-    "L0": 174,
-    "L1": 7,
-    "L2": 10,
+    "L0": 163,
+    "L1": 8,
+    "L2": 13,
     "L3": 4,
-    "L4": 58,
+    "L4": 65,
     "L5": 0
   },
   "entries": [
@@ -119,10 +119,8 @@
       "id": "CODEGEN-LLVM-VTABLES",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
-      "capped_by": [
-        "GAP-0016"
-      ],
+      "computed_level": "L4",
+      "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
         "mutation_kill_rate_pct"
@@ -550,8 +548,10 @@
       "id": "LANG-BUILTIN-STRING",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L4",
-      "capped_by": [],
+      "computed_level": "L3",
+      "capped_by": [
+        "GAP-0017"
+      ],
       "unmeasured": [
         "fuzz_cpu_hours",
         "mutation_kill_rate_pct"
@@ -789,7 +789,7 @@
       "id": "LANG-SCOPE-SHADOWING",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1108,7 +1108,7 @@
       "id": "LANG-TRAIT-DEFAULT-METHODS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1119,7 +1119,7 @@
       "id": "LANG-TRAIT-DYN-OBJ",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1499,7 +1499,7 @@
       "id": "STD-CORE-CELL",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1547,7 +1547,7 @@
       "id": "STD-CORE-ITER",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1555,7 +1555,7 @@
       "id": "STD-CORE-MARKER",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1563,7 +1563,7 @@
       "id": "STD-CORE-MEM",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1571,7 +1571,7 @@
       "id": "STD-CORE-OPS",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1587,7 +1587,7 @@
       "id": "STD-CORE-PANIC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1595,7 +1595,7 @@
       "id": "STD-CORE-PARSE",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1603,7 +1603,7 @@
       "id": "STD-CORE-PTR",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1651,7 +1651,7 @@
       "id": "STD-STD-INT-STR",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },

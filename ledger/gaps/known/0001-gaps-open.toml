@@ -1,9 +1,0 @@
-[[gap]]
-id        = "GAP-0016"
-class     = "b"
-title     = "dyn Trait dispatch unsupported on LLVM backend (GAM-only; clean X0000 diagnostic)"
-affects   = ["CODEGEN-LLVM-VTABLES"]
-caps      = "L2"
-opened_in = "v0.11.0"
-status    = "witnessed"
-witness   = "crates/glyim-test/tests/run-pass/behavior/dyn_speak.g"

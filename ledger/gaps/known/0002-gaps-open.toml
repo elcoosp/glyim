@@ -1,0 +1,9 @@
+[[gap]]
+id        = "GAP-0017"
+class     = "b"
+title     = "Struct literal fat String literal into ADT String field miscompiles on LLVM (len word garbage)"
+affects   = ["LANG-BUILTIN-STRING"]
+caps      = "L3"
+opened_in = "v0.11.0"
+status    = "witnessed"
+witness   = "crates/glyim-test/tests/run-pass/behavior/struct_lit_string_field.g"

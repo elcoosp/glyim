@@ -1,4 +1,4 @@
-// dyn Trait dispatch through a trait-object vtable (PR1, GAM backend):
+// dyn Trait dispatch through a trait-object vtable:
 // `Box<dyn Speak>` receives a runtime-selected concrete type. The first
 // call reads the Dog vtable (42); the variable is then reassigned a Cat
 // through the same unsizing path and the second call must select the Cat
@@ -6,10 +6,9 @@
 // runtime, not at compile time.
 //@ mode: run-pass
 //@ expect-exit: 35
-//@ known-gap-backend-divergence: GAP-0016
 //@ compile-flags: --with-stdlib
 //@ feature: LANG-TRAIT-IMPL, LANG-TRAIT-DYN-OBJ, CODEGEN-LLVM-VTABLES, TOOL-TEST-RUN-PASS
-//@ backends: gam
+//@ backends: gam, llvm
 trait Speak {
     fn speak(&self) -> i32;
 }
