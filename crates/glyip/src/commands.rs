@@ -96,6 +96,7 @@ pub fn cmd_new(name: &str, opts: &NewOptions, dir: Option<&Path>) -> GlyipResult
         },
         dependencies: BTreeMap::new(),
         dev_dependencies: BTreeMap::new(),
+        registry: None,
     };
     config.write_to_dir(&dir)?;
 
@@ -163,7 +164,25 @@ pub(crate) fn resolve_lockfile(config: &GlyipToml, project_dir: &Path) -> GlyipR
             conflicts.len()
         );
     }
-    let resolver = DependencyResolver::new_no_index();
+    let mut resolver = DependencyResolver::new_no_index();
+    // TOOL-GLYIP-REGISTRY: attach the HTTP registry client when a
+    // registry URL is configured (manifest `[registry]` wins over the
+    // `GLYIP_REGISTRY_URL` env override). Without a URL the resolver
+    // stays local-index-only, exactly as before.
+    #[cfg(feature = "registry")]
+    if let Some(url) = config
+        .registry
+        .as_ref()
+        .and_then(|r| r.url.clone())
+        .or_else(|| std::env::var("GLYIP_REGISTRY_URL").ok())
+        .filter(|u| !u.trim().is_empty())
+    {
+        let cache_dir = project_dir.join("target").join("registry-cache");
+        resolver = resolver.with_registry_client(Box::new(crate::dep::HttpRegistryClient::new(
+            &url, cache_dir,
+        )));
+        info!("Using registry {url} for dependency resolution");
+    }
     let resolved = resolver.resolve(config, project_dir)?;
     resolved.write_to_dir(project_dir)?;
     info!("Wrote Glyip.lock ({} crate(s) locked)", resolved.len());

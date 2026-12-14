@@ -24,6 +24,7 @@ fn make_config_with_deps(
         },
         dependencies: deps,
         dev_dependencies: dev_deps,
+        registry: None,
     }
 }
 

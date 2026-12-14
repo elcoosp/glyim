@@ -176,6 +176,7 @@ fn write_and_read_config() {
             m
         },
         dev_dependencies: BTreeMap::new(),
+        registry: None,
     };
 
     config.write_to_dir(dir.path()).expect("write");
@@ -197,6 +198,7 @@ fn name_accessor() {
         },
         dependencies: BTreeMap::new(),
         dev_dependencies: BTreeMap::new(),
+        registry: None,
     };
     assert_eq!(config.name(), "accessor-test");
 }

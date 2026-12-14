@@ -882,6 +882,7 @@ impl DependencyResolver {
             },
             dependencies: BTreeMap::new(),
             dev_dependencies: BTreeMap::new(),
+            registry: None,
         });
 
         let mut sub_deps: Vec<(String, Option<String>, Option<PathBuf>)> = Vec::new();
@@ -963,6 +964,7 @@ impl DependencyResolver {
             },
             dependencies: BTreeMap::new(),
             dev_dependencies: BTreeMap::new(),
+            registry: None,
         });
 
         let mut sub_deps: Vec<(String, Option<String>, Option<PathBuf>)> = Vec::new();

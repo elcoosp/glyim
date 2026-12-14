@@ -27,6 +27,21 @@ pub struct GlyipToml {
     /// Development-only dependencies.
     #[serde(default)]
     pub dev_dependencies: BTreeMap<String, Dependency>,
+    /// Remote registry configuration (optional). When `url` is set,
+    /// dependency resolution falls back to fetching index metadata
+    /// from that registry for crates missing from the local index.
+    #[serde(default)]
+    pub registry: Option<RegistryConfig>,
+}
+
+/// Remote registry configuration (`[registry]` in `Glyip.toml`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct RegistryConfig {
+    /// Registry base URL (e.g. `https://index.glyim.dev`). The
+    /// `GLYIP_REGISTRY_URL` environment variable overrides this when set.
+    #[serde(default)]
+    pub url: Option<String>,
 }
 
 /// Package metadata section.

@@ -78,6 +78,7 @@ fn make_config_with_dep(name: &str, version: &str) -> GlyipToml {
         },
         dependencies: deps,
         dev_dependencies: BTreeMap::new(),
+        registry: None,
     }
 }
 
@@ -106,6 +107,7 @@ fn make_config_with_path_dep(name: &str, path: &str) -> GlyipToml {
         },
         dependencies: deps,
         dev_dependencies: BTreeMap::new(),
+        registry: None,
     }
 }
 
@@ -252,6 +254,7 @@ fn registry_fallback_on_missing_index_entry() {
         },
         dependencies: deps,
         dev_dependencies: BTreeMap::new(),
+        registry: None,
     };
 
     let dir = TempDir::new().unwrap();
@@ -527,6 +530,7 @@ fn custom_registry_url_recorded_in_lockfile() {
             m
         },
         dev_dependencies: BTreeMap::new(),
+        registry: None,
     };
 
     let lock = resolver.resolve(&config, project_dir.path()).unwrap();

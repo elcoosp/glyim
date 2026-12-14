@@ -76,6 +76,7 @@ fn roundtrip_config() {
             m
         },
         dev_dependencies: BTreeMap::new(),
+        registry: None,
     };
 
     let serialized = toml::to_string_pretty(&config).expect("serialize");
@@ -125,6 +126,7 @@ fn all_dependencies_iter() {
             m.insert("dev1".to_string(), Dependency::Simple("0.1".to_string()));
             m
         },
+        registry: None,
     };
 
     let all: Vec<_> = config.all_dependencies().collect();

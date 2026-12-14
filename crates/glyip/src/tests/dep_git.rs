@@ -75,6 +75,7 @@ fn root_config(deps: &[(&str, &str)]) -> GlyipToml {
         },
         dependencies,
         dev_dependencies: BTreeMap::new(),
+        registry: None,
     }
 }
 
