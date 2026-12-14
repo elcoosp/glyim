@@ -4406,6 +4406,19 @@ impl FnCtxt<'_> {
                     {
                         return Some((inner, fn_id));
                     }
+                    // `String` has no registered `clone` builtin, but a
+                    // clone of an owned String IS its `to_string` copy
+                    // (registered). Without this, `s.clone()` hit the
+                    // sentinel and lowered to a zeroing `Error` constant
+                    // (`[hello] []` on both backends).
+                    if matches!(self.ctx.ty_kind(inner), TyKind::Adt(id, _) if id.to_raw() == 1050)
+                        && let Some((fn_id, _sig)) = self.ctx.lookup_builtin_method(
+                            AdtId::from_usize(1050),
+                            self.ctx.resolver().intern("to_string"),
+                        )
+                    {
+                        return Some((inner, fn_id));
+                    }
                     let fn_id = FnDefId::from_usize((u32::MAX - 3) as usize);
                     return Some((inner, fn_id));
                 }
