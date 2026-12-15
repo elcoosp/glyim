@@ -1758,6 +1758,43 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         }
     }
 
+    /// Build the `{ data_ptr, len }` fat pointer for a `&[T]` whose data
+    /// comes from a fixed-size array of `n` elements. Returns `None` when
+    /// `fat_ref_ty` does not lower to a struct type (caller falls back to
+    /// the thin pointer).
+    fn build_fat_slice_ref(
+        &self,
+        data_ptr: inkwell::values::PointerValue<'ctx>,
+        n: u64,
+        fat_ref_ty: Ty,
+    ) -> CompResult<Option<BasicValueEnum<'ctx>>> {
+        let inkwell::types::BasicTypeEnum::StructType(st) = self.llvm_type_for_ty(fat_ref_ty)?
+        else {
+            return Ok(None);
+        };
+        let i64_ty = self.llvm_int_type(64);
+        let agg = st.get_undef();
+        let agg = self
+            .builder
+            .build_insert_value(agg, data_ptr, 0, "fat_slice_ptr")
+            .map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "fat slice ptr insert: {e:?}"
+                ))]
+            })?
+            .into_struct_value();
+        let agg = self
+            .builder
+            .build_insert_value(agg, i64_ty.const_int(n, false), 1, "fat_slice_len")
+            .map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "fat slice len insert: {e:?}"
+                ))]
+            })?
+            .into_struct_value();
+        Ok(Some(agg.as_basic_value_enum()))
+    }
+
     /// Lower an rvalue to a value.
     ///
     /// `expected_ty` is the type of the place this rvalue is being assigned
@@ -1828,35 +1865,8 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                             ConstKind::Int(n) => (*n).max(0) as u64,
                             _ => 0,
                         };
-                        if let inkwell::types::BasicTypeEnum::StructType(st) =
-                            self.llvm_type_for_ty(expected_ty)?
-                        {
-                            let i64_ty = self.llvm_int_type(64);
-                            let agg = st.get_undef();
-                            let agg = self
-                                .builder
-                                .build_insert_value(agg, ptr, 0, "fat_slice_ptr")
-                                .map_err(|e| {
-                                    vec![GlyimDiagnostic::internal_error(format!(
-                                        "fat slice ptr insert: {e:?}"
-                                    ))]
-                                })?
-                                .into_struct_value();
-                            let agg = self
-                                .builder
-                                .build_insert_value(
-                                    agg,
-                                    i64_ty.const_int(n, false),
-                                    1,
-                                    "fat_slice_len",
-                                )
-                                .map_err(|e| {
-                                    vec![GlyimDiagnostic::internal_error(format!(
-                                        "fat slice len insert: {e:?}"
-                                    ))]
-                                })?
-                                .into_struct_value();
-                            return Ok(agg.as_basic_value_enum());
+                        if let Some(fat) = self.build_fat_slice_ref(ptr, n, expected_ty)? {
+                            return Ok(fat);
                         }
                     }
                 }
@@ -9477,6 +9487,54 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 }
             } else {
                 self.lower_operand(&args[arg_idx])?
+            };
+            // `&[T; N]` passed where `&[T]` is expected (unsizing): the
+            // operand value is the thin array pointer (its temp is typed
+            // `&[T; N]`, so the `Rvalue::Ref` fattening cannot see the fat
+            // destination). Fatten it here from the *operand's* array
+            // type, or the length half of the `{ptr, len}` slot is
+            // uninitialised stack — `slen(&a)` read a garbage length for
+            // `[i32; 3]`, and slice-method loops (`contains`) ran past
+            // the end and matched the needle temporary.
+            let arg_val = {
+                let source_op = if arg_idx == 0 && dyn_data_word.is_some() {
+                    None
+                } else if let Some(captures) = closure_captures.as_ref() {
+                    if arg_idx < captures.len() {
+                        None
+                    } else {
+                        Some(&args[arg_idx - captures.len()])
+                    }
+                } else {
+                    Some(&args[arg_idx])
+                };
+                match source_op {
+                    Some(op) if arg_val.is_pointer_value() => {
+                        let dst_is_fat_slice = matches!(
+                            self.ty_ctx.ty_kind(arg_abi.ty),
+                            TyKind::Ref(_, inner, _)
+                                if matches!(self.ty_ctx.ty_kind(*inner), TyKind::Slice(_))
+                        );
+                        let src_arr_len = match self.ty_ctx.ty_kind(self.operand_ty(op)) {
+                            TyKind::Ref(_, inner, _) => match self.ty_ctx.ty_kind(*inner) {
+                                TyKind::Array(_, count) => Some(match &count.kind {
+                                    ConstKind::Uint(n) => *n as u64,
+                                    ConstKind::Int(n) => (*n).max(0) as u64,
+                                    _ => 0,
+                                }),
+                                _ => None,
+                            },
+                            _ => None,
+                        };
+                        match (dst_is_fat_slice, src_arr_len) {
+                            (true, Some(n)) => self
+                                .build_fat_slice_ref(arg_val.into_pointer_value(), n, arg_abi.ty)?
+                                .unwrap_or(arg_val),
+                            _ => arg_val,
+                        }
+                    }
+                    _ => arg_val,
+                }
             };
             match arg_abi.mode {
                 PassMode::Direct => llvm_args.push(arg_val),

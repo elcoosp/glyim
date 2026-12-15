@@ -71,10 +71,17 @@ impl<T> [T] {
 
     /// Returns `true` if the slice contains an element with the given value.
     fn contains(&self, x: &T) -> bool where T: PartialEq {
-        for item in self {
-            if item == x {
+        // Index loop comparing pointees by value. The previous
+        // `for item in self { if item == x ... }` compared `&T == &T`,
+        // which is reference identity in Glyim (both backends), so a
+        // present element never matched; iteration over `&[T]` also
+        // miscompiles in the LLVM backend.
+        let mut i = 0;
+        while i < self.len() {
+            if self[i] == *x {
                 return true;
             }
+            i += 1;
         }
         false
     }

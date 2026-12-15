@@ -1322,45 +1322,12 @@ impl<'tcx> Interpreter<'tcx> {
                 let s = self.builtin_deref(&receiver)?;
                 Ok(Some(InterpValue::String(Self::byte_payload(&s))))
             }
-            (1060, "len") => {
-                // SLICE-LEN-TYPED: `[T]`/`[T; N]`/`&[T]` have three runtime
-                // representations, and the correct length comes from the
-                // receiver's *declared type*, not a blind `byte_payload`:
-                //  - `[T; N]` / array literal  -> a flat `Aggregate([e0..eN-1])`,
-                //    length = field count.
-                //  - `&[T]` (fat pointer)      -> `Aggregate([data_ptr, len])`,
-                //    length = field 1.
-                //  - `String`/`&str` byte view -> the byte payload length.
-                // The previous single `byte_payload` call returned 0 for a
-                // plain array, so `[1,2,3].len()` was 0.
-                let declared = arg_operands.first().and_then(|o| self.operand_ty(o));
-                let is_fat_ptr = matches!(
-                    declared.and_then(|t| self.tcx.ty_kind(t).clone().into()),
-                    Some(glyim_type::TyKind::Ref(_, inner, _))
-                        if matches!(self.tcx.ty_kind(inner), glyim_type::TyKind::Slice(_))
-                );
-                let s = self.builtin_deref(&receiver)?;
-                let len = match &s {
-                    InterpValue::Aggregate(fields) => {
-                        if is_fat_ptr && fields.len() >= 2 {
-                            // Fat pointer `{ptr, len}`: read field 1.
-                            match &fields[1] {
-                                InterpValue::Int(n) => (*n).max(0) as usize,
-                                InterpValue::Uint(n) => *n as usize,
-                                _ => fields.len(),
-                            }
-                        } else {
-                            fields.len()
-                        }
-                    }
-                    other => Self::byte_payload(other).len(),
-                };
-                Ok(Some(InterpValue::Uint(len as u128)))
-            }
-            (1060, "is_empty") => {
-                let s = self.builtin_deref(&receiver)?;
-                Ok(Some(InterpValue::Bool(Self::byte_payload(&s).is_empty())))
-            }
+            (1060, "len") => Ok(Some(InterpValue::Uint(
+                self.slice_len(&receiver, arg_operands)? as u128,
+            ))),
+            (1060, "is_empty") => Ok(Some(InterpValue::Bool(
+                self.slice_len(&receiver, arg_operands)? == 0,
+            ))),
             (1020 | 1060 | 1061, "as_ptr") => {
                 let s = self.builtin_deref(&receiver)?;
                 Ok(Some(InterpValue::String(Self::byte_payload(&s))))
@@ -1811,6 +1778,76 @@ impl<'tcx> Interpreter<'tcx> {
             }
         }
         InterpValue::Unit
+    }
+
+    /// SLICE-LEN-TYPED: `[T]`/`[T; N]`/`&[T]` have several runtime
+    /// representations. A bare array is a flat `Aggregate([e0..eN-1])`
+    /// (length = field count); a fat pointer is `Aggregate([data, len])`
+    /// where `data` is a `Ref`/`String`/`StaticPtr` *or* a bare integer
+    /// word (traced: `&a[..]` is `Aggregate([Uint(2), Int(3)])`, `&a[1..]`
+    /// is `Aggregate([Int(6), Int(2)])`; length = field 1); a `Vec<T>`
+    /// via deref is `Aggregate([Aggregate(buf), len])` (length = field
+    /// 1); a `String`/`&str` byte view carries its length in the payload.
+    ///
+    /// No single discriminator works: the declared type is `&[T]` inside
+    /// slice methods even for a bare-array receiver (autoderef), and a
+    /// 2-field integer aggregate is ambiguous between a fat pointer and
+    /// a `[T; 2]` array. So pointer-shaped and Vec-shaped fat pointers
+    /// are read by shape alone (a homogeneous bare array cannot mimic
+    /// them — its slots all share the element type); an integer-word fat
+    /// pointer additionally requires a slice-typed operand *and* a
+    /// by-value (non-`Ref`) receiver — an autoderefed array arrives as a
+    /// `Ref` to the array local. The previous `byte_payload`
+    /// implementation returned 0 for a plain array, so `[1,2,3].len()`
+    /// was 0 and an `is_empty` built on it was wrongly `true`. Both arms
+    /// now share this helper.
+    fn slice_len(&self, receiver: &InterpValue, arg_operands: &[Operand]) -> InterpResult<usize> {
+        let s = self.builtin_deref(receiver)?;
+        match &s {
+            InterpValue::Aggregate(fields) => {
+                let len_word = |v: &InterpValue| match v {
+                    InterpValue::Int(n) => Some((*n).max(0) as usize),
+                    InterpValue::Uint(n) => Some(*n as usize),
+                    _ => None,
+                };
+                // Fat pointer `{ptr, len}` / Vec `{buf, len}` by shape.
+                if fields.len() >= 2 {
+                    let ptr_shaped = matches!(
+                        &fields[0],
+                        InterpValue::Ref { .. }
+                            | InterpValue::String(_)
+                            | InterpValue::StaticPtr { .. }
+                    );
+                    let vec_shaped =
+                        fields.len() == 2 && matches!(&fields[0], InterpValue::Aggregate(_));
+                    if ptr_shaped || vec_shaped {
+                        if let Some(n) = len_word(&fields[1]) {
+                            return Ok(n);
+                        }
+                    }
+                }
+                // Integer-word fat pointer (`&a[..]`, `&a[1..]`): a
+                // by-value receiver whose declared type is a slice.
+                if fields.len() == 2 && !matches!(receiver, InterpValue::Ref { .. }) {
+                    let declared = arg_operands.first().and_then(|o| self.operand_ty(o));
+                    let declared_slice = declared.is_some_and(|t| match self.tcx.ty_kind(t) {
+                        glyim_type::TyKind::Slice(_) => true,
+                        glyim_type::TyKind::Ref(_, inner, _) => {
+                            matches!(self.tcx.ty_kind(*inner), glyim_type::TyKind::Slice(_))
+                        }
+                        _ => false,
+                    });
+                    if declared_slice {
+                        if let Some(n) = len_word(&fields[1]) {
+                            return Ok(n);
+                        }
+                    }
+                }
+                Ok(fields.len())
+            }
+            InterpValue::Ref { .. } | InterpValue::String(_) => self.slice_length_from_value(&s),
+            other => Ok(Self::byte_payload(other).len()),
+        }
     }
 
     fn vec_len(v: &InterpValue) -> usize {
