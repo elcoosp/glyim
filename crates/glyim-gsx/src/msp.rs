@@ -496,35 +496,48 @@ impl ViewRuntime {
         row_offset: usize,
     ) -> Vec<NodeId> {
         let strings = bp.strings.clone();
-        let ops = bp.decode();
+        // Checked decode: a malformed blueprint (unknown tag) creates
+        // nothing instead of being executed as guessed `Leave`s. All
+        // in-crate callers pass `encode_view` output, which is balanced;
+        // the stack is additionally guarded so `Leave` can never pop the
+        // mount parent.
+        let Ok(ops) = bp.decode_checked() else {
+            return vec![];
+        };
         let mut stack: Vec<NodeId> = vec![self.parent];
         let mut created: Vec<NodeId> = vec![];
         for op in ops {
             match op {
                 crate::blueprint::BpOp::Create(tag) => {
+                    let Some(&parent) = stack.last() else {
+                        continue;
+                    };
                     let n = host.create(tag);
-                    let parent = *stack.last().unwrap();
                     host.insert(parent, n);
                     stack.push(n);
                     created.push(n);
                 }
                 crate::blueprint::BpOp::StaticProp(prop, sid) => {
-                    let n = *stack.last().unwrap();
+                    let Some(&n) = stack.last() else { continue };
                     host.set_prop(n, &prop_name(prop), &text_string(&strings, sid), false);
                 }
                 crate::blueprint::BpOp::Text(sid) => {
+                    let Some(&parent) = stack.last() else {
+                        continue;
+                    };
                     let n = host.create(TEXT_TAG);
-                    let parent = *stack.last().unwrap();
                     host.insert(parent, n);
                     host.set_text(n, &text_string(&strings, sid));
                     created.push(n);
                 }
                 crate::blueprint::BpOp::Enter => {}
                 crate::blueprint::BpOp::Leave => {
-                    stack.pop();
+                    if stack.len() > 1 {
+                        stack.pop();
+                    }
                 }
                 crate::blueprint::BpOp::SlotMarker(slot) => {
-                    let n = *stack.last().unwrap();
+                    let Some(&n) = stack.last() else { continue };
                     let id = (slot as usize).wrapping_add(row_offset);
                     self.slot_nodes.insert(id, n);
                 }

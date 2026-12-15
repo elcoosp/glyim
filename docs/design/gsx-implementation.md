@@ -123,6 +123,19 @@ asserts, against the headless host:
 0. **Blueprint emission** (next driver slice): splice the encoded
    blueprint statics into codegen so mount/patch functions can consume
    them (the SSR fold above already covers the string-rendering path).
+   *In-crate half landed:* `Blueprint::validate` / `decode_checked` /
+   `to_static_source` (`blueprint.rs`) — raw-word validation (known tags,
+   string ids in range, balanced `Enter`/`Leave`), checked decode (the
+   legacy lossy `decode` maps unknown tags to `Leave`), and deterministic
+   F10 static emission (`<P>_OPS: [u32; N]`, `<P>_STRS: [&str; M]`,
+   `<P>_SLOT_COUNT`). *Still blocked outside `glyim-gsx`:* minting a
+   `StaticDefId` + `[u32; N]` `Ty` and building the `MirConst`
+   `Aggregate`/`StaticRef` (def-map/`glyim-lower` own MIR construction;
+   LLVM already lowers both — `glyim-codegen-llvm/src/lower.rs`
+   `StaticRef`/`Aggregate` arms), plus a runtime `Host` to consume the
+   static (today mount/patch run only through the `Interp` interpreter
+   in `msp.rs::ViewRuntime`). `glyim-cli` has no `glyim-gsx` dependency
+   and no driver call site exists yet.
 1. **Driver wiring** (`glyim-cli`): after typeck, run `glyim-gsx` over
    `Expr::Gsx` bodies and splice the generated artifacts (blueprint statics +
    mount/patch fns) into codegen. The `await`-desugar precedent shows where
