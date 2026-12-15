@@ -12,6 +12,16 @@
 # stops the ladder (a gam-only feature is honestly capped below L4 rather
 # than advancing vacuously).
 #
+# Feature-scoped rules (`features = [...]`): a rule carrying a scope applies
+# ONLY to the named features, and at a level where a feature has scoped
+# rules they REPLACE that level's generic (unscoped) rules for that feature
+# alone. Unscoped rules are untouched and keep applying to every other
+# feature exactly as before, so a scoped rung can never let an unrelated
+# feature climb on evidence it should not have (e.g. an ordinary language
+# feature tagged on a run-fail fixture gains nothing from the scoped
+# run-fail rungs below). Scopes exist only where a feature's honest
+# evidence mode has no generic rung:
+#
 # Level meanings (plan §3.2): L0 declared, L1 parses, L2 checks (positive +
 # negative), L3 interpreted (GAM run-pass), L4 native-verified (LLVM
 # run-pass; the differential corpus wires -O0/-O2 parity), L5 hardened.
@@ -25,12 +35,35 @@
 schema = "glyim.ledger-policy/1"
 
 [levels.L1]
-rules = [{ mode = "compile-pass", outcome = "passed", count = 1 }]
+rules = [
+    { mode = "compile-pass", outcome = "passed", count = 1 },
+    # TOOL-TEST-SNAPSHOT: a passed `ui` fixture proves the snapshot
+    # machinery ran the compiler and matched its rendered diagnostic
+    # against the frozen snapshot exactly. That is basic positive
+    # evidence the snapshot mechanism works (L1), not L2: the ui corpus
+    # snapshots error diagnostics, so no positive-compile snapshot is
+    # exercised, and L2 therefore keeps its generic compile-pass +
+    # compile-fail demand for this feature.
+    { mode = "ui", outcome = "passed", count = 1, features = ["TOOL-TEST-SNAPSHOT"] },
+    # TOOL-TEST-RUN-FAIL (see the L2 note): a passed run-fail fixture
+    # must first compile, so it also satisfies the L1 rung for this
+    # feature alone.
+    { mode = "run-fail", outcome = "passed", count = 1, features = ["TOOL-TEST-RUN-FAIL"] },
+]
 
 [levels.L2]
 rules = [
     { mode = "compile-pass", outcome = "passed", count = 1 },
     { mode = "compile-fail", outcome = "passed", count = 1 },
+    # TOOL-TEST-RUN-FAIL: a passed run-fail fixture proves the harness
+    # detected an expected runtime failure (the program compiled, ran,
+    # and exited with the declared code). That is the runtime analogue
+    # of compile-fail — negative-expectation evidence at L2 strength —
+    # not run-pass (L3), which requires a successful exit. Scoped to
+    # this feature only: language features tagged on run-fail fixtures
+    # do NOT earn L2 (or L1) from them and still need their generic
+    # compile-pass/compile-fail companions.
+    { mode = "run-fail", outcome = "passed", count = 1, features = ["TOOL-TEST-RUN-FAIL"] },
 ]
 
 [levels.L3]

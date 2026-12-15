@@ -459,12 +459,38 @@ fn count_matches(
     matched.len()
 }
 
-/// A policy rule applies to a feature when the rule pins no backend, or the
-/// feature declares that backend (a bytecode-only feature is not asked for
-/// LLVM evidence).
+/// A policy rule applies to a feature when it is not scoped to other
+/// features (an empty `features` scope applies to every feature) and the
+/// rule pins no backend, or the feature declares that backend (a
+/// bytecode-only feature is not asked for LLVM evidence).
 fn rule_applies(rule: &EvidenceRule, feature: &FeatureEntry) -> bool {
-    rule.backend
-        .is_none_or(|backend| feature.backends.contains(&backend))
+    (rule.features.is_empty() || rule.features.contains(&feature.id))
+        && rule
+            .backend
+            .is_none_or(|backend| feature.backends.contains(&backend))
+}
+
+/// The rules in force for `feature` at one level: the feature-scoped rules
+/// naming it, when any apply (they *replace* the generic rules for that
+/// feature at that level — the scoped-rung mechanism `ledger/policy.toml`
+/// uses for evidence modes with no generic rung, e.g. `run-fail` for
+/// `TOOL-TEST-RUN-FAIL`); otherwise the generic (unscoped) rules. Rules
+/// scoped to *other* features never apply. Replacement is all-or-nothing
+/// per level and per feature, so a scoped rung cannot weaken any other
+/// feature's ladder, and a scoped feature still faces the generic rules
+/// at every level where it has no scoped rules.
+fn effective_rules<'a>(rules: &'a [EvidenceRule], feature: &FeatureEntry) -> Vec<&'a EvidenceRule> {
+    let scoped: Vec<&EvidenceRule> = rules
+        .iter()
+        .filter(|rule| !rule.features.is_empty() && rule_applies(rule, feature))
+        .collect();
+    if !scoped.is_empty() {
+        return scoped;
+    }
+    rules
+        .iter()
+        .filter(|rule| rule.features.is_empty() && rule_applies(rule, feature))
+        .collect()
 }
 
 /// Computes one feature's entry. Pure: everything derives from the slices.
@@ -484,10 +510,7 @@ fn compute_feature(
         let mut unmet = Vec::new();
         let mut satisfied = true;
         let mut applicable = false;
-        for rule in rules {
-            if !rule_applies(rule, entry) {
-                continue;
-            }
+        for rule in effective_rules(rules, entry) {
             applicable = true;
             let have = count_matches(evidence, entry, rule);
             if have >= rule.count {
@@ -506,9 +529,10 @@ fn compute_feature(
                 backend_note,
             ));
         }
-        // A level whose rules are all backend-gated away for this
-        // feature (e.g. the L3 gam rule for an llvm-only feature, or
-        // the L4 llvm rule for a gam-only one) cannot be evidenced,
+        // A level whose effective rules are all backend-gated (or
+        // scoped to other features) away for this feature (e.g. the
+        // L3 gam rule for an llvm-only feature, or the L4 llvm rule
+        // for a gam-only one) cannot be evidenced,
         // but it must not block the ladder either: later levels may
         // still apply (an llvm-only feature evidences L4 directly).
         // For a gam-only feature the loop simply ends below L4, which
@@ -779,12 +803,17 @@ mod tests {
 # Per-level evidence rules: a rule is a minimum count of distinct fixtures
 # whose `glyim.evidence/1` records match the mode/outcome/backend triple.
 [levels.L1]
-rules = [{ mode = "compile-pass", outcome = "passed", count = 1 }]
+rules = [
+    { mode = "compile-pass", outcome = "passed", count = 1 },
+    { mode = "ui", outcome = "passed", count = 1, features = ["TOOL-TEST-SNAPSHOT"] },
+    { mode = "run-fail", outcome = "passed", count = 1, features = ["TOOL-TEST-RUN-FAIL"] },
+]
 
 [levels.L2]
 rules = [
     { mode = "compile-pass", outcome = "passed", count = 1 },
     { mode = "compile-fail", outcome = "passed", count = 1 },
+    { mode = "run-fail", outcome = "passed", count = 1, features = ["TOOL-TEST-RUN-FAIL"] },
 ]
 
 [levels.L3]
@@ -1305,6 +1334,195 @@ mutation_kill_rate_pct = 75
         assert_eq!(level.missing.len(), 1);
         assert!(
             level.missing[0].starts_with("L2: 1 passed compile-fail required, 0 distinct seen"),
+            "{}",
+            level.missing[0]
+        );
+    }
+
+    // -- engine: feature-scoped rungs (run-fail / ui) -------------------------
+    //
+    // `ledger/policy.toml` scopes a `run-fail` rung at L1+L2 to
+    // TOOL-TEST-RUN-FAIL (a passed run-fail fixture compiled, ran, and
+    // failed as declared — the runtime analogue of compile-fail, not
+    // run-pass) and a `ui` rung at L1 to TOOL-TEST-SNAPSHOT (a passed ui
+    // fixture proves exact snapshot comparison of a diagnostic, basic
+    // positive evidence for the snapshot mechanism). Scoped rules replace
+    // the generic rules only for the named feature at that level.
+
+    fn scoped_tool_project() -> tempfile::TempDir {
+        seed_project(
+            &[
+                FeatureSeed {
+                    id: "TOOL-TEST-RUN-FAIL",
+                    tier: "tooling",
+                    target: "L4",
+                    backends: "gam, llvm",
+                },
+                FeatureSeed {
+                    id: "TOOL-TEST-SNAPSHOT",
+                    tier: "tooling",
+                    target: "L4",
+                    backends: "gam, llvm",
+                },
+                FeatureSeed {
+                    id: "LANG-UNSCOPED",
+                    tier: "core",
+                    target: "L4",
+                    backends: "gam, llvm",
+                },
+            ],
+            &[],
+            Some(SEED_POLICY),
+        )
+    }
+
+    #[test]
+    fn run_fail_only_evidence_lands_scoped_feature_at_l2() {
+        let dir = scoped_tool_project();
+        let registry = registry_of(&dir);
+        let policy = policy_of(&dir);
+        let records = [rec(
+            "rf",
+            sha(1),
+            "run-fail",
+            EvidenceOutcome::Passed,
+            Backend::Gam,
+            &["TOOL-TEST-RUN-FAIL"],
+        )];
+        let levels = compute_levels(&registry, &policy, &records);
+        let level = entry(&levels, "TOOL-TEST-RUN-FAIL");
+        assert_eq!(level.computed_level, Level::L2);
+        // The unmet reason names the next (generic) rung: run-pass/gam.
+        assert_eq!(level.missing.len(), 1);
+        assert!(
+            level.missing[0].starts_with("L3: 1 passed run-pass on gam required"),
+            "{}",
+            level.missing[0]
+        );
+
+        // The scoped L1/L2 rungs do not block the generic ladder above
+        // them: adding run-pass/gam evidence climbs to L3.
+        let mut grown = records.to_vec();
+        grown.push(rec(
+            "rp-gam",
+            sha(2),
+            "run-pass",
+            EvidenceOutcome::Passed,
+            Backend::Gam,
+            &["TOOL-TEST-RUN-FAIL"],
+        ));
+        let levels = compute_levels(&registry, &policy, &grown);
+        assert_eq!(
+            entry(&levels, "TOOL-TEST-RUN-FAIL").computed_level,
+            Level::L3
+        );
+    }
+
+    #[test]
+    fn ui_only_evidence_lands_snapshot_feature_at_l1() {
+        let dir = scoped_tool_project();
+        let registry = registry_of(&dir);
+        let policy = policy_of(&dir);
+        let records = [rec(
+            "ui",
+            sha(1),
+            "ui",
+            EvidenceOutcome::Passed,
+            Backend::Gam,
+            &["TOOL-TEST-SNAPSHOT"],
+        )];
+        let levels = compute_levels(&registry, &policy, &records);
+        let level = entry(&levels, "TOOL-TEST-SNAPSHOT");
+        assert_eq!(level.computed_level, Level::L1);
+        // L2 is unscoped for this feature, so the generic compile-pass +
+        // compile-fail demand is what the missing reasons name.
+        assert_eq!(level.missing.len(), 2);
+        assert!(
+            level.missing[0].starts_with("L2: 1 passed compile-pass required"),
+            "{}",
+            level.missing[0]
+        );
+        assert!(
+            level.missing[1].starts_with("L2: 1 passed compile-fail required"),
+            "{}",
+            level.missing[1]
+        );
+
+        // Generic companions still climb it further (L1 scoped ui is
+        // already satisfied; L2 generic now holds too).
+        let mut grown = records.to_vec();
+        grown.push(rec(
+            "cp",
+            sha(2),
+            "compile-pass",
+            EvidenceOutcome::Passed,
+            Backend::Gam,
+            &["TOOL-TEST-SNAPSHOT"],
+        ));
+        grown.push(rec(
+            "cf",
+            sha(3),
+            "compile-fail",
+            EvidenceOutcome::Passed,
+            Backend::Gam,
+            &["TOOL-TEST-SNAPSHOT"],
+        ));
+        let levels = compute_levels(&registry, &policy, &grown);
+        assert_eq!(
+            entry(&levels, "TOOL-TEST-SNAPSHOT").computed_level,
+            Level::L2
+        );
+    }
+
+    #[test]
+    fn scoped_rungs_do_not_leak_to_unscoped_features() {
+        let dir = scoped_tool_project();
+        let registry = registry_of(&dir);
+        let policy = policy_of(&dir);
+        // An unscoped feature carrying the very same run-fail/ui/run-pass
+        // evidence still faces the generic ladder: with no compile-pass
+        // companion it stays at L0 (the STD-STD-IO shape), rather than
+        // climbing on run-fail records scoped to TOOL-TEST-RUN-FAIL.
+        let records = [
+            rec(
+                "rf",
+                sha(1),
+                "run-fail",
+                EvidenceOutcome::Passed,
+                Backend::Gam,
+                &["LANG-UNSCOPED"],
+            ),
+            rec(
+                "ui",
+                sha(2),
+                "ui",
+                EvidenceOutcome::Passed,
+                Backend::Gam,
+                &["LANG-UNSCOPED"],
+            ),
+            rec(
+                "rp-gam",
+                sha(3),
+                "run-pass",
+                EvidenceOutcome::Passed,
+                Backend::Gam,
+                &["LANG-UNSCOPED"],
+            ),
+            rec(
+                "rp-llvm",
+                sha(4),
+                "run-pass",
+                EvidenceOutcome::Passed,
+                Backend::Llvm,
+                &["LANG-UNSCOPED"],
+            ),
+        ];
+        let levels = compute_levels(&registry, &policy, &records);
+        let level = entry(&levels, "LANG-UNSCOPED");
+        assert_eq!(level.computed_level, Level::L0);
+        assert_eq!(level.missing.len(), 1);
+        assert!(
+            level.missing[0].starts_with("L1: 1 passed compile-pass required"),
             "{}",
             level.missing[0]
         );

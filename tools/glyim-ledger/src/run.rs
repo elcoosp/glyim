@@ -377,12 +377,14 @@ const TEST_RUN_FAIL_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 //   `test-no-ice`'s compile-fail-mode evidence over hostile inputs.
 //
 // Deliberately *no* companions for `TOOL-TEST-RUN-FAIL` or
-// `TOOL-TEST-SNAPSHOT`: no policy rule references the `run-fail` or `ui`
-// modes at any level (see `ledger/policy.toml` and `count_matches` in
-// `compute.rs`), so their existing records cannot climb the ladder, and
-// tagging compile-pass/compile-fail corpus runs with those features would
-// claim evidence from tests that never exercise the run-fail or snapshot
-// modes. Those features stay at L0 until the policy gains honest rungs.
+// `TOOL-TEST-SNAPSHOT`: the policy now gives them feature-scoped rungs
+// (a `run-fail` rung at L1+L2 for `TOOL-TEST-RUN-FAIL`, a `ui` rung at L1
+// for `TOOL-TEST-SNAPSHOT` — see `ledger/policy.toml`), so their existing
+// records climb to L2 and L1 respectively. Tagging compile-pass/
+// compile-fail corpus runs with those features would still claim evidence
+// from tests that never exercise the run-fail or snapshot modes, and the
+// scoped rungs are scoped precisely so no other feature can climb on
+// run-fail/ui records tagged with it.
 
 const BC_VM_COMPILE_PASS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-bytecode-vm",

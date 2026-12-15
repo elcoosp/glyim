@@ -6,7 +6,9 @@
 //!
 //! - the per-level evidence rules `[levels.L1]` … `[levels.L4]` (a rule is a
 //!   minimum count of distinct fixtures whose evidence matches a
-//!   mode/outcome/backend predicate),
+//!   mode/outcome/backend predicate; a rule may also carry a `features`
+//!   scope restricting it to named features, where it replaces the generic
+//!   rules for those features at that level),
 //! - whether open-gap caps apply (`[gap_caps]`),
 //! - the hardening thresholds `[hardening]` (plan's "CPU-hour thresholds"):
 //!   the fuzz-hour and mutation-kill gates an L5 target implies. No evidence
@@ -88,6 +90,18 @@ pub struct EvidenceRule {
     /// the feature declares.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backend: Option<Backend>,
+    /// Feature scope: when non-empty, this rule applies *only* to the
+    /// named features (and at a level where a feature has scoped rules,
+    /// they replace the generic — unscoped — rules for that feature; see
+    /// the engine in `glyim-ledger`'s `compute.rs`). Empty (the default)
+    /// means the rule applies to every feature, exactly as before scopes
+    /// existed. Scoping exists for features whose honest evidence mode
+    /// has no generic rung (e.g. `TOOL-TEST-RUN-FAIL`'s `run-fail` mode):
+    /// the scoped replacement can never leak to unrelated features,
+    /// because a rule naming other features is simply inapplicable to
+    /// them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<String>,
 }
 
 /// Hardening thresholds an `L5` target implies (plan M1.8: "CPU-hour
@@ -266,6 +280,17 @@ pub fn load_policy(root: &Path) -> (Option<LevelPolicy>, Vec<Diagnostic>) {
                     ),
                 ));
             }
+            if rule.features.iter().any(|id| id.trim().is_empty()) {
+                diagnostics.push(diagnostic(
+                    CODE_POLICY_RULE,
+                    format!(
+                        "{}: [levels.{key}] rule features must be non-empty \
+                         feature IDs, got {:?}",
+                        path.display(),
+                        rule.features
+                    ),
+                ));
+            }
         }
         levels.insert(level, table.rules.clone());
     }
@@ -307,12 +332,17 @@ mod tests {
 # Per-level evidence rules: a rule is a minimum count of distinct fixtures
 # whose `glyim.evidence/1` records match the mode/outcome/backend triple.
 [levels.L1]
-rules = [{ mode = "compile-pass", outcome = "passed", count = 1 }]
+rules = [
+    { mode = "compile-pass", outcome = "passed", count = 1 },
+    { mode = "run-fail", outcome = "passed", count = 1, features = ["TOOL-TEST-RUN-FAIL"] },
+    { mode = "ui", outcome = "passed", count = 1, features = ["TOOL-TEST-SNAPSHOT"] },
+]
 
 [levels.L2]
 rules = [
     { mode = "compile-pass", outcome = "passed", count = 1 },
     { mode = "compile-fail", outcome = "passed", count = 1 },
+    { mode = "run-fail", outcome = "passed", count = 1, features = ["TOOL-TEST-RUN-FAIL"] },
 ]
 
 [levels.L3]
@@ -437,6 +467,44 @@ rules = [{ mode = "compile-pass", outcome = "passed", count = 0 }]"#,
                 Some(CODE_POLICY_RULE)
             ));
         }
+    }
+
+    #[test]
+    fn feature_scoped_rules_parse_and_empty_scope_ids_are_rejected() {
+        let (policy, diagnostics) = loaded(seed());
+        assert!(
+            diagnostics.is_empty(),
+            "seed policy must validate cleanly: {diagnostics:?}"
+        );
+        let policy = policy.expect("policy loaded");
+        let l1 = &policy.levels[&Level::L1];
+        let scoped: Vec<&EvidenceRule> = l1.iter().filter(|r| !r.features.is_empty()).collect();
+        assert_eq!(scoped.len(), 2, "{l1:?}");
+        assert!(
+            scoped
+                .iter()
+                .any(|r| r.mode == "run-fail" && r.features == ["TOOL-TEST-RUN-FAIL"])
+        );
+        assert!(
+            scoped
+                .iter()
+                .any(|r| r.mode == "ui" && r.features == ["TOOL-TEST-SNAPSHOT"])
+        );
+        // The generic rule stays unscoped (applies to every feature).
+        assert!(
+            l1.iter()
+                .any(|r| r.mode == "compile-pass" && r.features.is_empty())
+        );
+
+        let text = "schema = \"glyim.ledger-policy/1\"\n\
+            [levels.L1]\n\
+            rules = [{ mode = \"ui\", outcome = \"passed\", count = 1, features = [\"\"] }]\n";
+        let (policy, diagnostics) = loaded(text);
+        assert!(policy.is_none(), "empty scope id must refuse the policy");
+        assert!(matches!(
+            diagnostics.first().map(|d| d.code),
+            Some(CODE_POLICY_RULE)
+        ));
     }
 
     #[test]
