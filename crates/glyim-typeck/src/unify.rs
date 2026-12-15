@@ -181,6 +181,45 @@ impl FnCtxt<'_> {
             }
         }
 
+        // 1c. LANG-SYN-NESTED-FN: a single-segment name of a `fn` item
+        // nested in the enclosing body (or a sibling/self when checking a
+        // nested fn's own body). Locals were consulted in step 1, so a
+        // local binding shadows a nested fn of the same name. Nested fns
+        // have no def-map entry, so resolve through the per-body
+        // `nested_fns` map populated by `check_body` and return an
+        // `FnRef` exactly like the def-map function branch in step 2.
+        if let Some(name) = path.as_name()
+            && let Some(&fn_def_id) = self.nested_fns.get(&name)
+        {
+            let explicit_args: Option<&[glyim_hir::TypeRef]> =
+                path.segments.last().and_then(|s| s.generic_args.as_deref());
+            let substs = if let Some(args) = explicit_args {
+                let mut resolved: Vec<GenericArg> = Vec::with_capacity(args.len());
+                for ty_ref in args {
+                    let ty = crate::tyconv::resolve_type_ref(
+                        self.ctx,
+                        self.infer,
+                        self.def_map,
+                        self.diagnostics,
+                        ty_ref,
+                        &self.param_map,
+                        span,
+                    );
+                    resolved.push(GenericArg::Ty(ty));
+                }
+                self.ctx.intern_substitution(resolved)
+            } else {
+                self.ctx.intern_substitution(vec![])
+            };
+            let fn_ty = self.ctx.mk_ty(TyKind::FnDef(fn_def_id, substs));
+            let thir_expr = thir::Expr {
+                kind: thir::ExprKind::FnRef(fn_def_id),
+                ty: fn_ty,
+                span,
+            };
+            return (thir_expr, fn_ty);
+        }
+
         // 2. Value-namespace resolution through the def map (functions, consts,
         //    enum variants). Single- and multi-segment paths both flow through
         //    `Resolver::resolve_path`, which walks the module tree and returns a

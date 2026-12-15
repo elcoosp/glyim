@@ -241,6 +241,175 @@ fn lower_extern_imports(
     }
 }
 
+/// LANG-SYN-NESTED-FN: full-tree scan that lowers every `fn` item nested
+/// inside a function body block into a top-level `CrateHir` item, mirroring
+/// `lower_extern_imports` above. Nested fns are Rust-style items: they do
+/// not capture the enclosing environment (a capture attempt stays an
+/// unresolved name in the nested body), they may be recursive, and they
+/// may call sibling nested items. Because the def-map only registers
+/// module-level items, each nested fn is renamed to
+/// `__glyim_nested_<enclosing_body_idx>_<seq>_<orig_name>`; the type-checker
+/// parses that encoding to build the per-body nested-fn resolution map
+/// (see `glyim-typeck`) and allocates the fn a fresh `LocalDefId` above
+/// the def-map range, so the mangled name also keeps same-named nested fns
+/// in different bodies from colliding. `lower_block_to_expr` accepts the
+/// `FnDef` block child as a no-op (it has no runtime value in the
+/// enclosing body), so this scan is the only place the nested body is
+/// lowered — each nested `FnDef` syntax node is lowered exactly once here.
+#[allow(clippy::too_many_arguments)]
+fn lower_nested_fns(
+    root: &SyntaxNode,
+    interner: &mut Interner,
+    local_def_counter: &mut usize,
+    item_id_counter: &mut usize,
+    bodies: &mut IndexVec<BodyId, Body>,
+    body_owners: &mut IndexVec<BodyId, LocalDefId>,
+    diags: &mut Vec<GlyimDiagnostic>,
+    struct_field_map: &FxHashMap<Name, Vec<Name>>,
+    items: &mut IndexVec<ItemId, Item>,
+) {
+    use glyim_span::ByteIdx;
+
+    fn span_key(node: &SyntaxNode) -> (ByteIdx, ByteIdx) {
+        let span = node_span(node);
+        (span.lo(), span.hi())
+    }
+
+    // Enclosing-fn syntax span -> the `BodyId` HIR lowering assigned it.
+    // Every fn body records `span = node_span(fn_node)`, so the map is
+    // built from the bodies lowered so far (top-level fns, impl/trait
+    // methods, module fns); nested fns register their own entry as they
+    // are lowered, before the walk descends into their bodies.
+    let mut fn_span_to_body: FxHashMap<(ByteIdx, ByteIdx), BodyId> = FxHashMap::default();
+    for (bid, body) in bodies.iter_enumerated() {
+        fn_span_to_body.insert((body.span.lo(), body.span.hi()), bid);
+    }
+
+    fn walk(
+        node: &SyntaxNode,
+        enclosing_fn: Option<&SyntaxNode>,
+        inside_block: bool,
+        interner: &mut Interner,
+        local_def_counter: &mut usize,
+        item_id_counter: &mut usize,
+        bodies: &mut IndexVec<BodyId, Body>,
+        body_owners: &mut IndexVec<BodyId, LocalDefId>,
+        diags: &mut Vec<GlyimDiagnostic>,
+        struct_field_map: &FxHashMap<Name, Vec<Name>>,
+        items: &mut IndexVec<ItemId, Item>,
+        fn_span_to_body: &mut FxHashMap<(ByteIdx, ByteIdx), BodyId>,
+        seq: &mut usize,
+    ) {
+        for child in node.children() {
+            match child.kind() {
+                // Extern fns are lowered by `lower_extern_imports`; do
+                // not descend (their `FnDef`s are declarations, not
+                // nested items).
+                SyntaxKind::ExternBlock => {}
+                SyntaxKind::FnDef => {
+                    if inside_block {
+                        if let Some(enc) = enclosing_fn
+                            && let Some(&enc_body) = fn_span_to_body.get(&span_key(enc))
+                            && let Some(mut item) = lower_item::lower_fn_def(
+                                &child,
+                                interner,
+                                local_def_counter,
+                                item_id_counter,
+                                bodies,
+                                body_owners,
+                                diags,
+                                struct_field_map,
+                            )
+                        {
+                            let orig_name = interner.resolve(item.name).to_string();
+                            *seq += 1;
+                            let mangled = format!(
+                                "__glyim_nested_{}_{}_{}",
+                                enc_body.index(),
+                                *seq,
+                                orig_name
+                            );
+                            item.name = interner.intern(&mangled);
+                            if let crate::ItemKind::Fn(f) = &item.kind
+                                && let Some(bid) = f.body
+                            {
+                                fn_span_to_body.insert(span_key(&child), bid);
+                            }
+                            items.push(item);
+                        }
+                    }
+                    walk(
+                        &child,
+                        Some(&child),
+                        false,
+                        interner,
+                        local_def_counter,
+                        item_id_counter,
+                        bodies,
+                        body_owners,
+                        diags,
+                        struct_field_map,
+                        items,
+                        fn_span_to_body,
+                        seq,
+                    );
+                }
+                SyntaxKind::Block => {
+                    walk(
+                        &child,
+                        enclosing_fn,
+                        true,
+                        interner,
+                        local_def_counter,
+                        item_id_counter,
+                        bodies,
+                        body_owners,
+                        diags,
+                        struct_field_map,
+                        items,
+                        fn_span_to_body,
+                        seq,
+                    );
+                }
+                _ => {
+                    walk(
+                        &child,
+                        enclosing_fn,
+                        inside_block,
+                        interner,
+                        local_def_counter,
+                        item_id_counter,
+                        bodies,
+                        body_owners,
+                        diags,
+                        struct_field_map,
+                        items,
+                        fn_span_to_body,
+                        seq,
+                    );
+                }
+            }
+        }
+    }
+
+    let mut seq = 0usize;
+    walk(
+        root,
+        None,
+        false,
+        interner,
+        local_def_counter,
+        item_id_counter,
+        bodies,
+        body_owners,
+        diags,
+        struct_field_map,
+        items,
+        &mut fn_span_to_body,
+        &mut seq,
+    );
+}
+
 // ---------- entry ----------
 
 /// Lower the parsed AST into a `CrateHir`, running the `async fn` / `.await`
@@ -416,6 +585,23 @@ pub(crate) fn lower_crate_raw(
     // signature — making `extern "C" { fn foo(); }` calls callable whether the
     // block is at module top level or inside a function body.
     lower_extern_imports(
+        root,
+        interner,
+        &mut local_def_counter,
+        &mut item_id_counter,
+        &mut bodies,
+        &mut body_owners,
+        diags,
+        &struct_field_map,
+        &mut items,
+    );
+
+    // LANG-SYN-NESTED-FN: `fn` items nested inside function bodies.
+    // Runs after every top-level/mod/impl/trait body exists so the
+    // enclosing-body span map is complete; each nested body is lowered
+    // exactly once here (the enclosing body's own lowering skipped the
+    // `FnDef` block child as a no-op).
+    lower_nested_fns(
         root,
         interner,
         &mut local_def_counter,

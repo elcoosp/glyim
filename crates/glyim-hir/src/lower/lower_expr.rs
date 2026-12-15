@@ -209,6 +209,17 @@ pub(crate) fn lower_block_to_expr(
                     }
                 }
             }
+            SyntaxKind::FnDef => {
+                // LANG-SYN-NESTED-FN: a `fn` item inside a block is a
+                // Rust-style item (no captures, no runtime value in the
+                // enclosing body). Its body is lowered as a separate
+                // `CrateHir` item by the full-tree `lower_nested_fns`
+                // scan in `lower/mod.rs` (which registers it under a
+                // mangled name encoding the enclosing body), so here it
+                // is simply accepted as a (no-op) block child rather
+                // than tripping the unrecognized-child diagnostic.
+                continue;
+            }
             SyntaxKind::ExternBlock => {
                 // `extern "C" { ... }` foreign-declaration blocks are
                 // type-checked as foreign items but produce NO runtime value.

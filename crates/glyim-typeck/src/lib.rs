@@ -971,6 +971,22 @@ pub fn typeck_crate(
         }
     }
 
+    // LANG-SYN-NESTED-FN: allocate nested-fn ids and register their sigs
+    // first. Nested fns have no def-map entry, so the generic passes
+    // below (which fall back to the HIR `item.id`) must skip them — that
+    // fallback id can collide with a def-map id and overwrite a real
+    // fn's signature. `check_fn_items_in_module` later re-registers each
+    // nested sig under the id allocated here (via `body_owner_map`).
+    pre_allocate_nested_fn_ids(
+        &mut ctx,
+        &mut infer,
+        def_map,
+        &mut diagnostics,
+        hir,
+        &mut next_local_def_id,
+        &mut body_owner_map,
+    );
+
     // Pre-register the signatures of every top-level function under the
     // def-map's `LocalDefId` *before* the body-checking main loop below. The
     // main loop type-checks `impl` method bodies (e.g. the desugared `poll`
@@ -990,6 +1006,9 @@ pub fn typeck_crate(
             continue;
         }
         if let ItemKind::Fn(f) = &item.kind {
+            if nested_fn_info(&ctx, item).is_some() {
+                continue; // nested fns: sig registered by pre_allocate_nested_fn_ids
+            }
             // CRITICAL: the `FnDefId` we register the signature under MUST
             // match the id `check_path` produces when a later call site
             // resolves this function by name. `check_path` walks the def-map
@@ -1278,6 +1297,141 @@ pub fn typeck_crate(
     (frozen_ctx, result)
 }
 
+/// LANG-SYN-NESTED-FN: mangled-name prefix HIR lowering assigns to a `fn`
+/// item nested inside a function body:
+/// `__glyim_nested_<enclosing_body_idx>_<seq>_<orig_name>`. The def-map
+/// never registers nested fns (it only walks module items), so typeck
+/// allocates them fresh `LocalDefId`s above the def-map range (like impl
+/// methods) and resolves calls through the per-body `FnCtxt::nested_fns`
+/// map instead of the def-map value namespace.
+const NESTED_FN_PREFIX: &str = "__glyim_nested_";
+
+/// Parse a nested-fn item's mangled name into `(enclosing BodyId index,
+/// original written name)`, or `None` if `item` is not a nested fn.
+fn nested_fn_info(ctx: &TyCtxMut, item: &glyim_hir::Item) -> Option<(usize, String)> {
+    if !matches!(item.kind, ItemKind::Fn(_)) {
+        return None;
+    }
+    // Resolve through the type context's interner (as the other
+    // registration passes do via `ctx.name_str(item.name)`): hand-built
+    // HIRs in tests carry names from the test interner while
+    // `hir.interner` is empty, and resolving through the latter panics.
+    let rest = ctx.name_str(item.name).strip_prefix(NESTED_FN_PREFIX)?;
+    let mut parts = rest.splitn(3, '_');
+    let enclosing_body_idx: usize = parts.next()?.parse().ok()?;
+    let _seq = parts.next()?;
+    let orig_name = parts.next()?.to_string();
+    if orig_name.is_empty() {
+        return None;
+    }
+    Some((enclosing_body_idx, orig_name))
+}
+
+/// LANG-SYN-NESTED-FN: allocate a fresh `LocalDefId` for every nested-fn
+/// item, record the HIR `BodyId` -> `LocalDefId` translation in
+/// `body_owner_map`, and pre-register its `FnSig` under that id. Runs
+/// before any body is checked so enclosing bodies (and the nested fn
+/// itself, for recursion) resolve calls through `FnCtxt::nested_fns` to
+/// the allocated id — the same id the nested body's THIR owner carries,
+/// which is what monomorphization keys on. Must run before the generic
+/// top-level pre-registration passes, which would otherwise register the
+/// sig under the HIR `item.id` fallback and collide with a def-map id.
+fn pre_allocate_nested_fn_ids(
+    ctx: &mut TyCtxMut,
+    infer: &mut InferenceTable,
+    def_map: &CrateDefMap,
+    diagnostics: &mut Vec<GlyimDiagnostic>,
+    hir: &glyim_hir::CrateHir,
+    next_local_def_id: &mut usize,
+    body_owner_map: &mut rustc_hash::FxHashMap<glyim_hir::BodyId, LocalDefId>,
+) {
+    for (_item_id, item) in hir.items.iter_enumerated() {
+        let Some((_enclosing, _orig)) = nested_fn_info(ctx, item) else {
+            continue;
+        };
+        let ItemKind::Fn(f) = &item.kind else {
+            continue;
+        };
+        let local_def_id = {
+            let id = *next_local_def_id;
+            *next_local_def_id += 1;
+            LocalDefId::from_usize(id)
+        };
+        if let Some(bid) = f.body {
+            body_owner_map.insert(bid, local_def_id);
+        }
+        let sig = tyconv::resolve_fn_sig(
+            ctx,
+            infer,
+            def_map,
+            diagnostics,
+            &f.params,
+            &f.return_ty,
+            &f.generic_params,
+            item.span,
+            None,
+        );
+        let inputs =
+            ctx.intern_substitution(sig.param_tys.iter().map(|t| GenericArg::Ty(*t)).collect());
+        ctx.register_fn_sig(
+            FnDefId::from_usize(local_def_id.index()),
+            FnSig {
+                inputs,
+                output: sig.return_ty,
+                c_variadic: false,
+                unsafety: Safety::Safe,
+                abi: abi_from_name(f.abi, ctx),
+            },
+        );
+        ctx.register_fn_unsafe(FnDefId::from_usize(local_def_id.index()), f.is_unsafe);
+    }
+}
+
+/// LANG-SYN-NESTED-FN: the nested-fn name -> `FnDefId` map visible inside
+/// `body_id`'s body: fns nested directly in this body, plus — when this
+/// body is a nested fn's own body — its siblings and itself (recursion).
+/// Keyed by the written name interned in the type context (the same
+/// interner the other registration passes resolve item names through).
+fn nested_fns_for_body(
+    ctx: &TyCtxMut,
+    hir: &glyim_hir::CrateHir,
+    body_id: glyim_hir::BodyId,
+    body_owner_map: &rustc_hash::FxHashMap<glyim_hir::BodyId, LocalDefId>,
+) -> FxHashMap<Name, FnDefId> {
+    let mut enclosing_idxs: Vec<usize> = vec![body_id.index()];
+    for (_item_id, item) in hir.items.iter_enumerated() {
+        let Some((enclosing_idx, _orig)) = nested_fn_info(ctx, item) else {
+            continue;
+        };
+        if let ItemKind::Fn(f) = &item.kind
+            && f.body == Some(body_id)
+        {
+            enclosing_idxs.push(enclosing_idx);
+        }
+    }
+    let mut map = FxHashMap::default();
+    for (_item_id, item) in hir.items.iter_enumerated() {
+        let Some((enclosing_idx, orig_name)) = nested_fn_info(ctx, item) else {
+            continue;
+        };
+        if !enclosing_idxs.contains(&enclosing_idx) {
+            continue;
+        }
+        let ItemKind::Fn(f) = &item.kind else {
+            continue;
+        };
+        let Some(bid) = f.body else { continue };
+        let Some(&local) = body_owner_map.get(&bid) else {
+            continue;
+        };
+        map.insert(
+            ctx.resolver().intern(&orig_name),
+            FnDefId::from_usize(local.index()),
+        );
+    }
+    map
+}
+
 /// Pre-register every function's `FnSig` in every module (root and nested
 /// `mod` children) so cross-module and forward references resolve. Mirrors
 /// the `ItemKind::Fn` arm of `check_fn_items_in_module` (same `LocalDefId`
@@ -1298,6 +1452,9 @@ fn pre_register_fn_sigs_in_module(
         };
         match &item.kind {
             ItemKind::Fn(f) => {
+                if nested_fn_info(ctx, item).is_some() {
+                    continue; // nested fns: sig registered by pre_allocate_nested_fn_ids
+                }
                 let local_def_id = match def_map.modules[module_id].scope.values.get(&item.name) {
                     Some((id, _, _)) => *id,
                     None => LocalDefId::from_usize(item.id.index()),
@@ -1539,13 +1696,25 @@ fn check_fn_items_in_module(
                 // Functions not present in the def-map scope (e.g. `main`,
                 // which the def-map treats specially) fall back to the legacy
                 // per-item counter so they still get checked.
-                let local_def_id = match def_map.modules[module_id].scope.values.get(&item.name) {
-                    Some((id, _, _)) => *id,
-                    // Fall back to the HIR `item.id` when the def-map does not
-                    // track this item (e.g. `main`). This must match the id
-                    // `discover_mono_roots` assigns to entry points so the
-                    // MIR body is found during monomorphization.
-                    None => LocalDefId::from_usize(item.id.index()),
+                let local_def_id = if nested_fn_info(ctx, item).is_some() {
+                    // LANG-SYN-NESTED-FN: nested fns have no def-map entry;
+                    // use the id `pre_allocate_nested_fn_ids` allocated
+                    // above the def-map range (also recorded in
+                    // `body_owner_map`, which `nested_fns_for_body` reads
+                    // to build call-site `FnRef`s). Fall back to the HIR
+                    // item id only if allocation somehow missed this fn.
+                    f.body
+                        .and_then(|bid| body_owner_map.get(&bid).copied())
+                        .unwrap_or_else(|| LocalDefId::from_usize(item.id.index()))
+                } else {
+                    match def_map.modules[module_id].scope.values.get(&item.name) {
+                        Some((id, _, _)) => *id,
+                        // Fall back to the HIR `item.id` when the def-map does not
+                        // track this item (e.g. `main`). This must match the id
+                        // `discover_mono_roots` assigns to entry points so the
+                        // MIR body is found during monomorphization.
+                        None => LocalDefId::from_usize(item.id.index()),
+                    }
                 };
                 let owner = DefId::new(local_krate, local_def_id);
 
@@ -2398,6 +2567,9 @@ fn check_body(
         let self_name = ctx.resolver().intern("Self");
         body_param_map.insert(self_name, st);
     }
+    // LANG-SYN-NESTED-FN: resolve this body's visible nested fns before
+    // the literal moves `ctx` (same reason as `body_param_map` above).
+    let nested_fns = nested_fns_for_body(ctx, hir, body_id, body_owner_map);
     let fn_ctxt = check_body::FnCtxt {
         ctx,
         infer,
@@ -2417,6 +2589,7 @@ fn check_body(
         in_callee_position: false,
         unsafe_depth: 0,
         body_attrs,
+        nested_fns,
     };
 
     let (thir_body, body_expr_types) = fn_ctxt.check(params);

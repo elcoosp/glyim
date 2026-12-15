@@ -63,4 +63,14 @@ pub struct FnCtxt<'a> {
     /// top level of a safe fn body; `>=1` inside any enclosing `unsafe { }`.
     pub unsafe_depth: u32,
     pub body_attrs: Vec<glyim_hir::Attribute>,
+    /// LANG-SYN-NESTED-FN: nested `fn` items visible in this body,
+    /// keyed by their written (unmangled) name. Populated by
+    /// `check_body` in `lib.rs` from the enclosing body's nested items
+    /// (plus, when this body is itself a nested fn, its siblings and
+    /// itself for recursion). `check_path` (in `unify.rs`) consults it
+    /// after the local-environment lookup, so a local binding shadows a
+    /// nested fn of the same name, and nested fns never capture locals:
+    /// a nested body is checked with a fresh environment holding only
+    /// its own params, so a capture attempt stays an unresolved name.
+    pub nested_fns: rustc_hash::FxHashMap<Name, glyim_core::def_id::FnDefId>,
 }
