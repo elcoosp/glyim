@@ -144,6 +144,7 @@ impl TestExecutor {
                         self.bless,
                         self.no_skip,
                         self.target_triple.clone(),
+                        self.backend,
                     )
                 })
             })
@@ -181,6 +182,7 @@ impl TestExecutor {
         let bless = self.bless;
         let no_skip = self.no_skip;
         let target_triple = self.target_triple.clone();
+        let backend = self.backend;
 
         // Progress reporting (plan §24.1): as each parallel task finishes, send
         // its (name, outcome) over a channel to a reporting thread that prints
@@ -229,6 +231,7 @@ impl TestExecutor {
                                 bless,
                                 no_skip,
                                 tgt.clone(),
+                                backend,
                             );
                             let _ = tx.send((res.test.name.clone(), res.outcome.clone()));
                             res
@@ -250,6 +253,7 @@ fn execute_test(
     bless: bool,
     no_skip: bool,
     target_triple: String,
+    backend: EvidenceBackend,
 ) -> TestResult {
     let span = tracing::info_span!("test", name = %test.name, revision = %revision);
     let _enter = span.enter();
@@ -289,6 +293,46 @@ fn execute_test(
                 reason: crate::error::FailureReason::NeedUnsatisfiable {
                     need: "needs-llvm".to_string(),
                     detail: "the real LLVM backend is unavailable (needs both the `real-llvm` feature of glyim-test and GLYIM_TEST_REAL_LLVM set)".to_string(),
+                },
+            }
+        } else {
+            TestOutcome::Ignored
+        };
+        return TestResult {
+            test,
+            revision,
+            outcome,
+            duration: start.elapsed(),
+            diagnostics: Vec::new(),
+        };
+    }
+
+    // Compile-pass backend selection: the executor picks one backend for
+    // the whole run (env-driven via `real_llvm_available`), but a
+    // compile-pass fixture's `//@ backends:` tag declares which backends
+    // its contract runs on — `backends_for` derives `gam` for compile-pass
+    // (a fixture that needs the native backend, e.g. a `--proc-macro-deps`
+    // dep build, declares `gam, llvm` explicitly). A compile-pass outcome
+    // requires the *full* pipeline including codegen lowering, so running
+    // a gam-declared fixture through the LLVM backend turns an LLVM-only
+    // lowering gap into a compile-pass failure on a backend the fixture
+    // never claimed (`lang_builtin_string.g`: builtin
+    // `String::new().len()` without `--with-stdlib` fails LLVM lowering).
+    // Such a fixture is `Ignored` in this configuration, mirroring the
+    // `needs-llvm` gate above; the GAM configuration is unaffected because
+    // every corpus fixture declares `gam`. Other modes keep their current
+    // selection: compile-fail outcomes are decided by pre-codegen
+    // diagnostics and run fixtures declare `llvm` when they run native.
+    if compile_pass_backend_gate(test.config.mode, &test.config.backends, backend) {
+        let selected = evidence_backend_name(backend);
+        let outcome = if no_skip {
+            TestOutcome::Failed {
+                reason: crate::error::FailureReason::NeedUnsatisfiable {
+                    need: "backends".to_string(),
+                    detail: format!(
+                        "compile-pass fixture declares backends {:?} but the selected backend is {selected}",
+                        test.config.backends
+                    ),
                 },
             }
         } else {
@@ -634,6 +678,33 @@ fn needs_llvm_satisfied(env_present: bool, feature_compiled: bool) -> bool {
     env_present && feature_compiled
 }
 
+/// The ledger spelling of an evidence backend (the `//@ backends:` set).
+fn evidence_backend_name(backend: EvidenceBackend) -> &'static str {
+    match backend {
+        EvidenceBackend::Gam => "gam",
+        EvidenceBackend::Llvm => "llvm",
+        EvidenceBackend::Cranelift => "cranelift",
+        EvidenceBackend::Bytecode => "bytecode",
+    }
+}
+
+/// Whether a compile-pass fixture must be skipped in this configuration
+/// because its declared `//@ backends:` excludes the selected backend.
+/// Pure (mode/declaration/selection in, bool out) so the matrix is
+/// unit-testable without env state. An empty declaration is unrestricted
+/// (fixtures predating the tag keep running on either backend).
+fn compile_pass_backend_gate(
+    mode: super::config::TestMode,
+    declared_backends: &[String],
+    selected: EvidenceBackend,
+) -> bool {
+    mode == super::config::TestMode::CompilePass
+        && !declared_backends.is_empty()
+        && !declared_backends
+            .iter()
+            .any(|b| b == evidence_backend_name(selected))
+}
+
 /// Best-effort Rust target triple for the host executing the tests. Mirrors
 /// the mapping `glyim-cli::host_target_triple` uses for proc-macro builds so
 /// the two agree on what "the host" means.
@@ -648,6 +719,61 @@ fn host_target_triple() -> String {
         ("x86_64", "windows") => "x86_64-pc-windows-msvc".to_string(),
         ("aarch64", "windows") => "aarch64-pc-windows-msvc".to_string(),
         _ => format!("{arch}-{os}"),
+    }
+}
+
+#[cfg(test)]
+mod backend_gate_tests {
+    use super::{EvidenceBackend, compile_pass_backend_gate};
+    use crate::harness::config::TestMode;
+
+    fn declared(backends: &[&str]) -> Vec<String> {
+        backends.iter().map(|b| (*b).to_string()).collect()
+    }
+
+    /// The `lang_builtin_string.g` matrix: a gam-only compile-pass fixture
+    /// is skipped under the LLVM selection but runs under GAM (so the
+    /// default configuration is unchanged), while a fixture declaring
+    /// `gam, llvm` (the `--proc-macro-deps` compile-pass shape) runs on
+    /// either. Undeclared backends are unrestricted, and non-compile-pass
+    /// modes are outside this gate's scope.
+    #[test]
+    fn compile_pass_gate_matches_declared_backends() {
+        assert!(compile_pass_backend_gate(
+            TestMode::CompilePass,
+            &declared(&["gam"]),
+            EvidenceBackend::Llvm
+        ));
+        assert!(!compile_pass_backend_gate(
+            TestMode::CompilePass,
+            &declared(&["gam"]),
+            EvidenceBackend::Gam
+        ));
+        assert!(!compile_pass_backend_gate(
+            TestMode::CompilePass,
+            &declared(&["gam", "llvm"]),
+            EvidenceBackend::Llvm
+        ));
+        assert!(compile_pass_backend_gate(
+            TestMode::CompilePass,
+            &declared(&["llvm"]),
+            EvidenceBackend::Gam
+        ));
+        assert!(!compile_pass_backend_gate(
+            TestMode::CompilePass,
+            &declared(&[]),
+            EvidenceBackend::Llvm
+        ));
+        assert!(!compile_pass_backend_gate(
+            TestMode::RunPass,
+            &declared(&["gam"]),
+            EvidenceBackend::Llvm
+        ));
+        assert!(!compile_pass_backend_gate(
+            TestMode::CompileFail,
+            &declared(&["gam"]),
+            EvidenceBackend::Llvm
+        ));
     }
 }
 
