@@ -898,10 +898,21 @@ pub fn typeck_crate(
                                 tyconv::resolve_path_to_local_def_id(ctx, def_map, p)
                             {
                                 let tid = TraitDefId::from_usize(local.index());
+                                // `param_bounds` stores `(trait_name, tid)`
+                                // (see the `TyCtxMut::param_bounds` doc): the
+                                // generic-receiver dispatch in `check_expr`
+                                // matches `bound_name` against the trait
+                                // *item's* name. This previously pushed
+                                // `(pname, tid)` — the bounded type param's
+                                // name (`T`) instead of the trait's (`Clone`)
+                                // — so where-bound method/`T::assoc` dispatch
+                                // never matched its trait item.
+                                let trait_name =
+                                    p.segments.last().map(|seg| seg.name).unwrap_or(pname);
                                 ctx.param_bounds
                                     .entry(pname)
                                     .or_default()
-                                    .push((pname, tid));
+                                    .push((trait_name, tid));
                             }
                         }
                     }
@@ -2627,29 +2638,35 @@ fn process_where_clauses(
         }
 
         for bound in &wc.bounds {
-            // A `Fn`-family bound on a type parameter (`fn f<F: FnOnce()>`
-            // / `where F: FnOnce()`) is supplied by the caller and only
-            // *proved* at the call site, once `F` is a concrete type. The
-            // obligation solver has no `impl FnOnce for Param(F)` to find,
-            // so pushing it here fails unconditionally — which is what
-            // produced the "trait bound not satisfied: FnOnce/Send for
-            // Param(F)" cascade in thread.g's `thread_trampoline<F, T>`
-            // once `where_clauses` started lowering. Skip the obligation
-            // for these lang traits when the self type is a type param; the
-            // bound is still recorded in `ctx.param_bounds` (separate
-            // `register_bounds` pass) so method/`()` call dispatch works.
-            // Other param bounds (`T: Clone` etc.) still produce an
-            // obligation, matching the existing where-clause diagnostics.
-            if matches!(ctx.ty_kind(ty), glyim_type::TyKind::Param(_)) {
-                let tname = ctx.name_str(
-                    bound
-                        .trait_path
-                        .as_name()
-                        .unwrap_or_else(|| ctx.resolver().intern("")),
-                );
-                if matches!(tname, "Fn" | "FnMut" | "FnOnce" | "Send" | "Sync") {
-                    continue;
-                }
+            // A bound on a type parameter (`where T: Clone`, `where F:
+            // FnOnce()`) is an *assumption* of the item being declared: it
+            // is supplied by the caller and can only be discharged once the
+            // parameter is instantiated with a concrete type. The solver
+            // has no `impl Clone for Param(T)` to find, so pushing it as a
+            // well-formedness obligation here fails unconditionally for
+            // *user-written* free-fn/impl where clauses with
+            // `[T0001] trait bound not satisfied … TraitPredicate { …
+            // Substitution(index=N) }` (LANG-GENERIC-WHERE). This was
+            // previously special-cased to the `Fn`/`Send`/`Sync` lang
+            // traits only (the thread.g `thread_trampoline` cascade);
+            // every other param bound (`Clone`, `Copy`, `Ord`, …) hit the
+            // bug. Stdlib-internal where clauses escaped it only because
+            // they sit on impl *methods*, whose where clauses are never
+            // lowered into `process_where_clauses`. Skip the obligation
+            // whenever the self type is abstract (a type param or a
+            // projection of one, e.g. `where T::Item: Ord`); the bound is
+            // still recorded in `ctx.param_bounds` (the separate
+            // `register_bounds` pass) so generic-receiver method dispatch
+            // and associated-type projection inside the body work, and a
+            // concrete instantiation that violates the bound surfaces at
+            // the use site (method resolution on the concrete type).
+            // Bounds on *concrete* self types (`where i32: Clone`) still
+            // produce an obligation and are proved here as before.
+            if matches!(
+                ctx.ty_kind(ty),
+                glyim_type::TyKind::Param(_) | glyim_type::TyKind::Projection(_)
+            ) {
+                continue;
             }
 
             let trait_path = &bound.trait_path;

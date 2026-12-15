@@ -325,6 +325,13 @@ fn t04_multiple_where_bounds() {
 
 // ---------------------------------------------------------------------------
 // V02-T06: Missing supertrait impl → error
+//
+// LANG-GENERIC-WHERE: a bound on a *type parameter* (`where T: Clone`) is
+// an assumption discharged at instantiation, not an obligation provable at
+// declaration (the solver has no `impl Clone for Param(T)`), so it must NOT
+// error here even under a rejecting solver — see t09 below. The obligation
+// path is therefore exercised with a *concrete* self type (`where i32:
+// Clone`), which genuinely must be proved at declaration.
 // ---------------------------------------------------------------------------
 #[test]
 fn t06_missing_supertrait_error() {
@@ -342,7 +349,7 @@ fn t06_missing_supertrait_error() {
     let body_exprs = vec![Expr::Literal(Literal::Unit)];
 
     let wc = WhereClause {
-        ty: t_ty.clone(),
+        ty: TypeRef::Path(Path::from_single(inter.intern("i32"))),
         bounds: vec![TraitBound {
             trait_path: Path::from_single(name_clone),
             span: dummy_span(),
@@ -369,6 +376,9 @@ fn t06_missing_supertrait_error() {
 
 // ---------------------------------------------------------------------------
 // V02-T07: Where bound not satisfied → error
+//
+// Concrete-self-type variant of t06 (see its comment): `where i32: Copy`
+// must be proved at declaration and fails under a rejecting solver.
 // ---------------------------------------------------------------------------
 #[test]
 fn t07_where_bound_not_satisfied_error() {
@@ -386,7 +396,7 @@ fn t07_where_bound_not_satisfied_error() {
     let body_exprs = vec![Expr::Literal(Literal::Unit)];
 
     let wc = WhereClause {
-        ty: t_ty.clone(),
+        ty: TypeRef::Path(Path::from_single(inter.intern("i32"))),
         bounds: vec![TraitBound {
             trait_path: Path::from_single(name_copy),
             span: dummy_span(),
@@ -530,6 +540,55 @@ fn t08_where_clause_multi_segment_path_resolves() {
         trait_name,
         trait_local_id,
     );
+    let (_tcx, result) = crate::typeck_crate(ctx, &def_map, &hir, &mut solver);
+    assert_no_errors(&result.diagnostics);
+}
+
+// ---------------------------------------------------------------------------
+// V02-T09 (LANG-GENERIC-WHERE): a where bound on a type *parameter* is an
+// assumption, not a declaration-site obligation. Even under a solver that
+// rejects every predicate, `fn f<T>(x: T) where T: Clone` must type-check:
+// discharging `Clone` for the eventual concrete `T` is the caller's job.
+// Regression witness for the spurious `[T0001] trait bound not satisfied …
+// TraitPredicate { … Substitution(index=3) }` on user free fns / impls.
+// ---------------------------------------------------------------------------
+#[test]
+fn t09_param_where_bound_is_assumption_not_obligation() {
+    let mut inter = global_interner();
+    let name_clone = inter.intern("Clone");
+    let name_t = inter.intern("T");
+
+    let generic_params = vec![ty_param(&mut inter, "T")];
+    let t_ty = TypeRef::Path(Path::from_single(name_t));
+    let param = Param {
+        name: name_t,
+        ty: Some(t_ty.clone()),
+        span: dummy_span(),
+    };
+    let body_exprs = vec![Expr::Literal(Literal::Unit)];
+
+    let wc = WhereClause {
+        ty: t_ty.clone(),
+        bounds: vec![TraitBound {
+            trait_path: Path::from_single(name_clone),
+            span: dummy_span(),
+            fn_shape: None,
+        }],
+        span: dummy_span(),
+    };
+
+    let (hir, _) = build_simple_hir(
+        &mut inter,
+        generic_params,
+        vec![param],
+        None,
+        body_exprs,
+        vec![wc],
+    );
+
+    let ctx = TyCtxMut::new(inter.clone());
+    let mut solver = RejectSolver;
+    let def_map = build_def_map_with_names(&mut inter, CrateId::from_usize(0), &["Clone", "T"]);
     let (_tcx, result) = crate::typeck_crate(ctx, &def_map, &hir, &mut solver);
     assert_no_errors(&result.diagnostics);
 }
