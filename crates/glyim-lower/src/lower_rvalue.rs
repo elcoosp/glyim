@@ -2140,12 +2140,28 @@ impl MirBuilder<'_> {
                         mir_operands.push(glyim_mir::Operand::Copy(field_place));
                         continue;
                     }
-                    // Neither explicit nor spread: keep the previous
-                    // Error-const fallback (typeck already diagnosed the
-                    // missing field).
+                    // Neither explicit nor spread. Typeck may have
+                    // intentionally left the field out (the builtin
+                    // zero-sized `PhantomData` marker is written as a
+                    // bare unit value), so fill with the *default value
+                    // of the declared field type* rather than an
+                    // `Error` constant typed `Ty::UNKNOWN` (which ICEd
+                    // LLVM codegen with "Attempted to lower
+                    // TyKind::Unknown"). An empty aggregate lowers to
+                    // `llvm_type_for_ty(field_ty).const_zero()`.
+                    let field_ty = self
+                        .ctx
+                        .adt_def(*adt_id)
+                        .variants
+                        .get(*variant_idx as usize)
+                        .and_then(|v| v.fields.get(i))
+                        .copied()
+                        .map_or(glyim_type::Ty::UNIT, |ty| {
+                            self.ctx.ty_ctx().subst_ty_recursive(ty, *substs)
+                        });
                     mir_operands.push(glyim_mir::Operand::Constant(glyim_mir::MirConst {
-                        kind: glyim_mir::MirConstKind::Error,
-                        ty: glyim_type::Ty::UNKNOWN,
+                        kind: glyim_mir::MirConstKind::Aggregate(Vec::new()),
+                        ty: field_ty,
                         span: expr.span,
                     }));
                 }

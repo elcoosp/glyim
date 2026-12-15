@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 898,
+  "records": 912,
   "summary": {
     "L0": 146,
     "L1": 7,
-    "L2": 15,
-    "L3": 12,
-    "L4": 73,
+    "L2": 14,
+    "L3": 3,
+    "L4": 83,
     "L5": 0
   },
   "entries": [
@@ -504,7 +504,7 @@
       "id": "LANG-BUILTIN-BOX",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -526,10 +526,8 @@
       "id": "LANG-BUILTIN-PHANTOMDATA",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
-      "capped_by": [
-        "GAP-0018"
-      ],
+      "computed_level": "L4",
+      "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
         "mutation_kill_rate_pct"
@@ -583,7 +581,7 @@
       "id": "LANG-CLOSURE-CAPTURE-BYREF",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -594,7 +592,7 @@
       "id": "LANG-CLOSURE-CAPTURE-BYVALUE",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -616,7 +614,7 @@
       "id": "LANG-CLOSURE-FN-TRAITS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -638,7 +636,7 @@
       "id": "LANG-ERR-TRY-OPTION",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -690,7 +688,7 @@
       "id": "LANG-MACRO-BUILTIN-ENV",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -712,7 +710,7 @@
       "id": "LANG-MACRO-BUILTIN-SRC",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -723,7 +721,7 @@
       "id": "LANG-MACRO-BUILTIN-STR",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -811,7 +809,7 @@
       "id": "LANG-SCOPE-VIS-PUB",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
