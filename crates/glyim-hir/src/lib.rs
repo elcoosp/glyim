@@ -880,8 +880,18 @@ pub enum Pat {
     },
     /// `Tuple`.
     Tuple(Vec<PatId>),
-    /// `Slice`.
-    Slice(Vec<PatId>),
+    /// `Slice` (`[a, b]`, `[a, .., c]`, `[a, ..rest, c]`). `rest` is
+    /// `Some` when the pattern contains `..`: it binds the middle
+    /// (a synthesized wild for a bare `..`, the written pattern for
+    /// `..rest`). Without it the pattern requires the exact length.
+    Slice {
+        /// Elements before the `..`.
+        prefix: Vec<PatId>,
+        /// The `..` middle: `Some` binds the remainder.
+        rest: Option<PatId>,
+        /// Elements after the `..`.
+        suffix: Vec<PatId>,
+    },
     /// `Or`.
     Or(Vec<PatId>),
     /// `Literal`.

@@ -1970,11 +1970,21 @@ fn copy_pat_renamed(
                 .map(|p| copy_pat_renamed(src, dst, *p, rename, interner))
                 .collect(),
         ),
-        Pat::Slice(ps) => Pat::Slice(
-            ps.iter()
+        Pat::Slice {
+            prefix,
+            rest,
+            suffix,
+        } => Pat::Slice {
+            prefix: prefix
+                .iter()
                 .map(|p| copy_pat_renamed(src, dst, *p, rename, interner))
                 .collect(),
-        ),
+            rest: rest.map(|p| copy_pat_renamed(src, dst, p, rename, interner)),
+            suffix: suffix
+                .iter()
+                .map(|p| copy_pat_renamed(src, dst, *p, rename, interner))
+                .collect(),
+        },
         Pat::Or(ps) => Pat::Or(
             ps.iter()
                 .map(|p| copy_pat_renamed(src, dst, *p, rename, interner))
@@ -3009,8 +3019,17 @@ fn binding_names(pats: &IndexVec<PatId, Pat>, pat: PatId) -> Vec<crate::Name> {
                     collect(pats, *p, out);
                 }
             }
-            Pat::Tuple(pats_v) | Pat::Or(pats_v) | Pat::Slice(pats_v) => {
+            Pat::Tuple(pats_v) | Pat::Or(pats_v) => {
                 for p in pats_v {
+                    collect(pats, *p, out);
+                }
+            }
+            Pat::Slice {
+                prefix,
+                rest,
+                suffix,
+            } => {
+                for p in prefix.iter().chain(rest.as_ref()).chain(suffix.iter()) {
                     collect(pats, *p, out);
                 }
             }

@@ -47,8 +47,12 @@ impl FnCtxt<'_> {
                     Self::collect_binding_names(pats, *p, out);
                 }
             }
-            Pat::Slice(elems) => {
-                for p in elems {
+            Pat::Slice {
+                prefix,
+                rest,
+                suffix,
+            } => {
+                for p in prefix.iter().chain(rest.as_ref()).chain(suffix.iter()) {
                     Self::collect_binding_names(pats, *p, out);
                 }
             }
@@ -739,9 +743,18 @@ impl FnCtxt<'_> {
                     span,
                 }
             }
-            Pat::Slice(elements) => {
-                // Determine element type of the expected array/slice.
-                let elem_ty = match self.ctx.ty_kind(expected_ty) {
+            Pat::Slice {
+                prefix: hir_prefix,
+                rest: hir_rest,
+                suffix: hir_suffix,
+            } => {
+                // Determine element type of the expected array/slice,
+                // peeling reference layers (`&[T]`, `&[T; N]`).
+                let mut peeled = expected_ty;
+                while let TyKind::Ref(_, inner, _) = self.ctx.ty_kind(peeled) {
+                    peeled = *inner;
+                }
+                let elem_ty = match self.ctx.ty_kind(peeled) {
                     TyKind::Array(ety, _) | TyKind::Slice(ety) => *ety,
                     _ => {
                         // CT-2 M3.4: emit + carry the minted token.
@@ -758,54 +771,73 @@ impl FnCtxt<'_> {
                 if self.ctx.is_unresolved(elem_ty) {
                     return thir::Pattern::err(span);
                 }
-                // Every named element is an *element* pattern and is
-                // checked against the element type. The previous code
-                // treated the first wildcard/binding element as the
-                // `..` rest (checked against the whole array/slice
-                // type), which typed `a` in `[a, b]` as `[T; N]` — so
-                // both `let [a, b]: [i32; 2];` (deferred) and
-                // `let [a, b] = [1, 2]; a + b` failed T0001. That
-                // heuristic was unsound: the parser emits `..` as a
-                // bare token inside `PatSlice` and HIR lowering drops
-                // it (only child *nodes* become `Pat::Slice` elements),
-                // so no rest marker ever reaches this match — a plain
-                // first binding or `_` is indistinguishable from a
-                // rest. `..`-containing patterns therefore lose their
-                // rest distinction here (exact-length checking below
-                // rejects them for fixed arrays instead of silently
-                // mis-binding); restoring true `..`/`..rest` support
-                // requires a rest marker in HIR `Pat::Slice`.
-                let mut prefix = Vec::new();
-                let slice_pat: Option<Box<thir::Pattern>> = None;
-                let suffix: Vec<thir::Pattern> = Vec::new();
-                for &sub_id in elements {
-                    prefix.push(self.check_pattern(sub_id, elem_ty, span));
-                }
-                // Fixed-size array patterns without a `..` must name exactly
-                // `N` elements; otherwise the pattern can never match. (Plan
-                // §9.2: slice-pattern length must be validated. Slices `[T]`
-                // are runtime-sized and cannot be checked statically, so only
-                // `Array` subjects get the arity check.)
-                if let TyKind::Array(_, len_const) = self.ctx.ty_kind(expected_ty) {
-                    if slice_pat.is_none() {
+                // Elements before/after the `..` are element patterns; the
+                // rest binds the middle as a slice of the element type.
+                let prefix: Vec<thir::Pattern> = hir_prefix
+                    .iter()
+                    .map(|&sub_id| self.check_pattern(sub_id, elem_ty, span))
+                    .collect();
+                // The rest must be *sized*: for an array scrutinee it is
+                // the remaining array (`[T; N-k]`, as Rust binds it), for a
+                // slice scrutinee a reference to the middle (`&[T]`). A bare
+                // `[T]` would be an unsized local.
+                let named = hir_prefix.len() + hir_suffix.len();
+                let rest_ty = match self.ctx.ty_kind(peeled) {
+                    TyKind::Array(_, len_const) => {
                         let n = match &len_const.kind {
-                            glyim_type::ConstKind::Uint(n) => *n as usize,
-                            glyim_type::ConstKind::Int(n) => *n as usize,
-                            _ => usize::MAX,
+                            glyim_type::ConstKind::Uint(n) => *n,
+                            glyim_type::ConstKind::Int(n) => *n as u128,
+                            _ => 0,
                         };
-                        let named = prefix.len() + suffix.len();
-                        if named != n {
-                            self.diagnostics.push(GlyimDiagnostic::type_error(
-                                span,
-                                format!(
-                                    "slice pattern matches {named} element(s) but array has {n} element(s)"
-                                ),
-                            ));
-                        }
+                        let rem = n.saturating_sub(named as u128);
+                        let len = glyim_type::Const {
+                            kind: glyim_type::ConstKind::Uint(rem),
+                            ty: self.ctx.mk_ty(TyKind::Uint(glyim_core::UintTy::Usize)),
+                        };
+                        self.ctx.mk_ty(TyKind::Array(elem_ty, len))
+                    }
+                    _ => {
+                        let slice_ty = self.ctx.mk_ty(TyKind::Slice(elem_ty));
+                        self.ctx.mk_ref(
+                            glyim_type::Region::Erased,
+                            slice_ty,
+                            glyim_core::primitives::Mutability::Not,
+                        )
+                    }
+                };
+                let slice_pat: Option<Box<thir::Pattern>> =
+                    hir_rest.map(|rest_id| Box::new(self.check_pattern(rest_id, rest_ty, span)));
+                let suffix: Vec<thir::Pattern> = hir_suffix
+                    .iter()
+                    .map(|&sub_id| self.check_pattern(sub_id, elem_ty, span))
+                    .collect();
+                // Fixed-size array patterns must name at most `N` elements
+                // (exactly `N` without a `..`); otherwise the pattern can
+                // never match. (Plan §9.2: slice-pattern length must be
+                // validated. Slices `[T]` are runtime-sized and cannot be
+                // checked statically, so only `Array` subjects get the
+                // arity check.)
+                if let TyKind::Array(_, len_const) = self.ctx.ty_kind(peeled) {
+                    let n = match &len_const.kind {
+                        glyim_type::ConstKind::Uint(n) => *n as usize,
+                        glyim_type::ConstKind::Int(n) => *n as usize,
+                        _ => usize::MAX,
+                    };
+                    let named = prefix.len() + suffix.len();
+                    let bad = if slice_pat.is_some() {
+                        named > n
+                    } else {
+                        named != n
+                    };
+                    if bad {
+                        self.diagnostics.push(GlyimDiagnostic::type_error(
+                            span,
+                            format!(
+                                "slice pattern matches {named} element(s) but array has {n} element(s)"
+                            ),
+                        ));
                     }
                 }
-                // No length check needed for `..`-containing or slice-typed
-                // patterns; the runtime match handles those.
                 thir::Pattern {
                     kind: thir::PatternKind::Slice {
                         prefix,

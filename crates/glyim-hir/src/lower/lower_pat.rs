@@ -239,13 +239,57 @@ pub(crate) fn lower_pat(
             Some(push_pat(pats, pat_spans, node, Pat::Or(flat)))
         }
         SyntaxKind::PatSlice => {
-            let mut elems = Vec::new();
-            for child in node.children() {
-                if let Some(pat_id) = lower_pat(&child, interner, pats, pat_spans, diags) {
-                    elems.push(pat_id);
+            // `[a, b]` exact; `[a, .., c]` / `[a, ..rest, c]`: the parser
+            // wraps a rest binding in a `RestPat` node and leaves a bare
+            // `..` as a token. Elements before the rest are the prefix,
+            // after it the suffix.
+            let mut prefix = Vec::new();
+            let mut rest: Option<PatId> = None;
+            let mut rest_seen = false;
+            let mut suffix = Vec::new();
+            for el in node.children_with_tokens() {
+                match el {
+                    // The `..` token precedes any `RestPat` node, so it
+                    // only marks the position; the binding (if written)
+                    // arrives as the following node.
+                    rowan::NodeOrToken::Token(t) if t.kind() == SyntaxKind::DotDot => {
+                        rest_seen = true;
+                    }
+                    rowan::NodeOrToken::Node(n) if n.kind() == SyntaxKind::RestPat => {
+                        rest_seen = true;
+                        if rest.is_none() {
+                            rest = n
+                                .children()
+                                .find_map(|c| lower_pat(&c, interner, pats, pat_spans, diags));
+                        }
+                    }
+                    rowan::NodeOrToken::Node(n) => {
+                        if let Some(pat_id) = lower_pat(&n, interner, pats, pat_spans, diags) {
+                            if rest_seen {
+                                suffix.push(pat_id);
+                            } else {
+                                prefix.push(pat_id);
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             }
-            Some(push_pat(pats, pat_spans, node, Pat::Slice(elems)))
+            if rest_seen && rest.is_none() {
+                // Bare `..`: the middle is ignored. A wild keeps every
+                // consumer's "there is a rest" handling uniform.
+                rest = Some(push_pat(pats, pat_spans, node, Pat::Wild));
+            }
+            Some(push_pat(
+                pats,
+                pat_spans,
+                node,
+                Pat::Slice {
+                    prefix,
+                    rest,
+                    suffix,
+                },
+            ))
         }
         SyntaxKind::PatTuple => {
             let mut elems = Vec::new();

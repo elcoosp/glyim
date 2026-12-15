@@ -121,6 +121,21 @@ impl Parser<'_> {
                 while self.current_kind() != SyntaxKind::RBracket && self.current().is_some() {
                     if self.current_kind() == SyntaxKind::DotDot {
                         self.bump(); // ..
+                        // `..rest` (and `[a, .., c]`'s ignored middle):
+                        // a pattern directly after `..` is the rest
+                        // binding, wrapped in a `RestPat` so HIR can tell
+                        // it apart from a suffix element (the comma after
+                        // a bare `..` is consumed here, which made both
+                        // spellings indistinguishable in the tree).
+                        if !matches!(
+                            self.current_kind(),
+                            SyntaxKind::Comma | SyntaxKind::RBracket
+                        ) && self.current().is_some()
+                        {
+                            self.start_node(SyntaxKind::RestPat);
+                            self.parse_pat();
+                            self.finish_node();
+                        }
                         if self.current_kind() == SyntaxKind::Comma {
                             self.bump();
                         }

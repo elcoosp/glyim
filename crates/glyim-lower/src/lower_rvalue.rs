@@ -3456,33 +3456,98 @@ impl MirBuilder<'_> {
                     }
 
                     if let Some(rest_pat) = slice {
-                        let proj = ProjectionElem::Subslice {
-                            from: prefix.len() as u64,
-                            to: suffix.len() as u64,
-                            from_end: true,
-                        };
-                        let rest_place =
-                            self.place_with_projection(init_place.clone(), proj.clone());
-                        let orig_rest = self.place_with_projection(orig.clone(), proj);
-                        let temp_local = self.alloc_local(
-                            rest_pat.ty,
-                            glyim_core::primitives::Mutability::Not,
-                            span,
-                        );
-                        self.push_stmt(glyim_mir::StatementKind::StorageLive(temp_local), span);
-                        self.push_stmt(
-                            glyim_mir::StatementKind::Assign(
-                                glyim_mir::Place::new(temp_local),
-                                glyim_mir::Rvalue::Use(glyim_mir::Operand::Copy(rest_place)),
-                            ),
-                            span,
-                        );
-                        self.bind_pattern(
-                            rest_pat,
-                            Some(glyim_mir::Place::new(temp_local)),
-                            Some(orig_rest),
-                            span,
-                        );
+                        match self.ctx.ty_ctx().ty_kind(rest_pat.ty) {
+                            // A bare `..` rest binds nothing; skip.
+                            _ if matches!(rest_pat.kind, thir::PatternKind::Wild) => {}
+                            // Array scrutinee: the rest is the remaining
+                            // fixed-size array, copied element-wise. (A
+                            // `Subslice` projection may not survive into
+                            // MIR operands, per the slice_desugar
+                            // post-condition.)
+                            TyKind::Array(_, len_const) => {
+                                let k = match &len_const.kind {
+                                    glyim_type::ConstKind::Uint(n) => *n as usize,
+                                    glyim_type::ConstKind::Int(n) => *n as usize,
+                                    _ => 0,
+                                };
+                                let temp_local = self.alloc_local(
+                                    rest_pat.ty,
+                                    glyim_core::primitives::Mutability::Not,
+                                    span,
+                                );
+                                self.push_stmt(
+                                    glyim_mir::StatementKind::StorageLive(temp_local),
+                                    span,
+                                );
+                                // One whole-place assignment (an array
+                                // aggregate) so definite-initialization
+                                // sees the temp as initialized; per-element
+                                // projection writes would not count.
+                                let mut ops = Vec::with_capacity(k);
+                                for i in 0..k {
+                                    let proj = ProjectionElem::ConstantIndex {
+                                        offset: (prefix.len() + i) as u64,
+                                        min_length: (prefix.len() + suffix.len()) as u64,
+                                        from_end: false,
+                                    };
+                                    let src = self.place_with_projection(init_place.clone(), proj);
+                                    ops.push(glyim_mir::Operand::Copy(src));
+                                }
+                                let elem_ty = match self.ctx.ty_ctx().ty_kind(rest_pat.ty) {
+                                    TyKind::Array(e, _) => *e,
+                                    _ => rest_pat.ty,
+                                };
+                                self.push_stmt(
+                                    glyim_mir::StatementKind::Assign(
+                                        glyim_mir::Place::new(temp_local),
+                                        glyim_mir::Rvalue::Aggregate(
+                                            glyim_mir::AggregateKind::Array(elem_ty),
+                                            ops,
+                                        ),
+                                    ),
+                                    span,
+                                );
+                                self.bind_pattern(
+                                    rest_pat,
+                                    Some(glyim_mir::Place::new(temp_local)),
+                                    Some(glyim_mir::Place::new(temp_local)),
+                                    span,
+                                );
+                            }
+                            // Slice scrutinee: rest is `&[T]`, the fat
+                            // pointer to the middle, built explicitly
+                            // (with a runtime bounds check).
+                            _ => {
+                                let rest_rvalue = self.lower_static_subslice(
+                                    init_place.clone(),
+                                    prefix.len(),
+                                    suffix.len(),
+                                    span,
+                                );
+                                let temp_local = self.alloc_local(
+                                    rest_pat.ty,
+                                    glyim_core::primitives::Mutability::Not,
+                                    span,
+                                );
+                                self.push_stmt(
+                                    glyim_mir::StatementKind::StorageLive(temp_local),
+                                    span,
+                                );
+                                self.push_stmt(
+                                    glyim_mir::StatementKind::Assign(
+                                        glyim_mir::Place::new(temp_local),
+                                        rest_rvalue,
+                                    ),
+                                    span,
+                                );
+                                self.bind_pattern(
+                                    rest_pat,
+                                    Some(glyim_mir::Place::new(temp_local)),
+                                    Some(glyim_mir::Place::new(temp_local)),
+                                    span,
+                                );
+                            }
+                        }
                     }
                 } else if copy_place.is_none() && orig_place.is_none() {
                     // Deferred initialization (`let [a, b]: [i32; 2];`):
@@ -3566,13 +3631,6 @@ impl MirBuilder<'_> {
         let merge_bb = self.new_block();
         let dest_local = self.alloc_local(result_ty, glyim_core::primitives::Mutability::Mut, span);
         let dest_place = glyim_mir::Place::new(dest_local);
-
-        let slice_dispatch = matches!(
-            self.ctx.ty_ctx().ty_kind(scrutinee.ty),
-            TyKind::Slice(_) | TyKind::Array(_, _)
-        ) && arms
-            .iter()
-            .any(|a| matches!(&a.pat.kind, thir::PatternKind::Slice { .. }));
 
         // Materialize the whole scrutinee exactly once. Both the per-arm
         // test blocks (which project fields) and `bind_pattern` (which binds
@@ -3667,7 +3725,7 @@ impl MirBuilder<'_> {
             // `VarRef`s inside the arm body resolve correctly. Skipped for
             // slice-dispatch matches (as before) where the historical
             // behaviour was to not bind at all.
-            if !slice_dispatch {
+            {
                 self.bind_pattern(
                     &arm.pat,
                     Some(glyim_mir::Place::new(scrut_local)),
@@ -3925,7 +3983,11 @@ impl MirBuilder<'_> {
                 }
                 acc
             }
-            thir::PatternKind::Slice { prefix, suffix, .. } => {
+            thir::PatternKind::Slice {
+                prefix,
+                slice,
+                suffix,
+            } => {
                 let usize_ty = Ty::USIZE;
                 let len_local =
                     self.alloc_local(usize_ty, glyim_core::primitives::Mutability::Not, span);
@@ -3944,7 +4006,13 @@ impl MirBuilder<'_> {
                     span,
                 };
                 let cmp = glyim_mir::Rvalue::BinaryOp(
-                    BinOp::Eq,
+                    // With a `..` rest the pattern matches any length >=
+                    // the named elements; without it the length is exact.
+                    if slice.is_some() {
+                        BinOp::GtEq
+                    } else {
+                        BinOp::Eq
+                    },
                     [
                         glyim_mir::Operand::Copy(glyim_mir::Place::new(len_local)),
                         glyim_mir::Operand::Constant(expected_const),
@@ -4606,6 +4674,243 @@ impl MirBuilder<'_> {
             Operand::Copy(Place::new(new_len_local)),
         ];
         Rvalue::Aggregate(glyim_mir::AggregateKind::Tuple, slice_operands)
+    }
+
+    /// Materialize a *static* subslice `base[from .. len-to]` as the
+    /// `{ptr, len}` tuple aggregate (the same representation
+    /// [`Self::lower_dynamic_range_slice`] produces) for slice-pattern rest
+    /// bindings. A `Subslice` projection may not survive into MIR operands
+    /// (the `slice_desugar` post-condition), so the value is built
+    /// explicitly: length from `Len`, data pointer from the first element's
+    /// address (arrays) or the fat pointer's data field advanced by
+    /// `from * size_of::<T>()` (slices), with a `BoundsCheck` assert when
+    /// the runtime length can be shorter than `from + to`.
+    pub(crate) fn lower_static_subslice(
+        &mut self,
+        base_place: glyim_mir::Place,
+        from: usize,
+        to: usize,
+        span: glyim_span::Span,
+    ) -> glyim_mir::Rvalue {
+        // Auto-deref the base (mirrors the dynamic path): `&[T]` slices to
+        // `[T]` before the element type is read.
+        let raw_base_ty = base_place.ty(self.ctx.ty_ctx(), &self.locals);
+        let base_place = if matches!(self.ctx.ty_ctx().ty_kind(raw_base_ty), TyKind::Ref(..)) {
+            self.place_with_projection(base_place, ProjectionElem::Deref)
+        } else {
+            base_place
+        };
+        let base_ty = base_place.ty(self.ctx.ty_ctx(), &self.locals);
+        let elem_ty = match self.ctx.ty_ctx().ty_kind(base_ty) {
+            TyKind::Array(elem, _) | TyKind::Slice(elem) => *elem,
+            _ => {
+                self.diagnostics.push(GlyimDiagnostic::type_error(
+                    span,
+                    "slice pattern requires array or slice type".to_string(),
+                ));
+                return Rvalue::Use(Operand::Constant(glyim_mir::MirConst {
+                    kind: MirConstKind::Error,
+                    ty: self.ctx.ty_ctx().unknown_ty(),
+                    span,
+                }));
+            }
+        };
+        let named = from.saturating_add(to);
+
+        let len_local = self.alloc_local(Ty::USIZE, Mutability::Mut, span);
+        self.push_stmt(StatementKind::StorageLive(len_local), span);
+        self.push_stmt(
+            StatementKind::Assign(Place::new(len_local), Rvalue::Len(base_place.clone())),
+            span,
+        );
+
+        // Bounds check: `len >= from + to` (a fixed array is checked
+        // statically by typeck; a slice scrutinee is runtime-sized).
+        let ok_local = self.alloc_local(self.ctx.ty_ctx().bool_ty(), Mutability::Not, span);
+        self.push_stmt(StatementKind::StorageLive(ok_local), span);
+        let named_const = glyim_mir::MirConst {
+            kind: MirConstKind::Uint(named as u128),
+            ty: Ty::USIZE,
+            span,
+        };
+        self.push_stmt(
+            StatementKind::Assign(
+                Place::new(ok_local),
+                Rvalue::BinaryOp(
+                    BinOp::GtEq,
+                    [
+                        Operand::Copy(Place::new(len_local)),
+                        Operand::Constant(named_const),
+                    ],
+                ),
+            ),
+            span,
+        );
+        let cont_bb = self.new_block();
+        let fail_bb = self.new_block();
+        self.terminate(
+            TerminatorKind::SwitchInt {
+                discr: Operand::Copy(Place::new(ok_local)),
+                switch_ty: self.ctx.ty_ctx().bool_ty(),
+                targets: SwitchTargets::if_switch(cont_bb, fail_bb),
+            },
+            span,
+        );
+        self.current_block = Some(fail_bb);
+        self.terminate(
+            TerminatorKind::Assert {
+                cond: Operand::Constant(glyim_mir::MirConst {
+                    kind: glyim_mir::MirConstKind::Bool(false),
+                    ty: self.ctx.ty_ctx().bool_ty(),
+                    span,
+                }),
+                expected: true,
+                target: cont_bb,
+                msg: glyim_mir::AssertMessage::BoundsCheck,
+            },
+            span,
+        );
+        self.current_block = Some(cont_bb);
+
+        // Data pointer, as `usize` (the dynamic path's arithmetic domain).
+        let data_local = self.alloc_local(Ty::USIZE, Mutability::Not, span);
+        self.push_stmt(StatementKind::StorageLive(data_local), span);
+        let base_is_array = matches!(self.ctx.ty_ctx().ty_kind(base_ty), TyKind::Array(_, _));
+        if base_is_array {
+            // Address of `base[from]`: ConstantIndex yields the element
+            // *value*, so take a `Ref` to it (pointer-typed local), then
+            // `PtrToInt` for the arithmetic domain.
+            let mut proj = base_place.projection.to_vec();
+            proj.push(ProjectionElem::ConstantIndex {
+                offset: from as u64,
+                min_length: named as u64,
+                from_end: false,
+            });
+            let elem_place = Place {
+                local: base_place.local,
+                projection: proj.into_boxed_slice(),
+            };
+            let ptr_ty = self
+                .ctx
+                .ty_ctx()
+                .mk_ty(TyKind::RawPtr(elem_ty, Mutability::Not));
+            let ptr_local = self.alloc_local(ptr_ty, Mutability::Not, span);
+            self.push_stmt(StatementKind::StorageLive(ptr_local), span);
+            self.push_stmt(
+                StatementKind::Assign(
+                    Place::new(ptr_local),
+                    Rvalue::Ref(elem_place, glyim_mir::BorrowKind::Shared),
+                ),
+                span,
+            );
+            self.push_stmt(
+                StatementKind::Assign(
+                    Place::new(data_local),
+                    Rvalue::Cast(
+                        glyim_mir::CastKind::PtrToInt,
+                        Operand::Copy(Place::new(ptr_local)),
+                        Ty::USIZE,
+                    ),
+                ),
+                span,
+            );
+        } else {
+            // Fat pointer: field 0 is the data pointer; advance it by
+            // `from * size_of::<T>()` bytes.
+            let mut proj = base_place.projection.to_vec();
+            proj.push(ProjectionElem::Field(glyim_type::FieldIdx::from_usize(0)));
+            let data_field = Place {
+                local: base_place.local,
+                projection: proj.into_boxed_slice(),
+            };
+            self.push_stmt(
+                StatementKind::Assign(
+                    Place::new(data_local),
+                    Rvalue::Use(Operand::Copy(data_field)),
+                ),
+                span,
+            );
+            if from > 0 {
+                let layout_computer = glyim_layout::SimpleLayoutComputer::new(
+                    self.ctx.ty_ctx(),
+                    TargetInfo::x86_64(),
+                );
+                let elem_size_const = match layout_computer.layout_of(elem_ty) {
+                    Ok(l) if !contains_param(self.ctx.ty_ctx(), elem_ty) => glyim_mir::MirConst {
+                        kind: MirConstKind::Uint(l.size.as_u64().into()),
+                        ty: Ty::USIZE,
+                        span,
+                    },
+                    _ => glyim_mir::MirConst {
+                        kind: MirConstKind::SizeOf(elem_ty),
+                        ty: Ty::USIZE,
+                        span,
+                    },
+                };
+                let offset_local = self.alloc_local(Ty::USIZE, Mutability::Not, span);
+                self.push_stmt(StatementKind::StorageLive(offset_local), span);
+                self.push_stmt(
+                    StatementKind::Assign(
+                        Place::new(offset_local),
+                        Rvalue::BinaryOp(
+                            BinOp::Mul,
+                            [
+                                Operand::Constant(glyim_mir::MirConst {
+                                    kind: MirConstKind::Uint(from as u128),
+                                    ty: Ty::USIZE,
+                                    span,
+                                }),
+                                Operand::Constant(elem_size_const),
+                            ],
+                        ),
+                    ),
+                    span,
+                );
+                self.push_stmt(
+                    StatementKind::Assign(
+                        Place::new(data_local),
+                        Rvalue::BinaryOp(
+                            BinOp::Add,
+                            [
+                                Operand::Copy(Place::new(data_local)),
+                                Operand::Copy(Place::new(offset_local)),
+                            ],
+                        ),
+                    ),
+                    span,
+                );
+            }
+        }
+
+        // new_len = len - (from + to); the assert above guarantees no
+        // underflow.
+        let new_len_local = self.alloc_local(Ty::USIZE, Mutability::Not, span);
+        self.push_stmt(StatementKind::StorageLive(new_len_local), span);
+        self.push_stmt(
+            StatementKind::Assign(
+                Place::new(new_len_local),
+                Rvalue::BinaryOp(
+                    BinOp::Sub,
+                    [
+                        Operand::Copy(Place::new(len_local)),
+                        Operand::Constant(glyim_mir::MirConst {
+                            kind: MirConstKind::Uint(named as u128),
+                            ty: Ty::USIZE,
+                            span,
+                        }),
+                    ],
+                ),
+            ),
+            span,
+        );
+
+        Rvalue::Aggregate(
+            glyim_mir::AggregateKind::Tuple,
+            vec![
+                Operand::Copy(Place::new(data_local)),
+                Operand::Copy(Place::new(new_len_local)),
+            ],
+        )
     }
 }
 

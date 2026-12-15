@@ -1284,13 +1284,33 @@ impl<'a> ConstEvaluator<'a> {
                     Ok(false)
                 }
             }
-            Pat::Slice(pats) => {
+            Pat::Slice {
+                prefix,
+                rest,
+                suffix,
+            } => {
                 if let ConstValue::Array(vals) = value {
-                    if pats.len() != vals.len() {
+                    if prefix.len() + suffix.len() > vals.len() {
                         return Ok(false);
                     }
-                    for (p, v) in pats.iter().zip(vals.iter()) {
+                    if rest.is_none() && prefix.len() + suffix.len() != vals.len() {
+                        return Ok(false);
+                    }
+                    for (p, v) in prefix.iter().zip(vals.iter()) {
                         if !self.pattern_matches(p, v)? {
+                            return Ok(false);
+                        }
+                    }
+                    let tail = &vals[vals.len() - suffix.len()..];
+                    for (p, v) in suffix.iter().zip(tail.iter()) {
+                        if !self.pattern_matches(p, v)? {
+                            return Ok(false);
+                        }
+                    }
+                    if let Some(rest_pat) = rest {
+                        let middle = &vals[prefix.len()..vals.len() - suffix.len()];
+                        let middle_val = ConstValue::Array(middle.to_vec());
+                        if !self.pattern_matches(rest_pat, &middle_val)? {
                             return Ok(false);
                         }
                     }

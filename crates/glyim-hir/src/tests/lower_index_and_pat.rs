@@ -217,7 +217,7 @@ fn pat_range_inclusive_values() {
 fn pat_slice() {
     let (hir, _diags) = parse_and_lower("fn main() { match x { [a, b] => y } }");
     let body = first_body(&hir);
-    let found = body.pats.iter().any(|p| matches!(p, Pat::Slice(_)));
+    let found = body.pats.iter().any(|p| matches!(p, Pat::Slice { .. }));
     assert!(found, "expected Pat::Slice in lowered HIR for [a, b]");
 }
 
@@ -226,9 +226,10 @@ fn pat_slice() {
 fn pat_slice_three_elements() {
     let (hir, _diags) = parse_and_lower("fn main() { match x { [a, _, c] => y } }");
     let body = first_body(&hir);
-    let slice_pat = body.pats.iter().find(|p| matches!(p, Pat::Slice(_)));
+    let slice_pat = body.pats.iter().find(|p| matches!(p, Pat::Slice { .. }));
     assert!(slice_pat.is_some(), "expected Pat::Slice in lowered HIR");
-    if let Some(Pat::Slice(elems)) = slice_pat {
+    if let Some(Pat::Slice { prefix, suffix, .. }) = slice_pat {
+        let elems = [prefix.as_slice(), suffix.as_slice()].concat();
         assert_eq!(
             elems.len(),
             3,
@@ -243,12 +244,13 @@ fn pat_slice_three_elements() {
 fn pat_slice_single_element() {
     let (hir, _diags) = parse_and_lower("fn main() { match x { [a] => y } }");
     let body = first_body(&hir);
-    let slice_pat = body.pats.iter().find(|p| matches!(p, Pat::Slice(_)));
+    let slice_pat = body.pats.iter().find(|p| matches!(p, Pat::Slice { .. }));
     assert!(
         slice_pat.is_some(),
         "expected Pat::Slice in lowered HIR for [a]"
     );
-    if let Some(Pat::Slice(elems)) = slice_pat {
+    if let Some(Pat::Slice { prefix, suffix, .. }) = slice_pat {
+        let elems = [prefix.as_slice(), suffix.as_slice()].concat();
         assert_eq!(
             elems.len(),
             1,
@@ -263,12 +265,13 @@ fn pat_slice_single_element() {
 fn pat_slice_empty() {
     let (hir, _diags) = parse_and_lower("fn main() { match x { [] => y } }");
     let body = first_body(&hir);
-    let slice_pat = body.pats.iter().find(|p| matches!(p, Pat::Slice(_)));
+    let slice_pat = body.pats.iter().find(|p| matches!(p, Pat::Slice { .. }));
     assert!(
         slice_pat.is_some(),
         "expected Pat::Slice in lowered HIR for []"
     );
-    if let Some(Pat::Slice(elems)) = slice_pat {
+    if let Some(Pat::Slice { prefix, suffix, .. }) = slice_pat {
+        let elems = [prefix.as_slice(), suffix.as_slice()].concat();
         assert_eq!(
             elems.len(),
             0,
