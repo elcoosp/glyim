@@ -1,0 +1,8 @@
+[[gap]]
+id        = "GAP-0019"
+class     = "b"
+title     = "No definite-initialization check: reading a deferred let before assignment panics the interpreter / reads garbage natively"
+affects   = ["LANG-SYN-LET"]
+caps      = "L2"
+opened_in = "v0.11.0"
+status    = "unwitnessed"

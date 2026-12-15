@@ -2,20 +2,20 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **971** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1227** evidence record(s) (0 error(s), 1 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 130 |
-| L1 | 10 |
-| L2 | 14 |
+| L0 | 123 |
+| L1 | 16 |
+| L2 | 16 |
 | L3 | 3 |
-| L4 | 96 |
+| L4 | 95 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
 |---|---|---|---|---|---|
-| `CODEGEN-BC-EMIT` | tooling | L3 | L0 | - | - |
+| `CODEGEN-BC-EMIT` | tooling | L3 | L1 | - | - |
 | `CODEGEN-BC-VM` | tooling | L3 | L0 | - | - |
 | `CODEGEN-LLVM-ASM` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `CODEGEN-LLVM-CDYLIB` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -81,7 +81,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-MACRO-BUILTIN-INCLUDE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-MACRO-BUILTIN-SRC` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-MACRO-BUILTIN-STR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-MACRO-PROC-DECL` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-MACRO-PROC-DECL` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-MACRO-RULES` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-MATCH-GUARDS` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SCOPE-ATTR-ALLOW` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -100,7 +100,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-SYN-IF-LET` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-IMPL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-INDEX` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-LET` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-SYN-LET` | core | L5 | L2 | GAP-0019 | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-LOOP-BREAK` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-MUT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-NESTED-FN` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -191,11 +191,11 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-BENCH-HARNESS` | tooling | L3 | L0 | - | - |
 | `TOOL-BENCH-RUN` | tooling | L4 | L0 | - | - |
 | `TOOL-BENCH-STABILITY-GATE` | tooling | L4 | L0 | - | - |
-| `TOOL-CLI-BACKEND-FLAG` | tooling | L4 | L0 | - | - |
+| `TOOL-CLI-BACKEND-FLAG` | tooling | L4 | L1 | - | - |
 | `TOOL-CLI-CGU` | tooling | L4 | L0 | - | - |
-| `TOOL-CLI-DEBUG-INFO` | tooling | L4 | L0 | - | - |
+| `TOOL-CLI-DEBUG-INFO` | tooling | L4 | L1 | - | - |
 | `TOOL-CLI-DIAG-JSON` | tooling | L4 | L0 | - | - |
-| `TOOL-CLI-EMIT-FLAGS` | tooling | L4 | L0 | - | - |
+| `TOOL-CLI-EMIT-FLAGS` | tooling | L4 | L1 | - | - |
 | `TOOL-CLI-LTO` | tooling | L4 | L0 | - | - |
 | `TOOL-CLI-OPT-BISECT` | tooling | L4 | L0 | - | - |
 | `TOOL-CLI-OPT-LEVEL` | tooling | L4 | L1 | - | - |
@@ -220,7 +220,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-LEDGER-STATUS` | tooling | L3 | L0 | - | - |
 | `TOOL-LEDGER-TAXONOMY` | tooling | L3 | L0 | - | - |
 | `TOOL-LSP-CALL-HIERARCHY` | tooling | L4 | L0 | - | - |
-| `TOOL-LSP-CODE-ACTIONS` | tooling | L4 | L0 | - | - |
+| `TOOL-LSP-CODE-ACTIONS` | tooling | L4 | L1 | - | - |
 | `TOOL-LSP-CODE-LENS` | tooling | L4 | L0 | - | - |
 | `TOOL-LSP-COLOR` | tooling | L4 | L0 | - | - |
 | `TOOL-LSP-COMPLETION` | tooling | L4 | L0 | - | - |
@@ -263,7 +263,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-TEST-DIFFERENTIAL` | tooling | L4 | L4 | - | - |
 | `TOOL-TEST-MOCKS` | tooling | L4 | L0 | - | - |
 | `TOOL-TEST-NO-ICE` | tooling | L4 | L0 | - | - |
-| `TOOL-TEST-PROP` | tooling | L4 | L0 | - | - |
+| `TOOL-TEST-PROP` | tooling | L4 | L1 | - | - |
 | `TOOL-TEST-RUN-FAIL` | tooling | L4 | L0 | - | - |
 | `TOOL-TEST-RUN-PASS` | tooling | L4 | L4 | - | - |
 | `TOOL-TEST-SNAPSHOT` | tooling | L4 | L0 | - | - |

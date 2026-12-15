@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 971,
+  "records": 1227,
   "summary": {
-    "L0": 130,
-    "L1": 10,
-    "L2": 14,
+    "L0": 123,
+    "L1": 16,
+    "L2": 16,
     "L3": 3,
-    "L4": 96,
+    "L4": 95,
     "L5": 0
   },
   "entries": [
@@ -15,7 +15,7 @@
       "id": "CODEGEN-BC-EMIT",
       "tier": "tooling",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -732,7 +732,7 @@
       "id": "LANG-MACRO-PROC-DECL",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -941,8 +941,10 @@
       "id": "LANG-SYN-LET",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L4",
-      "capped_by": [],
+      "computed_level": "L2",
+      "capped_by": [
+        "GAP-0019"
+      ],
       "unmeasured": [
         "fuzz_cpu_hours",
         "mutation_kill_rate_pct"
@@ -1753,7 +1755,7 @@
       "id": "TOOL-CLI-BACKEND-FLAG",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1769,7 +1771,7 @@
       "id": "TOOL-CLI-DEBUG-INFO",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1785,7 +1787,7 @@
       "id": "TOOL-CLI-EMIT-FLAGS",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1985,7 +1987,7 @@
       "id": "TOOL-LSP-CODE-ACTIONS",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2329,7 +2331,7 @@
       "id": "TOOL-TEST-PROP",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },

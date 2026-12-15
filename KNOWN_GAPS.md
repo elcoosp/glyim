@@ -12,7 +12,19 @@ registry holds only *open* gaps; closed entries retire to the git history
 of this file and of the registry (the RG-10 verdict's contract, see
 `tools/glyim-ledger/src/gates.rs`).
 
-Registry snapshot: 0 open gaps — 0 witnessed, 0 unwitnessed (witness debt,
+Registry snapshot: 1 open gaps — 0 witnessed, 1 unwitnessed (witness debt,
 plan §3.3: allowed, but never silent).
+
+## Witness debt
+
+- GAP-0019 — No definite-initialization check: reading a deferred let before assignment panics the interpreter / reads garbage natively
+
+## GAP-0019 — No definite-initialization check: reading a deferred let before assignment panics the interpreter / reads garbage natively
+
+- class: `b` (silent wrong behaviour — always first in the work queue)
+- affects: `LANG-SYN-LET`
+- caps affected features at `L2`
+- opened in: v0.11.0
+- status: unwitnessed (witness debt)
 
 <!-- ledger:known-gaps:end -->
