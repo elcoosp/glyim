@@ -1284,9 +1284,17 @@ impl FnCtxt<'_> {
                 for arm in arms {
                     self.env.enter_scope();
                     let pat_thir = self.check_pattern(arm.pat, scrut_ty, span);
-                    let guard_thir = arm
-                        .guard
-                        .map(|guard_id| Box::new(self.check_expr(guard_id).0));
+                    // A match guard must be `bool` (as in Rust); unify at
+                    // the guard's own span so a non-bool guard (e.g. an
+                    // `i32` binding) is a T0001 at the guard, not silently
+                    // accepted. Unresolved guard types bail inside
+                    // `unify` without a second diagnostic.
+                    let guard_thir = arm.guard.map(|guard_id| {
+                        let (guard_expr, guard_ty) = self.check_expr(guard_id);
+                        let guard_span = self.expr_span(guard_id);
+                        self.unify(guard_ty, Ty::BOOL, guard_span);
+                        Box::new(guard_expr)
+                    });
                     // ARM-STMT-BODY: a match-arm body that is *statement-shaped*
                     // (`Result::Ok(n) => written += n`, `X => return y`) is a
                     // statement, not a value expression. `check_expr`'s
@@ -2042,11 +2050,15 @@ impl FnCtxt<'_> {
                 // which we (a) hand to closure-literal args so their own
                 // params are seeded from the expected `fn(..)` signature, and
                 // (b) unify each arg against after checking it.
-                let has_closure_arg = args
-                    .iter()
-                    .any(|&a| matches!(&self.body.exprs[a], Expr::Closure { .. }));
+                // Always resolve formals, not only for closure args: the
+                // instantiated signature is also the expected type each
+                // explicit argument is unified against below. Gating it on
+                // `has_closure_arg` left every non-closure static method
+                // call (e.g. `[10, 20].contains(&true)` against
+                // `impl<T> [T]::contains(&self, x: &T)`) with no expected
+                // types at all, so wrong-typed arguments were accepted.
                 let (ret_ty, method_formals, method_own_generics, dispatch) =
-                    self.resolve_method_call(recv_ty, *method, span, has_closure_arg);
+                    self.resolve_method_call(recv_ty, *method, span, true);
                 let ret_ty = self.extract_return_ty(ret_ty, span);
                 // Builtin method sigs list ONLY the explicit args (the
                 // receiver is not in `inputs`), so no skip.
@@ -2082,11 +2094,33 @@ impl FnCtxt<'_> {
                     }
                     let (a_expr, a_ty) = self.check_expr(arg_id);
                     if let Some(exp) = expected {
-                        if !self.ctx.is_unresolved(exp)
-                            && !self.ctx.is_unresolved(a_ty)
-                            && !is_static_dispatch
-                        {
-                            self.unify(a_ty, exp, span);
+                        if !self.ctx.is_unresolved(exp) && !self.ctx.is_unresolved(a_ty) {
+                            if is_static_dispatch {
+                                // Static (impl-method) formals were
+                                // historically not unified at all, and
+                                // existing stdlib/corpus code relies on
+                                // that (runtime-tolerated integral-width
+                                // differences such as an `i32`-defaulted
+                                // index passed to a `usize` parameter).
+                                // Unify to bind inference variables, but
+                                // roll inference and diagnostics back on
+                                // failure unless the types are provably
+                                // incompatible (`ty_definitely_mismatched`),
+                                // so genuinely wrong arguments (bool where
+                                // an integer element is expected, etc.)
+                                // are diagnosed while tolerated mismatches
+                                // keep the pre-existing behaviour.
+                                let definitely =
+                                    Self::ty_definitely_mismatched(self.ctx, self.infer, a_ty, exp);
+                                let inf_snap = self.infer.snapshot();
+                                let diag_len = self.diagnostics.len();
+                                if !self.unify(a_ty, exp, span) && !definitely {
+                                    self.infer.rollback_to(inf_snap);
+                                    self.diagnostics.truncate(diag_len);
+                                }
+                            } else {
+                                self.unify(a_ty, exp, span);
+                            }
                         }
                     }
                     arg_exprs.push(a_expr);
@@ -4160,6 +4194,105 @@ impl FnCtxt<'_> {
         }
     }
 
+    /// Conservative ground-mismatch test used to gate diagnostics from
+    /// statically-dispatched method-call argument unification (see the
+    /// `MethodCall` arm). Returns `true` only when the two types are
+    /// *provably* incompatible regardless of pending inference: a bool
+    /// where an integer is expected, a `Vec<i32>` where a `Vec<bool>`
+    /// is expected, and so on. Integral-width differences (`i32` vs
+    /// `usize`), unbound inference variables, rigid `Param`s, projections,
+    /// `dyn` types, and any kind pair this test does not structurally
+    /// compare all return `false` — the caller then rolls a failed
+    /// unification back instead of diagnosing, preserving the behaviour
+    /// existing stdlib and corpus code relies on (e.g. `slice.g`'s
+    /// `sort` passing an `i32`-defaulted index to `swap(.., usize, usize)`).
+    fn ty_definitely_mismatched(
+        ctx: &glyim_type::TyCtxMut,
+        infer: &glyim_solve::InferenceTable,
+        a: Ty,
+        b: Ty,
+    ) -> bool {
+        let a = infer.resolve_ty_shallow(ctx, a);
+        let b = infer.resolve_ty_shallow(ctx, b);
+        if ctx.is_unresolved(a) || ctx.is_unresolved(b) {
+            return false;
+        }
+        match (ctx.ty_kind(a), ctx.ty_kind(b)) {
+            (TyKind::Ref(_, ai, _), TyKind::Ref(_, bi, _)) => {
+                Self::ty_definitely_mismatched(ctx, infer, *ai, *bi)
+            }
+            (TyKind::RawPtr(ai, _), TyKind::RawPtr(bi, _)) => {
+                Self::ty_definitely_mismatched(ctx, infer, *ai, *bi)
+            }
+            (
+                TyKind::Slice(ai) | TyKind::Array(ai, _),
+                TyKind::Slice(bi) | TyKind::Array(bi, _),
+            ) => Self::ty_definitely_mismatched(ctx, infer, *ai, *bi),
+            (TyKind::Adt(aid, asub), TyKind::Adt(bid, bsub)) => {
+                if aid != bid {
+                    return true;
+                }
+                let a_args = ctx.substitution_args(*asub);
+                let b_args = ctx.substitution_args(*bsub);
+                a_args.len() == b_args.len()
+                    && a_args.iter().zip(b_args.iter()).any(|(x, y)| match (x, y) {
+                        (GenericArg::Ty(x), GenericArg::Ty(y)) => {
+                            Self::ty_definitely_mismatched(ctx, infer, *x, *y)
+                        }
+                        _ => false,
+                    })
+            }
+            (TyKind::Tuple(asub), TyKind::Tuple(bsub)) => {
+                let a_args = ctx.substitution_args(*asub);
+                let b_args = ctx.substitution_args(*bsub);
+                a_args.len() == b_args.len()
+                    && a_args.iter().zip(b_args.iter()).any(|(x, y)| match (x, y) {
+                        (GenericArg::Ty(x), GenericArg::Ty(y)) => {
+                            Self::ty_definitely_mismatched(ctx, infer, *x, *y)
+                        }
+                        _ => false,
+                    })
+            }
+            _ => {
+                // Scalar ground check. Categories: 0 bool, 1 integral,
+                // 2 float, 3 char, 4 string. An unbound int/float
+                // inference variable can only bind within the numeric
+                // categories, so it definitely mismatches a bool/char/
+                // string counterpart but not another numeric type.
+                fn scalar_cat(kind: &TyKind) -> Option<(u8, bool)> {
+                    match kind {
+                        TyKind::Bool => Some((0, false)),
+                        TyKind::Int(_) | TyKind::Uint(_) => Some((1, false)),
+                        TyKind::Float(_) => Some((2, false)),
+                        TyKind::Char => Some((3, false)),
+                        TyKind::String => Some((4, false)),
+                        TyKind::Infer(InferVar::Int(_)) => Some((1, true)),
+                        TyKind::Infer(InferVar::Float(_)) => Some((2, true)),
+                        _ => None,
+                    }
+                }
+                match (scalar_cat(ctx.ty_kind(a)), scalar_cat(ctx.ty_kind(b))) {
+                    (Some((ca, va)), Some((cb, vb))) => {
+                        if ca == cb {
+                            false
+                        } else if ca == 0 || cb == 0 || ca >= 3 || cb >= 3 {
+                            // bool/char/string on either side: ground.
+                            true
+                        } else if va || vb {
+                            // int-var vs float (or vice versa): numeric,
+                            // not ground.
+                            false
+                        } else {
+                            // Concrete integral vs concrete float.
+                            true
+                        }
+                    }
+                    _ => false,
+                }
+            }
+        }
+    }
+
     fn is_cast_valid(&self, from: Ty, to: Ty) -> bool {
         // Plan §13.2: delegate to the shared single-source-of-truth cast legality
         // check in `glyim-type` (also used by constant evaluation).
@@ -4329,6 +4462,12 @@ impl FnCtxt<'_> {
                             }
                             TyKind::Uint(glyim_core::primitives::UintTy::U64) => {
                                 Some("u64_to_string")
+                            }
+                            TyKind::Int(glyim_core::primitives::IntTy::I128) => {
+                                Some("i128_to_string")
+                            }
+                            TyKind::Uint(glyim_core::primitives::UintTy::U128) => {
+                                Some("u128_to_string")
                             }
                             _ => None,
                         };

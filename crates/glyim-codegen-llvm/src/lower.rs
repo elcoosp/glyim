@@ -32,6 +32,33 @@ fn local_ty(body: &Body, local: LocalIdx) -> Ty {
     body.locals[local].ty
 }
 
+/// Materialize a full-width integer constant from its two's-complement bit
+/// pattern. `IntType::const_int` takes a `u64`, so values wider than 64 bits
+/// (i128/u128) would silently truncate without the arbitrary-precision path.
+pub(crate) fn int_const_from_bits(
+    int_ty: inkwell::types::IntType<'_>,
+    bits: u128,
+) -> inkwell::values::IntValue<'_> {
+    if int_ty.get_bit_width() > 64 {
+        int_ty.const_int_arbitrary_precision(&[bits as u64, (bits >> 64) as u64])
+    } else {
+        int_ty.const_int(bits as u64, false)
+    }
+}
+
+/// The signed-minimum bit pattern (`1 << (width - 1)`) at the type's width.
+pub(crate) fn signed_min_const(
+    int_ty: inkwell::types::IntType<'_>,
+) -> inkwell::values::IntValue<'_> {
+    let bits = int_ty.get_bit_width();
+    if bits <= 64 {
+        return int_ty.const_int(1u64 << (bits - 1), false);
+    }
+    let mut words = vec![0u64; bits.div_ceil(64) as usize];
+    words[((bits - 1) / 64) as usize] = 1u64 << ((bits - 1) % 64);
+    int_ty.const_int_arbitrary_precision(&words)
+}
+
 struct LoweringCtx<'ctx, 'a> {
     context: &'ctx Context,
     builder: Builder<'ctx>,
@@ -349,12 +376,20 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             MirConstKind::Int(v) => {
                 let ty = self.llvm_type_for_ty(c.ty)?;
                 let int_ty = ty.into_int_type();
-                Ok(int_ty.const_int(*v as u64, true).into())
+                if int_ty.get_bit_width() > 64 {
+                    Ok(int_const_from_bits(int_ty, *v as u128).into())
+                } else {
+                    Ok(int_ty.const_int(*v as u64, true).into())
+                }
             }
             MirConstKind::Uint(v) => {
                 let ty = self.llvm_type_for_ty(c.ty)?;
                 let int_ty = ty.into_int_type();
-                Ok(int_ty.const_int(*v as u64, false).into())
+                if int_ty.get_bit_width() > 64 {
+                    Ok(int_const_from_bits(int_ty, *v).into())
+                } else {
+                    Ok(int_ty.const_int(*v as u64, false).into())
+                }
             }
             MirConstKind::Bool(b) => {
                 Ok(self.llvm_int_type(1).const_int(u64::from(*b), false).into())
@@ -1795,6 +1830,76 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         Ok(Some(agg.as_basic_value_enum()))
     }
 
+    /// Build the `{ data_ptr, len }` fat pointer for a `&[T]` whose data
+    /// comes from a `Vec<T>` header (`{ptr, cap, len}` — word 0 is the
+    /// data pointer, word 2 the length; the same offsets the
+    /// `place_ptr` Deref-on-Vec arm and the `as_slice` intrinsic use).
+    /// `header` addresses the Vec value. Returns `None` when
+    /// `fat_ref_ty` does not lower to a struct type (caller falls back
+    /// to the thin pointer).
+    fn build_fat_slice_from_vec_header(
+        &self,
+        header: inkwell::values::PointerValue<'ctx>,
+        fat_ref_ty: Ty,
+    ) -> CompResult<Option<BasicValueEnum<'ctx>>> {
+        let inkwell::types::BasicTypeEnum::StructType(st) = self.llvm_type_for_ty(fat_ref_ty)?
+        else {
+            return Ok(None);
+        };
+        let ptr_ty = self.context.ptr_type(inkwell::AddressSpace::default());
+        let i64_ty = self.llvm_int_type(64);
+        let header_ty = self
+            .context
+            .struct_type(&[ptr_ty.into(), i64_ty.into(), i64_ty.into()], false);
+        let hdr = self
+            .builder
+            .build_load(header_ty, header, "vec_fat_hdr")
+            .map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "vec header load for fat slice: {e:?}"
+                ))]
+            })?;
+        let inkwell::values::BasicValueEnum::StructValue(hdr) = hdr else {
+            return Ok(None);
+        };
+        let data = self
+            .builder
+            .build_extract_value(hdr, 0, "vec_fat_data")
+            .map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "vec header data extract: {e:?}"
+                ))]
+            })?;
+        let len = self
+            .builder
+            .build_extract_value(hdr, 2, "vec_fat_len")
+            .map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "vec header len extract: {e:?}"
+                ))]
+            })?;
+        let agg = st.get_undef();
+        let agg = self
+            .builder
+            .build_insert_value(agg, data, 0, "vec_fat_ptr")
+            .map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "vec fat slice ptr insert: {e:?}"
+                ))]
+            })?
+            .into_struct_value();
+        let agg = self
+            .builder
+            .build_insert_value(agg, len, 1, "vec_fat_len")
+            .map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "vec fat slice len insert: {e:?}"
+                ))]
+            })?
+            .into_struct_value();
+        Ok(Some(agg.as_basic_value_enum()))
+    }
+
     /// Lower an rvalue to a value.
     ///
     /// `expected_ty` is the type of the place this rvalue is being assigned
@@ -2965,9 +3070,8 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                             ))]
                         })?;
                     if is_signed {
-                        let bits = ri.get_type().get_bit_width();
                         let minus_one = ri.get_type().const_all_ones();
-                        let int_min = ri.get_type().const_int(1u64 << (bits - 1), false);
+                        let int_min = signed_min_const(ri.get_type());
                         let is_neg_one = self
                             .builder
                             .build_int_compare(IntPredicate::EQ, ri, minus_one, "div_neg_one")
@@ -3054,9 +3158,8 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                             ))]
                         })?;
                     if is_signed {
-                        let bits = ri.get_type().get_bit_width();
                         let minus_one = ri.get_type().const_all_ones();
-                        let int_min = ri.get_type().const_int(1u64 << (bits - 1), false);
+                        let int_min = signed_min_const(ri.get_type());
                         let is_neg_one = self
                             .builder
                             .build_int_compare(IntPredicate::EQ, ri, minus_one, "rem_neg_one")
@@ -4003,7 +4106,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 } else {
                     let mut branches = Vec::new();
                     for (val, bb) in targets.iter() {
-                        let const_val = case_ty.const_int(val as u64, false);
+                        let const_val = int_const_from_bits(case_ty, val);
                         let bb_val = *self.bb_map.get(&bb).unwrap();
                         branches.push((const_val, bb_val));
                     }
@@ -5862,9 +5965,13 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         .map_err(|e| {
                             vec![GlyimDiagnostic::internal_error(format!("xor: {e:?}"))]
                         })?;
-                    let min_raw: u64 = 1u64 << (width - 1);
-                    let int_min_val = int_ty.const_int(min_raw, true);
-                    let int_max_val = int_ty.const_int(min_raw.wrapping_sub(1), false);
+                    let min_bits: u128 = if width >= 128 {
+                        1u128 << 127
+                    } else {
+                        1u128 << (width - 1)
+                    };
+                    let int_min_val = int_const_from_bits(int_ty, min_bits);
+                    let int_max_val = int_const_from_bits(int_ty, min_bits - 1);
                     let min_bv: inkwell::values::BasicValueEnum<'_> = int_min_val.into();
                     let max_bv: inkwell::values::BasicValueEnum<'_> = int_max_val.into();
                     let saturated = self
@@ -9488,14 +9595,20 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             } else {
                 self.lower_operand(&args[arg_idx])?
             };
-            // `&[T; N]` passed where `&[T]` is expected (unsizing): the
-            // operand value is the thin array pointer (its temp is typed
-            // `&[T; N]`, so the `Rvalue::Ref` fattening cannot see the fat
-            // destination). Fatten it here from the *operand's* array
-            // type, or the length half of the `{ptr, len}` slot is
-            // uninitialised stack — `slen(&a)` read a garbage length for
-            // `[i32; 3]`, and slice-method loops (`contains`) ran past
-            // the end and matched the needle temporary.
+            // A fat `&[T]` destination whose operand value is a thin
+            // pointer (unsizing / autoderef at the call boundary): MIR
+            // method receivers arrive as `&[T; N]` (array temp),
+            // `&&[T]` (a `&[T]` temp reborrowed for `&self`), or
+            // `&Vec<T>` (autoderef of a `Vec` receiver to its `[T]`
+            // Deref target) — none of which is the `{ptr, len}` struct
+            // the callee's ABI expects, so the `Rvalue::Ref` fattening
+            // cannot see the fat destination. Materialise the fat
+            // value here from the *operand's* type, or the callee
+            // reads the pointer word as the data pointer and whatever
+            // follows in register order as the length — `slen(&a)` read
+            // a garbage length for `[i32; 3]`, and slice-method loops
+            // (`contains` on a `Vec` or on `&a[..]`) ran past the end
+            // (segfault) or reported false hits.
             let arg_val = {
                 let source_op = if arg_idx == 0 && dyn_data_word.is_some() {
                     None
@@ -9515,22 +9628,110 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                             TyKind::Ref(_, inner, _)
                                 if matches!(self.ty_ctx.ty_kind(*inner), TyKind::Slice(_))
                         );
-                        let src_arr_len = match self.ty_ctx.ty_kind(self.operand_ty(op)) {
-                            TyKind::Ref(_, inner, _) => match self.ty_ctx.ty_kind(*inner) {
-                                TyKind::Array(_, count) => Some(match &count.kind {
-                                    ConstKind::Uint(n) => *n as u64,
-                                    ConstKind::Int(n) => (*n).max(0) as u64,
-                                    _ => 0,
-                                }),
-                                _ => None,
-                            },
-                            _ => None,
-                        };
-                        match (dst_is_fat_slice, src_arr_len) {
-                            (true, Some(n)) => self
-                                .build_fat_slice_ref(arg_val.into_pointer_value(), n, arg_abi.ty)?
-                                .unwrap_or(arg_val),
-                            _ => arg_val,
+                        if dst_is_fat_slice {
+                            // Peel the operand type's reference layers
+                            // to the pointee: `&[T; N]` / `&&[T; N]`
+                            // (array), `&[T]` / `&&[T]` (fat slot),
+                            // `&Vec<T>` / `&&Vec<T>` (Vec header).
+                            let mut inner_ty = self.operand_ty(op);
+                            let mut layers = 0usize;
+                            while let TyKind::Ref(_, inner, _) | TyKind::RawPtr(inner, _) =
+                                self.ty_ctx.ty_kind(inner_ty)
+                            {
+                                inner_ty = *inner;
+                                layers += 1;
+                            }
+                            let mut ptr = arg_val.into_pointer_value();
+                            // Beyond two layers the pointer addresses a
+                            // slot holding the next pointer in the
+                            // chain; load through the surplus layers so
+                            // `ptr` addresses the array / fat slot /
+                            // Vec header directly.
+                            let ptr_ty = self.context.ptr_type(inkwell::AddressSpace::default());
+                            let mut surplus = layers.saturating_sub(2);
+                            while surplus > 0 {
+                                let loaded = self
+                                    .builder
+                                    .build_load(ptr_ty, ptr, "fat_arg_peel")
+                                    .map_err(|e| {
+                                    vec![GlyimDiagnostic::internal_error(format!(
+                                        "fat slice arg peel load: {e:?}"
+                                    ))]
+                                })?;
+                                let inkwell::values::BasicValueEnum::PointerValue(loaded) = loaded
+                                else {
+                                    return Err(vec![GlyimDiagnostic::internal_error(
+                                        "fat slice arg peel load was not a pointer",
+                                    )]);
+                                };
+                                ptr = loaded;
+                                surplus -= 1;
+                            }
+                            match self.ty_ctx.ty_kind(inner_ty) {
+                                // `&[T]` / `&&[T]`: `ptr` addresses the
+                                // `{ptr, len}` slot holding the fat
+                                // value — load it whole.
+                                TyKind::Slice(_) => {
+                                    let fat_ty = self.llvm_type_for_ty(arg_abi.ty)?;
+                                    self.builder
+                                        .build_load(fat_ty, ptr, "fat_slice_arg_load")
+                                        .map_err(|e| {
+                                            vec![GlyimDiagnostic::internal_error(format!(
+                                                "fat slice arg load: {e:?}"
+                                            ))]
+                                        })?
+                                }
+                                TyKind::Array(_, count) => {
+                                    let n = match &count.kind {
+                                        ConstKind::Uint(n) => *n as u64,
+                                        ConstKind::Int(n) => (*n).max(0) as u64,
+                                        _ => 0,
+                                    };
+                                    self.build_fat_slice_ref(ptr, n, arg_abi.ty)?
+                                        .unwrap_or(arg_val)
+                                }
+                                // `&Vec<T>` / `&&Vec<T>`: build
+                                // `{data, len}` from the Vec header
+                                // (the `Deref` target `[T]` view). A
+                                // `&Vec` operand value is the Vec
+                                // address directly, but `&&Vec` (a
+                                // `&Vec` parameter reborrowed for
+                                // `&self`) addresses the slot holding
+                                // the `&Vec` pointer — load through
+                                // each layer past the first.
+                                TyKind::Adt(adt_id, _) if adt_id.to_raw() == 1020 => {
+                                    let mut header = ptr;
+                                    let mut header_loads = layers.saturating_sub(1);
+                                    // `ptr` was already peeled for
+                                    // layers past two above; account
+                                    // for loads already applied there.
+                                    header_loads -= layers.saturating_sub(2).min(header_loads);
+                                    while header_loads > 0 {
+                                        let loaded = self
+                                            .builder
+                                            .build_load(ptr_ty, header, "vec_fat_arg_peel")
+                                            .map_err(|e| {
+                                                vec![GlyimDiagnostic::internal_error(format!(
+                                                    "vec fat slice arg peel load: {e:?}"
+                                                ))]
+                                            })?;
+                                        let inkwell::values::BasicValueEnum::PointerValue(loaded) =
+                                            loaded
+                                        else {
+                                            return Err(vec![GlyimDiagnostic::internal_error(
+                                                "vec fat slice arg peel load was not a pointer",
+                                            )]);
+                                        };
+                                        header = loaded;
+                                        header_loads -= 1;
+                                    }
+                                    self.build_fat_slice_from_vec_header(header, arg_abi.ty)?
+                                        .unwrap_or(arg_val)
+                                }
+                                _ => arg_val,
+                            }
+                        } else {
+                            arg_val
                         }
                     }
                     _ => arg_val,
