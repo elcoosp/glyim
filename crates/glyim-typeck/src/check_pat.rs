@@ -758,30 +758,28 @@ impl FnCtxt<'_> {
                 if self.ctx.is_unresolved(elem_ty) {
                     return thir::Pattern::err(span);
                 }
+                // Every named element is an *element* pattern and is
+                // checked against the element type. The previous code
+                // treated the first wildcard/binding element as the
+                // `..` rest (checked against the whole array/slice
+                // type), which typed `a` in `[a, b]` as `[T; N]` — so
+                // both `let [a, b]: [i32; 2];` (deferred) and
+                // `let [a, b] = [1, 2]; a + b` failed T0001. That
+                // heuristic was unsound: the parser emits `..` as a
+                // bare token inside `PatSlice` and HIR lowering drops
+                // it (only child *nodes* become `Pat::Slice` elements),
+                // so no rest marker ever reaches this match — a plain
+                // first binding or `_` is indistinguishable from a
+                // rest. `..`-containing patterns therefore lose their
+                // rest distinction here (exact-length checking below
+                // rejects them for fixed arrays instead of silently
+                // mis-binding); restoring true `..`/`..rest` support
+                // requires a rest marker in HIR `Pat::Slice`.
                 let mut prefix = Vec::new();
-                let mut slice_pat = None;
-                let mut suffix = Vec::new();
-                let mut found_slice = false;
+                let slice_pat: Option<Box<thir::Pattern>> = None;
+                let suffix: Vec<thir::Pattern> = Vec::new();
                 for &sub_id in elements {
-                    let sub = &self.body.pats[sub_id];
-                    // A slice‑binding pattern is a wildcard or a simple binding (no subpattern).
-                    let is_slice = matches!(
-                        sub,
-                        Pat::Wild
-                            | Pat::Binding {
-                                subpattern: None,
-                                ..
-                            }
-                    );
-                    if !found_slice && is_slice {
-                        // This is the `..` or `rest @ ..` pattern.
-                        slice_pat = Some(Box::new(self.check_pattern(sub_id, expected_ty, span)));
-                        found_slice = true;
-                    } else if !found_slice {
-                        prefix.push(self.check_pattern(sub_id, elem_ty, span));
-                    } else {
-                        suffix.push(self.check_pattern(sub_id, elem_ty, span));
-                    }
+                    prefix.push(self.check_pattern(sub_id, elem_ty, span));
                 }
                 // Fixed-size array patterns without a `..` must name exactly
                 // `N` elements; otherwise the pattern can never match. (Plan

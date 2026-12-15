@@ -3484,6 +3484,26 @@ impl MirBuilder<'_> {
                             span,
                         );
                     }
+                } else if copy_place.is_none() && orig_place.is_none() {
+                    // Deferred initialization (`let [a, b]: [i32; 2];`):
+                    // there is no scrutinee place to project elements
+                    // from, so each leaf binding allocates its own
+                    // (StorageLive'd, per the plain-Binding arm) local
+                    // with no initializing assign — exactly the tuple /
+                    // struct deferred arms above, recursed per element.
+                    // Leaf types come from the pattern itself. A later
+                    // `a = v` initializes the local, and a read before
+                    // that is caught by borrowck's definite-init
+                    // analysis (B0001).
+                    for sub_pat in prefix {
+                        self.bind_pattern(sub_pat, None, None, span);
+                    }
+                    if let Some(rest_pat) = slice {
+                        self.bind_pattern(rest_pat, None, None, span);
+                    }
+                    for sub_pat in suffix {
+                        self.bind_pattern(sub_pat, None, None, span);
+                    }
                 }
             }
         }
