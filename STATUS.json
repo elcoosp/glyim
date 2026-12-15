@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1279,
+  "records": 1327,
   "summary": {
-    "L0": 113,
-    "L1": 12,
-    "L2": 16,
+    "L0": 108,
+    "L1": 11,
+    "L2": 12,
     "L3": 3,
-    "L4": 109,
+    "L4": 119,
     "L5": 0
   },
   "entries": [
@@ -196,7 +196,7 @@
       "id": "COMPILER-FRONT-DEFTABLE",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -229,7 +229,7 @@
       "id": "COMPILER-FRONT-PARSE",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -669,7 +669,7 @@
       "id": "LANG-GENERIC-WHERE",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -864,7 +864,7 @@
       "id": "LANG-SYN-EXTERN-BLOCK",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1297,7 +1297,7 @@
       "id": "LANG-VIEW-SSR",
       "tier": "experimental",
       "target_level": "L3",
-      "computed_level": "L1",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1449,7 +1449,7 @@
       "id": "STD-ALLOC-BOX",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1465,7 +1465,7 @@
       "id": "STD-ALLOC-RAWVEC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1529,7 +1529,7 @@
       "id": "STD-CORE-FUTURE",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1585,7 +1585,7 @@
       "id": "STD-CORE-PANIC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1657,7 +1657,7 @@
       "id": "STD-STD-IO",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
