@@ -122,3 +122,238 @@ impl Ord for i32 {
         }
     }
 }
+
+impl PartialEq for i8 {
+    fn eq(&self, other: &i8) -> bool {
+        *self == *other
+    }
+}
+
+impl Eq for i8 {}
+
+impl PartialOrd for i8 {
+    fn partial_cmp(&self, other: &i8) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for i8 {
+    fn cmp(&self, other: &i8) -> Ordering {
+        if *self < *other {
+            Ordering::Less
+        } else if *self > *other {
+            Ordering::Greater
+        } else {
+            Ordering::Equal
+        }
+    }
+}
+
+impl PartialEq for i16 {
+    fn eq(&self, other: &i16) -> bool {
+        *self == *other
+    }
+}
+
+impl Eq for i16 {}
+
+impl PartialOrd for i16 {
+    fn partial_cmp(&self, other: &i16) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for i16 {
+    fn cmp(&self, other: &i16) -> Ordering {
+        if *self < *other {
+            Ordering::Less
+        } else if *self > *other {
+            Ordering::Greater
+        } else {
+            Ordering::Equal
+        }
+    }
+}
+
+impl PartialEq for i64 {
+    fn eq(&self, other: &i64) -> bool {
+        *self == *other
+    }
+}
+
+impl Eq for i64 {}
+
+impl PartialOrd for i64 {
+    fn partial_cmp(&self, other: &i64) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for i64 {
+    fn cmp(&self, other: &i64) -> Ordering {
+        if *self < *other {
+            Ordering::Less
+        } else if *self > *other {
+            Ordering::Greater
+        } else {
+            Ordering::Equal
+        }
+    }
+}
+
+impl PartialEq for isize {
+    fn eq(&self, other: &isize) -> bool {
+        *self == *other
+    }
+}
+
+impl Eq for isize {}
+
+impl PartialOrd for isize {
+    fn partial_cmp(&self, other: &isize) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for isize {
+    fn cmp(&self, other: &isize) -> Ordering {
+        if *self < *other {
+            Ordering::Less
+        } else if *self > *other {
+            Ordering::Greater
+        } else {
+            Ordering::Equal
+        }
+    }
+}
+
+impl PartialEq for u8 {
+    fn eq(&self, other: &u8) -> bool {
+        *self == *other
+    }
+}
+
+impl Eq for u8 {}
+
+impl PartialOrd for u8 {
+    fn partial_cmp(&self, other: &u8) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for u8 {
+    fn cmp(&self, other: &u8) -> Ordering {
+        if *self < *other {
+            Ordering::Less
+        } else if *self > *other {
+            Ordering::Greater
+        } else {
+            Ordering::Equal
+        }
+    }
+}
+
+impl PartialEq for u16 {
+    fn eq(&self, other: &u16) -> bool {
+        *self == *other
+    }
+}
+
+impl Eq for u16 {}
+
+impl PartialOrd for u16 {
+    fn partial_cmp(&self, other: &u16) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for u16 {
+    fn cmp(&self, other: &u16) -> Ordering {
+        if *self < *other {
+            Ordering::Less
+        } else if *self > *other {
+            Ordering::Greater
+        } else {
+            Ordering::Equal
+        }
+    }
+}
+
+impl PartialEq for u32 {
+    fn eq(&self, other: &u32) -> bool {
+        *self == *other
+    }
+}
+
+impl Eq for u32 {}
+
+impl PartialOrd for u32 {
+    fn partial_cmp(&self, other: &u32) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for u32 {
+    fn cmp(&self, other: &u32) -> Ordering {
+        if *self < *other {
+            Ordering::Less
+        } else if *self > *other {
+            Ordering::Greater
+        } else {
+            Ordering::Equal
+        }
+    }
+}
+
+impl PartialEq for u64 {
+    fn eq(&self, other: &u64) -> bool {
+        *self == *other
+    }
+}
+
+impl Eq for u64 {}
+
+impl PartialOrd for u64 {
+    fn partial_cmp(&self, other: &u64) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for u64 {
+    fn cmp(&self, other: &u64) -> Ordering {
+        if *self < *other {
+            Ordering::Less
+        } else if *self > *other {
+            Ordering::Greater
+        } else {
+            Ordering::Equal
+        }
+    }
+}
+
+impl PartialEq for usize {
+    fn eq(&self, other: &usize) -> bool {
+        *self == *other
+    }
+}
+
+impl Eq for usize {}
+
+impl PartialOrd for usize {
+    fn partial_cmp(&self, other: &usize) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for usize {
+    fn cmp(&self, other: &usize) -> Ordering {
+        if *self < *other {
+            Ordering::Less
+        } else if *self > *other {
+            Ordering::Greater
+        } else {
+            Ordering::Equal
+        }
+    }
+}
+
