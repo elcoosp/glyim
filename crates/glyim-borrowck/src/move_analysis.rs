@@ -776,6 +776,12 @@ pub(crate) fn check_moves(ctx: &dyn BorrowckCtx, body: &Body) -> Vec<GlyimDiagno
         }
     }
 
+    // GAP-0019: definite-initialization — a read of a local that no
+    // assignment (or call destination) initialized on *every* path
+    // reaching it (`let mut x: i32; x + 1`) is a compile error, not a
+    // runtime uninitialized read.
+    check_uninitialized_reads(body, &mut move_result.move_paths, ctx, &mut errors);
+
     errors
 }
 enum UsedPlace<'a> {
@@ -1014,6 +1020,277 @@ fn check_place_use_after_move(
             errors.push(GlyimDiagnostic::borrow_error(span, msg));
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Definite-initialization checking (GAP-0019)
+// ---------------------------------------------------------------------------
+//
+// A forward *must* analysis over the same move paths the move analysis
+// uses: a path is in `init_in[b]` only when it is initialized on every
+// path from the entry block to `b`. Initialization events are whole-place
+// `Assign`s and `Call` destinations (NOT `StorageLive`, which only begins
+// a local's storage lifetime — a deferred `let mut x: i32;` is
+// `StorageLive`d with no assign). Moves do not clear the bit (use-after-
+// move is the move check's job); `StorageDead` does.
+//
+// Soundness conservatisms (diagnose only provably-unassigned reads):
+// - Only locals that are `StorageLive`d somewhere and are neither the
+//   return place (local 0) nor parameters are candidates. Parameters
+//   start initialized; synthetic/hand-built locals that are never
+//   `StorageLive`d are never diagnosed.
+// - Unreachable blocks keep the top (all-initialized) set, so dead-code
+//   placeholder reads are never flagged.
+// - Zero-sized (`()`/`!`) and unresolved-typed places are skipped:
+//   their reads are elided by codegen and carry no value.
+// - Writes through a `Deref` projection do not initialize the pointer
+//   local itself, so they do not set its bit.
+
+fn init_record(move_paths: &mut MovePathArena, dest: &Place, set: &mut BitSet) {
+    if dest
+        .projection
+        .iter()
+        .any(|e| matches!(e, ProjectionElem::Deref))
+    {
+        return;
+    }
+    if let Some(mp_idx) = move_paths.find(dest) {
+        record_init(move_paths, mp_idx, set);
+    }
+}
+
+fn init_remove_root(move_paths: &mut MovePathArena, local: LocalIdx, set: &mut BitSet) {
+    if let Some(mp_idx) = move_paths.find_root(local) {
+        set.remove(mp_idx.to_raw() as usize);
+        for &child in &move_paths.get(mp_idx).children {
+            set.remove(child.to_raw() as usize);
+        }
+    }
+}
+
+fn apply_init_stmt(stmt: &glyim_mir::Statement, move_paths: &mut MovePathArena, set: &mut BitSet) {
+    match &stmt.kind {
+        StatementKind::Assign(dest, _) => init_record(move_paths, dest, set),
+        StatementKind::StorageDead(local) => init_remove_root(move_paths, *local, set),
+        StatementKind::StorageLive(_) | StatementKind::Nop => {}
+    }
+}
+
+fn check_uninitialized_reads(
+    body: &Body,
+    move_paths: &mut MovePathArena,
+    ctx: &dyn BorrowckCtx,
+    errors: &mut Vec<GlyimDiagnostic>,
+) {
+    let num_blocks = body.basic_blocks.len();
+    if num_blocks == 0 {
+        return;
+    }
+    let num_paths = move_paths.len();
+    if num_paths == 0 {
+        return;
+    }
+
+    // Candidate locals: ever `StorageLive`d, and neither the return place
+    // (index 0) nor a parameter (`1..=arg_count`).
+    let mut lived = vec![false; body.locals.len()];
+    for block in body.basic_blocks.iter() {
+        for stmt in &block.statements {
+            if let StatementKind::StorageLive(local) = stmt.kind
+                && let Some(slot) = lived.get_mut(local.to_raw() as usize)
+            {
+                *slot = true;
+            }
+        }
+    }
+    let candidate: Vec<bool> = (0..body.locals.len())
+        .map(|i| i > body.arg_count && lived[i])
+        .collect();
+
+    let mut top = BitSet::with_capacity(num_paths);
+    for i in 0..num_paths {
+        top.insert(i);
+    }
+    // Entry seed: every path whose root local is not a candidate starts
+    // initialized (parameters, the return place, never-lived locals).
+    let mut seed = BitSet::with_capacity(num_paths);
+    for i in 0..num_paths {
+        let local = move_paths
+            .get(MovePathIdx::from_u32(i as u32))
+            .place
+            .local
+            .to_raw() as usize;
+        if !candidate.get(local).copied().unwrap_or(false) {
+            seed.insert(i);
+        }
+    }
+
+    let mut predecessors: Vec<Vec<BasicBlockIdx>> = vec![Vec::new(); num_blocks];
+    for (block_idx, block_data) in body.basic_blocks.iter_enumerated() {
+        for succ in successor_blocks(&block_data.terminator.kind) {
+            predecessors[succ.to_raw() as usize].push(block_idx);
+        }
+    }
+
+    let transfer =
+        |block_idx: BasicBlockIdx, in_set: &BitSet, move_paths: &mut MovePathArena| -> BitSet {
+            let mut out = in_set.clone();
+            let block_data = &body.basic_blocks[block_idx];
+            for stmt in &block_data.statements {
+                apply_init_stmt(stmt, move_paths, &mut out);
+            }
+            if let glyim_mir::TerminatorKind::Call { destination, .. } = &block_data.terminator.kind
+            {
+                init_record(move_paths, destination, &mut out);
+            }
+            out
+        };
+
+    let mut init_in: Vec<BitSet> = vec![top.clone(); num_blocks];
+    let mut init_out: Vec<BitSet> = vec![top.clone(); num_blocks];
+    init_in[0].clone_from(&seed);
+    for bi in 0..num_blocks {
+        let block_idx = BasicBlockIdx::from_usize(bi);
+        init_out[bi] = transfer(block_idx, &init_in[bi].clone(), move_paths);
+    }
+
+    let mut worklist: Vec<usize> = (0..num_blocks).collect();
+    let mut in_worklist = BitSet::with_capacity(num_blocks);
+    for i in 0..num_blocks {
+        in_worklist.insert(i);
+    }
+    while let Some(bi) = worklist.pop() {
+        in_worklist.remove(bi);
+        // Must-analysis meet: intersection over predecessor outs, with the
+        // entry block additionally seeded by the parameters. A block with
+        // no predecessors (other than the entry) keeps top — no path from
+        // the entry reaches it, so its reads are never diagnosed.
+        let mut new_in = if bi == 0 { seed.clone() } else { top.clone() };
+        let mut first_pred = true;
+        for &pred in &predecessors[bi] {
+            let pred_out = &init_out[pred.to_raw() as usize];
+            if first_pred && bi != 0 {
+                new_in.clone_from(pred_out);
+            } else {
+                new_in.intersect_with(pred_out);
+            }
+            first_pred = false;
+        }
+        if new_in != init_in[bi] {
+            init_in[bi] = new_in;
+            let block_idx = BasicBlockIdx::from_usize(bi);
+            let new_out = transfer(block_idx, &init_in[bi].clone(), move_paths);
+            if new_out != init_out[bi] {
+                init_out[bi] = new_out;
+                for succ in successor_blocks(&body.basic_blocks[block_idx].terminator.kind) {
+                    let si = succ.to_raw() as usize;
+                    if si < num_blocks && !in_worklist.contains(si) {
+                        in_worklist.insert(si);
+                        worklist.push(si);
+                    }
+                }
+            }
+        }
+    }
+
+    for (block_idx, block_data) in body.basic_blocks.iter_enumerated() {
+        let mut current = init_in[block_idx.to_raw() as usize].clone();
+        for stmt in &block_data.statements {
+            let mut reported: SmallVec<[usize; 4]> = SmallVec::new();
+            for used in collect_used_places(stmt) {
+                let place = match used {
+                    UsedPlace::Operand(p) | UsedPlace::Borrow(p) | UsedPlace::Inspect(p) => p,
+                };
+                check_place_initialized(
+                    place,
+                    stmt.source_info.span,
+                    &current,
+                    move_paths,
+                    ctx,
+                    body,
+                    &candidate,
+                    &mut reported,
+                    errors,
+                );
+            }
+            apply_init_stmt(stmt, move_paths, &mut current);
+        }
+        let mut reported: SmallVec<[usize; 4]> = SmallVec::new();
+        for place in terminator_used_places(&block_data.terminator.kind) {
+            check_place_initialized(
+                &place,
+                block_data.terminator.source_info.span,
+                &current,
+                move_paths,
+                ctx,
+                body,
+                &candidate,
+                &mut reported,
+                errors,
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_place_initialized(
+    place: &Place,
+    span: Span,
+    initialized: &BitSet,
+    move_paths: &mut MovePathArena,
+    ctx: &dyn BorrowckCtx,
+    body: &Body,
+    candidate: &[bool],
+    reported: &mut SmallVec<[usize; 4]>,
+    errors: &mut Vec<GlyimDiagnostic>,
+) {
+    let raw = place.local.to_raw() as usize;
+    if !candidate.get(raw).copied().unwrap_or(false) {
+        return;
+    }
+    if raw >= body.locals.len() {
+        return;
+    }
+    let place_ty = place.ty(ctx.ty_ctx(), &body.locals);
+    if place_ty == glyim_type::Ty::UNIT
+        || place_ty == glyim_type::Ty::NEVER
+        || ctx.ty_ctx().is_unresolved(place_ty)
+    {
+        return;
+    }
+    // An `Index` projection reads its index local too.
+    for elem in place.projection.iter() {
+        if let ProjectionElem::Index(idx_local) = elem {
+            check_place_initialized(
+                &Place::new(*idx_local),
+                span,
+                initialized,
+                move_paths,
+                ctx,
+                body,
+                candidate,
+                reported,
+                errors,
+            );
+        }
+    }
+    let Some(mp_idx) = move_paths.find(place) else {
+        return;
+    };
+    if initialized.contains(mp_idx.to_raw() as usize) {
+        return;
+    }
+    if reported.contains(&raw) {
+        return;
+    }
+    reported.push(raw);
+    let name = ctx.local_name(place.local);
+    let msg = if place.projection.is_empty() {
+        format!("use of uninitialized value: `{name}`")
+    } else {
+        format!("use of uninitialized value: `{name}.*`")
+    };
+    errors.push(GlyimDiagnostic::borrow_error(span, msg));
 }
 
 #[cfg(test)]

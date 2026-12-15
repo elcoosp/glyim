@@ -3,6 +3,7 @@ mod borrowck_oracle;
 mod conflicts;
 mod cross_block;
 mod deep_cfg;
+mod definite_init;
 mod double_mutable_borrow;
 mod drop_check;
 mod edge_cases;

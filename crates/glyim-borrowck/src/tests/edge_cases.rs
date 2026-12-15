@@ -206,6 +206,19 @@ fn storage_live_dead_ignored_no_error() {
 
         let bb0 = b.push_block(ret());
         b.push_stmt(bb0, StatementKind::StorageLive(local_1));
+        // Initialize local_1 before borrowing it: GAP-0019 definite-init
+        // rightly rejects borrowing a never-assigned local.
+        b.push_stmt(
+            bb0,
+            StatementKind::Assign(
+                glyim_mir::Place::new(local_1),
+                glyim_mir::Rvalue::Use(glyim_mir::Operand::Constant(glyim_mir::MirConst {
+                    kind: glyim_mir::MirConstKind::Bool(true),
+                    ty: bool_ty,
+                    span: glyim_span::Span::DUMMY,
+                })),
+            ),
+        );
         b.push_stmt(bb0, assign_borrow(local_2, local_1, BorrowKind::Shared));
         b.push_stmt(bb0, assign_copy(local_3, local_2));
         b.push_stmt(bb0, StatementKind::StorageDead(local_1));

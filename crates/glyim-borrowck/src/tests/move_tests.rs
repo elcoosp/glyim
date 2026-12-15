@@ -1211,6 +1211,31 @@ fn v10_t18_storage_live_reinitializes_after_move() {
 
         make_body(
             vec![
+                // Initialize local 1 first: GAP-0019 definite-init rightly
+                // rejects moving out of a never-assigned local. The assign
+                // keeps the body realistic MIR without changing the
+                // StorageLive-after-move behavior under test.
+                Statement {
+                    kind: StatementKind::Assign(
+                        Place::new(LocalIdx::from_usize(1)),
+                        Rvalue::Aggregate(
+                            glyim_mir::AggregateKind::Tuple,
+                            vec![
+                                Operand::Constant(glyim_mir::MirConst {
+                                    kind: glyim_mir::MirConstKind::Int(0),
+                                    ty: i32_ty,
+                                    span: Span::DUMMY,
+                                }),
+                                Operand::Constant(glyim_mir::MirConst {
+                                    kind: glyim_mir::MirConstKind::Int(0),
+                                    ty: i32_ty,
+                                    span: Span::DUMMY,
+                                }),
+                            ],
+                        ),
+                    ),
+                    source_info: SourceInfo::new(Span::DUMMY),
+                },
                 assign_move(LocalIdx::from_usize(2), LocalIdx::from_usize(1)),
                 Statement {
                     kind: StatementKind::StorageLive(LocalIdx::from_usize(1)),
