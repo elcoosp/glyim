@@ -1202,15 +1202,17 @@ fn check_uninitialized_reads(
                     UsedPlace::Operand(p) | UsedPlace::Borrow(p) | UsedPlace::Inspect(p) => p,
                 };
                 check_place_initialized(
+                    &mut InitCheckCtx {
+                        move_paths,
+                        ctx,
+                        body,
+                        candidate: &candidate,
+                        reported: &mut reported,
+                        errors,
+                    },
                     place,
                     stmt.source_info.span,
                     &current,
-                    move_paths,
-                    ctx,
-                    body,
-                    &candidate,
-                    &mut reported,
-                    errors,
                 );
             }
             apply_init_stmt(stmt, move_paths, &mut current);
@@ -1218,79 +1220,75 @@ fn check_uninitialized_reads(
         let mut reported: SmallVec<[usize; 4]> = SmallVec::new();
         for place in terminator_used_places(&block_data.terminator.kind) {
             check_place_initialized(
+                &mut InitCheckCtx {
+                    move_paths,
+                    ctx,
+                    body,
+                    candidate: &candidate,
+                    reported: &mut reported,
+                    errors,
+                },
                 &place,
                 block_data.terminator.source_info.span,
                 &current,
-                move_paths,
-                ctx,
-                body,
-                &candidate,
-                &mut reported,
-                errors,
             );
         }
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn check_place_initialized(
-    place: &Place,
-    span: Span,
-    initialized: &BitSet,
-    move_paths: &mut MovePathArena,
-    ctx: &dyn BorrowckCtx,
-    body: &Body,
-    candidate: &[bool],
-    reported: &mut SmallVec<[usize; 4]>,
-    errors: &mut Vec<GlyimDiagnostic>,
-) {
+/// Shared context for [`check_place_initialized`]: the analysis arena,
+/// borrowck context, body, candidate set, and diagnostic sinks. Bundled
+/// so the recursive index-place check stays readable without an
+/// `#[allow(clippy::too_many_arguments)]`.
+struct InitCheckCtx<'a> {
+    move_paths: &'a mut MovePathArena,
+    ctx: &'a dyn BorrowckCtx,
+    body: &'a Body,
+    candidate: &'a [bool],
+    reported: &'a mut SmallVec<[usize; 4]>,
+    errors: &'a mut Vec<GlyimDiagnostic>,
+}
+
+fn check_place_initialized(ic: &mut InitCheckCtx, place: &Place, span: Span, initialized: &BitSet) {
+    // Fields are accessed through `ic` (not destructured) so the
+    // recursive index-place check below can pass the whole context on.
     let raw = place.local.to_raw() as usize;
-    if !candidate.get(raw).copied().unwrap_or(false) {
+    if !ic.candidate.get(raw).copied().unwrap_or(false) {
         return;
     }
-    if raw >= body.locals.len() {
+    if raw >= ic.body.locals.len() {
         return;
     }
-    let place_ty = place.ty(ctx.ty_ctx(), &body.locals);
+    let place_ty = place.ty(ic.ctx.ty_ctx(), &ic.body.locals);
     if place_ty == glyim_type::Ty::UNIT
         || place_ty == glyim_type::Ty::NEVER
-        || ctx.ty_ctx().is_unresolved(place_ty)
+        || ic.ctx.ty_ctx().is_unresolved(place_ty)
     {
         return;
     }
     // An `Index` projection reads its index local too.
     for elem in place.projection.iter() {
         if let ProjectionElem::Index(idx_local) = elem {
-            check_place_initialized(
-                &Place::new(*idx_local),
-                span,
-                initialized,
-                move_paths,
-                ctx,
-                body,
-                candidate,
-                reported,
-                errors,
-            );
+            check_place_initialized(ic, &Place::new(*idx_local), span, initialized);
         }
     }
-    let Some(mp_idx) = move_paths.find(place) else {
+    let Some(mp_idx) = ic.move_paths.find(place) else {
         return;
     };
     if initialized.contains(mp_idx.to_raw() as usize) {
         return;
     }
-    if reported.contains(&raw) {
+    if ic.reported.contains(&raw) {
         return;
     }
-    reported.push(raw);
-    let name = ctx.local_name(place.local);
+    ic.reported.push(raw);
+    let name = ic.ctx.local_name(place.local);
     let msg = if place.projection.is_empty() {
         format!("use of uninitialized value: `{name}`")
     } else {
         format!("use of uninitialized value: `{name}.*`")
     };
-    errors.push(GlyimDiagnostic::borrow_error(span, msg));
+    ic.errors.push(GlyimDiagnostic::borrow_error(span, msg));
 }
 
 #[cfg(test)]
