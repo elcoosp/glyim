@@ -4,6 +4,8 @@
 
 /// discovery.
 pub mod discovery;
+/// GSX blueprint static minting (`Blueprint` → `StaticRef`/`Aggregate` MIR constants).
+pub mod gsx_blueprint;
 /// lower.
 pub mod lower;
 pub mod mono;

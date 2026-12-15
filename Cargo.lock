@@ -1154,6 +1154,7 @@ dependencies = [
  "glyim-def-map",
  "glyim-diag",
  "glyim-frontend",
+ "glyim-gsx",
  "glyim-hir",
  "glyim-layout",
  "glyim-mir",
