@@ -72,7 +72,7 @@ impl TestExecutor {
             // which swaps in the real `LlvmBackend` so run-pass fixtures are
             // linked and executed for real. Other hosts keep the hermetic
             // `MockCodegen` path.
-            let real_llvm = std::env::var("GLYIM_TEST_REAL_LLVM").is_ok();
+            let real_llvm = real_llvm_available();
             backend = if real_llvm {
                 EvidenceBackend::Llvm
             } else {
@@ -273,12 +273,22 @@ fn execute_test(
     // executable. Un-skipping on mere toolchain presence (`GLYIM_LLVM`, the
     // pre-dependency-update key) ran these fixtures under the interpreter,
     // where they can only fail.
-    if test.config.needs_llvm && std::env::var("GLYIM_TEST_REAL_LLVM").is_err() {
+    //
+    // The gate is mode-agnostic (compile-pass / compile-fail included): a
+    // compile-pass fixture carrying `--proc-macro-deps` needs the real
+    // backend just to *build* its dep cdylib, so in a build without the
+    // capability it must be `Ignored`, not run into the compiler's loud
+    // "requires the `real-llvm` feature" diagnostic and reported `Failed`.
+    // Capability therefore means env var *and* compiled-in feature
+    // ([`real_llvm_available`]): either one alone leaves the real backend
+    // unreachable (swap-in is `cfg(feature = "real-llvm")`-gated in
+    // `compiler.rs`, dep-cdylib building likewise).
+    if test.config.needs_llvm && !real_llvm_available() {
         let outcome = if no_skip {
             TestOutcome::Failed {
                 reason: crate::error::FailureReason::NeedUnsatisfiable {
                     need: "needs-llvm".to_string(),
-                    detail: "GLYIM_TEST_REAL_LLVM is not set (the real LLVM backend would not run this fixture)".to_string(),
+                    detail: "the real LLVM backend is unavailable (needs both the `real-llvm` feature of glyim-test and GLYIM_TEST_REAL_LLVM set)".to_string(),
                 },
             }
         } else {
@@ -600,6 +610,30 @@ where
     }
 }
 
+/// Whether the real LLVM backend is actually reachable in this process:
+/// the `real-llvm` feature must be compiled in (the backend swap-in and
+/// the proc-macro-dep cdylib build are both `cfg`-gated on it in
+/// `compiler.rs`) *and* `GLYIM_TEST_REAL_LLVM` must be set (the opt-in
+/// that makes `PipelineCompiler` use the real backend). Checking the env
+/// var alone let a `GLYIM_TEST_REAL_LLVM=1` environment paired with a
+/// default-features build run `needs-llvm` fixtures straight into the
+/// compiler's loud missing-feature diagnostic — a hard `Failed` for what
+/// is an unmet capability, where every other unmet need is `Ignored`
+/// (or `NeedUnsatisfiable` under `no_skip`). It also mislabelled the
+/// evidence backend `llvm` for runs the mock codegen actually compiled.
+fn real_llvm_available() -> bool {
+    needs_llvm_satisfied(
+        std::env::var("GLYIM_TEST_REAL_LLVM").is_ok(),
+        cfg!(feature = "real-llvm"),
+    )
+}
+
+/// The pure capability predicate behind [`real_llvm_available`], split
+/// from the env/`cfg!` reads so the full matrix is unit-testable.
+fn needs_llvm_satisfied(env_present: bool, feature_compiled: bool) -> bool {
+    env_present && feature_compiled
+}
+
 /// Best-effort Rust target triple for the host executing the tests. Mirrors
 /// the mapping `glyim-cli::host_target_triple` uses for proc-macro builds so
 /// the two agree on what "the host" means.
@@ -614,5 +648,23 @@ fn host_target_triple() -> String {
         ("x86_64", "windows") => "x86_64-pc-windows-msvc".to_string(),
         ("aarch64", "windows") => "aarch64-pc-windows-msvc".to_string(),
         _ => format!("{arch}-{os}"),
+    }
+}
+
+#[cfg(test)]
+mod needs_llvm_gate_tests {
+    use super::needs_llvm_satisfied;
+
+    /// The `needs-llvm` capability matrix: the real backend is reachable
+    /// only when the opt-in env var is set *and* the feature is compiled
+    /// in. Either alone must leave the gate closed (fixture `Ignored`),
+    /// so an env-only environment cannot push a `--proc-macro-deps`
+    /// compile-pass fixture into the compiler's missing-feature failure.
+    #[test]
+    fn needs_llvm_requires_env_and_feature() {
+        assert!(needs_llvm_satisfied(true, true));
+        assert!(!needs_llvm_satisfied(true, false));
+        assert!(!needs_llvm_satisfied(false, true));
+        assert!(!needs_llvm_satisfied(false, false));
     }
 }
