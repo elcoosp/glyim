@@ -281,6 +281,11 @@ pub struct CompileArtifacts {
     /// Per-phase wall-clock profile of the compile that produced these
     /// artifacts (`--time-passes` / `--self-profile` read this).
     pub profile: PhaseProfile,
+    /// GSX blueprint statics minted during lowering (synthetic
+    /// `StaticRef` constants, additive — see
+    /// [`phase::lower::LowerOutput::gsx_blueprint_statics`]). Empty for
+    /// programs without GSX views.
+    pub gsx_blueprint_statics: Vec<glyim_mir::MirConst>,
 }
 
 /// Everything produced by the *front half* of the pipeline — parse → expand →
@@ -329,6 +334,9 @@ pub(crate) struct PreparedCompilation {
     /// order. Empty on the un-bisected path, where the optimizer collects no
     /// stats and the `--time-passes` output stays phase-granular.
     pub pass_stats: Vec<(glyim_core::def_id::DefId, glyim_opt::PassStats)>,
+    /// GSX blueprint statics minted during lowering (`LowerOutput`
+    /// field of the same name in `phase::lower`); empty without GSX.
+    pub gsx_blueprint_statics: Vec<glyim_mir::MirConst>,
     /// Non-error diagnostics accumulated during the front half.
     pub warnings: Vec<GlyimDiagnostic>,
     // P2-A3 follow-up note: the raw-generic filter drops bodies before
@@ -633,6 +641,7 @@ impl Pipeline {
             source_modules: emit.source_modules,
             pre_opt_bodies: emit.pre_opt_bodies,
             pass_stats: lower.pass_stats,
+            gsx_blueprint_statics: lower.gsx_blueprint_statics,
             warnings: sink.into_inner().into_diagnostics(),
             profile: recorder.profile(),
         })
@@ -697,6 +706,7 @@ impl Pipeline {
             ty_ctx: prepared.ty_ctx,
             warnings: prepared.warnings,
             pass_stats: prepared.pass_stats,
+            gsx_blueprint_statics: prepared.gsx_blueprint_statics,
             profile,
         })
     }
@@ -746,6 +756,10 @@ pub struct MirCompilation {
     /// [`CompileArtifacts::pass_stats`]: CompileArtifacts::pass_stats
     /// [`CompileArtifacts::profile`]: CompileArtifacts::profile
     pub profile: PhaseProfile,
+    /// GSX blueprint statics minted during lowering (synthetic
+    /// `StaticRef` constants; empty for programs without GSX views).
+    /// See [`CompileArtifacts::gsx_blueprint_statics"`] for the minting seam.
+    pub gsx_blueprint_statics: Vec<glyim_mir::MirConst>,
 }
 
 impl MirCompilation {
@@ -865,6 +879,7 @@ pub fn compile_file_to_mir_with_proc_registry(
         warnings: prepared.warnings,
         pass_stats: prepared.pass_stats,
         profile: prepared.profile,
+        gsx_blueprint_statics: prepared.gsx_blueprint_statics,
     })
 }
 

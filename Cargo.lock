@@ -1323,6 +1323,7 @@ dependencies = [
  "glyim-def-map",
  "glyim-diag",
  "glyim-frontend",
+ "glyim-gsx",
  "glyim-hir",
  "glyim-lang-std",
  "glyim-lower",

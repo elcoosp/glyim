@@ -17,6 +17,7 @@ glyim-span = { workspace = true }
 glyim-diag = { workspace = true }
 glyim-vfs = { workspace = true }
 glyim-frontend = { workspace = true }
+glyim-gsx = { workspace = true }
 glyim-syntax = { workspace = true }
 glyim-def-map = { workspace = true }
 glyim-hir = { workspace = true }

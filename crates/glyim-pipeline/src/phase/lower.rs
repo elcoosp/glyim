@@ -42,8 +42,8 @@ use crate::{
 use glyim_const_eval::ConstValue;
 use glyim_core::def_id::{ConstDefId, DefId, LocalDefId};
 use glyim_diag::{CompResult, GlyimDiagnostic};
-use glyim_hir::CrateHir;
-use glyim_mir::Body;
+use glyim_hir::{CrateHir, Expr, GsxAttrHIR, GsxAttrValue, GsxChildHIR, GsxExpr, GsxTag};
+use glyim_mir::{Body, MirConst};
 use glyim_typeck::TypedBody;
 use rustc_hash::FxHashMap;
 use std::collections::BTreeMap;
@@ -69,6 +69,18 @@ pub struct LowerOutput {
     /// Closure bodies captured while lowering, each paired with its
     /// `__glyim_fn_{closure_id}` codegen symbol.
     pub closure_bodies_codegen: Vec<(glyim_type::Symbol, Arc<Body>)>,
+    /// GSX blueprint statics minted from the HIR views found in this crate
+    /// (see [`mint_gsx_blueprint_statics`]): one immutable synthetic
+    /// `StaticRef` [`MirConst`] per distinct bridged view root.
+    ///
+    /// Additive publication only in this slice: THIR has no GSX node
+    /// (typeck folds views to SSR strings), so no MIR body references
+    /// these constants yet — mono's `StaticRef` scan
+    /// (`glyim-lower` `mono.rs`) and LLVM's lazy `__glyim_static_<id>`
+    /// global emission therefore cannot see them until a Retained
+    /// mount/reference node exists. Existing SSR output is untouched:
+    /// minting never mutates a lowered body.
+    pub gsx_blueprint_statics: Vec<MirConst>,
 }
 
 /// Lower every type-checked THIR body to MIR, borrow-check it, optimize it,
@@ -224,11 +236,216 @@ impl CompilerPhase for LowerPhase<'_> {
             }
         }
 
+        // GSX blueprint minting (driver slice c): HIR still carries the
+        // views typeck folded away, so walk it here — `LowerPhase` is the
+        // first phase holding both the HIR and the frozen `TyCtx` the
+        // mint needs. Purely additive: failures skip a view (typeck owns
+        // view diagnostics) and no body is mutated.
+        let gsx_blueprint_statics = mint_gsx_blueprint_statics(self.hir, ty_ctx_ref);
+
         Ok(LowerOutput {
             mir_bodies_map,
             pre_opt_bodies_map,
             pass_stats,
             closure_bodies_codegen,
+            gsx_blueprint_statics,
         })
     }
+}
+
+/// Structural fingerprint of a HIR GSX view (names resolved through the
+/// HIR interner, hole `ExprId`s by raw index). Used only to tell view
+/// *roots* from their nested twins: HIR lowering
+/// (`glyim-hir` `lower_expr.rs`) allocates every nested element as its
+/// own arena `Expr::Gsx` and then peels a clone into the parent's
+/// `GsxChildHIR::Node`, so the arena holds both the root and each
+/// descendant as separate `Expr::Gsx` entries. A fingerprint that also
+/// appears as a nested `Node` subtree is a descendant, not a root.
+fn gsx_fingerprint(interner: &glyim_core::interner::Interner, g: &GsxExpr) -> String {
+    fn value(interner: &glyim_core::interner::Interner, v: &GsxAttrValue, out: &mut String) {
+        match v {
+            GsxAttrValue::Lit(n) => {
+                out.push('=');
+                out.push_str(interner.resolve(*n));
+            }
+            GsxAttrValue::Bare => out.push_str("=bare"),
+            GsxAttrValue::Expr(eid) => {
+                out.push_str("={");
+                out.push_str(&eid.to_raw().to_string());
+                out.push('}');
+            }
+        }
+    }
+    fn push_children(
+        interner: &glyim_core::interner::Interner,
+        children: &[GsxChildHIR],
+        out: &mut String,
+    ) {
+        use std::fmt::Write as _;
+        for c in children {
+            match c {
+                GsxChildHIR::Text(n) => {
+                    out.push_str("text:");
+                    out.push_str(interner.resolve(*n));
+                    out.push(';');
+                }
+                GsxChildHIR::Expr(eid) => {
+                    out.push_str("hole:");
+                    out.push_str(&eid.to_raw().to_string());
+                    out.push(';');
+                }
+                GsxChildHIR::Node(inner) => {
+                    out.push_str("node:");
+                    out.push_str(&gsx_fingerprint(interner, inner));
+                    out.push(';');
+                }
+                GsxChildHIR::For {
+                    pat,
+                    iter,
+                    key,
+                    body,
+                } => {
+                    let _ = write!(out, "for:{pat:?}:{}:{key:?}:", iter.to_raw());
+                    push_children(interner, body, out);
+                    out.push(';');
+                }
+            }
+        }
+    }
+    let mut out = String::new();
+    match &g.tag {
+        GsxTag::Intrinsic(n) => {
+            out.push_str("i:");
+            out.push_str(interner.resolve(*n));
+        }
+        GsxTag::Dialect(a, b) => {
+            out.push_str("d:");
+            out.push_str(interner.resolve(*a));
+            out.push(':');
+            out.push_str(interner.resolve(*b));
+        }
+        GsxTag::Component(segs) => {
+            out.push_str("c:");
+            for (i, s) in segs.iter().enumerate() {
+                if i > 0 {
+                    out.push('/');
+                }
+                out.push_str(interner.resolve(*s));
+            }
+        }
+    }
+    for a in &g.attrs {
+        match a {
+            GsxAttrHIR::Plain { name, value: v } => {
+                out.push_str(" attr:");
+                out.push_str(interner.resolve(*name));
+                value(interner, v, &mut out);
+            }
+            GsxAttrHIR::Directive { ns, name, value: v } => {
+                out.push_str(" dir:");
+                out.push_str(interner.resolve(*ns));
+                out.push(':');
+                out.push_str(interner.resolve(*name));
+                value(interner, v, &mut out);
+            }
+            GsxAttrHIR::Spread(eid) => {
+                out.push_str(" spread:");
+                out.push_str(&eid.to_raw().to_string());
+            }
+        }
+    }
+    if g.self_closing {
+        out.push_str(" self-closing");
+    }
+    out.push_str(" [");
+    push_children(interner, &g.children, &mut out);
+    out.push(']');
+    out
+}
+
+/// Fingerprints of every `GsxChildHIR::Node` subtree under `children`
+/// (recursively, including `For` bodies): arena `Expr::Gsx` entries with
+/// one of these fingerprints are nested twins, not view roots.
+fn nested_gsx_fingerprints(
+    interner: &glyim_core::interner::Interner,
+    children: &[GsxChildHIR],
+    out: &mut rustc_hash::FxHashSet<String>,
+) {
+    for c in children {
+        match c {
+            GsxChildHIR::Node(inner) => {
+                out.insert(gsx_fingerprint(interner, inner));
+                nested_gsx_fingerprints(interner, &inner.children, out);
+            }
+            GsxChildHIR::For { body, .. } => nested_gsx_fingerprints(interner, body, out),
+            GsxChildHIR::Text(_) | GsxChildHIR::Expr(_) => {}
+        }
+    }
+}
+
+/// Mint a synthetic blueprint `StaticRef` for every GSX view root in the
+/// HIR crate: bridge to the `glyim-gsx` AST
+/// ([`glyim_typeck::gsx_ast_bridge`], tried static-first exactly like
+/// typeck's folds, then with placeholder holes), build VIR against the
+/// standard schema registry, and mint via Retained emission with a
+/// per-compilation [`glyim_def_map::SyntheticStaticAllocator`].
+///
+/// Flavor note: the pipeline cannot distinguish Retained from Stream
+/// views today (no host/mount information reaches this phase), so every
+/// bridged view is minted. That is sound for this slice because the
+/// blueprint encoding is flavor-independent (the flavor only gates
+/// SSR/patch artifacts — see `glyim-lower` `gsx_blueprint`); picking the
+/// flavor per view is deferred to the slice that adds a referencing
+/// mount node.
+///
+/// Views the bridge cannot represent (components, unresolved spreads —
+/// `spread_fields` are computed inside typeck and not published) and
+/// blueprints that fail validation are skipped: typeck already owns
+/// their diagnostics, and minting must never change a compile outcome.
+/// Identical roots (same fingerprint) mint once.
+fn mint_gsx_blueprint_statics(hir: &CrateHir, ty_ctx: &glyim_type::TyCtx) -> Vec<MirConst> {
+    let mut nested: rustc_hash::FxHashSet<String> = rustc_hash::FxHashSet::default();
+    for body in hir.bodies.iter() {
+        for expr in body.exprs.iter() {
+            if let Expr::Gsx(g) = expr {
+                nested_gsx_fingerprints(&hir.interner, &g.children, &mut nested);
+            }
+        }
+    }
+
+    let registry = glyim_gsx::schema::SchemaRegistry::standard();
+    let mut allocator = glyim_def_map::SyntheticStaticAllocator::new();
+    let mut minted: Vec<MirConst> = Vec::new();
+    let mut seen_roots: rustc_hash::FxHashSet<String> = rustc_hash::FxHashSet::default();
+
+    for body in hir.bodies.iter() {
+        for (eid, expr) in body.exprs.iter_enumerated() {
+            let Expr::Gsx(g) = expr else {
+                continue;
+            };
+            let fp = gsx_fingerprint(&hir.interner, g);
+            if nested.contains(&fp) || !seen_roots.insert(fp) {
+                continue;
+            }
+            let Some(root) = glyim_typeck::gsx_ast_bridge(&hir.interner, g, false, &[])
+                .or_else(|| glyim_typeck::gsx_ast_bridge(&hir.interner, g, true, &[]))
+            else {
+                continue;
+            };
+            let vir =
+                glyim_gsx::vir::VirBuilder::new(glyim_gsx::vir::VirOptions::default(), &registry)
+                    .build(&root);
+            if let Ok(minted_const) =
+                glyim_lower::gsx_blueprint::mint_retained_blueprint_static_synthetic(
+                    ty_ctx,
+                    &vir,
+                    &mut allocator,
+                    body.expr_spans[eid],
+                )
+            {
+                minted.push(minted_const);
+            }
+        }
+    }
+    minted
 }
