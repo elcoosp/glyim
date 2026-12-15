@@ -1,7 +1,7 @@
 [[gap]]
-id        = "GAP-0019"
+id        = "GAP-0020"
 class     = "b"
-title     = "No definite-initialization check: reading a deferred let before assignment panics the interpreter / reads garbage natively"
+title     = "Deferred tuple destructure (let (a, b): (i32, i32);) allocates no local in MIR lowering; reads panic the interpreter"
 affects   = ["LANG-SYN-LET"]
 caps      = "L2"
 opened_in = "v0.11.0"

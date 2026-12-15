@@ -1,11 +1,11 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1227,
+  "records": 1241,
   "summary": {
-    "L0": 123,
+    "L0": 117,
     "L1": 16,
-    "L2": 16,
+    "L2": 22,
     "L3": 3,
     "L4": 95,
     "L5": 0
@@ -23,7 +23,7 @@
       "id": "CODEGEN-BC-VM",
       "tier": "tooling",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -943,7 +943,7 @@
       "target_level": "L5",
       "computed_level": "L2",
       "capped_by": [
-        "GAP-0019"
+        "GAP-0020"
       ],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1763,7 +1763,7 @@
       "id": "TOOL-CLI-CGU",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1779,7 +1779,7 @@
       "id": "TOOL-CLI-DIAG-JSON",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1795,7 +1795,7 @@
       "id": "TOOL-CLI-LTO",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1803,7 +1803,7 @@
       "id": "TOOL-CLI-OPT-BISECT",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2323,7 +2323,7 @@
       "id": "TOOL-TEST-NO-ICE",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },

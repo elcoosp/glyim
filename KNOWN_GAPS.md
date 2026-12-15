@@ -17,9 +17,9 @@ plan §3.3: allowed, but never silent).
 
 ## Witness debt
 
-- GAP-0019 — No definite-initialization check: reading a deferred let before assignment panics the interpreter / reads garbage natively
+- GAP-0020 — Deferred tuple destructure (let (a, b): (i32, i32);) allocates no local in MIR lowering; reads panic the interpreter
 
-## GAP-0019 — No definite-initialization check: reading a deferred let before assignment panics the interpreter / reads garbage natively
+## GAP-0020 — Deferred tuple destructure (let (a, b): (i32, i32);) allocates no local in MIR lowering; reads panic the interpreter
 
 - class: `b` (silent wrong behaviour — always first in the work queue)
 - affects: `LANG-SYN-LET`
