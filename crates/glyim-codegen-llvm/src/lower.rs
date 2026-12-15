@@ -8376,6 +8376,16 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                             "fat-pointer len extract failed: {e:?}"
                         ))]
                     })?
+            } else if sty.count_fields() == 0 {
+                // Zero-field receiver: the builtin `String` ADT without
+                // the stdlib (`String::new()` with no `--with-stdlib`)
+                // carries no storage at all — its only value is the
+                // empty string, and GAM returns len 0 for it. There is
+                // no field to extract (this arm previously fell into the
+                // array branch and died with ExtractOutOfRange).
+                inkwell::values::BasicValueEnum::IntValue(
+                    self.llvm_int_type(64).const_int(0, false),
+                )
             } else {
                 let arr = self
                     .builder
