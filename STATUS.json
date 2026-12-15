@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 912,
+  "records": 916,
   "summary": {
-    "L0": 146,
+    "L0": 145,
     "L1": 7,
     "L2": 14,
     "L3": 3,
-    "L4": 83,
+    "L4": 84,
     "L5": 0
   },
   "entries": [
@@ -2305,7 +2305,7 @@
       "id": "TOOL-TEST-DIFFERENTIAL",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
