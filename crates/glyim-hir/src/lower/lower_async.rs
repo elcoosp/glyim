@@ -584,6 +584,7 @@ fn desugar_one_async_fn(hir: &mut crate::CrateHir, item_id: ItemId) {
         return_ty: Some(poll_return_ty),
         is_unsafe: false,
         attrs: Vec::new(),
+        where_clauses: Vec::new(),
     };
     let impl_item = Item {
         id: ItemId::from_usize(hir.items.len() + 1),
@@ -845,6 +846,7 @@ fn build_future_impl(
                 return_ty: Some(poll_return_ty),
                 is_unsafe: false,
                 attrs: Vec::new(),
+                where_clauses: Vec::new(),
             }],
             generic_params: Vec::new(),
             where_clauses: Vec::new(),

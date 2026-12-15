@@ -961,7 +961,7 @@ pub fn typeck_crate(
                     // `T::from_str(s)` call inside the method body reports
                     // "unresolved value path".
                     for m in &impl_item.methods {
-                        register_bounds(&mut ctx, &m.generic_params, &[]);
+                        register_bounds(&mut ctx, &m.generic_params, &m.where_clauses);
                     }
                 }
                 _ => {}
@@ -2139,6 +2139,23 @@ fn check_fn_items_in_module(
                         &impl_item.where_clauses,
                         impl_span,
                     );
+                    // The method's own where clauses (e.g.
+                    // `fn fill(..) where T: Clone`): concrete self-type
+                    // bounds still produce obligations; param bounds are
+                    // recorded as assumptions by the `register_bounds`
+                    // pass in `typeck_crate`.
+                    if !method.where_clauses.is_empty() {
+                        process_where_clauses(
+                            ctx,
+                            infer,
+                            def_map,
+                            diagnostics,
+                            all_obligations,
+                            &combined_generics,
+                            &method.where_clauses,
+                            impl_span,
+                        );
+                    }
                     let body_id = method.body.or_else(|| {
                         find_trait_default_body(hir, &impl_item.trait_ref, method.name)
                     });

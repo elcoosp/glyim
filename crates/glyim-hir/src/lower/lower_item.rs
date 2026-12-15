@@ -827,6 +827,7 @@ pub(crate) fn lower_impl_def(
             return_ty,
             is_unsafe: method_is_unsafe,
             attrs: collect_attributes(&method_node, interner),
+            where_clauses: collect_where_clauses(&method_node, interner),
         });
     }
 

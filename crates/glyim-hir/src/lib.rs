@@ -223,6 +223,10 @@ pub struct ImplMethod {
     /// method, in source order. Populated from the sibling `Attribute`
     /// nodes on the method's `FnDef`; empty for synthesized methods.
     pub attrs: Vec<Attribute>,
+    /// `where` clauses written on the method (e.g.
+    /// `fn fill(&mut self) where T: Clone`). Recorded as assumptions for
+    /// the method's generics during body checking; empty when absent.
+    pub where_clauses: Vec<crate::where_clause::WhereClause>,
 }
 
 #[derive(Clone, Debug)]
