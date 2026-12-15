@@ -17,6 +17,26 @@
 //! with its descriptor. Record semantics mirror the harness conventions:
 //! a `compile-fail` scenario whose malformed tree is correctly rejected
 //! still records `outcome = "passed"` — the fixture loop succeeded.
+//!
+//! The `cargo-test` scenarios extend the same record shape to features
+//! whose only executed tests are Rust tests (the `.g`-fixture harness
+//! cannot exercise e.g. the real CLI binary or the LSP server). Each such
+//! scenario actually runs the named `cargo test` invocation(s) and only
+//! records `passed` when cargo succeeds *and* every named test ran to
+//! `ok` (a filter matching zero tests is a failure, not a pass). The
+//! record's `fixture` is the primary Rust source file the scenario
+//! evidences (repo-relative, real SHA-256, exactly like a `.g` fixture),
+//! `mode` is the conservative analogue of what the tests assert
+//! (`compile-pass` unless the tests literally run a program —
+//! `run-pass`/`run-fail` — expect rejection — `compile-fail` — or are
+//! snapshot corpus tests — `ui`), and `backend`/`declared_backends` name
+//! the backend the named tests actually drive (`llvm` for the CLI
+//! codegen-link tests, `gam` for interpreter/test-harness/LSP tests,
+//! `bytecode` for the bytecode VM tests). No `.g`-fixture backend
+//! semantics are claimed beyond what those tests execute.
+//! `test_emit_cdylib_produces_shared_library` is deliberately not named:
+//! it is `#[cfg(target_os = "linux")]`, so naming it would make the
+//! producer fail on macOS/Windows hosts where it compiles to nothing.
 
 use std::path::{Path, PathBuf};
 
@@ -69,11 +89,12 @@ pub fn run_scenarios(root: &Path, out: Option<&Path>) -> Result<RunOutcome, Ledg
     })?;
     let mut records = Vec::with_capacity(SCENARIOS.len());
     for scenario in &SCENARIOS {
-        let record =
-            execute_scenario(&base, scenario).map_err(|detail| LedgerCliError::RunScenario {
+        let record = execute_scenario(&base, root, scenario).map_err(|detail| {
+            LedgerCliError::RunScenario {
                 scenario: scenario.name.to_string(),
                 detail,
-            })?;
+            }
+        })?;
         records.push(record);
     }
     let body = format_run_jsonl(&records);
@@ -118,6 +139,9 @@ enum ScenarioKind {
     RegistryCheckFail(&'static str),
     /// `status` + `inventory` + `next` succeed over the temp tree.
     RegistryRunPass,
+    /// Real `cargo test` invocation(s) for a feature the `.g`-fixture
+    /// harness cannot evidence; see [`CargoInvocation`].
+    CargoTest,
 }
 
 impl ScenarioKind {
@@ -130,8 +154,28 @@ impl ScenarioKind {
             Self::RegistryCheckPass => "registry-check-pass",
             Self::RegistryCheckFail(_) => "registry-check-fail",
             Self::RegistryRunPass => "registry-run-pass",
+            Self::CargoTest => "cargo-test",
         }
     }
+}
+
+/// One `cargo test` invocation a [`ScenarioKind::CargoTest`] scenario
+/// executes (in the repo root) and asserts on.
+#[derive(Debug, Clone, Copy)]
+struct CargoInvocation {
+    /// Package passed to `cargo test -p`.
+    package: &'static str,
+    /// Integration-test target (`cargo test --test <name>`); `None`
+    /// selects the library unit tests (`cargo test --lib`).
+    test_target: Option<&'static str>,
+    /// Test-name filters after `--` (substring OR, libtest semantics).
+    /// Empty runs the whole target.
+    filters: &'static [&'static str],
+    /// Minimum passed count the invocation must report (guards a
+    /// filter that matched fewer tests than the scenario claims — a
+    /// single substring filter such as `code_action` must still prove
+    /// several tests ran).
+    min_passed: usize,
 }
 
 /// One committed scenario: the typed descriptor the runner executes (the
@@ -147,18 +191,171 @@ struct Scenario {
     mode: &'static str,
     /// Real registry feature IDs the record tags.
     features: &'static [&'static str],
-    /// Primary fixture file, relative to the scenario's `tree/`.
+    /// Primary fixture file: relative to the scenario's `tree/` for the
+    /// ledger-tree scenarios, repo-relative for `cargo-test` scenarios
+    /// (the Rust source file the scenario evidences; its real digest is
+    /// the record's `fixture_sha256`).
     primary: &'static str,
+    /// Backend the record claims — the backend the executed tests
+    /// actually drive (see the module docs).
+    backend: Backend,
+    /// Backend IDs the record declares (must contain `backend`).
+    declared_backends: &'static [&'static str],
+    /// Cargo invocations for `cargo-test` scenarios; `None` otherwise.
+    cargo: Option<&'static [CargoInvocation]>,
 }
 
+/// `cargo test` invocations for the `cargo-test` scenarios, one static
+/// table per scenario (descriptor order = execution order).
+const CLI_EMIT_INVOCATIONS: &[CargoInvocation] = &[
+    CargoInvocation {
+        package: "glyim-cli",
+        test_target: Some("emit_modes"),
+        filters: &[
+            "all_emit_modes_succeed_on_hello_world",
+            "llvm_ir_output_looks_like_llvm_ir",
+            "asm_output_looks_like_assembly",
+        ],
+        min_passed: 3,
+    },
+    CargoInvocation {
+        package: "glyim-cli",
+        test_target: None,
+        filters: &[
+            "test_emit_mir_flag",
+            "test_emit_llvm_ir_flag",
+            "test_emit_asm_produces_assembly_file",
+            "test_emit_obj_cross_aarch64_linux",
+        ],
+        min_passed: 4,
+    },
+];
+
+const CLI_BACKEND_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: None,
+    filters: &[
+        "test_backend_bytecode_flag",
+        "test_emit_run_rejects_bytecode_backend",
+        "test_backend_interp_rejects_codegen_emit_kinds",
+        "test_backend_interp_with_run_mode_executes",
+    ],
+    min_passed: 4,
+}];
+
+const CLI_LTO_CGU_INVOCATIONS: &[CargoInvocation] = &[
+    CargoInvocation {
+        package: "glyim-cli",
+        test_target: None,
+        filters: &[
+            "test_lto_fat_multi_cgu_links_and_runs",
+            "test_lto_thin_is_no_longer_a_tracked_gap",
+            "test_lto_invalid_value_rejected",
+        ],
+        min_passed: 3,
+    },
+    CargoInvocation {
+        package: "glyim-cli",
+        test_target: Some("thin_lto_e2e"),
+        filters: &["thin_lto_multi_cgu_produces_runnable_binary"],
+        min_passed: 1,
+    },
+];
+
+const CLI_DEBUG_INFO_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: None,
+    filters: &["test_emit_obj_debug_info_sections"],
+    min_passed: 1,
+}];
+
+const CLI_OPT_BISECT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: None,
+    filters: &["test_emit_run_opt_bisect_limit_preserves_program_behavior"],
+    min_passed: 1,
+}];
+
+const CLI_DIAG_JSON_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: Some("diag_json"),
+    filters: &["error_format_json_emits_parseable_json_diagnostics"],
+    min_passed: 1,
+}];
+
+/// One substring filter (`code_action`) runs the whole module's tests;
+/// `min_passed` proves the module still carries several of them.
+const LSP_CODE_ACTIONS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["code_action"],
+    min_passed: 5,
+}];
+
+const BC_EMIT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bytecode-vm",
+    test_target: None,
+    filters: &[
+        "image_round_trips_hand_assembled_module",
+        "encode_is_deterministic",
+        "decode_rejects_bad_magic",
+        "golden_pinned_listing",
+    ],
+    min_passed: 4,
+}];
+
+const BC_VM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bytecode-vm",
+    test_target: None,
+    filters: &[
+        "run_arithmetic_expression",
+        "decoded_module_executes_cross_function_calls",
+        "decoded_blockless_pair_executes_call_across_functions",
+    ],
+    min_passed: 3,
+}];
+
+/// Whole-target corpus invocations (no filters): the target's own test
+/// functions drive the corpus internally.
+const TEST_PROP_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: Some("metamorphic"),
+    filters: &[],
+    min_passed: 2,
+}];
+
+const TEST_SNAPSHOT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: Some("ui_corpus"),
+    filters: &[],
+    min_passed: 1,
+}];
+
+const TEST_NO_ICE_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: Some("no_ice_corpus"),
+    filters: &[],
+    min_passed: 1,
+}];
+
+const TEST_RUN_FAIL_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: Some("run_fail_corpus"),
+    filters: &[],
+    min_passed: 1,
+}];
+
 /// The committed scenario catalogue (descriptor order = record order).
-const SCENARIOS: [Scenario; 6] = [
+const SCENARIOS: [Scenario; 19] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
         mode: "compile-pass",
         features: &["TOOL-LEDGER-GAPS"],
         primary: "ledger/gaps/known/0001-scenario.toml",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: None,
     },
     Scenario {
         name: "gaps-compile-fail",
@@ -166,6 +363,9 @@ const SCENARIOS: [Scenario; 6] = [
         mode: "compile-fail",
         features: &["TOOL-LEDGER-GAPS"],
         primary: "ledger/gaps/known/0001-scenario.toml",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: None,
     },
     Scenario {
         name: "gaps-run-pass",
@@ -173,6 +373,9 @@ const SCENARIOS: [Scenario; 6] = [
         mode: "run-pass",
         features: &["TOOL-LEDGER-GAPS"],
         primary: "ledger/features/tooling/ledger.toml",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: None,
     },
     Scenario {
         name: "registry-compile-pass",
@@ -180,6 +383,9 @@ const SCENARIOS: [Scenario; 6] = [
         mode: "compile-pass",
         features: &["TOOL-LEDGER-REGISTRY"],
         primary: "ledger/features/tooling/ledger.toml",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: None,
     },
     Scenario {
         name: "registry-compile-fail",
@@ -187,6 +393,9 @@ const SCENARIOS: [Scenario; 6] = [
         mode: "compile-fail",
         features: &["TOOL-LEDGER-REGISTRY"],
         primary: "ledger/features/tooling/ledger.toml",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: None,
     },
     Scenario {
         name: "registry-run-pass",
@@ -194,6 +403,139 @@ const SCENARIOS: [Scenario; 6] = [
         mode: "run-pass",
         features: &["TOOL-LEDGER-REGISTRY"],
         primary: "ledger/features/tooling/ledger.toml",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: None,
+    },
+    Scenario {
+        name: "cli-emit-flags",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-CLI-EMIT-FLAGS"],
+        primary: "crates/glyim-cli/tests/emit_modes.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_EMIT_INVOCATIONS),
+    },
+    Scenario {
+        name: "cli-backend-flag",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-CLI-BACKEND-FLAG"],
+        primary: "crates/glyim-cli/src/tests/cli_tests.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_BACKEND_INVOCATIONS),
+    },
+    Scenario {
+        name: "cli-lto-cgu",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["TOOL-CLI-LTO", "TOOL-CLI-CGU"],
+        primary: "crates/glyim-cli/tests/thin_lto_e2e.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_LTO_CGU_INVOCATIONS),
+    },
+    Scenario {
+        name: "cli-debug-info",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-CLI-DEBUG-INFO"],
+        primary: "crates/glyim-cli/src/tests/cli_tests.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_DEBUG_INFO_INVOCATIONS),
+    },
+    Scenario {
+        name: "cli-opt-bisect",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["TOOL-CLI-OPT-BISECT"],
+        primary: "crates/glyim-cli/src/tests/cli_tests.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_OPT_BISECT_INVOCATIONS),
+    },
+    Scenario {
+        name: "cli-diag-json",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-CLI-DIAG-JSON"],
+        primary: "crates/glyim-cli/tests/diag_json.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_DIAG_JSON_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-code-actions",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-CODE-ACTIONS"],
+        primary: "crates/glyim-lsp/src/code_action.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_CODE_ACTIONS_INVOCATIONS),
+    },
+    Scenario {
+        name: "bc-emit",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["CODEGEN-BC-EMIT"],
+        primary: "crates/glyim-bytecode-vm/src/image.rs",
+        backend: Backend::Bytecode,
+        declared_backends: &["bytecode"],
+        cargo: Some(BC_EMIT_INVOCATIONS),
+    },
+    Scenario {
+        name: "bc-vm",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["CODEGEN-BC-VM"],
+        primary: "crates/glyim-bytecode-vm/src/lib.rs",
+        backend: Backend::Bytecode,
+        declared_backends: &["bytecode"],
+        cargo: Some(BC_VM_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-prop",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-TEST-PROP"],
+        primary: "crates/glyim-test/tests/metamorphic.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_PROP_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-snapshot",
+        kind: ScenarioKind::CargoTest,
+        mode: "ui",
+        features: &["TOOL-TEST-SNAPSHOT"],
+        primary: "crates/glyim-test/tests/ui_corpus.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_SNAPSHOT_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-no-ice",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-TEST-NO-ICE"],
+        primary: "crates/glyim-test/tests/no_ice_corpus.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_NO_ICE_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-run-fail",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-fail",
+        features: &["TOOL-TEST-RUN-FAIL"],
+        primary: "crates/glyim-test/tests/run_fail_corpus.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_RUN_FAIL_INVOCATIONS),
     },
 ];
 
@@ -212,14 +554,28 @@ fn scenario_root(root: &Path) -> Option<PathBuf> {
 /// Executes one scenario against a fresh temporary copy of its `tree/`
 /// and builds its evidence record. Every failure is a `String` detail the
 /// caller wraps in [`LedgerCliError::RunScenario`].
-fn execute_scenario(base: &Path, scenario: &Scenario) -> Result<LedgerEvidence, String> {
+fn execute_scenario(
+    base: &Path,
+    root: &Path,
+    scenario: &Scenario,
+) -> Result<LedgerEvidence, String> {
     let dir = base.join(scenario.name);
-    let fixture = format!(
-        "tools/glyim-ledger/tests/scenarios/{}/tree/{}",
-        scenario.name, scenario.primary
-    );
+    let is_cargo = scenario.kind == ScenarioKind::CargoTest;
+    let fixture = if is_cargo {
+        scenario.primary.to_string()
+    } else {
+        format!(
+            "tools/glyim-ledger/tests/scenarios/{}/tree/{}",
+            scenario.name, scenario.primary
+        )
+    };
     check_manifest(&dir, scenario, &fixture)?;
-    let primary_path = dir.join("tree").join(scenario.primary);
+    let repo = repo_root_for(root, scenario.primary);
+    let primary_path = if is_cargo {
+        repo.join(scenario.primary)
+    } else {
+        dir.join("tree").join(scenario.primary)
+    };
     let fixture_sha256 =
         FileFixtureFingerprint
             .sha256_hex(&primary_path)
@@ -230,10 +586,15 @@ fn execute_scenario(base: &Path, scenario: &Scenario) -> Result<LedgerEvidence, 
                 crate::evidence::FingerprintError::Unreadable(detail) => detail,
             })?;
 
-    let temp = temp_scenario_root(scenario.name)?;
-    let result = copy_tree(&dir.join("tree"), &temp).and_then(|()| execute_kind(scenario, &temp));
-    let _ = std::fs::remove_dir_all(&temp);
-    result?;
+    if is_cargo {
+        execute_cargo(scenario, &repo)?;
+    } else {
+        let temp = temp_scenario_root(scenario.name)?;
+        let result =
+            copy_tree(&dir.join("tree"), &temp).and_then(|()| execute_kind(scenario, &temp));
+        let _ = std::fs::remove_dir_all(&temp);
+        result?;
+    }
 
     let record = LedgerEvidence {
         schema: EVIDENCE_WIRE_SCHEMA.to_string(),
@@ -244,10 +605,14 @@ fn execute_scenario(base: &Path, scenario: &Scenario) -> Result<LedgerEvidence, 
         mode: scenario.mode.to_string(),
         outcome: EvidenceOutcome::Passed,
         reason: None,
-        backend: Backend::Gam,
+        backend: scenario.backend,
         opt: 0,
         features: scenario.features.iter().map(ToString::to_string).collect(),
-        declared_backends: vec!["gam".to_string()],
+        declared_backends: scenario
+            .declared_backends
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
         instructions: None,
         rss_kb: None,
     };
@@ -330,7 +695,146 @@ fn execute_kind(scenario: &Scenario, temp: &Path) -> Result<(), String> {
             }
             Ok(())
         }
+        // CargoTest scenarios never reach the temp-tree executor:
+        // `execute_scenario` dispatches them to `execute_cargo`.
+        ScenarioKind::CargoTest => {
+            Err("cargo-test scenario reached the temp-tree executor".to_string())
+        }
     }
+}
+
+/// Locates the repo root a `cargo-test` scenario runs in: the caller's
+/// `root` when it resolves the scenario's primary file, otherwise this
+/// crate's own repo root (`tools/glyim-ledger` → two parents up) — the
+/// same fallback [`scenario_root`] uses for the scenario directories.
+fn repo_root_for(root: &Path, primary: &str) -> PathBuf {
+    if root.join(primary).is_file() {
+        return root.to_path_buf();
+    }
+    let under_crate = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .map_or_else(|| root.to_path_buf(), Path::to_path_buf);
+    if under_crate.join(primary).is_file() {
+        under_crate
+    } else {
+        root.to_path_buf()
+    }
+}
+
+/// Executes every cargo invocation of a `cargo-test` scenario in `repo`.
+fn execute_cargo(scenario: &Scenario, repo: &Path) -> Result<(), String> {
+    let invocations = scenario
+        .cargo
+        .ok_or_else(|| "cargo-test scenario without cargo invocations".to_string())?;
+    if invocations.is_empty() {
+        return Err("cargo-test scenario without cargo invocations".to_string());
+    }
+    for invocation in invocations {
+        execute_cargo_invocation(invocation, repo).map_err(|detail| {
+            format!(
+                "cargo test -p {} ({}): {detail}",
+                invocation.package,
+                invocation
+                    .test_target
+                    .map_or_else(|| "--lib".to_string(), |t| format!("--test {t}"))
+            )
+        })?;
+    }
+    Ok(())
+}
+
+/// Runs one `cargo test` invocation and asserts it really executed the
+/// named tests: cargo must succeed, every named filter must appear on a
+/// `... ok` line, and the reported passed count must meet the floor.
+fn execute_cargo_invocation(invocation: &CargoInvocation, repo: &Path) -> Result<(), String> {
+    let mut command = std::process::Command::new(cargo_program());
+    command
+        .current_dir(repo)
+        .arg("test")
+        .arg("-p")
+        .arg(invocation.package);
+    match invocation.test_target {
+        Some(target) => {
+            command.arg("--test").arg(target);
+        }
+        None => {
+            command.arg("--lib");
+        }
+    }
+    if !invocation.filters.is_empty() {
+        command.arg("--");
+        for filter in invocation.filters {
+            command.arg(filter);
+        }
+    }
+    let output = command
+        .output()
+        .map_err(|err| format!("cannot spawn cargo: {err}"))?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if !output.status.success() {
+        return Err(format!(
+            "cargo test failed with {}:\n--- stdout (tail) ---\n{}\n--- stderr (tail) ---\n{}",
+            output.status,
+            tail(&stdout, 4000),
+            tail(&stderr, 4000)
+        ));
+    }
+    for filter in invocation.filters {
+        let ran = stdout
+            .lines()
+            .any(|line| line.contains(filter) && line.trim_end().ends_with("... ok"));
+        if !ran {
+            return Err(format!(
+                "named test {filter:?} did not run to `ok` (zero-match filters pass cargo silently):\n{}",
+                tail(&stdout, 4000)
+            ));
+        }
+    }
+    let passed = parse_passed(&stdout).ok_or_else(|| {
+        format!(
+            "no `test result: ok` line in cargo output:\n{}",
+            tail(&stdout, 4000)
+        )
+    })?;
+    let required = invocation.min_passed.max(invocation.filters.len());
+    if passed < required {
+        return Err(format!(
+            "only {passed} test(s) passed, scenario requires at least {required}"
+        ));
+    }
+    Ok(())
+}
+
+/// The cargo executable: `$CARGO` when the toolchain set it (it does for
+/// test/binary processes cargo spawns), else the compile-time `CARGO`,
+/// else a plain `cargo` on PATH.
+fn cargo_program() -> std::ffi::OsString {
+    std::env::var_os("CARGO").unwrap_or_else(|| std::ffi::OsString::from(env!("CARGO")))
+}
+
+/// The passed count from a libtest `test result: ok. N passed` line.
+fn parse_passed(stdout: &str) -> Option<usize> {
+    let marker = "test result: ok. ";
+    let start = stdout.find(marker)? + marker.len();
+    let digits: String = stdout[start..]
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
+}
+
+/// The last `max` bytes of `text` (char-safe), for failure tails.
+fn tail(text: &str, max: usize) -> &str {
+    if text.len() <= max {
+        return text;
+    }
+    let mut start = text.len() - max;
+    while start < text.len() && !text.is_char_boundary(start) {
+        start += 1;
+    }
+    &text[start..]
 }
 
 /// The gap lifecycle on a temp tree: open → witness → render-gaps
@@ -539,7 +1043,6 @@ mod tests {
     use super::*;
     use crate::compute::{EVIDENCE_WIRE_SCHEMA, EvidenceOutcome, LedgerEvidence};
     use crate::evidence::{FileFixtureFingerprint, FixtureFingerprint};
-    use ledger_schema::Backend;
 
     /// The repository root this crate lives in (`tools/glyim-ledger` →
     /// two parents up), the anchor scenario paths and registry checks
@@ -552,17 +1055,40 @@ mod tests {
             .to_path_buf()
     }
 
+    /// The one full-run test: the cargo-test scenarios spawn nested
+    /// `cargo test` processes, so every full-run assertion (records,
+    /// malformed-tree semantics, non-mutation) is folded into this
+    /// single execution instead of re-running the producer per test.
     #[test]
-    fn run_produces_six_parseable_records_with_real_hashes_and_features() {
+    fn run_produces_parseable_records_with_real_hashes_and_features() {
         let root = repo_root();
+        let sentinel = root.join(
+            "tools/glyim-ledger/tests/scenarios/gaps-compile-pass/tree/ledger/gaps/known/0001-scenario.toml",
+        );
+        let sentinel_before = std::fs::read(&sentinel).expect("sentinel exists");
+        let registry_sentinel = root.join("ledger/features/tooling/ledger.toml");
+        let registry_before = std::fs::read(&registry_sentinel).expect("registry exists");
+
         let dir = tempfile::tempdir().expect("tmp");
         let out = dir.path().join("ev.jsonl");
         let outcome = run_scenarios(&root, Some(&out)).expect("run lands");
-        assert_eq!(outcome.records.len(), 6, "six committed scenarios");
+        assert_eq!(
+            outcome.records.len(),
+            SCENARIOS.len(),
+            "one record per committed scenario"
+        );
+        // The run must never mutate the committed scenario trees or the
+        // real registry (tree scenarios run on temp copies; cargo-test
+        // scenarios only read/hash their primary sources).
+        assert_eq!(std::fs::read(&sentinel).expect("sentinel"), sentinel_before);
+        assert_eq!(
+            std::fs::read(&registry_sentinel).expect("registry"),
+            registry_before
+        );
 
         let text = std::fs::read_to_string(&out).expect("output exists");
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 6);
+        assert_eq!(lines.len(), SCENARIOS.len());
         let expected_modes = [
             "compile-pass",
             "compile-fail",
@@ -570,7 +1096,21 @@ mod tests {
             "compile-pass",
             "compile-fail",
             "run-pass",
+            "compile-pass",
+            "compile-pass",
+            "run-pass",
+            "compile-pass",
+            "run-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-pass",
+            "run-pass",
+            "compile-pass",
+            "ui",
+            "compile-fail",
+            "run-fail",
         ];
+        assert_eq!(expected_modes.len(), SCENARIOS.len());
         let registry = ledger_schema::load_project_registry(&root);
         for (index, line) in lines.iter().enumerate() {
             let record: LedgerEvidence =
@@ -578,13 +1118,18 @@ mod tests {
             assert_eq!(record.schema, EVIDENCE_WIRE_SCHEMA);
             assert_eq!(record.outcome, EvidenceOutcome::Passed, "{record:?}");
             assert_eq!(record.mode, expected_modes[index], "{record:?}");
-            assert_eq!(record.backend, Backend::Gam);
+            assert!(
+                record
+                    .declared_backends
+                    .iter()
+                    .any(|b| b == record.backend.as_str()),
+                "declared backends must contain the record backend: {record:?}"
+            );
             assert_eq!(record.opt, 0);
             assert_eq!(record.revision, "");
             assert_eq!(record.reason, None);
             assert_eq!(record.instructions, None);
             assert_eq!(record.rss_kb, None);
-            assert_eq!(record.declared_backends, vec!["gam".to_string()]);
             assert!(
                 record.validate().is_empty(),
                 "record must validate: {:?} {:?}",
@@ -623,15 +1168,29 @@ mod tests {
                 .count(),
             3
         );
-    }
-
-    #[test]
-    fn malformed_scenarios_still_yield_passed_records() {
+        // Every Rust-test-backed feature the cargo-test scenarios exist
+        // for is tagged by at least one record.
+        for feature in [
+            "TOOL-CLI-EMIT-FLAGS",
+            "TOOL-CLI-BACKEND-FLAG",
+            "TOOL-CLI-LTO",
+            "TOOL-CLI-CGU",
+            "TOOL-CLI-DEBUG-INFO",
+            "TOOL-CLI-OPT-BISECT",
+            "TOOL-CLI-DIAG-JSON",
+            "TOOL-LSP-CODE-ACTIONS",
+            "CODEGEN-BC-EMIT",
+            "CODEGEN-BC-VM",
+            "TOOL-TEST-PROP",
+            "TOOL-TEST-SNAPSHOT",
+            "TOOL-TEST-NO-ICE",
+            "TOOL-TEST-RUN-FAIL",
+        ] {
+            assert!(tagged.contains(&feature), "no record tags {feature}");
+        }
         // The compile-fail scenarios' trees are malformed on purpose; the
         // scenario passes when the ledger correctly rejects them, so the
         // record outcome is `passed` (harness compile-fail semantics).
-        let root = repo_root();
-        let outcome = run_scenarios(&root, None).expect("run lands");
         for name in ["gaps-compile-fail", "registry-compile-fail"] {
             let record = outcome
                 .records
@@ -677,25 +1236,5 @@ mod tests {
             "{err:?}"
         );
         assert!(crate::usage().contains("glyim-ledger run [ROOT] [--out PATH]"));
-    }
-
-    #[test]
-    fn run_never_mutates_the_committed_scenario_trees() {
-        let root = repo_root();
-        let sentinel = root.join(
-            "tools/glyim-ledger/tests/scenarios/gaps-compile-pass/tree/ledger/gaps/known/0001-scenario.toml",
-        );
-        let before = std::fs::read(&sentinel).expect("sentinel exists");
-        let registry_sentinel = root.join("ledger/features/tooling/ledger.toml");
-        let registry_before = std::fs::read(&registry_sentinel).expect("registry exists");
-
-        let dir = tempfile::tempdir().expect("tmp");
-        run_scenarios(&root, Some(&dir.path().join("ev.jsonl"))).expect("run lands");
-
-        assert_eq!(std::fs::read(&sentinel).expect("sentinel"), before);
-        assert_eq!(
-            std::fs::read(&registry_sentinel).expect("registry"),
-            registry_before
-        );
     }
 }

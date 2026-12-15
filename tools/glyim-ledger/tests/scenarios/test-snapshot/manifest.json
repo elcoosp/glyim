@@ -1,0 +1,9 @@
+{
+  "name": "test-snapshot",
+  "kind": "cargo-test",
+  "mode": "ui",
+  "features": [
+    "TOOL-TEST-SNAPSHOT"
+  ],
+  "fixture": "crates/glyim-test/tests/ui_corpus.rs"
+}

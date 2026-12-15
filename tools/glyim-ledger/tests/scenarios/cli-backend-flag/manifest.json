@@ -1,0 +1,9 @@
+{
+  "name": "cli-backend-flag",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-CLI-BACKEND-FLAG"
+  ],
+  "fixture": "crates/glyim-cli/src/tests/cli_tests.rs"
+}

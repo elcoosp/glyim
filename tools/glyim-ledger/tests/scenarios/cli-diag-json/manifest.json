@@ -1,0 +1,9 @@
+{
+  "name": "cli-diag-json",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-CLI-DIAG-JSON"
+  ],
+  "fixture": "crates/glyim-cli/tests/diag_json.rs"
+}

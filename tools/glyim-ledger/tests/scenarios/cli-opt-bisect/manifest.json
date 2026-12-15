@@ -1,0 +1,9 @@
+{
+  "name": "cli-opt-bisect",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-CLI-OPT-BISECT"
+  ],
+  "fixture": "crates/glyim-cli/src/tests/cli_tests.rs"
+}

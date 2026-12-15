@@ -1,0 +1,9 @@
+{
+  "name": "test-run-fail",
+  "kind": "cargo-test",
+  "mode": "run-fail",
+  "features": [
+    "TOOL-TEST-RUN-FAIL"
+  ],
+  "fixture": "crates/glyim-test/tests/run_fail_corpus.rs"
+}

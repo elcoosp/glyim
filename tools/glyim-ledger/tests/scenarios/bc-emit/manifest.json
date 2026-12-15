@@ -1,0 +1,9 @@
+{
+  "name": "bc-emit",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "CODEGEN-BC-EMIT"
+  ],
+  "fixture": "crates/glyim-bytecode-vm/src/image.rs"
+}

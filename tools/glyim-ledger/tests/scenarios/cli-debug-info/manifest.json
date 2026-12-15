@@ -1,0 +1,9 @@
+{
+  "name": "cli-debug-info",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-CLI-DEBUG-INFO"
+  ],
+  "fixture": "crates/glyim-cli/src/tests/cli_tests.rs"
+}

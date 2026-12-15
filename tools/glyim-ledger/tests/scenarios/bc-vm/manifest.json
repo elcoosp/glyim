@@ -1,0 +1,9 @@
+{
+  "name": "bc-vm",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "CODEGEN-BC-VM"
+  ],
+  "fixture": "crates/glyim-bytecode-vm/src/lib.rs"
+}

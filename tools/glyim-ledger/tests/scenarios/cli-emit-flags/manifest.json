@@ -1,0 +1,9 @@
+{
+  "name": "cli-emit-flags",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-CLI-EMIT-FLAGS"
+  ],
+  "fixture": "crates/glyim-cli/tests/emit_modes.rs"
+}

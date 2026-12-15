@@ -1,0 +1,10 @@
+{
+  "name": "cli-lto-cgu",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-CLI-LTO",
+    "TOOL-CLI-CGU"
+  ],
+  "fixture": "crates/glyim-cli/tests/thin_lto_e2e.rs"
+}
