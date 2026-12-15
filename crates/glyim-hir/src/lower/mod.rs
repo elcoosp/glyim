@@ -256,18 +256,23 @@ fn lower_extern_imports(
 /// `FnDef` block child as a no-op (it has no runtime value in the
 /// enclosing body), so this scan is the only place the nested body is
 /// lowered — each nested `FnDef` syntax node is lowered exactly once here.
-#[allow(clippy::too_many_arguments)]
-fn lower_nested_fns(
-    root: &SyntaxNode,
-    interner: &mut Interner,
-    local_def_counter: &mut usize,
-    item_id_counter: &mut usize,
-    bodies: &mut IndexVec<BodyId, Body>,
-    body_owners: &mut IndexVec<BodyId, LocalDefId>,
-    diags: &mut Vec<GlyimDiagnostic>,
-    struct_field_map: &FxHashMap<Name, Vec<Name>>,
-    items: &mut IndexVec<ItemId, Item>,
-) {
+/// Mutable lowering state threaded through [`lower_nested_fns`]'s walk.
+/// Bundled so the recursive traversal stays readable without an
+/// `#[allow(clippy::too_many_arguments)]`.
+struct NestedFnLowering<'a> {
+    interner: &'a mut Interner,
+    local_def_counter: &'a mut usize,
+    item_id_counter: &'a mut usize,
+    bodies: &'a mut IndexVec<BodyId, Body>,
+    body_owners: &'a mut IndexVec<BodyId, LocalDefId>,
+    diags: &'a mut Vec<GlyimDiagnostic>,
+    struct_field_map: &'a FxHashMap<Name, Vec<Name>>,
+    items: &'a mut IndexVec<ItemId, Item>,
+    fn_span_to_body: FxHashMap<(glyim_span::ByteIdx, glyim_span::ByteIdx), BodyId>,
+    seq: usize,
+}
+
+fn lower_nested_fns(root: &SyntaxNode, ctx: &mut NestedFnLowering) {
     use glyim_span::ByteIdx;
 
     fn span_key(node: &SyntaxNode) -> (ByteIdx, ByteIdx) {
@@ -280,25 +285,16 @@ fn lower_nested_fns(
     // built from the bodies lowered so far (top-level fns, impl/trait
     // methods, module fns); nested fns register their own entry as they
     // are lowered, before the walk descends into their bodies.
-    let mut fn_span_to_body: FxHashMap<(ByteIdx, ByteIdx), BodyId> = FxHashMap::default();
-    for (bid, body) in bodies.iter_enumerated() {
-        fn_span_to_body.insert((body.span.lo(), body.span.hi()), bid);
+    for (bid, body) in ctx.bodies.iter_enumerated() {
+        ctx.fn_span_to_body
+            .insert((body.span.lo(), body.span.hi()), bid);
     }
 
     fn walk(
         node: &SyntaxNode,
         enclosing_fn: Option<&SyntaxNode>,
         inside_block: bool,
-        interner: &mut Interner,
-        local_def_counter: &mut usize,
-        item_id_counter: &mut usize,
-        bodies: &mut IndexVec<BodyId, Body>,
-        body_owners: &mut IndexVec<BodyId, LocalDefId>,
-        diags: &mut Vec<GlyimDiagnostic>,
-        struct_field_map: &FxHashMap<Name, Vec<Name>>,
-        items: &mut IndexVec<ItemId, Item>,
-        fn_span_to_body: &mut FxHashMap<(ByteIdx, ByteIdx), BodyId>,
-        seq: &mut usize,
+        ctx: &mut NestedFnLowering,
     ) {
         for child in node.children() {
             match child.kind() {
@@ -309,105 +305,48 @@ fn lower_nested_fns(
                 SyntaxKind::FnDef => {
                     if inside_block {
                         if let Some(enc) = enclosing_fn
-                            && let Some(&enc_body) = fn_span_to_body.get(&span_key(enc))
+                            && let Some(&enc_body) = ctx.fn_span_to_body.get(&span_key(enc))
                             && let Some(mut item) = lower_item::lower_fn_def(
                                 &child,
-                                interner,
-                                local_def_counter,
-                                item_id_counter,
-                                bodies,
-                                body_owners,
-                                diags,
-                                struct_field_map,
+                                ctx.interner,
+                                ctx.local_def_counter,
+                                ctx.item_id_counter,
+                                ctx.bodies,
+                                ctx.body_owners,
+                                ctx.diags,
+                                ctx.struct_field_map,
                             )
                         {
-                            let orig_name = interner.resolve(item.name).to_string();
-                            *seq += 1;
+                            let orig_name = ctx.interner.resolve(item.name).to_string();
+                            ctx.seq += 1;
                             let mangled = format!(
                                 "__glyim_nested_{}_{}_{}",
                                 enc_body.index(),
-                                *seq,
+                                ctx.seq,
                                 orig_name
                             );
-                            item.name = interner.intern(&mangled);
+                            item.name = ctx.interner.intern(&mangled);
                             if let crate::ItemKind::Fn(f) = &item.kind
                                 && let Some(bid) = f.body
                             {
-                                fn_span_to_body.insert(span_key(&child), bid);
+                                ctx.fn_span_to_body.insert(span_key(&child), bid);
                             }
-                            items.push(item);
+                            ctx.items.push(item);
                         }
                     }
-                    walk(
-                        &child,
-                        Some(&child),
-                        false,
-                        interner,
-                        local_def_counter,
-                        item_id_counter,
-                        bodies,
-                        body_owners,
-                        diags,
-                        struct_field_map,
-                        items,
-                        fn_span_to_body,
-                        seq,
-                    );
+                    walk(&child, Some(&child), false, ctx);
                 }
                 SyntaxKind::Block => {
-                    walk(
-                        &child,
-                        enclosing_fn,
-                        true,
-                        interner,
-                        local_def_counter,
-                        item_id_counter,
-                        bodies,
-                        body_owners,
-                        diags,
-                        struct_field_map,
-                        items,
-                        fn_span_to_body,
-                        seq,
-                    );
+                    walk(&child, enclosing_fn, true, ctx);
                 }
                 _ => {
-                    walk(
-                        &child,
-                        enclosing_fn,
-                        inside_block,
-                        interner,
-                        local_def_counter,
-                        item_id_counter,
-                        bodies,
-                        body_owners,
-                        diags,
-                        struct_field_map,
-                        items,
-                        fn_span_to_body,
-                        seq,
-                    );
+                    walk(&child, enclosing_fn, inside_block, ctx);
                 }
             }
         }
     }
 
-    let mut seq = 0usize;
-    walk(
-        root,
-        None,
-        false,
-        interner,
-        local_def_counter,
-        item_id_counter,
-        bodies,
-        body_owners,
-        diags,
-        struct_field_map,
-        items,
-        &mut fn_span_to_body,
-        &mut seq,
-    );
+    walk(root, None, false, ctx);
 }
 
 // ---------- entry ----------
@@ -603,14 +542,18 @@ pub(crate) fn lower_crate_raw(
     // `FnDef` block child as a no-op).
     lower_nested_fns(
         root,
-        interner,
-        &mut local_def_counter,
-        &mut item_id_counter,
-        &mut bodies,
-        &mut body_owners,
-        diags,
-        &struct_field_map,
-        &mut items,
+        &mut NestedFnLowering {
+            interner: &mut *interner,
+            local_def_counter: &mut local_def_counter,
+            item_id_counter: &mut item_id_counter,
+            bodies: &mut bodies,
+            body_owners: &mut body_owners,
+            diags: &mut *diags,
+            struct_field_map: &struct_field_map,
+            items: &mut items,
+            fn_span_to_body: FxHashMap::default(),
+            seq: 0,
+        },
     );
 
     if std::env::var("GLYIM_DUMP_ITEMS").is_ok() {
