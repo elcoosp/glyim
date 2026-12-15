@@ -1,0 +1,9 @@
+{
+  "name": "opt-dce",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "COMPILER-OPT-DCE"
+  ],
+  "fixture": "crates/glyim-opt/src/tests/dce_tests.rs"
+}

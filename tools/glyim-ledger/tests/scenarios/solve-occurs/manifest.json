@@ -1,0 +1,9 @@
+{
+  "name": "solve-occurs",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "COMPILER-TI-OCCURS"
+  ],
+  "fixture": "crates/glyim-solve/src/tests/projection_occurs_check.rs"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "solve-hrtb",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "COMPILER-SOLVE-HRTB"
+  ],
+  "fixture": "crates/glyim-solve/src/tests/hrtb.rs"
+}

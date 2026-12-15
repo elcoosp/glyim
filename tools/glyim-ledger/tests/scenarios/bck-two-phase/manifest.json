@@ -1,0 +1,9 @@
+{
+  "name": "bck-two-phase",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "COMPILER-BCK-TWO-PHASE"
+  ],
+  "fixture": "crates/glyim-borrowck/src/tests/two_phase_borrows.rs"
+}

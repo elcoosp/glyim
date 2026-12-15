@@ -1,0 +1,9 @@
+{
+  "name": "front-cst-roundtrip",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "COMPILER-FRONT-CST-ROUNDTRIP"
+  ],
+  "fixture": "crates/glyim-frontend/src/tests/stress.rs"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "opt-drop-elab",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "COMPILER-OPT-DROP-ELAB"
+  ],
+  "fixture": "crates/glyim-opt/src/tests/drop_elaboration.rs"
+}

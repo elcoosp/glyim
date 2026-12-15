@@ -1,0 +1,9 @@
+{
+  "name": "front-hir",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "COMPILER-FRONT-HIR"
+  ],
+  "fixture": "crates/glyim-hir/src/lib.rs"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "opt-slice-degugar",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "COMPILER-OPT-SLICE-DEGUGAR"
+  ],
+  "fixture": "crates/glyim-opt/src/tests/pass_plan.rs"
+}

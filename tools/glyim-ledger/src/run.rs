@@ -463,8 +463,78 @@ const TEST_NO_ICE_COMPILE_PASS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocati
     min_passed: 1,
 }];
 
+const OPT_DCE_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-opt",
+    test_target: None,
+    filters: &["dce"],
+    min_passed: 15,
+}];
+
+const OPT_CFG_SIMPLIFY_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-opt",
+    test_target: None,
+    filters: &["cfg_simplify"],
+    min_passed: 10,
+}];
+
+const OPT_DROP_ELAB_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-opt",
+    test_target: None,
+    filters: &["drop_elaboration"],
+    min_passed: 5,
+}];
+
+const OPT_SLICE_DEGUGAR_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-opt",
+    test_target: None,
+    filters: &["slice_desugar"],
+    min_passed: 4,
+}];
+
+const OPT_UNREACHABLE_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-opt",
+    test_target: None,
+    filters: &["unreachable"],
+    min_passed: 6,
+}];
+
+const BCK_TWO_PHASE_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-borrowck",
+    test_target: None,
+    filters: &["two_phase"],
+    min_passed: 25,
+}];
+
+const SOLVE_OCCURS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-solve",
+    test_target: None,
+    filters: &["occurs"],
+    min_passed: 8,
+}];
+
+const SOLVE_HRTB_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-solve",
+    test_target: None,
+    filters: &["hrtb"],
+    min_passed: 25,
+}];
+
+const FRONT_CST_ROUNDTRIP_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-frontend",
+    test_target: None,
+    filters: &["roundtrip"],
+    min_passed: 1,
+}];
+
+const FRONT_HIR_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-hir",
+    test_target: None,
+    filters: &[],
+    min_passed: 100,
+}];
+
 /// The committed scenario catalogue (descriptor order = record order).
-const SCENARIOS: [Scenario; 27] = [
+const SCENARIOS: [Scenario; 37] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -734,6 +804,106 @@ const SCENARIOS: [Scenario; 27] = [
         backend: Backend::Gam,
         declared_backends: &["gam", "llvm"],
         cargo: Some(TEST_NO_ICE_COMPILE_PASS_INVOCATIONS),
+    },
+    Scenario {
+        name: "opt-dce",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["COMPILER-OPT-DCE"],
+        primary: "crates/glyim-opt/src/tests/dce_tests.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(OPT_DCE_INVOCATIONS),
+    },
+    Scenario {
+        name: "opt-cfg-simplify",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["COMPILER-OPT-CFG-SIMPLIFY"],
+        primary: "crates/glyim-opt/src/tests/cfg_simplify_tests.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(OPT_CFG_SIMPLIFY_INVOCATIONS),
+    },
+    Scenario {
+        name: "opt-drop-elab",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["COMPILER-OPT-DROP-ELAB"],
+        primary: "crates/glyim-opt/src/tests/drop_elaboration.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(OPT_DROP_ELAB_INVOCATIONS),
+    },
+    Scenario {
+        name: "opt-slice-degugar",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["COMPILER-OPT-SLICE-DEGUGAR"],
+        primary: "crates/glyim-opt/src/tests/pass_plan.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(OPT_SLICE_DEGUGAR_INVOCATIONS),
+    },
+    Scenario {
+        name: "opt-unreachable-elim",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["COMPILER-OPT-UNREACHABLE-ELIM"],
+        primary: "crates/glyim-opt/src/tests/unreachable_elim_tests.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(OPT_UNREACHABLE_INVOCATIONS),
+    },
+    Scenario {
+        name: "bck-two-phase",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["COMPILER-BCK-TWO-PHASE"],
+        primary: "crates/glyim-borrowck/src/tests/two_phase_borrows.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(BCK_TWO_PHASE_INVOCATIONS),
+    },
+    Scenario {
+        name: "solve-occurs",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["COMPILER-TI-OCCURS"],
+        primary: "crates/glyim-solve/src/tests/projection_occurs_check.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(SOLVE_OCCURS_INVOCATIONS),
+    },
+    Scenario {
+        name: "solve-hrtb",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["COMPILER-SOLVE-HRTB"],
+        primary: "crates/glyim-solve/src/tests/hrtb.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(SOLVE_HRTB_INVOCATIONS),
+    },
+    Scenario {
+        name: "front-cst-roundtrip",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["COMPILER-FRONT-CST-ROUNDTRIP"],
+        primary: "crates/glyim-frontend/src/tests/stress.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(FRONT_CST_ROUNDTRIP_INVOCATIONS),
+    },
+    Scenario {
+        name: "front-hir",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["COMPILER-FRONT-HIR"],
+        primary: "crates/glyim-hir/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(FRONT_HIR_INVOCATIONS),
     },
 ];
 
@@ -1313,6 +1483,16 @@ mod tests {
             "compile-fail",
             "compile-pass",
             "compile-fail",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
             "compile-pass",
             "compile-pass",
         ];

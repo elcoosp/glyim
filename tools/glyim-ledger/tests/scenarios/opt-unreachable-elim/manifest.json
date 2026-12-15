@@ -1,0 +1,9 @@
+{
+  "name": "opt-unreachable-elim",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "COMPILER-OPT-UNREACHABLE-ELIM"
+  ],
+  "fixture": "crates/glyim-opt/src/tests/unreachable_elim_tests.rs"
+}

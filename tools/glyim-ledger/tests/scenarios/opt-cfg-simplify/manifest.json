@@ -1,0 +1,9 @@
+{
+  "name": "opt-cfg-simplify",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "COMPILER-OPT-CFG-SIMPLIFY"
+  ],
+  "fixture": "crates/glyim-opt/src/tests/cfg_simplify_tests.rs"
+}
