@@ -93,3 +93,32 @@ fn max<T: Ord>(v1: T, v2: T) -> T {
 
 /// A helper struct for reverse ordering.
 struct Reverse<T>(pub T);
+
+// Primitive comparison impls for `i32` (the default integer type).
+// Without them `cmp::max(3, 9)` fails "the trait bound `i32: Ord` is not
+// satisfied"; `hint::black_box` and `mem::size_of` already work.
+impl PartialEq for i32 {
+    fn eq(&self, other: &i32) -> bool {
+        *self == *other
+    }
+}
+
+impl Eq for i32 {}
+
+impl PartialOrd for i32 {
+    fn partial_cmp(&self, other: &i32) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for i32 {
+    fn cmp(&self, other: &i32) -> Ordering {
+        if *self < *other {
+            Ordering::Less
+        } else if *self > *other {
+            Ordering::Greater
+        } else {
+            Ordering::Equal
+        }
+    }
+}
