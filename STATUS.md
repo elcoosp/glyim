@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **916** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **971** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 145 |
-| L1 | 7 |
+| L0 | 130 |
+| L1 | 10 |
 | L2 | 14 |
 | L3 | 3 |
-| L4 | 84 |
+| L4 | 96 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -89,18 +89,18 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-SCOPE-SHADOWING` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SCOPE-STATIC-ITEM` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SCOPE-VIS-PUB` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-ARRAY-LITERAL` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-COMPOUND-ASSIGN` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-SYN-ARRAY-LITERAL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-SYN-COMPOUND-ASSIGN` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-CONST-ITEM` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-ENUM` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-EXTERN-BLOCK` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-SYN-EXTERN-BLOCK` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-FIELD-ACCESS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-FN-DEF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-IF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-IF-LET` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-IMPL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-INDEX` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-LET` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-SYN-INDEX` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-SYN-LET` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-LOOP-BREAK` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-MUT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-NESTED-FN` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -109,19 +109,19 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-SYN-SELF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-STRUCT` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-STRUCT-UPDATE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-TUPLE-EXPR` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-SYN-TUPLE-EXPR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-TUPLE-STRUCT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-UNSAFE-BLOCK` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SYN-WHILE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TRAIT-ASSOC-TYPES` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TRAIT-DEF` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-TRAIT-ASSOC-TYPES` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-TRAIT-DEF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TRAIT-DEFAULT-METHODS` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TRAIT-DYN-OBJ` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TRAIT-IMPL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TRAIT-STATIC-DISP` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-TRAIT-STATIC-DISP` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TY-ARRAY` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TY-FN-PTR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-PRIMITIVES` | core | L5 | L0 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-TY-PRIMITIVES` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TY-RAW-PTR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TY-REF` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TY-REF-MUT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -161,7 +161,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `STD-ALLOC-VEC` | std | L4 | L4 | - | - |
 | `STD-CORE-CELL` | std | L4 | L4 | - | - |
 | `STD-CORE-CMP` | std | L4 | L0 | - | - |
-| `STD-CORE-CONVERT` | std | L4 | L0 | - | - |
+| `STD-CORE-CONVERT` | std | L4 | L4 | - | - |
 | `STD-CORE-DEFAULT` | std | L4 | L0 | - | - |
 | `STD-CORE-FUTURE` | std | L4 | L0 | - | - |
 | `STD-CORE-HINT` | std | L4 | L0 | - | - |
@@ -173,9 +173,9 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `STD-CORE-PANIC` | std | L4 | L2 | - | - |
 | `STD-CORE-PARSE` | std | L4 | L2 | - | - |
 | `STD-CORE-PTR` | std | L4 | L4 | - | - |
-| `STD-CORE-RESULT` | std | L4 | L0 | - | - |
+| `STD-CORE-RESULT` | std | L4 | L4 | - | - |
 | `STD-CORE-SLICE` | std | L4 | L0 | - | - |
-| `STD-CORE-STR` | std | L4 | L0 | - | - |
+| `STD-CORE-STR` | std | L4 | L4 | - | - |
 | `STD-STD-ENV` | std | L4 | L0 | - | - |
 | `STD-STD-FS` | std | L4 | L0 | - | - |
 | `STD-STD-INT-STR` | std | L4 | L4 | - | - |
@@ -198,8 +198,8 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-CLI-EMIT-FLAGS` | tooling | L4 | L0 | - | - |
 | `TOOL-CLI-LTO` | tooling | L4 | L0 | - | - |
 | `TOOL-CLI-OPT-BISECT` | tooling | L4 | L0 | - | - |
-| `TOOL-CLI-OPT-LEVEL` | tooling | L4 | L0 | - | - |
-| `TOOL-CLI-TARGET` | tooling | L4 | L0 | - | - |
+| `TOOL-CLI-OPT-LEVEL` | tooling | L4 | L1 | - | - |
+| `TOOL-CLI-TARGET` | tooling | L4 | L1 | - | - |
 | `TOOL-GLYIP-BUILD` | tooling | L4 | L0 | - | - |
 | `TOOL-GLYIP-DEP-GIT` | tooling | L4 | L0 | - | - |
 | `TOOL-GLYIP-DEP-PATH` | tooling | L4 | L0 | - | - |
