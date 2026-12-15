@@ -72,5 +72,10 @@ pub struct FnCtxt<'a> {
     /// nested fn of the same name, and nested fns never capture locals:
     /// a nested body is checked with a fresh environment holding only
     /// its own params, so a capture attempt stays an unresolved name.
-    pub nested_fns: rustc_hash::FxHashMap<Name, glyim_core::def_id::FnDefId>,
+    /// Each entry is `(block span, written name, id)`: a nested fn is
+    /// visible only to use sites inside its innermost enclosing block
+    /// (and blocks nested within it), so a fn declared in an inner
+    /// block is invisible after it ends and in sibling blocks. The
+    /// innermost containing block wins on lookup.
+    pub nested_fns: Vec<((usize, usize), Name, glyim_core::def_id::FnDefId)>,
 }

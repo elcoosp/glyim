@@ -64,7 +64,7 @@ pub fn check_function_body(
         in_callee_position: false,
         unsafe_depth: 0,
         body_attrs: Vec::new(),
-        nested_fns: FxHashMap::default(),
+        nested_fns: Vec::new(),
     };
 
     let (thir_body, _expr_types) = fn_ctxt.check(params);

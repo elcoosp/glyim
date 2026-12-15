@@ -294,6 +294,7 @@ fn lower_nested_fns(root: &SyntaxNode, ctx: &mut NestedFnLowering) {
         node: &SyntaxNode,
         enclosing_fn: Option<&SyntaxNode>,
         inside_block: bool,
+        enclosing_block: Option<&SyntaxNode>,
         ctx: &mut NestedFnLowering,
     ) {
         for child in node.children() {
@@ -319,9 +320,19 @@ fn lower_nested_fns(root: &SyntaxNode, ctx: &mut NestedFnLowering) {
                         {
                             let orig_name = ctx.interner.resolve(item.name).to_string();
                             ctx.seq += 1;
+                            // The innermost Block's span scopes the
+                            // nested fn: typeck only resolves it for use
+                            // sites inside that block (a fn nested in an
+                            // inner block is invisible after it ends and
+                            // in sibling blocks).
+                            let block_span = enclosing_block
+                                .map(span_key)
+                                .unwrap_or((glyim_span::ByteIdx::ZERO, glyim_span::ByteIdx::ZERO));
                             let mangled = format!(
-                                "__glyim_nested_{}_{}_{}",
+                                "__glyim_nested_{}_{}_{}_{}_{}",
                                 enc_body.index(),
+                                block_span.0.to_usize(),
+                                block_span.1.to_usize(),
                                 ctx.seq,
                                 orig_name
                             );
@@ -334,19 +345,19 @@ fn lower_nested_fns(root: &SyntaxNode, ctx: &mut NestedFnLowering) {
                             ctx.items.push(item);
                         }
                     }
-                    walk(&child, Some(&child), false, ctx);
+                    walk(&child, Some(&child), false, None, ctx);
                 }
                 SyntaxKind::Block => {
-                    walk(&child, enclosing_fn, true, ctx);
+                    walk(&child, enclosing_fn, true, Some(&child), ctx);
                 }
                 _ => {
-                    walk(&child, enclosing_fn, inside_block, ctx);
+                    walk(&child, enclosing_fn, inside_block, enclosing_block, ctx);
                 }
             }
         }
     }
 
-    walk(root, None, false, ctx);
+    walk(root, None, false, None, ctx);
 }
 
 // ---------- entry ----------

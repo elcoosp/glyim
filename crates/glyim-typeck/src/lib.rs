@@ -1317,9 +1317,18 @@ pub fn typeck_crate(
 /// map instead of the def-map value namespace.
 const NESTED_FN_PREFIX: &str = "__glyim_nested_";
 
-/// Parse a nested-fn item's mangled name into `(enclosing BodyId index,
-/// original written name)`, or `None` if `item` is not a nested fn.
-fn nested_fn_info(ctx: &TyCtxMut, item: &glyim_hir::Item) -> Option<(usize, String)> {
+/// Parsed pieces of a nested-fn item's mangled name
+/// `__glyim_nested_<enclosing_body_idx>_<block_lo>_<block_hi>_<seq>_<orig>`.
+struct NestedFnInfo {
+    enclosing_body_idx: usize,
+    /// Byte range of the innermost enclosing `Block` (visibility scope).
+    block: (usize, usize),
+    orig_name: String,
+}
+
+/// Parse a nested-fn item's mangled name, or `None` if `item` is not a
+/// nested fn.
+fn nested_fn_info(ctx: &TyCtxMut, item: &glyim_hir::Item) -> Option<NestedFnInfo> {
     if !matches!(item.kind, ItemKind::Fn(_)) {
         return None;
     }
@@ -1328,14 +1337,20 @@ fn nested_fn_info(ctx: &TyCtxMut, item: &glyim_hir::Item) -> Option<(usize, Stri
     // HIRs in tests carry names from the test interner while
     // `hir.interner` is empty, and resolving through the latter panics.
     let rest = ctx.name_str(item.name).strip_prefix(NESTED_FN_PREFIX)?;
-    let mut parts = rest.splitn(3, '_');
+    let mut parts = rest.splitn(5, '_');
     let enclosing_body_idx: usize = parts.next()?.parse().ok()?;
+    let block_lo: usize = parts.next()?.parse().ok()?;
+    let block_hi: usize = parts.next()?.parse().ok()?;
     let _seq = parts.next()?;
     let orig_name = parts.next()?.to_string();
     if orig_name.is_empty() {
         return None;
     }
-    Some((enclosing_body_idx, orig_name))
+    Some(NestedFnInfo {
+        enclosing_body_idx,
+        block: (block_lo, block_hi),
+        orig_name,
+    })
 }
 
 /// LANG-SYN-NESTED-FN: allocate a fresh `LocalDefId` for every nested-fn
@@ -1357,7 +1372,7 @@ fn pre_allocate_nested_fn_ids(
     body_owner_map: &mut rustc_hash::FxHashMap<glyim_hir::BodyId, LocalDefId>,
 ) {
     for (_item_id, item) in hir.items.iter_enumerated() {
-        let Some((_enclosing, _orig)) = nested_fn_info(ctx, item) else {
+        let Some(_info) = nested_fn_info(ctx, item) else {
             continue;
         };
         let ItemKind::Fn(f) = &item.kind else {
@@ -1398,34 +1413,40 @@ fn pre_allocate_nested_fn_ids(
     }
 }
 
-/// LANG-SYN-NESTED-FN: the nested-fn name -> `FnDefId` map visible inside
-/// `body_id`'s body: fns nested directly in this body, plus — when this
-/// body is a nested fn's own body — its siblings and itself (recursion).
-/// Keyed by the written name interned in the type context (the same
-/// interner the other registration passes resolve item names through).
+/// LANG-SYN-NESTED-FN: the nested fns potentially visible inside
+/// `body_id`'s body: `(block byte range, written name, id)` for fns
+/// nested directly in this body, plus — when this body is a nested fn's
+/// own body — its siblings and itself (recursion). The block range scopes
+/// each entry: a use site sees only entries whose block contains it
+/// (innermost wins), so a fn declared in an inner block is invisible
+/// after it ends and in sibling blocks. Names are interned in the type
+/// context (the same interner the other registration passes use).
 fn nested_fns_for_body(
     ctx: &TyCtxMut,
     hir: &glyim_hir::CrateHir,
     body_id: glyim_hir::BodyId,
     body_owner_map: &rustc_hash::FxHashMap<glyim_hir::BodyId, LocalDefId>,
-) -> FxHashMap<Name, FnDefId> {
+) -> Vec<((usize, usize), Name, FnDefId)> {
     let mut enclosing_idxs: Vec<usize> = vec![body_id.index()];
     for (_item_id, item) in hir.items.iter_enumerated() {
-        let Some((enclosing_idx, _orig)) = nested_fn_info(ctx, item) else {
+        let Some(info) = nested_fn_info(ctx, item) else {
             continue;
         };
         if let ItemKind::Fn(f) = &item.kind
             && f.body == Some(body_id)
         {
-            enclosing_idxs.push(enclosing_idx);
+            enclosing_idxs.push(info.enclosing_body_idx);
         }
     }
-    let mut map = FxHashMap::default();
+    // Entries carry the innermost enclosing block's span; visibility is
+    // decided per use site by span containment (see `FnCtxt::nested_fns`),
+    // so a single flat list serves outer and nested bodies alike.
+    let mut entries = Vec::new();
     for (_item_id, item) in hir.items.iter_enumerated() {
-        let Some((enclosing_idx, orig_name)) = nested_fn_info(ctx, item) else {
+        let Some(info) = nested_fn_info(ctx, item) else {
             continue;
         };
-        if !enclosing_idxs.contains(&enclosing_idx) {
+        if !enclosing_idxs.contains(&info.enclosing_body_idx) {
             continue;
         }
         let ItemKind::Fn(f) = &item.kind else {
@@ -1435,12 +1456,13 @@ fn nested_fns_for_body(
         let Some(&local) = body_owner_map.get(&bid) else {
             continue;
         };
-        map.insert(
-            ctx.resolver().intern(&orig_name),
+        entries.push((
+            info.block,
+            ctx.resolver().intern(&info.orig_name),
             FnDefId::from_usize(local.index()),
-        );
+        ));
     }
-    map
+    entries
 }
 
 /// Pre-register every function's `FnSig` in every module (root and nested

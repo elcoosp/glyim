@@ -189,7 +189,15 @@ impl FnCtxt<'_> {
         // `nested_fns` map populated by `check_body` and return an
         // `FnRef` exactly like the def-map function branch in step 2.
         if let Some(name) = path.as_name()
-            && let Some(&fn_def_id) = self.nested_fns.get(&name)
+            && let Some(&fn_def_id) = self
+                .nested_fns
+                .iter()
+                .filter(|((lo, hi), n, _)| {
+                    *n == name && *lo <= span.lo().to_usize() && span.hi().to_usize() <= *hi
+                })
+                // Innermost containing block wins.
+                .min_by_key(|((lo, hi), _, _)| hi - lo)
+                .map(|(_, _, id)| id)
         {
             let explicit_args: Option<&[glyim_hir::TypeRef]> =
                 path.segments.last().and_then(|s| s.generic_args.as_deref());
