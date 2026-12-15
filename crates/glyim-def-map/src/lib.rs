@@ -2,7 +2,7 @@
 // Stylistic clippy lints suppressed crate-wide (test-noise lints).
 
 use glyim_core::arena::IndexVec;
-use glyim_core::def_id::{CrateId, LocalDefId, VariantIdx};
+use glyim_core::def_id::{CrateId, LocalDefId, SYNTHETIC_STATIC_BASE, StaticDefId, VariantIdx};
 use glyim_core::interner::{Interner, Name};
 use glyim_core::path::{Path, PathKind, PathSegment};
 use glyim_core::primitives::Visibility;
@@ -41,6 +41,71 @@ pub struct CrateDefMap {
     /// CGUs (and eventually parallel codegen). Previously discarded by
     /// `build_def_map`, forcing `source_module = 0` and a single CGU.
     pub def_to_module: FxHashMap<LocalDefId, ModuleId>,
+}
+
+/// Allocator for synthetic `StaticDefId`s (compiler-minted statics with no
+/// user `static` item, e.g. GSX blueprint statics in
+/// `glyim-lower::gsx_blueprint`).
+///
+/// This mirrors the synthetic-FnDefId precedent exactly in shape:
+/// glyim-core reserves the top of the ID space ([`SYNTHETIC_STATIC_BASE`])
+/// and the allocator state lives with the *consumer*, allocated monotonic
+/// from that base — just as `TyCtxMut::next_builtin_fn_id` lives in
+/// glyim-type, not in this crate. `CrateDefMap` itself deliberately holds
+/// no mint state: it is immutable once [`build_def_map`] returns (its user
+/// counter is build-local), so the owner of a compilation (the wiring
+/// layer that will attach minted statics) holds one allocator for the
+/// compilation's duration and hands it to minting call sites.
+///
+/// The disjointness invariant: user `StaticDefId`s are `LocalDefId`
+/// indices allocated upward from 0 (here in `build_def_map`; typeck
+/// re-seeds above `max_local_def_id`, also upward), while synthetic IDs
+/// start at [`SYNTHETIC_STATIC_BASE`] — they meet only after ~4 billion
+/// user items, the same practical invariant as `SYNTHETIC_FN_BASE`.
+/// Two hard stops back it up: [`Self::mint_synthetic_static`] returns
+/// `None` at the top of the space (no panic, no wrap into user range),
+/// and `build_def_map` diagnoses a user counter that reaches the base.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SyntheticStaticAllocator {
+    /// Index of the next synthetic static within the reserved range
+    /// (see [`StaticDefId::synthetic_from_index`]); never exceeds the
+    /// range capacity, so `mint` fails with `None` instead of wrapping.
+    next_index: u32,
+}
+
+impl SyntheticStaticAllocator {
+    /// A fresh allocator whose first mint is
+    /// `StaticDefId::synthetic_from_index(0)`.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self { next_index: 0 }
+    }
+
+    /// Mint the next synthetic static ID, monotonic within the reserved
+    /// range. Returns `None` once the range is exhausted (never panics,
+    /// never wraps into the user range).
+    pub fn mint_synthetic_static(&mut self) -> Option<StaticDefId> {
+        let id = StaticDefId::synthetic_from_index(self.next_index)?;
+        // `next_index` was in-range for this mint, so the increment stays
+        // within the range capacity; the checked add keeps this
+        // panic-free even if that invariant is ever broken.
+        self.next_index = self.next_index.checked_add(1)?;
+        Some(id)
+    }
+
+    /// How many synthetic statics this allocator has minted so far.
+    #[must_use]
+    pub const fn minted(&self) -> u32 {
+        self.next_index
+    }
+
+    /// How many synthetic statics remain before exhaustion.
+    #[must_use]
+    pub const fn remaining(&self) -> u32 {
+        // The reserved range is `SYNTHETIC_STATIC_BASE..=u32::MAX`.
+        let capacity = u32::MAX - SYNTHETIC_STATIC_BASE + 1;
+        capacity.saturating_sub(self.next_index)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -574,6 +639,21 @@ pub fn build_def_map(
     }
 
     validate_import_visibility(&modules, &def_to_module, &interner, &mut diagnostics);
+
+    // Reserve the synthetic-static range (see `SYNTHETIC_STATIC_BASE`):
+    // user `LocalDefId`s are allocated upward from 0, so reaching the
+    // base would put user ids inside the range `SyntheticStaticAllocator`
+    // mints from (and, via `max_local_def_id`, seed typeck's upward
+    // allocator there too). Practically unreachable (~4 billion items),
+    // but turn the collision into a diagnostic instead of silently
+    // aliasing a user item with a future synthetic static.
+    if def_counter >= SYNTHETIC_STATIC_BASE as usize {
+        diagnostics.push(GlyimDiagnostic::parse_error(
+            Span::DUMMY,
+            "definition id space exhausted: user definition counter reached the reserved synthetic-static range"
+                .to_string(),
+        ));
+    }
 
     let def_map = CrateDefMap {
         root: root_module,

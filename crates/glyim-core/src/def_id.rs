@@ -124,3 +124,49 @@ impl FnDefId {
         self.0 >= SYNTHETIC_FN_BASE
     }
 }
+
+/// Base of the reserved synthetic `StaticDefId` range.
+///
+/// Compiler-minted statics with no user definition (GSX blueprint statics
+/// minted in `glyim-lower::gsx_blueprint`) allocate their `StaticDefId`s
+/// upward from this base (see `SyntheticStaticAllocator` in glyim-def-map,
+/// the static analogue of `TyCtxMut::next_builtin_fn_id` in glyim-type).
+/// User `StaticDefId`s are def-map-local indices (the `LocalDefId`s of
+/// `static` items, allocated upward from 0 by `build_def_map` and
+/// re-seeded above `max_local_def_id` by typeck), so the ranges only meet
+/// after ~4 billion user items — the same practical invariant as
+/// [`SYNTHETIC_FN_BASE`], plus a hard mint-side stop: the allocator
+/// returns `None` rather than minting past `u32::MAX`, and `build_def_map`
+/// diagnoses a user counter that ever reaches this base.
+pub const SYNTHETIC_STATIC_BASE: u32 = u32::MAX - 1_000_000;
+
+impl StaticDefId {
+    /// Whether this ID was compiler-minted for a synthetic static (no user
+    /// `static` item; e.g. a GSX blueprint static).
+    #[must_use]
+    pub const fn is_synthetic(self) -> bool {
+        self.0 >= SYNTHETIC_STATIC_BASE
+    }
+
+    /// The synthetic static at `index` within the reserved range
+    /// (`SYNTHETIC_STATIC_BASE + index`), or `None` when `index` runs past
+    /// the top of the `u32` space (range exhaustion).
+    #[must_use]
+    pub const fn synthetic_from_index(index: u32) -> Option<Self> {
+        match SYNTHETIC_STATIC_BASE.checked_add(index) {
+            Some(raw) => Some(Self(raw)),
+            None => None,
+        }
+    }
+
+    /// This ID's index within the reserved synthetic range, or `None` for
+    /// a user-allocated ID. Inverse of [`Self::synthetic_from_index`].
+    #[must_use]
+    pub const fn synthetic_index(self) -> Option<u32> {
+        if self.is_synthetic() {
+            Some(self.0 - SYNTHETIC_STATIC_BASE)
+        } else {
+            None
+        }
+    }
+}

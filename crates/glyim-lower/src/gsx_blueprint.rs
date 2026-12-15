@@ -22,9 +22,15 @@
 //! `StaticRef` initializers (`mono.rs`), and LLVM lowers `StaticRef` to a
 //! lazily-emitted `__glyim_static_<id>` global and `Aggregate` by
 //! per-index insertion (`glyim-codegen-llvm`). The `def_id` is taken as a
-//! parameter because the def-map has no synthetic-static mint API yet (see
-//! the call-site blockers in the originating work item): callers that can
-//! allocate a real `StaticDefId` pass it in; nothing here invents one.
+//! parameter for callers that already allocated one; callers that have not
+//! can use the `*_synthetic` conveniences, which mint a collision-free ID
+//! from a `glyim_def_map::SyntheticStaticAllocator` (reserved range above
+//! `glyim_core::def_id::SYNTHETIC_STATIC_BASE`, disjoint from every
+//! user-allocated def-map ID). The allocator is caller-owned — like the
+//! builtin-FnDefId counter in `TyCtxMut`, mint state lives with the
+//! compilation's owner, not in the immutable def-map or the frozen
+//! `TyCtx` these functions receive — so wiring code holds one allocator
+//! per compilation and passes `&mut` it here.
 //!
 //! This module is deliberately not wired into lowering yet: typeck folds
 //! every GSX view to an SSR `String` (or the stage hand-off error), so
@@ -34,6 +40,7 @@
 
 use glyim_core::def_id::StaticDefId;
 use glyim_core::primitives::UintTy;
+use glyim_def_map::SyntheticStaticAllocator;
 use glyim_gsx::blueprint::{Blueprint, BlueprintError};
 use glyim_gsx::emit::HostFlavor;
 use glyim_gsx::vir::Vir;
@@ -115,11 +122,12 @@ pub fn blueprint_const_aggregate(
 /// `StaticRef { def_id, is_mut: false }`, mirroring the three F10 statics
 /// of [`Blueprint::to_static_source`] as one tuple-typed static.
 ///
-/// `def_id` is the caller-minted static id (the def-map has no synthetic
-/// mint API yet; see the module docs). The returned constant's type is
-/// the initializer's tuple type; codegen returns the global's address for
-/// a `StaticRef`, so consumers must load through a `Deref` projection for
-/// by-value reads, exactly as for user `static` items.
+/// `def_id` is the caller-allocated static id; prefer passing one minted
+/// by a [`SyntheticStaticAllocator`] (see [`mint_blueprint_static_synthetic`])
+/// so it cannot collide with a user `static` item. The returned constant's
+/// type is the initializer's tuple type; codegen returns the global's
+/// address for a `StaticRef`, so consumers must load through a `Deref`
+/// projection for by-value reads, exactly as for user `static` items.
 ///
 /// # Errors
 /// Propagates [`blueprint_const_aggregate`]'s validation error; an
@@ -131,7 +139,12 @@ pub fn mint_blueprint_static(
     span: Span,
 ) -> Result<MirConst, BlueprintError> {
     let init = blueprint_const_aggregate(ctx, blueprint, span)?;
-    Ok(MirConst {
+    Ok(wrap_static_ref(init, def_id, span))
+}
+
+/// Wrap a blueprint initializer in its immutable `StaticRef` constant.
+fn wrap_static_ref(init: MirConst, def_id: StaticDefId, span: Span) -> MirConst {
+    MirConst {
         ty: init.ty,
         kind: MirConstKind::StaticRef {
             def_id,
@@ -139,7 +152,68 @@ pub fn mint_blueprint_static(
             is_mut: false,
         },
         span,
-    })
+    }
+}
+
+/// Error returned by the `*_synthetic` mint conveniences.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BlueprintMintError {
+    /// The blueprint failed validation; no synthetic ID was consumed.
+    Blueprint(BlueprintError),
+    /// The reserved synthetic-static range is exhausted
+    /// ([`glyim_core::def_id::SYNTHETIC_STATIC_BASE`]
+    /// `..=u32::MAX` minted); nothing was minted.
+    SyntheticStaticExhausted,
+}
+
+impl std::fmt::Display for BlueprintMintError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Blueprint(err) => write!(f, "invalid blueprint: {err}"),
+            Self::SyntheticStaticExhausted => {
+                write!(f, "synthetic static id range exhausted")
+            }
+        }
+    }
+}
+
+impl std::error::Error for BlueprintMintError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Blueprint(err) => Some(err),
+            Self::SyntheticStaticExhausted => None,
+        }
+    }
+}
+
+impl From<BlueprintError> for BlueprintMintError {
+    fn from(err: BlueprintError) -> Self {
+        Self::Blueprint(err)
+    }
+}
+
+/// Mint a validated blueprint as an immutable `StaticRef`, allocating the
+/// static's ID from `mint` (a caller-owned [`SyntheticStaticAllocator`],
+/// one per compilation) instead of taking it as a parameter. The minted
+/// ID is in the reserved synthetic range and cannot collide with any
+/// user `static` item. Validation runs before minting, so an invalid
+/// blueprint consumes no ID.
+///
+/// # Errors
+/// [`BlueprintMintError::Blueprint`] for an invalid blueprint,
+/// [`BlueprintMintError::SyntheticStaticExhausted`] when the reserved
+/// range is exhausted.
+pub fn mint_blueprint_static_synthetic(
+    ctx: &TyCtx,
+    blueprint: &Blueprint,
+    mint: &mut SyntheticStaticAllocator,
+    span: Span,
+) -> Result<MirConst, BlueprintMintError> {
+    let init = blueprint_const_aggregate(ctx, blueprint, span)?;
+    let def_id = mint
+        .mint_synthetic_static()
+        .ok_or(BlueprintMintError::SyntheticStaticExhausted)?;
+    Ok(wrap_static_ref(init, def_id, span))
 }
 
 /// Mint the static for a view's **Retained** emission: encode the VIR via
@@ -157,6 +231,21 @@ pub fn mint_retained_blueprint_static(
 ) -> Result<MirConst, BlueprintError> {
     let artifacts = glyim_gsx::emit::emit(vir, HostFlavor::Retained);
     mint_blueprint_static(ctx, &artifacts.blueprint, def_id, span)
+}
+
+/// [`mint_retained_blueprint_static`] with the static ID minted from
+/// `mint` instead of passed in; see [`mint_blueprint_static_synthetic`].
+///
+/// # Errors
+/// Propagates [`mint_blueprint_static_synthetic`]'s errors.
+pub fn mint_retained_blueprint_static_synthetic(
+    ctx: &TyCtx,
+    vir: &Vir,
+    mint: &mut SyntheticStaticAllocator,
+    span: Span,
+) -> Result<MirConst, BlueprintMintError> {
+    let artifacts = glyim_gsx::emit::emit(vir, HostFlavor::Retained);
+    mint_blueprint_static_synthetic(ctx, &artifacts.blueprint, mint, span)
 }
 
 /// The op words of a minted blueprint static, in order — the inverse of
@@ -354,6 +443,59 @@ mod tests {
             panic!("expected Aggregate initializer");
         };
         assert!(matches!(parts[2].kind, MirConstKind::Uint(0)));
+    }
+
+    /// The synthetic convenience mints its own collision-free ID: minted
+    /// IDs are synthetic, in-range, and monotonic across calls.
+    #[test]
+    fn mint_synthetic_allocates_reserved_ids() {
+        let ctx = test_frozen_ty_ctx();
+        let bp = well_formed();
+        let mut mint = SyntheticStaticAllocator::new();
+
+        let first = mint_blueprint_static_synthetic(&ctx, &bp, &mut mint, Span::DUMMY).unwrap();
+        let second = mint_blueprint_static_synthetic(&ctx, &bp, &mut mint, Span::DUMMY).unwrap();
+        let (
+            MirConstKind::StaticRef { def_id: id1, .. },
+            MirConstKind::StaticRef { def_id: id2, .. },
+        ) = (&first.kind, &second.kind)
+        else {
+            panic!("expected StaticRefs");
+        };
+        assert!(id1.is_synthetic() && id2.is_synthetic());
+        assert_eq!(id1.synthetic_index(), Some(0));
+        assert_eq!(id2.synthetic_index(), Some(1));
+        assert_eq!(minted_op_words(&first), Some(bp.ops.clone()));
+        assert_eq!(minted_op_words(&second), Some(bp.ops.clone()));
+    }
+
+    /// Validation runs before minting: a rejected blueprint consumes no
+    /// synthetic ID, and an exhausted allocator reports exhaustion
+    /// instead of minting a colliding ID.
+    #[test]
+    fn mint_synthetic_validation_and_exhaustion() {
+        let ctx = test_frozen_ty_ctx();
+        let mut mint = SyntheticStaticAllocator::new();
+
+        let mut bad = Blueprint::default();
+        bad.push_op(BpOp::Text(9));
+        assert!(matches!(
+            mint_blueprint_static_synthetic(&ctx, &bad, &mut mint, Span::DUMMY),
+            Err(BlueprintMintError::Blueprint(
+                BlueprintError::StringIdOutOfRange { index: 0, id: 9 }
+            ))
+        ));
+        assert_eq!(mint.minted(), 0, "invalid blueprint must not consume an ID");
+
+        let mut exhausted = SyntheticStaticAllocator::new();
+        let capacity = u32::MAX - glyim_core::def_id::SYNTHETIC_STATIC_BASE + 1;
+        for _ in 0..capacity {
+            exhausted.mint_synthetic_static().unwrap();
+        }
+        assert!(matches!(
+            mint_blueprint_static_synthetic(&ctx, &well_formed(), &mut exhausted, Span::DUMMY),
+            Err(BlueprintMintError::SyntheticStaticExhausted)
+        ));
     }
 
     /// `minted_op_words` refuses non-blueprint constants.
