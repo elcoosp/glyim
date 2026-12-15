@@ -205,6 +205,7 @@ fn main() {
                     return_ty: None,
                     is_unsafe: false,
                     attrs: Vec::new(),
+                    where_clauses: Vec::new(),
                 },
                 ImplMethod {
                     name: other_name,
@@ -214,6 +215,7 @@ fn main() {
                     return_ty: None,
                     is_unsafe: false,
                     attrs: Vec::new(),
+                    where_clauses: Vec::new(),
                 },
             ],
             generic_params: vec![],
@@ -403,6 +405,7 @@ fn main() {
                 return_ty: None,
                 is_unsafe: false,
                 attrs: Vec::new(),
+                where_clauses: Vec::new(),
             }],
             generic_params: vec![],
             where_clauses: vec![],
