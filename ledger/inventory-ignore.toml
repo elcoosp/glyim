@@ -896,6 +896,10 @@ item = "syntax.SyntaxKind.ReturnExpr"
 reason = "lexer/grammar token or node kind - a grammar production, not a language feature; language constructs live in the LANG-SYN-* entries"
 
 [[ignore]]
+item = "syntax.SyntaxKind.RestPat"
+reason = "lexer/grammar token or node kind - a grammar production, not a language feature; language constructs live in the LANG-SYN-* entries"
+
+[[ignore]]
 item = "syntax.SyntaxKind.Semicolon"
 reason = "lexer/grammar token or node kind - a grammar production, not a language feature; language constructs live in the LANG-SYN-* entries"
 
