@@ -190,6 +190,7 @@ impl TestCompiler for PipelineCompiler {
         let mut lint_allow: Vec<String> = Vec::new();
         let mut lint_warn: Vec<String> = Vec::new();
         let mut lint_deny: Vec<String> = Vec::new();
+        let mut proc_macro_dep_specs: Vec<String> = Vec::new();
         let mut i = 0usize;
         while i < flags.len() {
             let f = &flags[i];
@@ -209,6 +210,11 @@ impl TestCompiler for PipelineCompiler {
                 target_triple = Some(v.to_string());
             } else if f == "--target" && i + 1 < flags.len() {
                 target_triple = Some(flags[i + 1].clone());
+                i += 1;
+            } else if let Some(v) = f.strip_prefix("--proc-macro-deps=") {
+                proc_macro_dep_specs.push(v.to_string());
+            } else if f == "--proc-macro-deps" && i + 1 < flags.len() {
+                proc_macro_dep_specs.push(flags[i + 1].clone());
                 i += 1;
             } else if f == "-A" || f == "--allow" {
                 if i + 1 < flags.len() {
@@ -234,6 +240,44 @@ impl TestCompiler for PipelineCompiler {
         // link, so every fixture silently fell back to the interpreter and
         // the LLVM side was never actually exercised.
         let target_triple = target_triple.unwrap_or_else(host_target_triple);
+
+        // `--proc-macro-deps` forwarding (LANG-MACRO-PROC-DECL): fixtures
+        // declare proc-macro dependency sources via
+        // `//@ compile-flags: --proc-macro-deps <dep.g>` (comma-separated
+        // lists allowed, mirroring the CLI). Relative paths resolve
+        // against the fixture's own directory, like `mod foo;` siblings.
+        // Each dep is built to a host cdylib and dlopened exactly as the
+        // CLI's two-stage build does; the resulting registry (merged over
+        // any constructor-injected `proc_registry`) drives expansion
+        // below. The `LoadedCrate` handles and their backing temp dirs
+        // MUST outlive every use of the merged registry's expand closures
+        // (raw fn pointers into the dlopened libraries), so they are held
+        // in locals that live until the end of this `compile()` call —
+        // the same keep-alive discipline as `glyim-cli::run_with_args`.
+        // Building a `.g` cdylib needs the real LLVM backend, so without
+        // the `real-llvm` feature a requested dep is a loud diagnostic
+        // here rather than the previous silent drop.
+        let proc_macro_dep_paths = resolve_proc_macro_dep_paths(&proc_macro_dep_specs, source_path);
+        let (effective_proc_registry, _proc_crates_keep_alive, _proc_tmpdirs_keep_alive) =
+            match build_proc_registry_for_deps(&proc_macro_dep_paths, self.proc_registry.as_ref()) {
+                Ok(parts) => parts,
+                Err(e) => {
+                    return CompileOutput {
+                        diagnostics: vec![GlyimDiagnostic::internal_error(format!(
+                            "--proc-macro-deps: {e}"
+                        ))],
+                        syntax_tree: None,
+                        def_map: None,
+                        typeck_result: None,
+                        mir_bodies: Vec::new(),
+                        ty_ctx: None,
+                        executable_path: None,
+                        executable_cleanup: None,
+                        entry_main: None,
+                    };
+                }
+            };
+        let _ = (&_proc_crates_keep_alive, &_proc_tmpdirs_keep_alive);
 
         // T140-PATCHED-HARNESS: honor `// compile-flags: --with-stdlib` by
         // prepending the assembled minimal stdlib, exactly like
@@ -332,7 +376,7 @@ impl TestCompiler for PipelineCompiler {
             // path against its directory) and the VFS (to look that path up).
             expander.set_source_file(file_id);
             expander.set_vfs(db.vfs());
-            if let Some(reg) = self.proc_registry.as_ref() {
+            if let Some(reg) = effective_proc_registry.as_ref() {
                 expander.with_proc_registry(Some(reg.as_ref()));
             }
             let (expanded, mut diags) = expander.expand_crate(&initial_parse.root);
@@ -395,7 +439,7 @@ impl TestCompiler for PipelineCompiler {
             if let Some(main_id) = Pipeline::entry_main_local_id_with_proc_registry(
                 &mut db,
                 &path,
-                self.proc_registry.as_deref(),
+                effective_proc_registry.as_deref(),
             ) {
                 real = real.with_entry_main(main_id);
             }
@@ -416,7 +460,7 @@ impl TestCompiler for PipelineCompiler {
         let entry_main = glyim_pipeline::Pipeline::entry_main_local_id_with_proc_registry(
             &mut db,
             &path,
-            self.proc_registry.as_deref(),
+            effective_proc_registry.as_deref(),
         );
 
         // Thread the fixture's parsed `--opt-level` (see the `CrateConfig`
@@ -533,6 +577,104 @@ impl TestCompiler for PipelineCompiler {
     }
 }
 
+/// Resolve `--proc-macro-deps` flag values to on-disk dep paths. Each flag
+/// value is a comma-separated list (the CLI spelling); relative entries
+/// resolve against the fixture's directory (`source_path.parent()`), the
+/// same base `mod foo;` sibling lookup uses, so a fixture can name its
+/// sibling dep file by bare filename.
+fn resolve_proc_macro_dep_paths(specs: &[String], source_path: &std::path::Path) -> Vec<PathBuf> {
+    let base = source_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new(""));
+    let mut out = Vec::new();
+    for spec in specs {
+        for part in spec.split(',') {
+            let part = part.trim();
+            if part.is_empty() {
+                continue;
+            }
+            let path = PathBuf::from(part);
+            out.push(if path.is_absolute() {
+                path
+            } else {
+                base.join(path)
+            });
+        }
+    }
+    out
+}
+
+/// Build the effective proc-macro registry for one compile: the
+/// `--proc-macro-deps` file-built registry merged over the
+/// constructor-injected one (file deps first, so a fixture dep shadows an
+/// in-process registration of the same macro name). Returns the registry
+/// plus the keep-alive handles (`LoadedCrate`s and their backing temp
+/// dirs) that must outlive every expansion through it.
+fn build_proc_registry_for_deps(
+    deps: &[PathBuf],
+    existing: Option<&Arc<glyim_proc_macro::Registry>>,
+) -> Result<
+    (
+        Option<Arc<glyim_proc_macro::Registry>>,
+        Vec<glyim_proc_macro::LoadedCrate>,
+        Vec<tempfile::TempDir>,
+    ),
+    String,
+> {
+    build_proc_registry_for_deps_inner(deps, existing)
+}
+
+#[cfg(feature = "real-llvm")]
+fn build_proc_registry_for_deps_inner(
+    deps: &[PathBuf],
+    existing: Option<&Arc<glyim_proc_macro::Registry>>,
+) -> Result<
+    (
+        Option<Arc<glyim_proc_macro::Registry>>,
+        Vec<glyim_proc_macro::LoadedCrate>,
+        Vec<tempfile::TempDir>,
+    ),
+    String,
+> {
+    if deps.is_empty() {
+        return Ok((existing.cloned(), Vec::new(), Vec::new()));
+    }
+    let (mut merged, loaded, tmpdirs) = glyim_cli::build_proc_macro_dependencies(deps)?;
+    if let Some(existing) = existing {
+        merged.merge(existing);
+    }
+    Ok((Some(Arc::new(merged)), loaded, tmpdirs))
+}
+
+#[cfg(not(feature = "real-llvm"))]
+fn build_proc_registry_for_deps_inner(
+    deps: &[PathBuf],
+    existing: Option<&Arc<glyim_proc_macro::Registry>>,
+) -> Result<
+    (
+        Option<Arc<glyim_proc_macro::Registry>>,
+        Vec<glyim_proc_macro::LoadedCrate>,
+        Vec<tempfile::TempDir>,
+    ),
+    String,
+> {
+    if deps.is_empty() {
+        return Ok((existing.cloned(), Vec::new(), Vec::new()));
+    }
+    // Loud, not silent: building a `.g` proc-macro cdylib needs the real
+    // LLVM backend (the CLI hardcodes `--backend=llvm` for the dep build),
+    // which this hermetic harness build deliberately does not link. The
+    // fixture-level gate for this is `//@ needs-llvm`; reaching here means
+    // the feature/env pair is inconsistent, and the fixture must fail
+    // with this explanation instead of dropping the deps on the floor.
+    let names: Vec<String> = deps.iter().map(|d| d.display().to_string()).collect();
+    Err(format!(
+        "--proc-macro-deps requires the `real-llvm` feature of glyim-test \
+         (building a .g proc-macro cdylib needs the LLVM backend); requested: {}",
+        names.join(",")
+    ))
+}
+
 /// Best-effort Rust target triple for the host, mirroring
 /// `executor::host_target_triple`. Kept local so `compiler.rs` doesn't have
 /// to `pub use` it.
@@ -547,5 +689,115 @@ fn host_target_triple() -> String {
         ("x86_64", "windows") => "x86_64-pc-windows-msvc".to_string(),
         ("aarch64", "windows") => "aarch64-pc-windows-msvc".to_string(),
         _ => format!("{arch}-{os}"),
+    }
+}
+
+#[cfg(test)]
+mod proc_macro_dep_tests {
+    use super::resolve_proc_macro_dep_paths;
+    use std::path::PathBuf;
+
+    #[test]
+    fn proc_macro_dep_paths_resolve_relative_to_fixture() {
+        let got = resolve_proc_macro_dep_paths(
+            &[
+                "dep.g".to_string(),
+                "a.g, b.g".to_string(),
+                "/abs/c.g".to_string(),
+                String::new(),
+            ],
+            std::path::Path::new("/fixtures/main.g"),
+        );
+        assert_eq!(
+            got,
+            vec![
+                PathBuf::from("/fixtures/dep.g"),
+                PathBuf::from("/fixtures/a.g"),
+                PathBuf::from("/fixtures/b.g"),
+                PathBuf::from("/abs/c.g"),
+            ]
+        );
+    }
+
+    /// End-to-end `--proc-macro-deps` forwarding through the harness
+    /// compiler on the GAM (mock-codegen / MIR-interpreter) path: the
+    /// dep `.g` is built to a host cdylib via the CLI two-stage build,
+    /// dlopened, and its `mk` macro expands `mk!(x)` to `42` before
+    /// typeck — so the compile is error-free only if the flag reached
+    /// the expander (without it, `mk` is an unresolved name).
+    #[cfg(all(feature = "real-llvm", not(windows)))]
+    #[test]
+    fn proc_macro_dep_flag_expands_through_pipeline() {
+        const DEP_SRC: &str = r#"struct PmStr {
+    ptr: *const u8,
+    len: u32,
+}
+
+struct PmToken {
+    kind: u16,
+    text: PmStr,
+}
+
+struct PmTokenStream {
+    ptr: *mut PmToken,
+    len: u32,
+    cap: u32,
+}
+
+type PmMacroFn = extern "C" fn(*mut PmTokenStream, *mut PmTokenStream);
+type PmRegisterFn = extern "C" fn(*mut u8, *const u8, PmMacroFn);
+
+fn mk_expand(_input: *mut PmTokenStream, output: *mut PmTokenStream) -> () {
+    extern "C" {
+        fn malloc(size: usize) -> *mut u8;
+    }
+    unsafe {
+        let buf = malloc(24) as *mut PmToken;
+        let text = "42";
+        (*buf).kind = 50;
+        (*buf).text.ptr = text.as_ptr();
+        (*buf).text.len = 2;
+        (*output).ptr = buf;
+        (*output).len = 1;
+        (*output).cap = 1;
+    }
+}
+
+#[no_mangle]
+pub fn glyim_proc_macro_main(reg: *mut u8, cb: PmRegisterFn) -> () {
+    let name = "mk";
+    unsafe {
+        cb(reg, name.as_ptr(), mk_expand);
+    }
+}
+"#;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dep_path = dir.path().join("dep.g");
+        std::fs::write(&dep_path, DEP_SRC).expect("write dep source");
+
+        use super::{PipelineCompiler, TestCompiler};
+        let compiler = PipelineCompiler::new(std::sync::Arc::new(crate::mock::MockCodegen::new()));
+        let out = compiler.compile(
+            "fn main() -> i32 { mk!(x) }",
+            &dir.path().join("main.g"),
+            glyim_span::FileId::from_usize(1),
+            &[
+                "--proc-macro-deps".to_string(),
+                dep_path.to_string_lossy().into_owned(),
+            ],
+        );
+        assert!(
+            out.diagnostics.iter().all(|d| !d.is_error()),
+            "proc-macro dep expansion should compile error-free: {:?}",
+            out.diagnostics
+        );
+        assert!(
+            out.entry_main.is_some(),
+            "expanded main must be discovered by the harness pre-pass"
+        );
+        assert!(
+            !out.mir_bodies.is_empty(),
+            "expanded main must produce MIR bodies for the interpreter"
+        );
     }
 }

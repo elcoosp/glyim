@@ -1628,7 +1628,7 @@ fn host_target_triple() -> String {
 /// Compiling for the host (not the target) is essential: proc macros execute at
 /// compile time on the build machine, so the cdylib must match the host's
 /// architecture/ABI even when the final program targets a different triple.
-fn build_proc_macro_dependencies(
+pub fn build_proc_macro_dependencies(
     deps: &[std::path::PathBuf],
 ) -> Result<
     (
