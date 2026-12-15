@@ -3654,15 +3654,30 @@ impl MirBuilder<'_> {
             ),
             _ => (scrutinee_place.clone(), scrutinee.ty),
         };
-        let scrut_local = self.alloc_local(scrut_ty, glyim_core::primitives::Mutability::Not, span);
-        self.push_stmt(
-            glyim_mir::StatementKind::Assign(
-                glyim_mir::Place::new(scrut_local),
-                glyim_mir::Rvalue::Use(glyim_mir::Operand::Copy(scrut_source.clone())),
-            ),
-            span,
+        // An unsized pointee (`&[T]`, `&dyn T`) cannot be the type of a
+        // local: matching `s: &[i32]` against `[a, b]` used to allocate a
+        // `[i32]` local and trip the post-mono unsized-local check. The
+        // deref place itself is a perfectly valid place for the length
+        // test and constant indices, so only sized pointees are
+        // materialized.
+        let scrut_unsized = matches!(
+            self.ctx.ty_ctx().ty_kind(scrut_ty),
+            TyKind::Slice(_) | TyKind::Dynamic(_, _)
         );
-        let scrut_place = glyim_mir::Place::new(scrut_local);
+        let scrut_place = if scrut_unsized {
+            scrut_source.clone()
+        } else {
+            let scrut_local =
+                self.alloc_local(scrut_ty, glyim_core::primitives::Mutability::Not, span);
+            self.push_stmt(
+                glyim_mir::StatementKind::Assign(
+                    glyim_mir::Place::new(scrut_local),
+                    glyim_mir::Rvalue::Use(glyim_mir::Operand::Copy(scrut_source.clone())),
+                ),
+                span,
+            );
+            glyim_mir::Place::new(scrut_local)
+        };
 
         // Per-arm blocks: `test_bbs[i]` decides whether arm `i` matches;
         // `arm_bbs[i]` binds the pattern and lowers the body; `otherwise_bb`
@@ -3728,7 +3743,7 @@ impl MirBuilder<'_> {
             {
                 self.bind_pattern(
                     &arm.pat,
-                    Some(glyim_mir::Place::new(scrut_local)),
+                    Some(scrut_place.clone()),
                     Some(scrut_source.clone()),
                     arm.pat.span,
                 );
@@ -4772,10 +4787,19 @@ impl MirBuilder<'_> {
         );
         self.current_block = Some(cont_bb);
 
-        // Data pointer, as `usize` (the dynamic path's arithmetic domain).
-        let data_local = self.alloc_local(Ty::USIZE, Mutability::Not, span);
-        self.push_stmt(StatementKind::StorageLive(data_local), span);
+        // Data pointer: a real pointer for arrays; a `usize` address for
+        // slices (advanced by `from * size` then cast back to a pointer).
         let base_is_array = matches!(self.ctx.ty_ctx().ty_kind(base_ty), TyKind::Array(_, _));
+        let ptr_ty = self
+            .ctx
+            .ty_ctx()
+            .mk_ty(TyKind::RawPtr(elem_ty, Mutability::Not));
+        let data_local = self.alloc_local(
+            if base_is_array { ptr_ty } else { Ty::USIZE },
+            Mutability::Not,
+            span,
+        );
+        self.push_stmt(StatementKind::StorageLive(data_local), span);
         if base_is_array {
             // Address of `base[from]`: ConstantIndex yields the element
             // *value*, so take a `Ref` to it (pointer-typed local), then
@@ -4790,10 +4814,6 @@ impl MirBuilder<'_> {
                 local: base_place.local,
                 projection: proj.into_boxed_slice(),
             };
-            let ptr_ty = self
-                .ctx
-                .ty_ctx()
-                .mk_ty(TyKind::RawPtr(elem_ty, Mutability::Not));
             let ptr_local = self.alloc_local(ptr_ty, Mutability::Not, span);
             self.push_stmt(StatementKind::StorageLive(ptr_local), span);
             self.push_stmt(
@@ -4803,14 +4823,14 @@ impl MirBuilder<'_> {
                 ),
                 span,
             );
+            // Keep the pointer value itself: the aggregate's data field
+            // is a pointer in the `{ptr, len}` layout, and the
+            // interpreter's deref requires a reference value (an integer
+            // address panics with "deref projection on non-reference").
             self.push_stmt(
                 StatementKind::Assign(
                     Place::new(data_local),
-                    Rvalue::Cast(
-                        glyim_mir::CastKind::PtrToInt,
-                        Operand::Copy(Place::new(ptr_local)),
-                        Ty::USIZE,
-                    ),
+                    Rvalue::Use(Operand::Copy(Place::new(ptr_local))),
                 ),
                 span,
             );
@@ -4882,6 +4902,27 @@ impl MirBuilder<'_> {
             }
         }
 
+        // For slices the data field holds a `usize` address: cast it back
+        // to a pointer for the aggregate (the layout's field 0 is a pointer).
+        let data_op = if base_is_array {
+            Operand::Copy(Place::new(data_local))
+        } else {
+            let cast_local = self.alloc_local(ptr_ty, Mutability::Not, span);
+            self.push_stmt(StatementKind::StorageLive(cast_local), span);
+            self.push_stmt(
+                StatementKind::Assign(
+                    Place::new(cast_local),
+                    Rvalue::Cast(
+                        glyim_mir::CastKind::IntToPtr,
+                        Operand::Copy(Place::new(data_local)),
+                        ptr_ty,
+                    ),
+                ),
+                span,
+            );
+            Operand::Copy(Place::new(cast_local))
+        };
+
         // new_len = len - (from + to); the assert above guarantees no
         // underflow.
         let new_len_local = self.alloc_local(Ty::USIZE, Mutability::Not, span);
@@ -4906,10 +4947,7 @@ impl MirBuilder<'_> {
 
         Rvalue::Aggregate(
             glyim_mir::AggregateKind::Tuple,
-            vec![
-                Operand::Copy(Place::new(data_local)),
-                Operand::Copy(Place::new(new_len_local)),
-            ],
+            vec![data_op, Operand::Copy(Place::new(new_len_local))],
         )
     }
 }
