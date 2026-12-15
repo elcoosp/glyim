@@ -1806,6 +1806,54 @@ fn lower_unary_expr(
         SyntaxKind::Star => UnOp::Deref,
         _ => return None,
     };
+    if op == UnOp::Neg {
+        // Fold negation into an integer literal so the most negative
+        // value of a signed type is expressible: its magnitude is one
+        // past `i128::MAX`, so it parses as a `Uint` and the interpreter
+        // has no `Neg` on unsigned values (`-2^127` used to panic, and
+        // `-2^127-1` panicked instead of erroring).
+        match &body.exprs[expr_id] {
+            Expr::Literal(Literal::Uint(mag, suffix)) => {
+                let mag = *mag;
+                let suffix = *suffix;
+                if let Some(u) = suffix {
+                    // `-5u8` etc.: negation of an explicitly unsigned
+                    // literal is a type error (it previously reached the
+                    // interpreter and panicked there).
+                    diags.push(GlyimDiagnostic::type_error(
+                        node_span(node),
+                        format!("cannot apply unary operator `-` to type `{}`", u.name()),
+                    ));
+                    let eid =
+                        body.alloc_expr(Expr::Literal(Literal::Int(0, None)), node_span(node));
+                    return Some(eid);
+                }
+                if mag <= 1u128 << 127 {
+                    // `mag == 2^127` is exactly `i128::MIN`.
+                    let value = (mag as i128).wrapping_neg();
+                    let eid =
+                        body.alloc_expr(Expr::Literal(Literal::Int(value, None)), node_span(node));
+                    return Some(eid);
+                }
+                diags.push(GlyimDiagnostic::type_error(
+                    node_span(node),
+                    "integer literal is too large: negated magnitude exceeds i128::MIN".to_string(),
+                ));
+                let eid = body.alloc_expr(Expr::Literal(Literal::Int(0, None)), node_span(node));
+                return Some(eid);
+            }
+            Expr::Literal(Literal::Int(value, suffix)) => {
+                let value = *value;
+                let suffix = *suffix;
+                if let Some(neg) = value.checked_neg() {
+                    let eid =
+                        body.alloc_expr(Expr::Literal(Literal::Int(neg, suffix)), node_span(node));
+                    return Some(eid);
+                }
+            }
+            _ => {}
+        }
+    }
     let expr = Expr::Unary { op, expr: expr_id };
     let eid = body.alloc_expr(expr, node_span(node));
     Some(eid)

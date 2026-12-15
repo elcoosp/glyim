@@ -64,13 +64,15 @@ fn test_unary_expr_neg() {
     let (hir, _inter, body_id) = get_body_hir("fn f() { -42 }");
     let body = get_body(&hir, body_id);
     let block_id = last_expr_id(body);
+    // Negation of an integer literal is folded into the literal at HIR
+    // lowering (so the most negative value, whose magnitude exceeds
+    // `i128::MAX`, is expressible).
     match &body.exprs[block_id] {
         Expr::Block {
-            tail: Some(unary_id),
-            ..
-        } => match &body.exprs[*unary_id] {
-            Expr::Unary { op, .. } => assert_eq!(*op, UnOp::Neg),
-            _ => panic!(),
+            tail: Some(neg_id), ..
+        } => match &body.exprs[*neg_id] {
+            Expr::Literal(Literal::Int(value, _)) => assert_eq!(*value, -42),
+            other => panic!("expected folded literal, got {other:?}"),
         },
         _ => panic!(),
     }
