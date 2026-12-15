@@ -3162,7 +3162,9 @@ impl MirBuilder<'_> {
                 let local_ty = if self.ctx.ty_ctx().is_unresolved(pat.ty) {
                     match &copy_place {
                         Some(p) => p.ty(self.ctx.ty_ctx(), &self.locals),
-                        None => pat.ty,
+                        // Deferred `ref` leaf: no copy place to resolve
+                        // from, so fall back to the recorded binding type.
+                        None => binding_ty.unwrap_or(pat.ty),
                     }
                 } else {
                     pat.ty
@@ -3178,7 +3180,7 @@ impl MirBuilder<'_> {
                 if self.ctx.ty_ctx().needs_drop(local_ty) {
                     self.register_drop_flag_init(local, span);
                 }
-                if let Some(p) = copy_place {
+                if let Some(p) = copy_place.clone() {
                     // The source temp is being *moved out of*. Clear its drop
                     // flag, or `elaborate_scope_drops` drops it at scope exit
                     // **in addition to** the binding it moved into — a
@@ -3195,12 +3197,19 @@ impl MirBuilder<'_> {
                     );
                 }
                 if let Some(sub) = subpattern {
-                    self.bind_pattern(
-                        sub,
-                        Some(glyim_mir::Place::new(local)),
-                        Some(glyim_mir::Place::new(local)),
-                        span,
-                    );
+                    // A deferred binding (`copy_place.is_none()`) has no
+                    // value to project sub-bindings from yet: recurse
+                    // deferred so the sub-leaves allocate uninitialized
+                    // locals instead of copying fields out of this one.
+                    let (sub_copy, sub_orig) = if copy_place.is_none() {
+                        (None, None)
+                    } else {
+                        (
+                            Some(glyim_mir::Place::new(local)),
+                            Some(glyim_mir::Place::new(local)),
+                        )
+                    };
+                    self.bind_pattern(sub, sub_copy, sub_orig, span);
                 }
             }
             thir::PatternKind::Wild => {}
@@ -3230,6 +3239,18 @@ impl MirBuilder<'_> {
                             Some(orig_field),
                             span,
                         );
+                    }
+                } else if copy_place.is_none() && orig_place.is_none() {
+                    // Deferred initialization (`let (a, b): (i32, i32);`):
+                    // there is no scrutinee place to project from, so each
+                    // leaf binding allocates its own (StorageLive'd, per the
+                    // plain-Binding arm) local with no initializing assign —
+                    // exactly the named deferred-let path, recursed per
+                    // field. A later `a = v` initializes the local, and a
+                    // read before that is caught by borrowck's
+                    // definite-init analysis (B0001).
+                    for field_pat in fields {
+                        self.bind_pattern(field_pat, None, None, span);
                     }
                 }
             }
@@ -3337,6 +3358,16 @@ impl MirBuilder<'_> {
                             Some(orig_field),
                             field_pat.span,
                         );
+                    }
+                } else if copy_place.is_none() && orig_place.is_none() {
+                    // Deferred initialization (`let P { x, y }: P;`): same
+                    // mechanism as the tuple arm — allocate each leaf
+                    // binding with no scrutinee place and no initializing
+                    // assign. Leaf types come from the pattern itself (the
+                    // plain-Binding arm falls back to `pat.ty` when there
+                    // is no copy place).
+                    for field_pat in fields {
+                        self.bind_pattern(&field_pat.pattern, None, None, field_pat.span);
                     }
                 }
             }
