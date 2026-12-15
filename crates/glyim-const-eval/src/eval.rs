@@ -558,6 +558,14 @@ impl<'a> ConstEvaluator<'a> {
                 ))
             }
             Expr::Let { pat, value, .. } => {
+                // Deferred initialization (`let mut x: i32;`): HIR lowering
+                // synthesizes an `Expr::Err` placeholder for the missing
+                // initializer. There is no value to bind yet — a later
+                // assignment introduces the name — so this is a no-op,
+                // not an error.
+                if matches!(self.body.exprs[*value], Expr::Err) {
+                    return Ok(ConstValue::Unit);
+                }
                 let val = self.evaluate_at_depth(*value, depth)?;
                 // Bind a simple identifier pattern into the const environment.
                 if let glyim_hir::Pat::Binding { name, .. } = &self.body.pats[*pat] {

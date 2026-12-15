@@ -340,17 +340,18 @@ impl FnCtxt<'_> {
 
             match expr {
                 Expr::Let { pat, value, ty, .. } => {
-                    let (value_expr, value_ty) = self.check_expr(*value);
-                    // Apply the declared type annotation (if any) so
-                    // `let r: Result<M, i32> = Result::Ok(M { .. })` pins `r`
-                    // to `Result<M, i32>` instead of the initializer's
-                    // unconstrained `Result<?t, ?e>`. The annotation is
-                    // resolved against the *body's* param map (fn + impl
-                    // generics in scope); unify is done *before* binding the
-                    // pattern so the binding's recorded type is the annotation.
-                    let value_ty = match ty {
-                        Some(ty_ref) => {
-                            let annotation = crate::tyconv::resolve_type_ref(
+                    // Deferred initialization (`let mut x: i32;`): HIR
+                    // lowering synthesizes an `Expr::Err` placeholder for
+                    // the missing initializer (see `lower_expr.rs`).
+                    // Recognize it here: bind the pattern (registering the
+                    // local) with the annotation type — or a fresh
+                    // inference variable the first assignment pins — and
+                    // emit `init: None` so MIR allocates the local without
+                    // an initializing assignment.
+                    let deferred = matches!(self.body.exprs[*value], Expr::Err);
+                    let (init_expr, value_ty) = if deferred {
+                        let value_ty = match ty {
+                            Some(ty_ref) => crate::tyconv::resolve_type_ref(
                                 self.ctx,
                                 self.infer,
                                 self.def_map,
@@ -358,17 +359,42 @@ impl FnCtxt<'_> {
                                 ty_ref,
                                 &self.param_map,
                                 span,
-                            );
-                            if !self.ctx.is_unresolved(annotation)
-                                && !self.ctx.is_unresolved(value_ty)
-                            {
-                                self.unify(value_ty, annotation, span);
+                            ),
+                            None => self.fresh_infer_ty(),
+                        };
+                        (None, value_ty)
+                    } else {
+                        let (value_expr, value_ty) = self.check_expr(*value);
+                        // Apply the declared type annotation (if any) so
+                        // `let r: Result<M, i32> = Result::Ok(M { .. })` pins `r`
+                        // to `Result<M, i32>` instead of the initializer's
+                        // unconstrained `Result<?t, ?e>`. The annotation is
+                        // resolved against the *body's* param map (fn + impl
+                        // generics in scope); unify is done *before* binding the
+                        // pattern so the binding's recorded type is the annotation.
+                        let value_ty = match ty {
+                            Some(ty_ref) => {
+                                let annotation = crate::tyconv::resolve_type_ref(
+                                    self.ctx,
+                                    self.infer,
+                                    self.def_map,
+                                    self.diagnostics,
+                                    ty_ref,
+                                    &self.param_map,
+                                    span,
+                                );
+                                if !self.ctx.is_unresolved(annotation)
+                                    && !self.ctx.is_unresolved(value_ty)
+                                {
+                                    self.unify(value_ty, annotation, span);
+                                }
+                                annotation
                             }
-                            annotation
-                        }
-                        None => value_ty,
+                            None => value_ty,
+                        };
+                        self.check_dyn_unsizing(&value_expr, value_ty, span);
+                        (Some(value_expr), value_ty)
                     };
-                    self.check_dyn_unsizing(&value_expr, value_ty, span);
                     let pat_thir = self.check_pattern(*pat, value_ty, span);
                     if is_tail {
                         self.unify(Ty::UNIT, self.return_ty, span);
@@ -381,7 +407,7 @@ impl FnCtxt<'_> {
                         name,
                         ty: value_ty,
                         pat: pat_thir,
-                        init: Some(value_expr),
+                        init: init_expr,
                         span,
                     });
                 }
@@ -453,10 +479,12 @@ impl FnCtxt<'_> {
         let span = self.expr_span(stmt_id);
         match expr {
             Expr::Let { pat, value, ty, .. } => {
-                let (value_expr, value_ty) = self.check_expr(*value);
-                let value_ty = match ty {
-                    Some(ty_ref) => {
-                        let annotation = crate::tyconv::resolve_type_ref(
+                // Deferred initialization — see the identical recognition
+                // in `check`'s top-level driving loop above.
+                let deferred = matches!(self.body.exprs[*value], Expr::Err);
+                let (init_expr, value_ty) = if deferred {
+                    let value_ty = match ty {
+                        Some(ty_ref) => crate::tyconv::resolve_type_ref(
                             self.ctx,
                             self.infer,
                             self.def_map,
@@ -464,16 +492,35 @@ impl FnCtxt<'_> {
                             ty_ref,
                             &self.param_map,
                             span,
-                        );
-                        if !self.ctx.is_unresolved(annotation) && !self.ctx.is_unresolved(value_ty)
-                        {
-                            self.unify(value_ty, annotation, span);
+                        ),
+                        None => self.fresh_infer_ty(),
+                    };
+                    (None, value_ty)
+                } else {
+                    let (value_expr, value_ty) = self.check_expr(*value);
+                    let value_ty = match ty {
+                        Some(ty_ref) => {
+                            let annotation = crate::tyconv::resolve_type_ref(
+                                self.ctx,
+                                self.infer,
+                                self.def_map,
+                                self.diagnostics,
+                                ty_ref,
+                                &self.param_map,
+                                span,
+                            );
+                            if !self.ctx.is_unresolved(annotation)
+                                && !self.ctx.is_unresolved(value_ty)
+                            {
+                                self.unify(value_ty, annotation, span);
+                            }
+                            annotation
                         }
-                        annotation
-                    }
-                    None => value_ty,
+                        None => value_ty,
+                    };
+                    self.check_dyn_unsizing(&value_expr, value_ty, span);
+                    (Some(value_expr), value_ty)
                 };
-                self.check_dyn_unsizing(&value_expr, value_ty, span);
                 let pat_thir = self.check_pattern(*pat, value_ty, span);
                 if is_tail {
                     self.unify(Ty::UNIT, self.return_ty, span);
@@ -486,7 +533,7 @@ impl FnCtxt<'_> {
                     name,
                     ty: value_ty,
                     pat: pat_thir,
-                    init: Some(value_expr),
+                    init: init_expr,
                     span,
                 }
             }

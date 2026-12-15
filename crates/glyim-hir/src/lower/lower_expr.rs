@@ -108,7 +108,41 @@ pub(crate) fn lower_block_to_expr(
                     }
                 }
                 let mut consumed = false;
-                if let (Some(pat), Some(rhs)) = (pat_node, expr_node.clone())
+                if let (Some(pat), None) = (&pat_node, &expr_node) {
+                    // Deferred initialization: `let mut x: i32;` (no `= ..`).
+                    // The binding must still be introduced — dropping the
+                    // statement made every later assignment/use report a
+                    // spurious `unresolved name`. `Expr::Let.value` is a
+                    // required `ExprId`, so synthesize an `Expr::Err`
+                    // placeholder; typeck's statement lowering recognizes
+                    // it (see `check_stmt.rs`) as "no initializer" and
+                    // emits THIR `Stmt::Let { init: None }`, which MIR
+                    // lowering already handles by allocating the local
+                    // without an initializing assignment. `Err` (rather
+                    // than `Missing`) because typeck's `Err` arm mints no
+                    // diagnostic — a deferred `let` is valid source, not
+                    // an error.
+                    if let Some(pat_id) =
+                        lower_pat(pat, interner, &mut body.pats, &mut body.pat_spans, diags)
+                    {
+                        let placeholder = body.alloc_expr(Expr::Err, node_span(&child));
+                        let ty = type_node.as_ref().and_then(|n| lower_type_ref(n, interner));
+                        let let_expr = Expr::Let {
+                            pat: pat_id,
+                            pat_span: node_span(pat),
+                            value: placeholder,
+                            ty,
+                        };
+                        let let_id = body.alloc_expr(let_expr, node_span(&child));
+                        if let Some(prev) = pending.take() {
+                            stmts.push(prev);
+                        }
+                        stmts.push(let_id);
+                        pending = None;
+                        last_has_semi = true;
+                    }
+                    consumed = true;
+                } else if let (Some(pat), Some(rhs)) = (pat_node, expr_node.clone())
                     && let Some(pat_id) =
                         lower_pat(&pat, interner, &mut body.pats, &mut body.pat_spans, diags)
                 {
