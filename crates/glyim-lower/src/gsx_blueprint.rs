@@ -398,6 +398,77 @@ mod tests {
         assert_eq!(minted_op_words(&minted), Some(expected.ops.clone()));
     }
 
+    /// Cross-crate reachability of the public typeck GSX bridge: a HIR
+    /// `GsxExpr` (the exact shape `check_gsx` consumes, carrying names
+    /// interned in the `Interner` the bridge resolves through) converts
+    /// via `glyim_typeck::gsx_ast_bridge` — no `FnCtxt` involved — then
+    /// VIR → `emit(Retained)` → synthetic blueprint static, end to end.
+    /// This is the call shape the eventual pipeline/lower wiring uses
+    /// (`gsx_ast_bridge(&hir.interner, g, ..)`): the bridge reads only
+    /// the interner, so this test's standalone `Interner` stands in for
+    /// `CrateHir::interner` without fabricating empty HIR arenas the
+    /// bridge never reads.
+    #[test]
+    fn public_typeck_bridge_mints_retained_static_end_to_end() {
+        use glyim_core::interner::Interner;
+        use glyim_hir::{GsxAttrHIR, GsxAttrValue, GsxChildHIR, GsxExpr, GsxTag};
+
+        let interner = Interner::new();
+        let hir_view = GsxExpr {
+            tag: GsxTag::Intrinsic(interner.intern("section")),
+            attrs: vec![GsxAttrHIR::Plain {
+                name: interner.intern("class"),
+                value: GsxAttrValue::Lit(interner.intern("counter")),
+            }],
+            children: vec![GsxChildHIR::Node(Box::new(GsxExpr {
+                tag: GsxTag::Intrinsic(interner.intern("h1")),
+                attrs: Vec::new(),
+                children: vec![GsxChildHIR::Text(interner.intern("Hi"))],
+                self_closing: false,
+            }))],
+            self_closing: false,
+        };
+
+        let root = glyim_typeck::gsx_ast_bridge(&interner, &hir_view, false, &[])
+            .expect("static intrinsic view bridges to a GSX AST node");
+        assert!(
+            matches!(&root, glyim_gsx::ast::GsxNode::Element { tag, .. }
+                if matches!(tag, glyim_gsx::ast::TagName::Intrinsic(t) if t == "section")),
+            "bridged root must be the <section> element, got {root:?}"
+        );
+
+        // The bridge's rejection path is reachable cross-crate too: a
+        // non-fragment component needs def-map resolution, which the
+        // static bridge does not do.
+        let component_view = GsxExpr {
+            tag: GsxTag::Component(vec![interner.intern("Counter")]),
+            attrs: Vec::new(),
+            children: Vec::new(),
+            self_closing: true,
+        };
+        assert!(
+            glyim_typeck::gsx_ast_bridge(&interner, &component_view, false, &[]).is_none(),
+            "component tags must not bridge statically"
+        );
+
+        let registry = glyim_gsx::schema::SchemaRegistry::standard();
+        let vir = glyim_gsx::vir::VirBuilder::new(glyim_gsx::vir::VirOptions::default(), &registry)
+            .build(&root);
+        let expected = glyim_gsx::emit::emit(&vir, HostFlavor::Retained).blueprint;
+        assert_eq!(expected.validate(), Ok(()));
+
+        let ctx = test_frozen_ty_ctx();
+        let mut mint = SyntheticStaticAllocator::new();
+        let minted =
+            mint_retained_blueprint_static_synthetic(&ctx, &vir, &mut mint, Span::DUMMY).unwrap();
+        let MirConstKind::StaticRef { def_id, .. } = &minted.kind else {
+            panic!("expected StaticRef, got {:?}", minted.kind);
+        };
+        assert!(def_id.is_synthetic(), "minted id must be synthetic");
+        assert_eq!(def_id.synthetic_index(), Some(0));
+        assert_eq!(minted_op_words(&minted), Some(expected.ops.clone()));
+    }
+
     /// Validation gate: unknown tags and out-of-range string ids mint
     /// nothing (no silently-decoded `Leave`, no dangling string index).
     #[test]

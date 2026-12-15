@@ -5940,6 +5940,172 @@ impl FnCtxt<'_> {
     }
 }
 
+/// HIR -> `glyim-gsx` AST bridge: convert a HIR GSX view (`GsxExpr`, whose
+/// names are interned in `interner` — normally `CrateHir::interner`) into a
+/// `glyim-gsx` AST node.
+///
+/// This is the public, free-function form of the former `FnCtxt` method of
+/// the same name: the conversion reads no checker state, only the interner
+/// used to resolve the HIR names embedded in `g`, so crates that do not run
+/// type checking (e.g. `glyim-lower`/`glyim-pipeline`, which mint Retained
+/// blueprint statics from the resulting VIR) can call it directly with
+/// their own `&hir.interner`. The `FnCtxt` method is a thin wrapper
+/// delegating here, so typeck behavior is unchanged.
+///
+/// Supports intrinsic/dialect tags, fragments, literal/bare attribute
+/// values, and text children without interpolation. With `allow_holes`,
+/// block-hole children (and non-fragment component children) become
+/// placeholder `Block` children (the VIR/ssr walk only needs their
+/// position/count; the real hole THIRs are captured by `check_gsx`), and
+/// directive attributes are omitted (validated in `check_gsx` step 2).
+/// Anything else (components, attr holes without `allow_holes`, spreads
+/// without `allow_holes`/field info) returns `None`.
+///
+/// `spread_fields` maps a spread attribute's hole `ExprId` to the struct
+/// field names it expands to (declaration order); pass `&[]` for the
+/// static bridge.
+pub fn gsx_ast_bridge(
+    interner: &glyim_core::interner::Interner,
+    g: &GsxExpr,
+    allow_holes: bool,
+    spread_fields: &[(ExprId, Vec<String>)],
+) -> Option<glyim_gsx::ast::GsxNode> {
+    use glyim_gsx::ast::{GsxAttr, GsxChild, GsxNode, TagName, TextPiece};
+    // A fragment is a component tag with an empty path (HIR lowering).
+    let is_fragment = matches!(&g.tag, GsxTag::Component(segs) if segs.is_empty());
+    let tag = match &g.tag {
+        GsxTag::Intrinsic(n) => TagName::Intrinsic(interner.resolve(*n).to_string()),
+        GsxTag::Dialect(a, b) => TagName::Dialect(
+            interner.resolve(*a).to_string(),
+            interner.resolve(*b).to_string(),
+        ),
+        // Fragments are handled below; other components need
+        // def-map resolution and dynamic props.
+        GsxTag::Component(_) if !is_fragment => return None,
+        GsxTag::Component(_) => TagName::Intrinsic(String::new()),
+    };
+    let mut attrs = Vec::new();
+    for a in &g.attrs {
+        let value = |v: &GsxAttrValue| -> Option<glyim_gsx::ast::AttrValue> {
+            use glyim_gsx::ast::AttrValue;
+            match v {
+                GsxAttrValue::Lit(n) => Some(AttrValue::Lit(interner.resolve(*n).to_string())),
+                GsxAttrValue::Bare => Some(AttrValue::Bare),
+                GsxAttrValue::Expr(_) if allow_holes => Some(AttrValue::Expr(
+                    glyim_gsx::expr::Expr::Lit(glyim_gsx::expr::Lit::Str(String::new())),
+                )),
+                GsxAttrValue::Expr(_) => None,
+            }
+        };
+        match a {
+            GsxAttrHIR::Plain { name, value: v } => attrs.push(GsxAttr::Plain(
+                interner.resolve(*name).to_string(),
+                value(v)?,
+            )),
+            GsxAttrHIR::Directive { .. } if allow_holes => {
+                // Dynamic SSR slice: directive attributes
+                // (`on:click={...}`, `bind:...`) are validated
+                // in `check_gsx` step 2 but omitted from the SSR
+                // string (v1: no hydration listener markers).
+                continue;
+            }
+            GsxAttrHIR::Directive { ns, name, value: v } => attrs.push(GsxAttr::Directive(
+                interner.resolve(*ns).to_string(),
+                interner.resolve(*name).to_string(),
+                value(v)?,
+            )),
+            GsxAttrHIR::Spread(e) => {
+                // Expand to one placeholder `Plain` per struct field
+                // (declaration order, matching the holes captured in
+                // `check_gsx` step 2). Static bridge: no expansion.
+                if !allow_holes {
+                    return None;
+                }
+                let fields = spread_fields
+                    .iter()
+                    .find(|(id, _)| id == e)
+                    .map(|(_, fields)| fields)?;
+                for field in fields {
+                    attrs.push(GsxAttr::Plain(
+                        field.clone(),
+                        glyim_gsx::ast::AttrValue::Expr(glyim_gsx::expr::Expr::Lit(
+                            glyim_gsx::expr::Lit::Str(String::new()),
+                        )),
+                    ));
+                }
+            }
+        }
+    }
+    let mut children = Vec::new();
+    for c in &g.children {
+        match c {
+            GsxChildHIR::Text(n) => {
+                let text = interner.resolve(*n);
+                // HIR lowering splits interpolation holes into
+                // `Expr` children; a remaining unescaped `{`
+                // means an unsplittable hole (fallback text).
+                let mut esc = false;
+                let mut has_unescaped_brace = false;
+                for ch in text.chars() {
+                    if esc {
+                        esc = false;
+                    } else if ch == '\\' {
+                        esc = true;
+                    } else if ch == '{' {
+                        has_unescaped_brace = true;
+                        break;
+                    }
+                }
+                if has_unescaped_brace {
+                    return None;
+                }
+                children.push(GsxChild::Text(vec![TextPiece::Static(text.to_string())]));
+            }
+            GsxChildHIR::Expr(_) | GsxChildHIR::For { .. } => {
+                if !allow_holes {
+                    return None;
+                }
+                children.push(GsxChild::Block(glyim_gsx::expr::Expr::Lit(
+                    glyim_gsx::expr::Lit::Str(String::new()),
+                )));
+            }
+            GsxChildHIR::Node(nested) => {
+                // Component node: `gsx_ast_bridge` cannot represent it
+                // (it needs a def-map call), but the dynamic walk
+                // only needs its hole position — emit the same
+                // placeholder block as `Expr`/`For` children (the
+                // real call THIR is the matching `Raw` hole
+                // captured by `check_gsx`). Intercepted before
+                // recursing; static bridges keep returning `None`.
+                if matches!(&nested.tag, GsxTag::Component(segs) if !segs.is_empty()) {
+                    if !allow_holes {
+                        return None;
+                    }
+                    children.push(GsxChild::Block(glyim_gsx::expr::Expr::Lit(
+                        glyim_gsx::expr::Lit::Str(String::new()),
+                    )));
+                } else {
+                    children.push(GsxChild::Node(gsx_ast_bridge(
+                        interner,
+                        nested,
+                        allow_holes,
+                        spread_fields,
+                    )?));
+                }
+            }
+        }
+    }
+    if is_fragment {
+        return Some(GsxNode::Fragment { children });
+    }
+    Some(GsxNode::Element {
+        tag,
+        attrs,
+        children,
+        self_closing: g.self_closing,
+    })
+}
+
 impl FnCtxt<'_> {
     /// §4.1 `check_gsx`: validate a GSX element against its dialect schema.
     ///
@@ -6887,163 +7053,16 @@ impl FnCtxt<'_> {
         })
     }
 
-    /// HIR -> `glyim-gsx` AST bridge. Supports intrinsic/dialect tags,
-    /// fragments, literal/bare attribute values, and text children without
-    /// interpolation. With `allow_holes`, block-hole children become
-    /// placeholder `Block` children (the VIR/ssr walk only needs their
-    /// position/count; the real hole THIRs are captured by `check_gsx`).
-    /// Anything else (components, attr holes) returns `None`.
+    /// Thin wrapper over the public free [`gsx_ast_bridge`] (see its docs):
+    /// delegates with this body's HIR interner. Kept so the existing
+    /// `check_gsx` call sites are unchanged.
     fn gsx_ast_bridge(
         &self,
         g: &GsxExpr,
         allow_holes: bool,
         spread_fields: &[(ExprId, Vec<String>)],
     ) -> Option<glyim_gsx::ast::GsxNode> {
-        fn node(
-            interner: &glyim_core::interner::Interner,
-            g: &GsxExpr,
-            allow_holes: bool,
-            spread_fields: &[(ExprId, Vec<String>)],
-        ) -> Option<glyim_gsx::ast::GsxNode> {
-            use glyim_gsx::ast::{GsxAttr, GsxChild, GsxNode, TagName, TextPiece};
-            // A fragment is a component tag with an empty path (HIR lowering).
-            let is_fragment = matches!(&g.tag, GsxTag::Component(segs) if segs.is_empty());
-            let tag = match &g.tag {
-                GsxTag::Intrinsic(n) => TagName::Intrinsic(interner.resolve(*n).to_string()),
-                GsxTag::Dialect(a, b) => TagName::Dialect(
-                    interner.resolve(*a).to_string(),
-                    interner.resolve(*b).to_string(),
-                ),
-                // Fragments are handled below; other components need
-                // def-map resolution and dynamic props.
-                GsxTag::Component(_) if !is_fragment => return None,
-                GsxTag::Component(_) => TagName::Intrinsic(String::new()),
-            };
-            let mut attrs = Vec::new();
-            for a in &g.attrs {
-                let value = |v: &GsxAttrValue| -> Option<glyim_gsx::ast::AttrValue> {
-                    use glyim_gsx::ast::AttrValue;
-                    match v {
-                        GsxAttrValue::Lit(n) => {
-                            Some(AttrValue::Lit(interner.resolve(*n).to_string()))
-                        }
-                        GsxAttrValue::Bare => Some(AttrValue::Bare),
-                        GsxAttrValue::Expr(_) if allow_holes => Some(AttrValue::Expr(
-                            glyim_gsx::expr::Expr::Lit(glyim_gsx::expr::Lit::Str(String::new())),
-                        )),
-                        GsxAttrValue::Expr(_) => None,
-                    }
-                };
-                match a {
-                    GsxAttrHIR::Plain { name, value: v } => attrs.push(GsxAttr::Plain(
-                        interner.resolve(*name).to_string(),
-                        value(v)?,
-                    )),
-                    GsxAttrHIR::Directive { .. } if allow_holes => {
-                        // Dynamic SSR slice: directive attributes
-                        // (`on:click={...}`, `bind:...`) are validated
-                        // in `check_gsx` step 2 but omitted from the SSR
-                        // string (v1: no hydration listener markers).
-                        continue;
-                    }
-                    GsxAttrHIR::Directive { ns, name, value: v } => attrs.push(GsxAttr::Directive(
-                        interner.resolve(*ns).to_string(),
-                        interner.resolve(*name).to_string(),
-                        value(v)?,
-                    )),
-                    GsxAttrHIR::Spread(e) => {
-                        // Expand to one placeholder `Plain` per struct field
-                        // (declaration order, matching the holes captured in
-                        // `check_gsx` step 2). Static bridge: no expansion.
-                        if !allow_holes {
-                            return None;
-                        }
-                        let fields = spread_fields
-                            .iter()
-                            .find(|(id, _)| id == e)
-                            .map(|(_, fields)| fields)?;
-                        for field in fields {
-                            attrs.push(GsxAttr::Plain(
-                                field.clone(),
-                                glyim_gsx::ast::AttrValue::Expr(glyim_gsx::expr::Expr::Lit(
-                                    glyim_gsx::expr::Lit::Str(String::new()),
-                                )),
-                            ));
-                        }
-                    }
-                }
-            }
-            let mut children = Vec::new();
-            for c in &g.children {
-                match c {
-                    GsxChildHIR::Text(n) => {
-                        let text = interner.resolve(*n);
-                        // HIR lowering splits interpolation holes into
-                        // `Expr` children; a remaining unescaped `{`
-                        // means an unsplittable hole (fallback text).
-                        let mut esc = false;
-                        let mut has_unescaped_brace = false;
-                        for ch in text.chars() {
-                            if esc {
-                                esc = false;
-                            } else if ch == '\\' {
-                                esc = true;
-                            } else if ch == '{' {
-                                has_unescaped_brace = true;
-                                break;
-                            }
-                        }
-                        if has_unescaped_brace {
-                            return None;
-                        }
-                        children.push(GsxChild::Text(vec![TextPiece::Static(text.to_string())]));
-                    }
-                    GsxChildHIR::Expr(_) | GsxChildHIR::For { .. } => {
-                        if !allow_holes {
-                            return None;
-                        }
-                        children.push(GsxChild::Block(glyim_gsx::expr::Expr::Lit(
-                            glyim_gsx::expr::Lit::Str(String::new()),
-                        )));
-                    }
-                    GsxChildHIR::Node(nested) => {
-                        // Component node: `node()` cannot represent it
-                        // (it needs a def-map call), but the dynamic walk
-                        // only needs its hole position — emit the same
-                        // placeholder block as `Expr`/`For` children (the
-                        // real call THIR is the matching `Raw` hole
-                        // captured by `check_gsx`). Intercepted before
-                        // recursing; static bridges keep returning `None`.
-                        if matches!(&nested.tag, GsxTag::Component(segs) if !segs.is_empty()) {
-                            if !allow_holes {
-                                return None;
-                            }
-                            children.push(GsxChild::Block(glyim_gsx::expr::Expr::Lit(
-                                glyim_gsx::expr::Lit::Str(String::new()),
-                            )));
-                        } else {
-                            children.push(GsxChild::Node(node(
-                                interner,
-                                nested,
-                                allow_holes,
-                                spread_fields,
-                            )?));
-                        }
-                    }
-                }
-            }
-            if is_fragment {
-                return Some(GsxNode::Fragment { children });
-            }
-            Some(GsxNode::Element {
-                tag,
-                attrs,
-                children,
-                self_closing: g.self_closing,
-            })
-        }
-
-        node(&self.hir.interner, g, allow_holes, spread_fields)
+        gsx_ast_bridge(&self.hir.interner, g, allow_holes, spread_fields)
     }
 
     fn gsx_static_ssr(&self, g: &GsxExpr) -> Option<String> {

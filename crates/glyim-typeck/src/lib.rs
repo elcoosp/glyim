@@ -25,6 +25,7 @@ mod typed_body;
 mod unify;
 pub mod zonk;
 
+pub use check_expr::gsx_ast_bridge;
 pub use typed_body::{ResolvedTy, TypedBody, UnresolvedTy};
 
 use rustc_hash::FxHashMap;
