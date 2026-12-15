@@ -1,0 +1,9 @@
+{
+  "name": "cli-opt-bisect-compile-pass",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-CLI-OPT-BISECT"
+  ],
+  "fixture": "crates/glyim-cli/tests/cli_flag_companions.rs"
+}

@@ -345,8 +345,124 @@ const TEST_RUN_FAIL_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 1,
 }];
 
+// -- L1/L2 companions for features stuck at L0 on a single rung --------------
+//
+// The ladder is prefix-strict (`ledger/policy.toml`: L1 = compile-pass,
+// L2 = compile-pass + compile-fail, L3 = run-pass/gam, L4 = run-pass/llvm),
+// so a lone run-pass or compile-fail record earns no level. The scenarios
+// below add the missing honest companions:
+//
+// * `bc-vm-compile-pass` runs the image encode/decode round-trip tests in
+//   `image.rs` — they assert a valid image is *accepted* (`decode_module`
+//   succeeds) without executing it. `bc-vm-compile-fail` runs the
+//   `decode_rejects_*` tests — malformed images must be rejected.
+//   (`bc-vm` proper stays run-pass: it executes decoded modules.)
+// * `cli-lto-cgu-compile-pass` / `cli-opt-bisect-compile-pass` run the
+//   `--emit=obj` tests in `cli_flag_companions.rs`: the flag is threaded
+//   through a plain compile (object written, never run) — the conservative
+//   analogue of what they assert. Their compile-*fail* companions are
+//   malformed programs rejected under the same flags, plus, for LTO, the
+//   pre-existing `test_lto_invalid_value_rejected` (an invalid `--lto`
+//   value is rejected by flag validation — documented here because it is a
+//   CLI-argument rejection, not a program rejection; it is the closest
+//   honest analogue for the `--lto` flag itself).
+//   `test_lto_thin_is_no_longer_a_tracked_gap` is deliberately *not* reused
+//   as compile-pass evidence: it accepts success *or* a named failure, so
+//   it asserts neither.
+// * `cli-diag-json-compile-pass` runs the new valid-program test in
+//   `diag_json.rs` (exit 0 under `--error-format=json`).
+// * `test-no-ice-compile-pass` runs the whole `compile_pass_corpus` target:
+//   the valid corpus completing proves the compiler does not ICE on valid
+//   programs (the no-ice property over the positive corpus), complementing
+//   `test-no-ice`'s compile-fail-mode evidence over hostile inputs.
+//
+// Deliberately *no* companions for `TOOL-TEST-RUN-FAIL` or
+// `TOOL-TEST-SNAPSHOT`: no policy rule references the `run-fail` or `ui`
+// modes at any level (see `ledger/policy.toml` and `count_matches` in
+// `compute.rs`), so their existing records cannot climb the ladder, and
+// tagging compile-pass/compile-fail corpus runs with those features would
+// claim evidence from tests that never exercise the run-fail or snapshot
+// modes. Those features stay at L0 until the policy gains honest rungs.
+
+const BC_VM_COMPILE_PASS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bytecode-vm",
+    test_target: None,
+    filters: &[
+        "image_round_trips_hand_assembled_module",
+        "image_round_trips_blockless_functions",
+        "encode_is_deterministic",
+        "image_header_is_self_describing",
+    ],
+    min_passed: 4,
+}];
+
+const BC_VM_COMPILE_FAIL_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bytecode-vm",
+    test_target: None,
+    filters: &[
+        "decode_rejects_bad_magic",
+        "decode_rejects_unsupported_version",
+        "decode_rejects_truncated_header",
+        "decode_rejects_truncated_function_payload",
+        "decode_rejects_entry_out_of_range",
+        "decode_rejects_block_offset_out_of_range",
+        "decode_rejects_trailing_bytes",
+    ],
+    min_passed: 7,
+}];
+
+const CLI_LTO_CGU_COMPILE_PASS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: Some("cli_flag_companions"),
+    filters: &["lto_fat_obj_compile_pass", "codegen_units_obj_compile_pass"],
+    min_passed: 2,
+}];
+
+const CLI_LTO_CGU_COMPILE_FAIL_INVOCATIONS: &[CargoInvocation] = &[
+    CargoInvocation {
+        package: "glyim-cli",
+        test_target: None,
+        filters: &["test_lto_invalid_value_rejected"],
+        min_passed: 1,
+    },
+    CargoInvocation {
+        package: "glyim-cli",
+        test_target: Some("cli_flag_companions"),
+        filters: &["codegen_units_malformed_program_compile_fail"],
+        min_passed: 1,
+    },
+];
+
+const CLI_OPT_BISECT_COMPILE_PASS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: Some("cli_flag_companions"),
+    filters: &["opt_bisect_obj_compile_pass"],
+    min_passed: 1,
+}];
+
+const CLI_OPT_BISECT_COMPILE_FAIL_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: Some("cli_flag_companions"),
+    filters: &["opt_bisect_malformed_program_compile_fail"],
+    min_passed: 1,
+}];
+
+const CLI_DIAG_JSON_COMPILE_PASS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: Some("diag_json"),
+    filters: &["error_format_json_valid_program_exits_zero"],
+    min_passed: 1,
+}];
+
+const TEST_NO_ICE_COMPILE_PASS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: Some("compile_pass_corpus"),
+    filters: &[],
+    min_passed: 1,
+}];
+
 /// The committed scenario catalogue (descriptor order = record order).
-const SCENARIOS: [Scenario; 19] = [
+const SCENARIOS: [Scenario; 27] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -536,6 +652,86 @@ const SCENARIOS: [Scenario; 19] = [
         backend: Backend::Gam,
         declared_backends: &["gam", "llvm"],
         cargo: Some(TEST_RUN_FAIL_INVOCATIONS),
+    },
+    Scenario {
+        name: "bc-vm-compile-pass",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["CODEGEN-BC-VM"],
+        primary: "crates/glyim-bytecode-vm/src/image.rs",
+        backend: Backend::Bytecode,
+        declared_backends: &["bytecode"],
+        cargo: Some(BC_VM_COMPILE_PASS_INVOCATIONS),
+    },
+    Scenario {
+        name: "bc-vm-compile-fail",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["CODEGEN-BC-VM"],
+        primary: "crates/glyim-bytecode-vm/src/image.rs",
+        backend: Backend::Bytecode,
+        declared_backends: &["bytecode"],
+        cargo: Some(BC_VM_COMPILE_FAIL_INVOCATIONS),
+    },
+    Scenario {
+        name: "cli-lto-cgu-compile-pass",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-CLI-LTO", "TOOL-CLI-CGU"],
+        primary: "crates/glyim-cli/tests/cli_flag_companions.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_LTO_CGU_COMPILE_PASS_INVOCATIONS),
+    },
+    Scenario {
+        name: "cli-lto-cgu-compile-fail",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-CLI-LTO", "TOOL-CLI-CGU"],
+        primary: "crates/glyim-cli/tests/cli_flag_companions.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_LTO_CGU_COMPILE_FAIL_INVOCATIONS),
+    },
+    Scenario {
+        name: "cli-opt-bisect-compile-pass",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-CLI-OPT-BISECT"],
+        primary: "crates/glyim-cli/tests/cli_flag_companions.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_OPT_BISECT_COMPILE_PASS_INVOCATIONS),
+    },
+    Scenario {
+        name: "cli-opt-bisect-compile-fail",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-CLI-OPT-BISECT"],
+        primary: "crates/glyim-cli/tests/cli_flag_companions.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_OPT_BISECT_COMPILE_FAIL_INVOCATIONS),
+    },
+    Scenario {
+        name: "cli-diag-json-compile-pass",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-CLI-DIAG-JSON"],
+        primary: "crates/glyim-cli/tests/diag_json.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_DIAG_JSON_COMPILE_PASS_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-no-ice-compile-pass",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-TEST-NO-ICE"],
+        primary: "crates/glyim-test/tests/compile_pass_corpus.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_NO_ICE_COMPILE_PASS_INVOCATIONS),
     },
 ];
 
@@ -1109,6 +1305,14 @@ mod tests {
             "ui",
             "compile-fail",
             "run-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-pass",
         ];
         assert_eq!(expected_modes.len(), SCENARIOS.len());
         let registry = ledger_schema::load_project_registry(&root);

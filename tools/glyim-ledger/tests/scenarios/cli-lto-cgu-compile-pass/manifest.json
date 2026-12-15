@@ -1,0 +1,10 @@
+{
+  "name": "cli-lto-cgu-compile-pass",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-CLI-LTO",
+    "TOOL-CLI-CGU"
+  ],
+  "fixture": "crates/glyim-cli/tests/cli_flag_companions.rs"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "bc-vm-compile-fail",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "CODEGEN-BC-VM"
+  ],
+  "fixture": "crates/glyim-bytecode-vm/src/image.rs"
+}

@@ -51,3 +51,37 @@ fn error_format_json_emits_parseable_json_diagnostics() {
         "expected JSON diagnostics on stdout: {stdout}"
     );
 }
+
+/// Compile-pass companion: a *valid* program under `--error-format=json`
+/// exits 0 (and, having no diagnostics, prints no JSON records). This is
+/// the positive half of the `TOOL-CLI-DIAG-JSON` contract; the test above
+/// is the negative (compile-fail) half.
+#[test]
+fn error_format_json_valid_program_exits_zero() {
+    let dir = std::env::temp_dir().join(format!(
+        "glyim_diag_json_ok_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let src = dir.join("ok.g");
+    let mut f = std::fs::File::create(&src).expect("source file");
+    writeln!(f, "fn main() {{}}").expect("write source");
+    drop(f);
+
+    let output = Command::new(env!("CARGO_BIN_EXE_glyim-cli"))
+        .args(["--error-format=json", src.to_str().expect("utf8 path")])
+        .output()
+        .expect("spawn glyim-cli");
+    assert!(
+        output.status.success(),
+        "valid program under --error-format=json must exit 0; exit={:?}\nstdout: {}\nstderr: {}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
