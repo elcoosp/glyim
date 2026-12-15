@@ -72,7 +72,7 @@ inventory    = [
 
 [[feature]]
 id            = "STD-STD-INT-STR"
-title         = "`int_str` module: integer/string conversions (5 fns)"
+title         = "`int_str` module: integer/string conversions (7 fns)"
 area          = "std.std"
 tier          = "std"
 spec          = "README.md"
@@ -89,6 +89,8 @@ inventory    = [
     "stdlib.std.int_str.__glyim_escape_html_url",
     "stdlib.std.int_str.u32_to_string",
     "stdlib.std.int_str.u64_to_string",
+    "stdlib.std.int_str.i128_to_string",
+    "stdlib.std.int_str.u128_to_string",
 ]
 
 [[feature]]
