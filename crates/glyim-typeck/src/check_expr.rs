@@ -1919,6 +1919,46 @@ impl FnCtxt<'_> {
                                         &mut subst,
                                     );
                                 }
+                                // Ground mismatch against a concrete formal:
+                                // the narrow heuristics above deliberately skip
+                                // most unification, which let wrong-typed
+                                // arguments through silently (e.g. an extern
+                                // fn's declared i32 parameter called with a
+                                // bool). Only *provable* mismatches diagnose;
+                                // inference vars, Params and ref-vs-ptr FFI
+                                // shapes are left alone.
+                                // Substitute the callee's explicit
+                                // generic args (turbofish) into the
+                                // formal first: `first::<i32>(&true)`
+                                // has formal `&T` here, `&i32` after.
+                                let formal_ty = match self.ctx.ty_kind(func_ty) {
+                                    TyKind::FnDef(_, existing) => {
+                                        let m: rustc_hash::FxHashMap<u32, GenericArg> = self
+                                            .ctx
+                                            .substitution_args(*existing)
+                                            .iter()
+                                            .enumerate()
+                                            .map(|(k, a)| (k as u32, a.clone()))
+                                            .collect();
+                                        if m.is_empty() {
+                                            *param_ty
+                                        } else {
+                                            self.ctx.subst_ty(*param_ty, &m)
+                                        }
+                                    }
+                                    _ => *param_ty,
+                                };
+                                if !self.ctx.is_unresolved(formal_ty)
+                                    && !self.ctx.is_unresolved(arg_expr.ty)
+                                    && Self::ty_definitely_mismatched(
+                                        self.ctx,
+                                        self.infer,
+                                        formal_ty,
+                                        arg_expr.ty,
+                                    )
+                                {
+                                    self.unify(formal_ty, arg_expr.ty, arg_expr.span);
+                                }
                             }
                         }
                         // NOTE: `ret` is computed AFTER `new_substs` below.
