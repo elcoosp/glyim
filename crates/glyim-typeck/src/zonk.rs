@@ -1319,8 +1319,14 @@ pub fn check_literal_ranges(
                     IntTy::I16 => (16, "i16"),
                     IntTy::I32 => (32, "i32"),
                     IntTy::I64 => (64, "i64"),
+                    IntTy::I128 => (128, "i128"),
                     IntTy::Isize => (64, "isize"),
                 };
+                // Width 128: `(1i128 << 127) - 1` / negation overflow, so use
+                // the full i128 bounds directly (every `i128` raw value fits).
+                if width == 128 {
+                    return Some((i128::MIN, i128::MAX, name));
+                }
                 let max = (1i128 << (width - 1)) - 1;
                 let min = -(1i128 << (width - 1));
                 Some((min, max, name))
@@ -1331,8 +1337,17 @@ pub fn check_literal_ranges(
                     UintTy::U16 => (16, "u16"),
                     UintTy::U32 => (32, "u32"),
                     UintTy::U64 => (64, "u64"),
+                    UintTy::U128 => (128, "u128"),
                     UintTy::Usize => (64, "usize"),
                 };
+                // Width 128: `(1i128 << 128)` is a shift overflow and
+                // `u128::MAX` exceeds the i128 bound this signature carries.
+                // `literal_value` only yields values `<= i128::MAX` (a raw
+                // `u128` literal is in range by construction), so capping at
+                // `i128::MAX` is sound for the values that reach comparison.
+                if width == 128 {
+                    return Some((0, i128::MAX, name));
+                }
                 let max = (1i128 << width) - 1;
                 Some((0, max, name))
             }

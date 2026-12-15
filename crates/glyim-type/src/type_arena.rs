@@ -135,6 +135,14 @@ impl TypeArena {
         &self.types[ty.index()]
     }
 
+    /// Bounds-checked `ty_kind`: `None` when the handle is outside this
+    /// arena (e.g. a `Ty` minted by a different compilation's context).
+    /// Backends that probe foreign bodies use this instead of panicking.
+    #[must_use]
+    pub fn try_ty_kind(&self, ty: Ty) -> Option<&TyKind> {
+        self.types.get(ty.index())
+    }
+
     #[inline]
     /// Ty Flags.
     pub fn ty_flags(&self, ty: Ty) -> TypeFlags {

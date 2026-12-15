@@ -302,6 +302,8 @@ static FULL_PUBS: &[(&str, &[&str])] = &[
             "u16_to_string",
             "i64_to_string",
             "u64_to_string",
+            "i128_to_string",
+            "u128_to_string",
         ],
     ),
 ];
@@ -424,6 +426,8 @@ static MINIMAL_PUBS: &[(&str, &[&str])] = &[
             "u16_to_string",
             "i64_to_string",
             "u64_to_string",
+            "i128_to_string",
+            "u128_to_string",
         ],
     ),
 ];

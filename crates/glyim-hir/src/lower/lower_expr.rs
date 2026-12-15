@@ -1241,19 +1241,50 @@ pub(crate) fn lower_literal_with_diags(
         SyntaxKind::IntLit => {
             let (num_str, suffix) = split_int_literal(&text);
             let span = token_span(token);
-            let (value, is_unsigned) = parse_int_with_prefix(&num_str, &text, span, diags);
+            // `u128`-suffixed literals may exceed `i128::MAX`; they must go
+            // through the unsigned parser or they would be rejected (and
+            // lowered to 0) by the signed one.
+            if suffix.as_deref() == Some("u128") {
+                return match parse_u128_with_prefix(&num_str) {
+                    Some(v) => Literal::Uint(v, Some(UintTy::U128)),
+                    None => {
+                        diags.push(GlyimDiagnostic::type_error(
+                            span,
+                            format!("integer literal is too large: `{text}`"),
+                        ));
+                        Literal::Uint(0, Some(UintTy::U128))
+                    }
+                };
+            }
+            let parsed = parse_int_with_prefix(&num_str);
             if let Some(suffix) = suffix {
                 match suffix.as_str() {
-                    "i8" => return Literal::Int(value, Some(IntTy::I8)),
-                    "i16" => return Literal::Int(value, Some(IntTy::I16)),
-                    "i32" => return Literal::Int(value, Some(IntTy::I32)),
-                    "i64" => return Literal::Int(value, Some(IntTy::I64)),
-                    "isize" => return Literal::Int(value, Some(IntTy::Isize)),
-                    "u8" => return Literal::Uint(value as u128, Some(UintTy::U8)),
-                    "u16" => return Literal::Uint(value as u128, Some(UintTy::U16)),
-                    "u32" => return Literal::Uint(value as u128, Some(UintTy::U32)),
-                    "u64" => return Literal::Uint(value as u128, Some(UintTy::U64)),
-                    "usize" => return Literal::Uint(value as u128, Some(UintTy::Usize)),
+                    "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "u8" | "u16" | "u32"
+                    | "u64" | "usize" => {
+                        let (value, _) = match parsed {
+                            Some(pair) => pair,
+                            None => {
+                                diags.push(GlyimDiagnostic::type_error(
+                                    span,
+                                    format!("integer literal is too large: `{text}`"),
+                                ));
+                                (0, false)
+                            }
+                        };
+                        return match suffix.as_str() {
+                            "i8" => Literal::Int(value, Some(IntTy::I8)),
+                            "i16" => Literal::Int(value, Some(IntTy::I16)),
+                            "i32" => Literal::Int(value, Some(IntTy::I32)),
+                            "i64" => Literal::Int(value, Some(IntTy::I64)),
+                            "i128" => Literal::Int(value, Some(IntTy::I128)),
+                            "isize" => Literal::Int(value, Some(IntTy::Isize)),
+                            "u8" => Literal::Uint(value as u128, Some(UintTy::U8)),
+                            "u16" => Literal::Uint(value as u128, Some(UintTy::U16)),
+                            "u32" => Literal::Uint(value as u128, Some(UintTy::U32)),
+                            "u64" => Literal::Uint(value as u128, Some(UintTy::U64)),
+                            _ => Literal::Uint(value as u128, Some(UintTy::Usize)),
+                        };
+                    }
                     _ => {
                         // HIR-15 policy: a malformed literal must surface as a
                         // user-facing diagnostic, not as a `tracing::warn`
@@ -1262,14 +1293,31 @@ pub(crate) fn lower_literal_with_diags(
                             span,
                             format!("unknown integer suffix `{suffix}`: `{text}`"),
                         ));
-                        return Literal::Int(value, None);
+                        return Literal::Int(parsed.map_or(0, |(v, _)| v), None);
                     }
                 }
             }
-            if is_unsigned {
-                Literal::Uint(value as u128, None)
-            } else {
-                Literal::Int(value, None)
+            match parsed {
+                Some((value, is_unsigned)) => {
+                    if is_unsigned {
+                        Literal::Uint(value as u128, None)
+                    } else {
+                        Literal::Int(value, None)
+                    }
+                }
+                None => match parse_u128_with_prefix(&num_str) {
+                    // Suffixless magnitude in `(i128::MAX, u128::MAX]`: keep
+                    // the exact bits as an unsigned literal (zonk range-checks
+                    // it against the inferred type).
+                    Some(v) => Literal::Uint(v, None),
+                    None => {
+                        diags.push(GlyimDiagnostic::type_error(
+                            span,
+                            format!("integer literal is too large: `{text}`"),
+                        ));
+                        Literal::Int(0, None)
+                    }
+                },
             }
         }
         SyntaxKind::FloatLit => {
@@ -1413,25 +1461,24 @@ fn token_span(token: &SyntaxToken) -> Span {
     )
 }
 
-/// Parse an integer literal body, reporting (HIR-15) literals that do not fit
-/// in `i128`/`u128` instead of silently turning them into `0`.
-fn parse_int_with_prefix(
-    s: &str,
-    original: &str,
-    span: Span,
-    diags: &mut Vec<GlyimDiagnostic>,
-) -> (i128, bool) {
+/// Split an integer literal body into `(radix, digits)` (leading `+` dropped).
+fn radix_and_digits(s: &str) -> (u32, &str) {
     let s = s.trim_start_matches('+');
-    let (radix, digits): (u32, &str) =
-        if let Some(d) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
-            (16, d)
-        } else if let Some(d) = s.strip_prefix("0o").or_else(|| s.strip_prefix("0O")) {
-            (8, d)
-        } else if let Some(d) = s.strip_prefix("0b").or_else(|| s.strip_prefix("0B")) {
-            (2, d)
-        } else {
-            (10, s)
-        };
+    if let Some(d) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+        (16, d)
+    } else if let Some(d) = s.strip_prefix("0o").or_else(|| s.strip_prefix("0O")) {
+        (8, d)
+    } else if let Some(d) = s.strip_prefix("0b").or_else(|| s.strip_prefix("0B")) {
+        (2, d)
+    } else {
+        (10, s)
+    }
+}
+
+/// Parse an integer literal body as `i128`; `None` when it does not fit
+/// (the caller reports HIR-15 diagnostics / tries the `u128` parser).
+fn parse_int_with_prefix(s: &str) -> Option<(i128, bool)> {
+    let (radix, digits) = radix_and_digits(s);
     let unsigned = digits.starts_with('-');
     // Try `i128` first; large-but-valid unsigned literals (`u64::MAX`, …) fall
     // back to `u128`, which `i128::try_from` narrows when it fits.
@@ -1440,15 +1487,13 @@ fn parse_int_with_prefix(
             .ok()
             .and_then(|u| i128::try_from(u).ok())
     });
-    if let Some(v) = parsed {
-        (v, unsigned)
-    } else {
-        diags.push(GlyimDiagnostic::type_error(
-            span,
-            format!("integer literal is too large: `{original}`"),
-        ));
-        (0, false)
-    }
+    parsed.map(|v| (v, unsigned))
+}
+
+/// Parse an integer literal body as `u128`; `None` when it does not fit.
+fn parse_u128_with_prefix(s: &str) -> Option<u128> {
+    let (radix, digits) = radix_and_digits(s);
+    u128::from_str_radix(digits, radix).ok()
 }
 
 fn split_float_literal(s: &str) -> (String, Option<String>) {

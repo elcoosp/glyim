@@ -205,6 +205,7 @@ fn ty_of_value(map: &rustc_hash::FxHashMap<&'static str, Ty>, val: &ConstValue) 
             IntTy::I16 => "i16",
             IntTy::I32 => "i32",
             IntTy::I64 => "i64",
+            IntTy::I128 => "i128",
             IntTy::Isize => return None,
         },
         ConstValue::Uint(_, uint_ty) => match uint_ty {
@@ -212,6 +213,7 @@ fn ty_of_value(map: &rustc_hash::FxHashMap<&'static str, Ty>, val: &ConstValue) 
             UintTy::U16 => "u16",
             UintTy::U32 => "u32",
             UintTy::U64 => "u64",
+            UintTy::U128 => "u128",
             UintTy::Usize => return None,
         },
         ConstValue::FloatBits(_, float_ty) => match float_ty {
@@ -299,10 +301,12 @@ impl<'a> ConstEvaluator<'a> {
         primitive_tys.insert("i16", ctx.mk_ty(TyKind::Int(IntTy::I16)));
         primitive_tys.insert("i32", ctx.mk_ty(TyKind::Int(IntTy::I32)));
         primitive_tys.insert("i64", ctx.mk_ty(TyKind::Int(IntTy::I64)));
+        primitive_tys.insert("i128", ctx.mk_ty(TyKind::Int(IntTy::I128)));
         primitive_tys.insert("u8", ctx.mk_ty(TyKind::Uint(UintTy::U8)));
         primitive_tys.insert("u16", ctx.mk_ty(TyKind::Uint(UintTy::U16)));
         primitive_tys.insert("u32", ctx.mk_ty(TyKind::Uint(UintTy::U32)));
         primitive_tys.insert("u64", ctx.mk_ty(TyKind::Uint(UintTy::U64)));
+        primitive_tys.insert("u128", ctx.mk_ty(TyKind::Uint(UintTy::U128)));
         primitive_tys.insert("f32", ctx.mk_ty(TyKind::Float(FloatTy::F32)));
         primitive_tys.insert("f64", ctx.mk_ty(TyKind::Float(FloatTy::F64)));
         primitive_tys.insert("bool", ctx.bool_ty());
@@ -1522,6 +1526,10 @@ impl<'a> ConstEvaluator<'a> {
                             .as_i128()
                             .map(|v| ConstValue::Int(i128::from(v as i64), IntTy::I64))
                             .ok_or_else(|| ConstEvalError::new("cannot cast to i64", span)),
+                        "i128" => val
+                            .as_i128()
+                            .map(|v| ConstValue::Int(v, IntTy::I128))
+                            .ok_or_else(|| ConstEvalError::new("cannot cast to i128", span)),
                         "u8" => val
                             .as_u128()
                             .map(|v| ConstValue::Uint(u128::from(v as u8), UintTy::U8))
@@ -1538,6 +1546,10 @@ impl<'a> ConstEvaluator<'a> {
                             .as_u128()
                             .map(|v| ConstValue::Uint(u128::from(v as u64), UintTy::U64))
                             .ok_or_else(|| ConstEvalError::new("cannot cast to u64", span)),
+                        "u128" => val
+                            .as_u128()
+                            .map(|v| ConstValue::Uint(v, UintTy::U128))
+                            .ok_or_else(|| ConstEvalError::new("cannot cast to u128", span)),
                         "f32" => val
                             .as_f64()
                             .map(|v| {

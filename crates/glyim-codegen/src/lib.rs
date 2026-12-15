@@ -292,6 +292,23 @@ impl BytecodeBackend {
     /// unresolvable targets (no published `TyCtx`, `Ty::UNKNOWN`) map to
     /// [`glyim_bytecode_vm::CastTarget::Unknown`], over which the VM's casts
     /// are the identity (the interpreter's own value-level fallback).
+    /// Whether `ty` is a 128-bit integer primitive. The bytecode VM's value
+    /// model is `i64` (`Value::Int(i64)`, 8-byte constant payloads), so any
+    /// `i128`/`u128` value would silently truncate if emitted; the backend
+    /// rejects such programs instead (the GAM interpreter and LLVM backend
+    /// support the full width).
+    fn is_wide_int_ty(&self, ty: Ty) -> bool {
+        use glyim_core::primitives::{IntTy, UintTy};
+        self.resolve_ty_ctx().is_some_and(|ctx| {
+            // `try_ty_kind`: a body minted against a different TyCtx (unit
+            // tests publish a fresh arena) must not panic the guard.
+            matches!(
+                ctx.try_ty_kind(ty),
+                Some(TyKind::Int(IntTy::I128) | TyKind::Uint(UintTy::U128))
+            )
+        })
+    }
+
     fn cast_target_of(&self, ty: Ty) -> glyim_bytecode_vm::CastTarget {
         use glyim_bytecode_vm::CastTarget;
         use glyim_core::primitives::{FloatTy, IntTy, UintTy};
@@ -559,6 +576,15 @@ impl BytecodeBackend {
         &self,
         body: &Arc<Body>,
     ) -> CompResult<(Vec<u8>, Vec<usize>)> {
+        for decl in body.locals.iter() {
+            if self.is_wide_int_ty(decl.ty) {
+                return Err(vec![GlyimDiagnostic::internal_error(
+                    "i128/u128 reached bytecode codegen: the bytecode VM value \
+                     model is i64-wide and would silently truncate; compile \
+                     with the GAM (interp) or LLVM backend instead",
+                )]);
+            }
+        }
         let mut bc = Vec::new();
         let mut block_offsets = Vec::with_capacity(body.basic_blocks.len());
         for block in body.basic_blocks.iter() {
@@ -1254,10 +1280,26 @@ impl BytecodeBackend {
             Operand::Constant(mir_const) => {
                 match &mir_const.kind {
                     MirConstKind::Int(v) => {
+                        if self.is_wide_int_ty(mir_const.ty) || i64::try_from(*v).is_err() {
+                            return Err(vec![GlyimDiagnostic::internal_error(
+                                "i128 constant reached bytecode codegen: the \
+                                 bytecode VM value model is i64-wide and would \
+                                 silently truncate; compile with the GAM \
+                                 (interp) or LLVM backend instead",
+                            )]);
+                        }
                         bc.push(OP_LOAD_CONST);
                         bc.extend_from_slice(&(*v as i64).to_le_bytes());
                     }
                     MirConstKind::Uint(v) => {
+                        if self.is_wide_int_ty(mir_const.ty) || u64::try_from(*v).is_err() {
+                            return Err(vec![GlyimDiagnostic::internal_error(
+                                "u128 constant reached bytecode codegen: the \
+                                 bytecode VM value model is i64-wide and would \
+                                 silently truncate; compile with the GAM \
+                                 (interp) or LLVM backend instead",
+                            )]);
+                        }
                         bc.push(OP_LOAD_CONST);
                         bc.extend_from_slice(&(*v as i64).to_le_bytes());
                     }

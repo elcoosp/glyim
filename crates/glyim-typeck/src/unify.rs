@@ -588,6 +588,11 @@ impl FnCtxt<'_> {
                             .mk_ty(TyKind::Uint(glyim_core::primitives::UintTy::U64)),
                         true,
                     )),
+                    "u128" => Some((
+                        self.ctx
+                            .mk_ty(TyKind::Uint(glyim_core::primitives::UintTy::U128)),
+                        true,
+                    )),
                     "u32" => Some((
                         self.ctx
                             .mk_ty(TyKind::Uint(glyim_core::primitives::UintTy::U32)),
@@ -611,6 +616,11 @@ impl FnCtxt<'_> {
                     "i64" => Some((
                         self.ctx
                             .mk_ty(TyKind::Int(glyim_core::primitives::IntTy::I64)),
+                        false,
+                    )),
+                    "i128" => Some((
+                        self.ctx
+                            .mk_ty(TyKind::Int(glyim_core::primitives::IntTy::I128)),
                         false,
                     )),
                     "i32" => Some((

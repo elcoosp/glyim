@@ -115,6 +115,12 @@ impl TyCtx {
         self.arena.ty_kind(ty)
     }
 
+    /// Bounds-checked `ty_kind` (see `TypeArena::try_ty_kind`).
+    #[must_use]
+    pub fn try_ty_kind(&self, ty: Ty) -> Option<&TyKind> {
+        self.arena.try_ty_kind(ty)
+    }
+
     /// The shared, canonical [`TypeArena`] every view of this compilation
     /// resolves handles through.
     ///

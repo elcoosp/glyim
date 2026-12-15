@@ -196,3 +196,55 @@ fn u64_to_string(n: u64) -> String {
     }
     s
 }
+
+fn u128_to_string(n: u128) -> String {
+    let mut s = String::new();
+    if n == 0 { s.push_str("0"); return s; }
+    let mut v = n;
+    let mut digits: Vec<u8> = Vec::new();
+    while v > 0 {
+        digits.push((v % 10) as u8);
+        v = v / 10;
+    }
+    let mut i = digits.len();
+    while i > 0 {
+        i = i - 1;
+        let d = digits[i];
+        match d {
+            0 => s.push_str("0"), 1 => s.push_str("1"),
+            2 => s.push_str("2"), 3 => s.push_str("3"),
+            4 => s.push_str("4"), 5 => s.push_str("5"),
+            6 => s.push_str("6"), 7 => s.push_str("7"),
+            8 => s.push_str("8"), _ => s.push_str("9"),
+        }
+    }
+    s
+}
+
+fn i128_to_string(n: i128) -> String {
+    // Magnitude via u128 (`0 - bits` wraps to the absolute value), so
+    // i128::MIN needs no special case literal.
+    let mut s = String::new();
+    if n == 0 { s.push_str("0"); return s; }
+    let neg = n < 0;
+    let mut v: u128 = if neg { 0u128 - (n as u128) } else { n as u128 };
+    let mut digits: Vec<u8> = Vec::new();
+    while v > 0 {
+        digits.push((v % 10) as u8);
+        v = v / 10;
+    }
+    if neg { s.push_str("-"); }
+    let mut i = digits.len();
+    while i > 0 {
+        i = i - 1;
+        let d = digits[i];
+        match d {
+            0 => s.push_str("0"), 1 => s.push_str("1"),
+            2 => s.push_str("2"), 3 => s.push_str("3"),
+            4 => s.push_str("4"), 5 => s.push_str("5"),
+            6 => s.push_str("6"), 7 => s.push_str("7"),
+            8 => s.push_str("8"), _ => s.push_str("9"),
+        }
+    }
+    s
+}

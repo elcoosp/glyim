@@ -390,11 +390,13 @@ impl<'tcx> Interpreter<'tcx> {
             glyim_type::TyKind::Uint(glyim_core::primitives::UintTy::U16) => Some(16),
             glyim_type::TyKind::Uint(glyim_core::primitives::UintTy::U32) => Some(32),
             glyim_type::TyKind::Uint(glyim_core::primitives::UintTy::U64) => Some(64),
+            glyim_type::TyKind::Uint(glyim_core::primitives::UintTy::U128) => Some(128),
             glyim_type::TyKind::Uint(glyim_core::primitives::UintTy::Usize) => Some(64),
             glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I8) => Some(8),
             glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I16) => Some(16),
             glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32) => Some(32),
             glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I64) => Some(64),
+            glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I128) => Some(128),
             glyim_type::TyKind::Int(glyim_core::primitives::IntTy::Isize) => Some(64),
             _ => None,
         }
@@ -668,7 +670,11 @@ impl<'tcx> Interpreter<'tcx> {
                             "interp: count_zeros: cannot determine receiver bit width".into(),
                         )
                     })?;
-                let mask: u128 = (1u128 << width) - 1;
+                let mask: u128 = if width >= 128 {
+                    u128::MAX
+                } else {
+                    (1u128 << width) - 1
+                };
                 let trimmed = n & mask;
                 Ok(Some(InterpValue::Uint(
                     u128::from(width) - u128::from(trimmed.count_ones()),
@@ -688,7 +694,11 @@ impl<'tcx> Interpreter<'tcx> {
                             "interp: leading_zeros: cannot determine receiver bit width".into(),
                         )
                     })?;
-                let mask: u128 = (1u128 << width) - 1;
+                let mask: u128 = if width >= 128 {
+                    u128::MAX
+                } else {
+                    (1u128 << width) - 1
+                };
                 let trimmed = n & mask;
                 let lz: u128 = if trimmed == 0 {
                     u128::from(width)
@@ -711,7 +721,11 @@ impl<'tcx> Interpreter<'tcx> {
                             "interp: trailing_zeros: cannot determine receiver bit width".into(),
                         )
                     })?;
-                let mask: u128 = (1u128 << width) - 1;
+                let mask: u128 = if width >= 128 {
+                    u128::MAX
+                } else {
+                    (1u128 << width) - 1
+                };
                 let trimmed = n & mask;
                 let tz: u128 = if trimmed == 0 {
                     u128::from(width)
@@ -761,7 +775,11 @@ impl<'tcx> Interpreter<'tcx> {
                             "interp: leading_ones: cannot determine receiver bit width".into(),
                         )
                     })?;
-                let mask: u128 = (1u128 << width) - 1;
+                let mask: u128 = if width >= 128 {
+                    u128::MAX
+                } else {
+                    (1u128 << width) - 1
+                };
                 let trimmed = n & mask;
                 let inverted = (!trimmed) & mask;
                 let lo: u128 = if inverted == 0 {
@@ -1049,7 +1067,11 @@ impl<'tcx> Interpreter<'tcx> {
                             "interp: trailing_ones: cannot determine receiver bit width".into(),
                         )
                     })?;
-                let mask: u128 = (1u128 << width) - 1;
+                let mask: u128 = if width >= 128 {
+                    u128::MAX
+                } else {
+                    (1u128 << width) - 1
+                };
                 let trimmed = n & mask;
                 let inverted = (!trimmed) & mask;
                 let to: u128 = if inverted == 0 {
@@ -3310,11 +3332,13 @@ impl<'tcx> Interpreter<'tcx> {
             TyKind::Int(IntTy::I16) => i128::from(v as i16),
             TyKind::Int(IntTy::I32) => i128::from(v as i32),
             TyKind::Int(IntTy::I64) => i128::from(v as i64),
+            TyKind::Int(IntTy::I128) => v,
             TyKind::Int(IntTy::Isize) => v as isize as i128,
             TyKind::Uint(UintTy::U8) => i128::from(v as u8),
             TyKind::Uint(UintTy::U16) => i128::from(v as u16),
             TyKind::Uint(UintTy::U32) => i128::from(v as u32),
             TyKind::Uint(UintTy::U64) => i128::from(v as u64),
+            TyKind::Uint(UintTy::U128) => v,
             TyKind::Uint(UintTy::Usize) => (v as usize) as i128,
             _ => v,
         }
@@ -3475,8 +3499,24 @@ impl<'tcx> Interpreter<'tcx> {
             // reached the fallthrough and panicked. Promote both operands
             // to `Int(i128)` and recurse — the `(Int, Int)` arm above
             // handles every op. Depth is bounded at 2.
-            (Int(a), Uint(b)) => self.eval_binary_op(op, &Int(*a), &Int(*b as i128), dest_ty),
-            (Uint(a), Int(b)) => self.eval_binary_op(op, &Int(*a as i128), &Int(*b), dest_ty),
+            (Int(a), Uint(b)) => {
+                // `u128` values above `i128::MAX` wrap under `as i128`
+                // promotion (e.g. `u128::MAX % 10` became `-1 % 10`); stay in
+                // the unsigned domain for those (and for unsigned results),
+                // converting the signed operand by bit pattern.
+                if *b > i128::MAX as u128 || matches!(self.tcx.ty_kind(dest_ty), TyKind::Uint(_)) {
+                    self.eval_binary_op(op, &Uint(*a as u128), &Uint(*b), dest_ty)
+                } else {
+                    self.eval_binary_op(op, &Int(*a), &Int(*b as i128), dest_ty)
+                }
+            }
+            (Uint(a), Int(b)) => {
+                if *a > i128::MAX as u128 || matches!(self.tcx.ty_kind(dest_ty), TyKind::Uint(_)) {
+                    self.eval_binary_op(op, &Uint(*a), &Uint(*b as u128), dest_ty)
+                } else {
+                    self.eval_binary_op(op, &Int(*a as i128), &Int(*b), dest_ty)
+                }
+            }
             // T140-PATCHED-BYTEPTR-ARITH: `InterpValue::String` stands in for
             // a byte pointer (see `byte_payload`). `buf.as_ptr() + offset` in
             // the MIR's sub-slice lowering reaches this fallthrough as

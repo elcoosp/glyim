@@ -108,6 +108,8 @@ pub enum IntTy {
     /// `Variant`.
     I64,
     /// `Variant`.
+    I128,
+    /// `Variant`.
     Isize,
 }
 
@@ -120,6 +122,7 @@ impl IntTy {
             Self::I16 => 16,
             Self::I32 => 32,
             Self::I64 => 64,
+            Self::I128 => 128,
             Self::Isize => target.pointer_width(),
         }
     }
@@ -131,6 +134,7 @@ impl IntTy {
             Self::I16 => "i16",
             Self::I32 => "i32",
             Self::I64 => "i64",
+            Self::I128 => "i128",
             Self::Isize => "isize",
         }
     }
@@ -148,6 +152,8 @@ pub enum UintTy {
     /// `Variant`.
     U64,
     /// `Variant`.
+    U128,
+    /// `Variant`.
     Usize,
 }
 
@@ -160,6 +166,7 @@ impl UintTy {
             Self::U16 => 16,
             Self::U32 => 32,
             Self::U64 => 64,
+            Self::U128 => 128,
             Self::Usize => target.pointer_width(),
         }
     }
@@ -171,6 +178,7 @@ impl UintTy {
             Self::U16 => "u16",
             Self::U32 => "u32",
             Self::U64 => "u64",
+            Self::U128 => "u128",
             Self::Usize => "usize",
         }
     }

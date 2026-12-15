@@ -85,6 +85,7 @@ impl ConstValue {
                     None
                 }
             }
+            ConstValue::Int(_, IntTy::I128) => Some(self.clone()),
             ConstValue::Int(v, IntTy::Isize) => {
                 let max = if pointer_width == 64 {
                     i128::from(i64::MAX)
@@ -130,6 +131,7 @@ impl ConstValue {
                     None
                 }
             }
+            ConstValue::Uint(_, UintTy::U128) => Some(self.clone()),
             ConstValue::Uint(v, UintTy::Usize) => {
                 let max = if pointer_width == 64 {
                     u128::from(u64::MAX)
