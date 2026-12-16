@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1359,
+  "records": 1391,
   "summary": {
-    "L0": 96,
-    "L1": 21,
-    "L2": 12,
+    "L0": 87,
+    "L1": 27,
+    "L2": 13,
     "L3": 3,
-    "L4": 121,
+    "L4": 123,
     "L5": 0
   },
   "entries": [
@@ -130,7 +130,7 @@
       "id": "COMPILER-BCK-DROP-FLAGS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -141,7 +141,7 @@
       "id": "COMPILER-BCK-LIVENESS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -185,7 +185,7 @@
       "id": "COMPILER-FRONT-CST-ROUNDTRIP",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L1",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -207,7 +207,7 @@
       "id": "COMPILER-FRONT-HIR",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L1",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -240,7 +240,7 @@
       "id": "COMPILER-INCR-FINGERPRINT",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -273,7 +273,7 @@
       "id": "COMPILER-LAYOUT-ABI-PASSING",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -295,7 +295,7 @@
       "id": "COMPILER-MONO-CGU",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -317,7 +317,7 @@
       "id": "COMPILER-MONO-POLYMORPHIZE",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -427,7 +427,7 @@
       "id": "COMPILER-SOLVE-AUTO-TRAITS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -460,7 +460,7 @@
       "id": "COMPILER-TI-BIDI",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1521,7 +1521,7 @@
       "id": "STD-CORE-DEFAULT",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1633,7 +1633,7 @@
       "id": "STD-STD-ENV",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
