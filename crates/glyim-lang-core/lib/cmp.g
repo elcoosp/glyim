@@ -411,4 +411,48 @@ impl Ord for char {
     }
 }
 
+// Floats implement only `PartialEq`/`PartialOrd`: NaN is not equal to
+// itself and is unordered against every value, so `Eq`/`Ord` cannot hold.
+// `partial_cmp` branches on the primitive operators and answers `None` for
+// NaN instead of delegating to a total-order `cmp`.
+impl PartialEq for f32 {
+    fn eq(&self, other: &f32) -> bool {
+        *self == *other
+    }
+}
+
+impl PartialOrd for f32 {
+    fn partial_cmp(&self, other: &f32) -> Option<Ordering> {
+        if *self < *other {
+            Some(Ordering::Less)
+        } else if *self > *other {
+            Some(Ordering::Greater)
+        } else if *self == *other {
+            Some(Ordering::Equal)
+        } else {
+            None
+        }
+    }
+}
+
+impl PartialEq for f64 {
+    fn eq(&self, other: &f64) -> bool {
+        *self == *other
+    }
+}
+
+impl PartialOrd for f64 {
+    fn partial_cmp(&self, other: &f64) -> Option<Ordering> {
+        if *self < *other {
+            Some(Ordering::Less)
+        } else if *self > *other {
+            Some(Ordering::Greater)
+        } else if *self == *other {
+            Some(Ordering::Equal)
+        } else {
+            None
+        }
+    }
+}
+
 
