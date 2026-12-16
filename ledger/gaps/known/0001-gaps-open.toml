@@ -1,0 +1,8 @@
+[[gap]]
+id        = "GAP-0021"
+class     = "b"
+title     = "Codegen resolves a HIR-interned String const name through a divergent TyCtx interner snapshot; assembling env into the minimal stdlib makes glyip project builds panic 'Key out of bounds'"
+affects   = ["STD-STD-ENV"]
+caps      = "L0"
+opened_in = "v0.11.0"
+status    = "unwitnessed"

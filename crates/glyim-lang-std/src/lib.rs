@@ -401,17 +401,6 @@ static MINIMAL_PUBS: &[(&str, &[&str])] = &[
     ),
     ("future", &["Poll", "Waker", "Context", "Future"]),
     (
-        "env",
-        &[
-            "args",
-            "var",
-            "set_var",
-            "current_dir",
-            "temp_dir",
-            "home_dir",
-        ],
-    ),
-    (
         "cmp",
         &[
             "min",
