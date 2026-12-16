@@ -326,6 +326,11 @@ enum GsxHoleEntry {
 
 impl FnCtxt<'_> {
     pub fn check_expr(&mut self, expr_id: ExprId) -> (thir::Expr, Ty) {
+        // Consume any expectation set by the enclosing context. Taking it here
+        // (rather than threading a parameter through every recursive call)
+        // means only *this* expression sees it; nested `check_expr` calls get
+        // `None` and cannot accidentally use an unrelated expectation.
+        let expected_ty = self.expected_ty.take();
         if let Some(cached) = self.expr_cache.get(&expr_id) {
             return (cached.0.clone(), cached.1);
         }
@@ -348,7 +353,9 @@ impl FnCtxt<'_> {
 
             Expr::Path(path) => self.check_path(path, span),
 
-            Expr::Block { stmts, tail } => self.check_block_expr(expr_id, stmts, tail, span),
+            Expr::Block { stmts, tail } => {
+                self.check_block_expr(expr_id, stmts, tail, span, expected_ty)
+            }
 
             Expr::Unary { op, expr: operand } => {
                 let (inner_expr, inner_ty) = self.check_expr(*operand);
@@ -1654,15 +1661,136 @@ impl FnCtxt<'_> {
                 }
 
                 if let Some((trait_def_id, method_name)) = trait_call {
-                    // CT-2 M3.4: no receiver argument is an unknown fill.
-                    let recv_ty = arg_exprs
-                        .first()
-                        .map_or_else(|| self.ctx.unknown_ty(), |e| e.ty);
+                    // Trait associated function with no receiver
+                    // (`Default::default()`): no argument determines `Self`,
+                    // so eager impl selection below would pick whichever
+                    // impl the HIR scan visited first (the `()` impl for
+                    // `Default`) and ignore the expected type. Emit a
+                    // `DynamicCall` carrying `Self` as an inference variable
+                    // instead: the surrounding expected type pins it and
+                    // monomorphization devirtualizes against the concrete
+                    // `Self` (same mechanism as the `T::method` path above).
+                    let mut trait_method: Option<glyim_hir::TraitMethod> = None;
+                    for trait_item in self.hir.items.iter() {
+                        if let glyim_hir::ItemKind::Trait(ti) = &trait_item.kind {
+                            let tp = glyim_hir::Path {
+                                segments: vec![glyim_hir::PathSegment {
+                                    name: trait_item.name,
+                                    generic_args: None,
+                                }],
+                                kind: glyim_core::path::PathKind::Plain,
+                            };
+                            let Some(local) = crate::tyconv::resolve_path_to_local_def_id(
+                                self.ctx,
+                                self.def_map,
+                                &tp,
+                            ) else {
+                                continue;
+                            };
+                            if TraitDefId::from_usize(local.index()) != trait_def_id {
+                                continue;
+                            }
+                            trait_method =
+                                ti.methods.iter().find(|m| m.name == method_name).cloned();
+                            break;
+                        }
+                    }
+                    let has_receiver = trait_method.as_ref().map_or(!arg_exprs.is_empty(), |m| {
+                        m.params
+                            .first()
+                            .is_some_and(|p| self.ctx.name_str(p.name) == "self")
+                    });
+                    // The type that determines `Self`: the receiver argument
+                    // when there is one, otherwise the expected type of the
+                    // call (e.g. the `let` annotation).
+                    let recv_ty = if has_receiver {
+                        arg_exprs
+                            .first()
+                            .map_or_else(|| self.ctx.unknown_ty(), |e| e.ty)
+                    } else {
+                        expected_ty.unwrap_or_else(|| self.ctx.unknown_ty())
+                    };
+                    // No receiver and no concrete expected type: nothing can
+                    // select an impl yet. Defer through `DynamicCall` rather
+                    // than eagerly taking the first impl in HIR order.
+                    let can_select_impl = !matches!(
+                        self.ctx.ty_kind(recv_ty),
+                        TyKind::Infer(_)
+                            | TyKind::Param(_)
+                            | TyKind::Bound(_, _)
+                            | TyKind::Projection(_)
+                            | TyKind::Unknown
+                            | TyKind::Error(_)
+                    );
+                    if !has_receiver
+                        && !can_select_impl
+                        && let Some(m) = trait_method.as_ref()
+                    {
+                        let self_var = self.fresh_infer_ty();
+                        let self_name = self.ctx.resolver().intern("Self");
+                        let mut pm: FxHashMap<Name, Ty> = FxHashMap::default();
+                        pm.insert(self_name, self_var);
+                        for (p, arg) in m.params.iter().zip(arg_exprs.iter()) {
+                            let Some(ty_ref) = &p.ty else { continue };
+                            let expected = crate::tyconv::resolve_type_ref(
+                                self.ctx,
+                                self.infer,
+                                self.def_map,
+                                self.diagnostics,
+                                ty_ref,
+                                &pm,
+                                span,
+                            );
+                            if !self.ctx.is_unresolved(expected) && !self.ctx.is_unresolved(arg.ty)
+                            {
+                                self.unify(arg.ty, expected, span);
+                            }
+                        }
+                        let ret_ty = if let Some(rt) = &m.return_ty {
+                            crate::tyconv::resolve_type_ref(
+                                self.ctx,
+                                self.infer,
+                                self.def_map,
+                                self.diagnostics,
+                                rt,
+                                &pm,
+                                span,
+                            )
+                        } else {
+                            Ty::UNIT
+                        };
+                        let receiver = Box::new(thir::Expr {
+                            kind: thir::ExprKind::Err,
+                            ty: self_var,
+                            span,
+                        });
+                        return (
+                            thir::Expr {
+                                kind: thir::ExprKind::DynamicCall {
+                                    receiver,
+                                    trait_def_id,
+                                    method_name,
+                                    args: arg_exprs,
+                                    self_ty: Some(self_var),
+                                    dyn_method: None,
+                                },
+                                ty: ret_ty,
+                                span,
+                            },
+                            ret_ty,
+                        );
+                    }
                     if let Some((fn_def_id, substs)) =
                         self.resolve_trait_method_fn(recv_ty, trait_def_id, method_name, span)
                     {
                         let fn_ty = self.ctx.mk_ty(TyKind::FnDef(fn_def_id, substs));
+                        // Instantiate the method's return type with the impl's
+                        // resolved substitution: for `impl<T: Default> Default
+                        // for Option<T>` selected at `Option<i32>` this turns
+                        // `Option<T>` into `Option<i32>` (the registered sig
+                        // alone keeps the impl's rigid `Param`).
                         let ret_ty = self.instantiate_fn_sig(fn_def_id, span);
+                        let ret_ty = self.substitute_type(ret_ty, substs, span);
                         let callee = thir::Expr {
                             kind: thir::ExprKind::FnRef(fn_def_id),
                             ty: fn_ty,
@@ -3867,6 +3995,21 @@ impl FnCtxt<'_> {
         self.expr_cache.insert(expr_id, result.clone());
         result
     }
+
+    /// Check `expr_id` with `expected` available to the outermost expression
+    /// (see `FnCtxt::expected_ty`). The previous expectation is restored
+    /// afterwards so nested contexts do not leak into siblings.
+    pub(crate) fn check_expr_expecting(
+        &mut self,
+        expr_id: ExprId,
+        expected: Ty,
+    ) -> (thir::Expr, Ty) {
+        let saved = self.expected_ty.replace(expected);
+        let result = self.check_expr(expr_id);
+        self.expected_ty = saved;
+        result
+    }
+
     /// Resolve the callee of a `Call` to a `FnDefId` if it is a
     /// single-segment path naming a free function (§3.5.30 MVP scope).
     /// Returns `None` for method calls, multi-segment paths, and
@@ -3974,12 +4117,13 @@ impl FnCtxt<'_> {
         stmts: &[ExprId],
         tail: &Option<ExprId>,
         span: Span,
+        expected: Option<Ty>,
     ) -> (thir::Expr, Ty) {
         let is_unsafe = self.body.unsafe_blocks.contains(&expr_id);
         if is_unsafe {
             self.unsafe_depth += 1;
         }
-        let result = self.check_block_inner(stmts, tail, span);
+        let result = self.check_block_inner(stmts, tail, span, expected);
         if is_unsafe {
             self.unsafe_depth -= 1;
         }
@@ -3994,6 +4138,7 @@ impl FnCtxt<'_> {
         stmts: &[ExprId],
         tail: &Option<ExprId>,
         span: Span,
+        expected: Option<Ty>,
     ) -> (thir::Expr, Ty) {
         // BLOCK-SCOPE-FIX: a block is a lexical scope. Without
         // this, `let x = 5; { let x = 10; } x` resolved the
@@ -4042,7 +4187,10 @@ impl FnCtxt<'_> {
                 self.env.leave_scope();
                 return (block_expr, Ty::UNIT);
             }
-            let (tail_expr, tail_ty) = self.check_expr(*tail_id);
+            let (tail_expr, tail_ty) = match expected {
+                Some(exp) => self.check_expr_expecting(*tail_id, exp),
+                None => self.check_expr(*tail_id),
+            };
             let block_expr = thir::Expr {
                 kind: thir::ExprKind::Block {
                     stmts: thir_stmts,

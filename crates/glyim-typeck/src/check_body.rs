@@ -50,6 +50,12 @@ pub struct FnCtxt<'a> {
     /// consumes it to seed the closure's own param/return types from the
     /// expected signature.
     pub pending_closure_expectation: Option<Ty>,
+    /// Expected type of the expression currently being checked, set by the
+    /// enclosing context (a `let` annotation, a return/tail position, …).
+    /// Consumed at the top of `check_expr` so only the outermost expression
+    /// sees it: `Default::default()` can then pin the trait's `Self` from
+    /// `let n: i32 = ..` instead of guessing the first registered impl.
+    pub expected_ty: Option<Ty>,
     /// Set while `check_expr` is being invoked on the *callee* of a `Call`.
     /// The trait-method path arm of `check_path` returns a benign error node
     /// (the `Call` arm rewrites it after static/virtual dispatch), but a

@@ -2636,6 +2636,7 @@ fn check_body(
         body_owner_map,
         param_map: body_param_map,
         pending_closure_expectation: None,
+        expected_ty: None,
         in_callee_position: false,
         unsafe_depth: 0,
         body_attrs,

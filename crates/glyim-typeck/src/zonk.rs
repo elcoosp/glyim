@@ -169,10 +169,21 @@ fn walk_expr(ctx: &TyCtx, expr: &thir::Expr, f: &mut impl FnMut(Ty)) {
                 walk_expr(ctx, a, f);
             }
         }
-        thir::ExprKind::DynamicCall { receiver, args, .. } => {
+        thir::ExprKind::DynamicCall {
+            receiver,
+            args,
+            self_ty,
+            ..
+        } => {
             walk_expr(ctx, receiver, f);
             for a in args {
                 walk_expr(ctx, a, f);
+            }
+            // `self_ty` is a separate `Ty` slot (not reachable through the
+            // receiver for associated calls, whose receiver is an `Err`
+            // placeholder), so the walker must visit it explicitly.
+            if let Some(st) = self_ty {
+                f(*st);
             }
         }
         thir::ExprKind::If {
@@ -667,10 +678,21 @@ fn zonk_expr(infer: &InferenceTable, ctx: &TyCtx, expr: &mut thir::Expr) {
                 zonk_expr(infer, ctx, a);
             }
         }
-        thir::ExprKind::DynamicCall { receiver, args, .. } => {
+        thir::ExprKind::DynamicCall {
+            receiver,
+            args,
+            self_ty,
+            ..
+        } => {
             zonk_expr(infer, ctx, receiver);
             for a in args {
                 zonk_expr(infer, ctx, a);
+            }
+            // The `Self` type of an associated call lives only in this slot;
+            // resolve it from the inference table so monomorphization sees the
+            // concrete type (e.g. `i32`) instead of a raw `Infer` var.
+            if let Some(st) = self_ty {
+                *st = zonk_ty(infer, ctx, *st);
             }
         }
         thir::ExprKind::If {
@@ -1113,6 +1135,17 @@ fn walk_expr_for_variant_ctor_calls(
     // the context nor an argument binds the enum's parameter.
     if matches!(expr.kind, thir::ExprKind::VariantRef(_, _))
         && has_unbound_ty_var(infer, ctx, expr.ty)
+    {
+        out.push(expr.span);
+    }
+    // Trait associated calls with no receiver (`Default::default()`) carry
+    // their `Self` type only in `self_ty`. If nothing pinned it, the caller is
+    // missing an annotation it needs to select an impl; report E0282 instead of
+    // letting the folded `Ty::ERROR` reach monomorphization.
+    if let thir::ExprKind::DynamicCall {
+        self_ty: Some(st), ..
+    } = &expr.kind
+        && has_unbound_ty_var(infer, ctx, *st)
     {
         out.push(expr.span);
     }

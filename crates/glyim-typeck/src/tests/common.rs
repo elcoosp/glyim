@@ -61,6 +61,7 @@ pub fn check_function_body(
         body_owner_map: &rustc_hash::FxHashMap::default(),
         param_map: FxHashMap::default(),
         pending_closure_expectation: None,
+        expected_ty: None,
         in_callee_position: false,
         unsafe_depth: 0,
         body_attrs: Vec::new(),

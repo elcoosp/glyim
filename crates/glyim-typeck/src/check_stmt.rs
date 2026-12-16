@@ -349,22 +349,28 @@ impl FnCtxt<'_> {
                     // emit `init: None` so MIR allocates the local without
                     // an initializing assignment.
                     let deferred = matches!(self.body.exprs[*value], Expr::Err);
+                    // Resolve the annotation *before* the initializer so the
+                    // initializer can see it as its expected type (e.g.
+                    // `let n: i32 = Default::default()` must select the i32 impl).
+                    let annotation = ty.as_ref().map(|ty_ref| {
+                        crate::tyconv::resolve_type_ref(
+                            self.ctx,
+                            self.infer,
+                            self.def_map,
+                            self.diagnostics,
+                            ty_ref,
+                            &self.param_map,
+                            span,
+                        )
+                    });
                     let (init_expr, value_ty) = if deferred {
-                        let value_ty = match ty {
-                            Some(ty_ref) => crate::tyconv::resolve_type_ref(
-                                self.ctx,
-                                self.infer,
-                                self.def_map,
-                                self.diagnostics,
-                                ty_ref,
-                                &self.param_map,
-                                span,
-                            ),
-                            None => self.fresh_infer_ty(),
-                        };
+                        let value_ty = annotation.unwrap_or_else(|| self.fresh_infer_ty());
                         (None, value_ty)
                     } else {
-                        let (value_expr, value_ty) = self.check_expr(*value);
+                        let (value_expr, value_ty) = match annotation {
+                            Some(ann) => self.check_expr_expecting(*value, ann),
+                            None => self.check_expr(*value),
+                        };
                         // Apply the declared type annotation (if any) so
                         // `let r: Result<M, i32> = Result::Ok(M { .. })` pins `r`
                         // to `Result<M, i32>` instead of the initializer's
@@ -372,17 +378,8 @@ impl FnCtxt<'_> {
                         // resolved against the *body's* param map (fn + impl
                         // generics in scope); unify is done *before* binding the
                         // pattern so the binding's recorded type is the annotation.
-                        let value_ty = match ty {
-                            Some(ty_ref) => {
-                                let annotation = crate::tyconv::resolve_type_ref(
-                                    self.ctx,
-                                    self.infer,
-                                    self.def_map,
-                                    self.diagnostics,
-                                    ty_ref,
-                                    &self.param_map,
-                                    span,
-                                );
+                        let value_ty = match annotation {
+                            Some(annotation) => {
                                 if !self.ctx.is_unresolved(annotation)
                                     && !self.ctx.is_unresolved(value_ty)
                                 {
@@ -427,7 +424,7 @@ impl FnCtxt<'_> {
                 }
                 Expr::Return { value } => {
                     let value_opt = value.map(|val_id| {
-                        let (val_expr, val_ty) = self.check_expr(val_id);
+                        let (val_expr, val_ty) = self.check_expr_expecting(val_id, self.return_ty);
                         self.unify(val_ty, self.return_ty, span);
                         val_expr
                     });
@@ -437,7 +434,11 @@ impl FnCtxt<'_> {
                     });
                 }
                 _ => {
-                    let (thir_expr, ty) = self.check_expr(expr_id);
+                    let (thir_expr, ty) = if is_tail {
+                        self.check_expr_expecting(expr_id, self.return_ty)
+                    } else {
+                        self.check_expr(expr_id)
+                    };
                     if is_tail && self.return_ty != Ty::UNIT {
                         self.unify(ty, self.return_ty, span);
                     }
@@ -482,33 +483,29 @@ impl FnCtxt<'_> {
                 // Deferred initialization — see the identical recognition
                 // in `check`'s top-level driving loop above.
                 let deferred = matches!(self.body.exprs[*value], Expr::Err);
+                // Resolve the annotation first so the initializer can use it as
+                // its expected type (see the same logic in `check`).
+                let annotation = ty.as_ref().map(|ty_ref| {
+                    crate::tyconv::resolve_type_ref(
+                        self.ctx,
+                        self.infer,
+                        self.def_map,
+                        self.diagnostics,
+                        ty_ref,
+                        &self.param_map,
+                        span,
+                    )
+                });
                 let (init_expr, value_ty) = if deferred {
-                    let value_ty = match ty {
-                        Some(ty_ref) => crate::tyconv::resolve_type_ref(
-                            self.ctx,
-                            self.infer,
-                            self.def_map,
-                            self.diagnostics,
-                            ty_ref,
-                            &self.param_map,
-                            span,
-                        ),
-                        None => self.fresh_infer_ty(),
-                    };
+                    let value_ty = annotation.unwrap_or_else(|| self.fresh_infer_ty());
                     (None, value_ty)
                 } else {
-                    let (value_expr, value_ty) = self.check_expr(*value);
-                    let value_ty = match ty {
-                        Some(ty_ref) => {
-                            let annotation = crate::tyconv::resolve_type_ref(
-                                self.ctx,
-                                self.infer,
-                                self.def_map,
-                                self.diagnostics,
-                                ty_ref,
-                                &self.param_map,
-                                span,
-                            );
+                    let (value_expr, value_ty) = match annotation {
+                        Some(ann) => self.check_expr_expecting(*value, ann),
+                        None => self.check_expr(*value),
+                    };
+                    let value_ty = match annotation {
+                        Some(annotation) => {
                             if !self.ctx.is_unresolved(annotation)
                                 && !self.ctx.is_unresolved(value_ty)
                             {
@@ -567,7 +564,7 @@ impl FnCtxt<'_> {
             }
             Expr::Return { value } => {
                 let value_opt = value.map(|val_id| {
-                    let (val_expr, val_ty) = self.check_expr(val_id);
+                    let (val_expr, val_ty) = self.check_expr_expecting(val_id, self.return_ty);
                     self.unify(val_ty, self.return_ty, span);
                     val_expr
                 });
@@ -577,7 +574,11 @@ impl FnCtxt<'_> {
                 }
             }
             _ => {
-                let (thir_expr, ty) = self.check_expr(stmt_id);
+                let (thir_expr, ty) = if is_tail {
+                    self.check_expr_expecting(stmt_id, self.return_ty)
+                } else {
+                    self.check_expr(stmt_id)
+                };
                 if is_tail && self.return_ty != Ty::UNIT {
                     self.unify(ty, self.return_ty, span);
                 }
