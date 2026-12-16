@@ -6,3 +6,4 @@
 //@ feature: COMPILER-FRONT-CST-ROUNDTRIP, TOOL-TEST-COMPILE-FAIL
 //@ backends: gam
 fn main() { let x = 1 } //~ ERROR expected ';' after let statement
+//~| ERROR expected ';' after let statement
