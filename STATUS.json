@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1355,
+  "records": 1359,
   "summary": {
-    "L0": 97,
+    "L0": 96,
     "L1": 21,
     "L2": 12,
     "L3": 3,
-    "L4": 120,
+    "L4": 121,
     "L5": 0
   },
   "entries": [
@@ -1537,7 +1537,7 @@
       "id": "STD-CORE-HINT",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },

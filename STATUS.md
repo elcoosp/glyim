@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1355** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1359** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 97 |
+| L0 | 96 |
 | L1 | 21 |
 | L2 | 12 |
 | L3 | 3 |
-| L4 | 120 |
+| L4 | 121 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -164,7 +164,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `STD-CORE-CONVERT` | std | L4 | L4 | - | - |
 | `STD-CORE-DEFAULT` | std | L4 | L0 | - | - |
 | `STD-CORE-FUTURE` | std | L4 | L4 | - | - |
-| `STD-CORE-HINT` | std | L4 | L0 | - | - |
+| `STD-CORE-HINT` | std | L4 | L4 | - | - |
 | `STD-CORE-ITER` | std | L4 | L4 | - | - |
 | `STD-CORE-MARKER` | std | L4 | L4 | - | - |
 | `STD-CORE-MEM` | std | L4 | L4 | - | - |
