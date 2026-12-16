@@ -47,6 +47,32 @@ pub enum InterpValue {
         /// The static's def id (the key into the interpreter's `globals`).
         def_id: glyim_core::def_id::StaticDefId,
     },
+    /// A pointer into `base` advanced by `byte_offset` bytes.
+    ///
+    /// Slice lowering computes element addresses as `ptrtoint(ptr) + i *
+    /// size_of::<T>()` and casts the result back with `inttoptr`. The
+    /// interpreter has no flat address space, so it keeps the source
+    /// pointer symbolic and records the byte advance here instead of
+    /// folding it into the encoded `(frame, local)` address (which would
+    /// corrupt the local index). `Deref`/`Index` resolve the offset back
+    /// to whole elements using the element type's layout.
+    Ptr {
+        /// The pointer the offset is relative to (usually a `Ref`).
+        base: Box<InterpValue>,
+        /// Byte offset from `base`'s element.
+        byte_offset: usize,
+    },
+    /// A fat-slice view: `data` points at element 0 and `len` is the
+    /// element count. This is the faithful model of a `{ptr, len}`
+    /// aggregate (`&[T]`, `&str`-as-bytes when the elements are bytes),
+    /// replacing the lossy byte-`String` conversion for the
+    /// `Aggregate([ptr, len])` `Deref` path.
+    Slice {
+        /// Pointer to the first element.
+        data: Box<InterpValue>,
+        /// Number of elements.
+        len: usize,
+    },
 }
 
 impl PartialEq for InterpValue {
@@ -75,6 +101,19 @@ impl PartialEq for InterpValue {
             (InterpValue::String(a), InterpValue::String(b)) => a == b,
             (InterpValue::Fn(a), InterpValue::Fn(b)) => a == b,
             (InterpValue::ConstRef(a), InterpValue::ConstRef(b)) => a == b,
+            (
+                InterpValue::Ptr {
+                    base: a,
+                    byte_offset: b,
+                },
+                InterpValue::Ptr {
+                    base: c,
+                    byte_offset: d,
+                },
+            ) => a == c && b == d,
+            (InterpValue::Slice { data: a, len: b }, InterpValue::Slice { data: c, len: d }) => {
+                a == c && b == d
+            }
             _ => false,
         }
     }

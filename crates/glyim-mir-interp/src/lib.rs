@@ -126,6 +126,8 @@ fn value_references_frame(value: &InterpValue, depth: usize) -> bool {
     match value {
         InterpValue::Ref { frame, .. } => *frame == depth,
         InterpValue::Aggregate(fields) => fields.iter().any(|f| value_references_frame(f, depth)),
+        InterpValue::Ptr { base, .. } => value_references_frame(base, depth),
+        InterpValue::Slice { data, .. } => value_references_frame(data, depth),
         _ => false,
     }
 }
@@ -146,6 +148,8 @@ fn rewrite_ref_frame(value: &mut InterpValue, from: usize, to: usize) {
                 rewrite_ref_frame(f, from, to);
             }
         }
+        InterpValue::Ptr { base, .. } => rewrite_ref_frame(base, from, to),
+        InterpValue::Slice { data, .. } => rewrite_ref_frame(data, from, to),
         _ => {}
     }
 }
@@ -2941,6 +2945,8 @@ impl<'tcx> Interpreter<'tcx> {
                                 InterpValue::Fn(_) => "Fn".to_string(),
                                 InterpValue::ConstRef(_) => "ConstRef".to_string(),
                                 InterpValue::StaticPtr { .. } => "StaticPtr".to_string(),
+                                InterpValue::Ptr { .. } => "Ptr".to_string(),
+                                InterpValue::Slice { len, .. } => format!("Slice(len={len})"),
                             },
                         );
                     eprintln!(
@@ -3151,12 +3157,58 @@ impl<'tcx> Interpreter<'tcx> {
                     // pointer-to-pointer cast is identity at this value level.
                     CastKind::PtrToPtr | CastKind::FnPtrToPtr => Ok(val),
                     CastKind::PtrToInt => match val {
-                        InterpValue::Ref { frame, local, .. } => {
-                            Ok(InterpValue::Uint(((frame as u128) << 48) | (local as u128)))
+                        // A symbolic pointer+offset (already produced by an
+                        // earlier slice computation) stays symbolic: casting
+                        // it to `usize` and back must not lose the offset.
+                        InterpValue::Ptr { .. } => Ok(val),
+                        InterpValue::Ref {
+                            frame,
+                            local,
+                            projection,
+                        } => {
+                            // Slice lowering takes `&base[i]` (a `Ref` whose
+                            // projection ends in `ConstantIndex(i)`), casts it
+                            // to `usize`, then adds byte offsets. Encoding the
+                            // local index alone would fold `i` into the local
+                            // number; keep the element selection in the
+                            // projection's base and record `i * size_of::<T>()`
+                            // as a byte offset instead.
+                            if let Some((
+                                ProjectionElem::ConstantIndex {
+                                    offset,
+                                    from_end: false,
+                                    ..
+                                },
+                                base_projection,
+                            )) = projection.split_last()
+                            {
+                                let elem_size = self
+                                    .operand_ty(operand)
+                                    .and_then(|ty| match self.tcx.ty_kind(ty) {
+                                        glyim_type::TyKind::RawPtr(elem, _)
+                                        | glyim_type::TyKind::Ref(_, elem, _) => Some(elem),
+                                        _ => None,
+                                    })
+                                    .and_then(|elem| self.layout.layout_of(*elem).ok())
+                                    .map_or(1, |l| l.size.as_u64().max(1) as usize);
+                                Ok(InterpValue::Ptr {
+                                    base: Box::new(InterpValue::Ref {
+                                        frame,
+                                        local,
+                                        projection: base_projection.to_vec().into_boxed_slice(),
+                                    }),
+                                    byte_offset: *offset as usize * elem_size,
+                                })
+                            } else {
+                                Ok(InterpValue::Uint(((frame as u128) << 48) | (local as u128)))
+                            }
                         }
                         _ => Err(InterpError::Panic("PtrToInt on non-reference".into())),
                     },
                     CastKind::IntToPtr => match val {
+                        // `inttoptr` of a symbolic pointer is a no-op: the
+                        // offset is already carried by the `Ptr`.
+                        InterpValue::Ptr { .. } => Ok(val),
                         InterpValue::Uint(addr) => Ok(InterpValue::Ref {
                             frame: (addr >> 48) as usize,
                             local: (addr & ((1u128 << 48) - 1)) as usize,
@@ -3352,7 +3404,89 @@ impl<'tcx> Interpreter<'tcx> {
         dest_ty: Ty,
     ) -> InterpResult<InterpValue> {
         use InterpValue::{Bool, Float, Int, Ref, StaticPtr, String, Uint};
+        // Pointer comparisons in slice/iterator code (`ptr == end`,
+        // `ptr < end`) are address comparisons. `Ptr` has no flat address,
+        // so compare its encoded base address plus byte offset, matching the
+        // numeric domain the pre-`Ptr` interpreter used.
+        let ptr_cmp = |op: BinOp, a: u128, b: u128| -> InterpResult<InterpValue> {
+            let result = match op {
+                BinOp::Eq => a == b,
+                BinOp::Ne => a != b,
+                BinOp::Lt => a < b,
+                BinOp::LtEq => a <= b,
+                BinOp::Gt => a > b,
+                BinOp::GtEq => a >= b,
+                _ => {
+                    return Err(InterpError::Panic(format!(
+                        "unsupported pointer comparison: {op:?}"
+                    )));
+                }
+            };
+            Ok(InterpValue::Bool(result))
+        };
         match (left, right) {
+            // Symbolic pointer arithmetic: slicing advances a `Ptr` by
+            // `i * size_of::<T>()` bytes (`BinOp::Add`) before casting back.
+            // Keep the base pointer and accumulate the offset instead of
+            // folding it into the encoded address.
+            (InterpValue::Ptr { .. }, InterpValue::Ptr { .. }) => ptr_cmp(
+                op,
+                self.interp_value_to_u128(left),
+                self.interp_value_to_u128(right),
+            ),
+            (InterpValue::Ptr { base, byte_offset }, Uint(n)) => match op {
+                BinOp::Add => Ok(InterpValue::Ptr {
+                    base: base.clone(),
+                    byte_offset: byte_offset.saturating_add(*n as usize),
+                }),
+                BinOp::Sub => Ok(InterpValue::Ptr {
+                    base: base.clone(),
+                    byte_offset: byte_offset.saturating_sub(*n as usize),
+                }),
+                BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::LtEq | BinOp::Gt | BinOp::GtEq => {
+                    ptr_cmp(op, self.interp_value_to_u128(left), *n)
+                }
+                // Any other integer op falls back to the numeric encoding
+                // the interpreter used before `Ptr` existed, instead of
+                // panicking on a value the program legitimately computes.
+                _ => self.eval_binary_op(
+                    op,
+                    &InterpValue::Uint(self.interp_value_to_u128(left)),
+                    &InterpValue::Uint(*n),
+                    dest_ty,
+                ),
+            },
+            (InterpValue::Ptr { base, byte_offset }, Int(n)) => match op {
+                BinOp::Add if *n >= 0 => Ok(InterpValue::Ptr {
+                    base: base.clone(),
+                    byte_offset: byte_offset.saturating_add(*n as usize),
+                }),
+                BinOp::Sub if *n >= 0 => Ok(InterpValue::Ptr {
+                    base: base.clone(),
+                    byte_offset: byte_offset.saturating_sub(*n as usize),
+                }),
+                BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::LtEq | BinOp::Gt | BinOp::GtEq => {
+                    ptr_cmp(op, self.interp_value_to_u128(left), (*n).max(0) as u128)
+                }
+                _ => self.eval_binary_op(
+                    op,
+                    &InterpValue::Uint(self.interp_value_to_u128(left)),
+                    &InterpValue::Int(*n),
+                    dest_ty,
+                ),
+            },
+            (Uint(n), InterpValue::Ptr { .. }) => match op {
+                BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::LtEq | BinOp::Gt | BinOp::GtEq => {
+                    ptr_cmp(op, *n, self.interp_value_to_u128(right))
+                }
+                _ => Err(InterpError::Panic(format!("unsupported Ptr binop: {op:?}"))),
+            },
+            (Int(n), InterpValue::Ptr { .. }) => match op {
+                BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::LtEq | BinOp::Gt | BinOp::GtEq => {
+                    ptr_cmp(op, (*n).max(0) as u128, self.interp_value_to_u128(right))
+                }
+                _ => Err(InterpError::Panic(format!("unsupported Ptr binop: {op:?}"))),
+            },
             (Int(l), Int(r)) => {
                 let result = match op {
                     BinOp::Add => l.wrapping_add(*r),
@@ -3763,16 +3897,59 @@ impl<'tcx> Interpreter<'tcx> {
                             .decls_for_ref_frame(frame)
                             .and_then(|decls| decls.get(target))
                             .map(|decl| decl.ty);
-                        current_ty = decl_ty.unwrap_or(Ty::UNKNOWN);
-                        // §3.9: replay the ref's own projection before the
-                        // reader's remaining steps (see the queue comment).
-                        if !projection.is_empty() {
-                            let mut spliced: Vec<(ProjectionElem, usize)> =
-                                projection.iter().map(|p| (p.clone(), frame)).collect();
-                            spliced.extend(queue[qi + 1..].iter().cloned());
-                            queue.truncate(qi);
-                            queue.extend(spliced);
-                            continue;
+                        let target_ty = decl_ty.unwrap_or(Ty::UNKNOWN);
+                        // Unsize coercion at a thin pointer: a `&[T; N]`
+                        // value can flow into a `&[T]` slot without the MIR
+                        // materialising a `{ptr, len}` aggregate (LLVM does
+                        // it at the call boundary). The `Deref` here is then
+                        // expected to yield a slice, but the pointee is a
+                        // bare array. Model it as a faithful `Slice` with the
+                        // array's length instead of splicing to the array
+                        // (which made `Field(0)` read element 0's *value*
+                        // where slice lowering expects the data pointer).
+                        let unsize_to_slice = projection.is_empty()
+                            && matches!(
+                                self.tcx.ty_kind(current_ty),
+                                TyKind::Ref(_, inner, _)
+                                    if matches!(self.tcx.ty_kind(*inner), TyKind::Slice(_))
+                            )
+                            && matches!(self.tcx.ty_kind(target_ty), TyKind::Array(_, _));
+                        if unsize_to_slice {
+                            let elem = match self.tcx.ty_kind(current_ty) {
+                                TyKind::Ref(_, inner, _) => match self.tcx.ty_kind(*inner) {
+                                    TyKind::Slice(elem) => *elem,
+                                    _ => Ty::UNKNOWN,
+                                },
+                                _ => Ty::UNKNOWN,
+                            };
+                            let len = match &val {
+                                InterpValue::Aggregate(fields) => fields.len(),
+                                _ => 0,
+                            };
+                            val = InterpValue::Slice {
+                                data: Box::new(InterpValue::Ptr {
+                                    base: Box::new(InterpValue::Ref {
+                                        frame,
+                                        local: target,
+                                        projection: Box::new([]),
+                                    }),
+                                    byte_offset: 0,
+                                }),
+                                len,
+                            };
+                            current_ty = self.tcx.mk_ty(TyKind::Slice(elem));
+                        } else {
+                            current_ty = target_ty;
+                            // §3.9: replay the ref's own projection before the
+                            // reader's remaining steps (see the queue comment).
+                            if !projection.is_empty() {
+                                let mut spliced: Vec<(ProjectionElem, usize)> =
+                                    projection.iter().map(|p| (p.clone(), frame)).collect();
+                                spliced.extend(queue[qi + 1..].iter().cloned());
+                                queue.truncate(qi);
+                                queue.extend(spliced);
+                                continue;
+                            }
                         }
                     }
                     InterpValue::StaticPtr { def_id } => {
@@ -3842,6 +4019,46 @@ impl<'tcx> Interpreter<'tcx> {
                             }
                         }
                     }
+                    // A `Slice` is already the dereferenced view.
+                    InterpValue::Slice { .. } => {}
+                    // Dereferencing a symbolic pointer resolves the element
+                    // at its byte offset.
+                    InterpValue::Ptr { .. } => {
+                        let elem_ty = match self.tcx.ty_kind(current_ty) {
+                            TyKind::RawPtr(elem, _) | TyKind::Ref(_, elem, _) => *elem,
+                            TyKind::Slice(elem) | TyKind::Array(elem, _) => *elem,
+                            _ => Ty::UNKNOWN,
+                        };
+                        let elem_size = self
+                            .layout
+                            .layout_of(elem_ty)
+                            .ok()
+                            .map_or(1, |l| (l.size.as_u64() as usize).max(1));
+                        val = self.read_element_at(&val, 0, elem_size)?;
+                        current_ty = elem_ty;
+                    }
+                    // A `{ptr, len}` aggregate that is not the `Vec` header
+                    // shape above is a fat slice pointer. Keep it faithful
+                    // (data pointer + length) instead of collapsing it to a
+                    // lossy byte `String`.
+                    InterpValue::Aggregate(ref fields)
+                        if fields.len() == 2
+                            && matches!(&fields[1], InterpValue::Uint(_) | InterpValue::Int(_))
+                            && self.is_slice_like(current_ty) =>
+                    {
+                        let len = match &fields[1] {
+                            InterpValue::Uint(n) => *n as usize,
+                            InterpValue::Int(n) => (*n).max(0) as usize,
+                            _ => 0,
+                        };
+                        val = InterpValue::Slice {
+                            data: Box::new(fields[0].clone()),
+                            len,
+                        };
+                        current_ty = self
+                            .slice_elem_ty(current_ty)
+                            .map_or(Ty::UNKNOWN, |e| self.tcx.mk_ty(TyKind::Slice(e)));
+                    }
                     _ => {
                         return Err(InterpError::Panic(
                             "deref projection on non-reference value".into(),
@@ -3867,6 +4084,25 @@ impl<'tcx> Interpreter<'tcx> {
                             } else {
                                 return Err(InterpError::Panic(format!(
                                     "field {fi} on byte payload (expected 0=ptr or 1=len)"
+                                )));
+                            }
+                        }
+                        InterpValue::Slice { ref data, len } => {
+                            if fi == 0 {
+                                val = (**data).clone();
+                                current_ty =
+                                    self.slice_elem_ty(current_ty).map_or(Ty::UNKNOWN, |e| {
+                                        self.tcx.mk_ty(TyKind::RawPtr(
+                                            e,
+                                            glyim_core::primitives::Mutability::Not,
+                                        ))
+                                    });
+                            } else if fi == 1 {
+                                val = InterpValue::Uint(len as u128);
+                                current_ty = Ty::USIZE;
+                            } else {
+                                return Err(InterpError::Panic(format!(
+                                    "field {fi} on slice (expected 0=data or 1=len)"
                                 )));
                             }
                         }
@@ -3954,6 +4190,21 @@ impl<'tcx> Interpreter<'tcx> {
                                     ))
                                 })?;
                         }
+                        InterpValue::Slice { ref data, len } => {
+                            let elem_ty = self.slice_elem_ty(current_ty).unwrap_or(Ty::UNKNOWN);
+                            let elem_size = self
+                                .layout
+                                .layout_of(elem_ty)
+                                .ok()
+                                .map_or(1, |l| (l.size.as_u64() as usize).max(1));
+                            if idx_u >= len {
+                                return Err(InterpError::Panic(format!(
+                                    "index {idx_u} out of bounds (slice len {len})"
+                                )));
+                            }
+                            val = self.read_element_at(data, idx_u, elem_size)?;
+                            current_ty = elem_ty;
+                        }
                         InterpValue::Aggregate(ref elems) => {
                             // `Vec<T>` is modelled as `Aggregate([buf, len])`
                             // (see `vec_push`), so an index selects from
@@ -4027,6 +4278,16 @@ impl<'tcx> Interpreter<'tcx> {
                     };
                     // Now extract the element at idx.
                     match val {
+                        InterpValue::Slice { ref data, .. } => {
+                            let elem_ty = self.slice_elem_ty(current_ty).unwrap_or(Ty::UNKNOWN);
+                            let elem_size = self
+                                .layout
+                                .layout_of(elem_ty)
+                                .ok()
+                                .map_or(1, |l| (l.size.as_u64() as usize).max(1));
+                            val = self.read_element_at(data, idx, elem_size)?;
+                            current_ty = elem_ty;
+                        }
                         InterpValue::Aggregate(ref elems) => {
                             if idx >= elems.len() {
                                 return Err(InterpError::Panic(format!(
@@ -4553,6 +4814,10 @@ impl<'tcx> Interpreter<'tcx> {
             InterpValue::String(s) => s.len() as u128,
             InterpValue::Fn(_) | InterpValue::ConstRef(_) => 0,
             InterpValue::StaticPtr { def_id } => u128::from(def_id.to_raw()),
+            InterpValue::Ptr { base, byte_offset } => self
+                .interp_value_to_u128(base)
+                .wrapping_add(*byte_offset as u128),
+            InterpValue::Slice { len, .. } => *len as u128,
         }
     }
 
@@ -4574,6 +4839,8 @@ impl<'tcx> Interpreter<'tcx> {
             InterpValue::String(s) => Ok(!s.is_empty()),
             InterpValue::Fn(_) | InterpValue::ConstRef(_) => Ok(true),
             InterpValue::StaticPtr { .. } => Ok(true),
+            InterpValue::Ptr { .. } => Ok(true),
+            InterpValue::Slice { len, .. } => Ok(*len != 0),
         }
     }
 
@@ -4597,6 +4864,7 @@ impl<'tcx> Interpreter<'tcx> {
                         InterpValue::Ref { .. }
                             | InterpValue::String(_)
                             | InterpValue::StaticPtr { .. }
+                            | InterpValue::Ptr { .. }
                     )
                     && matches!(&fields[1], InterpValue::Int(_) | InterpValue::Uint(_));
                 if looks_like_fat_ptr {
@@ -4624,6 +4892,7 @@ impl<'tcx> Interpreter<'tcx> {
             // T140-PATCHED-LEN-REF: the interpreter carries `&str`/`&[u8]`
             // byte payloads in `InterpValue::String` (see `byte_payload`).
             InterpValue::String(s) => Ok(s.len()),
+            InterpValue::Slice { len, .. } => Ok(*len),
             _ => Err(InterpError::Panic(
                 "slice length expected aggregate or reference".into(),
             )),
@@ -4634,6 +4903,7 @@ impl<'tcx> Interpreter<'tcx> {
     fn get_length_of_aggregate(&self, val: &InterpValue) -> InterpResult<usize> {
         match val {
             InterpValue::Aggregate(fields) => Ok(fields.len()),
+            InterpValue::Slice { len, .. } => Ok(*len),
             InterpValue::Ref { frame, local, .. } => {
                 // Dereference to get the aggregate.
                 let target_val = self
@@ -4656,6 +4926,139 @@ impl<'tcx> Interpreter<'tcx> {
         match self.tcx.ty_kind(ty) {
             glyim_type::TyKind::Array(elem, _) | glyim_type::TyKind::Slice(elem) => *elem,
             _ => Ty::UNKNOWN,
+        }
+    }
+
+    /// Whether `ty` is (a reference to) a slice-like aggregate whose
+    /// `{ptr, len}` representation should become an `InterpValue::Slice`.
+    fn is_slice_like(&self, ty: Ty) -> bool {
+        match self.tcx.ty_kind(ty) {
+            TyKind::Slice(_) | TyKind::Array(_, _) | TyKind::String => true,
+            TyKind::Ref(_, inner, _) => matches!(
+                self.tcx.ty_kind(*inner),
+                TyKind::Slice(_) | TyKind::Array(_, _) | TyKind::String
+            ),
+            _ => false,
+        }
+    }
+
+    /// The element type of a slice-like type (`[T]`, `[T; N]`, `&[T]`).
+    fn slice_elem_ty(&self, ty: Ty) -> Option<Ty> {
+        match self.tcx.ty_kind(ty) {
+            TyKind::Slice(e) | TyKind::Array(e, _) => Some(*e),
+            TyKind::Ref(_, inner, _) => match self.tcx.ty_kind(*inner) {
+                TyKind::Slice(e) | TyKind::Array(e, _) => Some(*e),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// Resolve element `index` through a pointer-like `data` value.
+    ///
+    /// `Ptr` carries a byte offset that is converted to whole elements with
+    /// `elem_size`; `Ref`/integer addresses are resolved frame-aware; a
+    /// `Slice` forwards to its data pointer. Once a concrete aggregate is
+    /// reached, `index_value` selects from it.
+    fn read_element_at(
+        &self,
+        data: &InterpValue,
+        index: usize,
+        elem_size: usize,
+    ) -> InterpResult<InterpValue> {
+        let elem_size = elem_size.max(1);
+        match data {
+            InterpValue::Ptr { base, byte_offset } => {
+                let base_index = byte_offset / elem_size;
+                self.read_element_at(base, base_index + index, elem_size)
+            }
+            InterpValue::Ref {
+                frame,
+                local,
+                projection,
+            } => {
+                let v = self.deref_ref_value(*frame, *local, projection)?;
+                self.index_value(v, index, elem_size)
+            }
+            InterpValue::Int(n) if *n >= 0 => {
+                let r = InterpValue::Ref {
+                    frame: 0,
+                    local: *n as usize,
+                    projection: Box::new([]),
+                };
+                self.read_element_at(&r, index, elem_size)
+            }
+            InterpValue::Uint(addr) => {
+                let frame = (addr >> 48) as usize;
+                let local = (addr & ((1u128 << 48) - 1)) as usize;
+                let r = InterpValue::Ref {
+                    frame,
+                    local,
+                    projection: Box::new([]),
+                };
+                self.read_element_at(&r, index, elem_size)
+            }
+            InterpValue::Slice { data, len } => {
+                if index >= *len {
+                    return Err(InterpError::Panic(format!(
+                        "index {index} out of bounds (slice len {len})"
+                    )));
+                }
+                self.read_element_at(data, index, elem_size)
+            }
+            InterpValue::Aggregate(_) | InterpValue::String(_) => {
+                self.index_value(data.clone(), index, elem_size)
+            }
+            other => Err(InterpError::Panic(format!(
+                "cannot index through pointer value {other:?}"
+            ))),
+        }
+    }
+
+    /// Select element `index` from a concrete aggregate / byte payload.
+    fn index_value(
+        &self,
+        v: InterpValue,
+        index: usize,
+        elem_size: usize,
+    ) -> InterpResult<InterpValue> {
+        match v {
+            InterpValue::Aggregate(fields) => {
+                // `Vec<T>` is `Aggregate([buf, len])`: index into `buf`.
+                if fields.len() == 2
+                    && matches!(fields[0], InterpValue::Aggregate(_))
+                    && matches!(fields[1], InterpValue::Uint(_) | InterpValue::Int(_))
+                {
+                    return self.index_value(fields[0].clone(), index, elem_size);
+                }
+                let len = fields.len();
+                fields.into_iter().nth(index).ok_or_else(|| {
+                    InterpError::Panic(format!("index {index} out of bounds (len {len})"))
+                })
+            }
+            InterpValue::String(s) => s
+                .as_bytes()
+                .get(index)
+                .map(|b| InterpValue::Uint(u128::from(*b)))
+                .ok_or_else(|| {
+                    InterpError::Panic(format!(
+                        "index {index} out of bounds for byte payload (len {})",
+                        s.len()
+                    ))
+                }),
+            InterpValue::Slice { data, len } => {
+                if index >= len {
+                    return Err(InterpError::Panic(format!(
+                        "index {index} out of bounds (slice len {len})"
+                    )));
+                }
+                self.read_element_at(&data, index, elem_size)
+            }
+            // The base already denotes a single element.
+            other if index == 0 => Ok(other),
+            other => Err(InterpError::Panic(format!(
+                "cannot index {other:?} at {index}"
+            ))),
         }
     }
 
