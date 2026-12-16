@@ -357,3 +357,58 @@ impl Ord for usize {
     }
 }
 
+impl PartialEq for bool {
+    fn eq(&self, other: &bool) -> bool {
+        *self == *other
+    }
+}
+
+impl Eq for bool {}
+
+impl PartialOrd for bool {
+    fn partial_cmp(&self, other: &bool) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for bool {
+    // `false < true`, but the backend has no `<` on bool
+    // ("unsupported bool binop"), so branch instead.
+    fn cmp(&self, other: &bool) -> Ordering {
+        if *self == *other {
+            Ordering::Equal
+        } else if *self {
+            Ordering::Greater
+        } else {
+            Ordering::Less
+        }
+    }
+}
+
+impl PartialEq for char {
+    fn eq(&self, other: &char) -> bool {
+        *self == *other
+    }
+}
+
+impl Eq for char {}
+
+impl PartialOrd for char {
+    fn partial_cmp(&self, other: &char) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for char {
+    fn cmp(&self, other: &char) -> Ordering {
+        if *self < *other {
+            Ordering::Less
+        } else if *self > *other {
+            Ordering::Greater
+        } else {
+            Ordering::Equal
+        }
+    }
+}
+
+
