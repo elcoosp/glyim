@@ -9687,7 +9687,37 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                                         ConstKind::Int(n) => (*n).max(0) as u64,
                                         _ => 0,
                                     };
-                                    self.build_fat_slice_ref(ptr, n, arg_abi.ty)?
+                                    // `&[T; N]` is a thin array
+                                    // pointer, but `&&[T; N]` (and
+                                    // deeper) addresses a slot *holding*
+                                    // that pointer. `ptr` was peeled to
+                                    // the two-layer form above, so one
+                                    // more load reaches the array
+                                    // itself; without it the slice data
+                                    // pointer is the pointer slot and
+                                    // `contains` reads stack words as
+                                    // elements (false misses, and
+                                    // garbage-length false hits).
+                                    let mut data = ptr;
+                                    if layers >= 2 {
+                                        let loaded = self
+                                            .builder
+                                            .build_load(ptr_ty, data, "arr_fat_arg_peel")
+                                            .map_err(|e| {
+                                                vec![GlyimDiagnostic::internal_error(format!(
+                                                    "array fat slice arg peel load: {e:?}"
+                                                ))]
+                                            })?;
+                                        let inkwell::values::BasicValueEnum::PointerValue(loaded) =
+                                            loaded
+                                        else {
+                                            return Err(vec![GlyimDiagnostic::internal_error(
+                                                "array fat slice arg peel load was not a pointer",
+                                            )]);
+                                        };
+                                        data = loaded;
+                                    }
+                                    self.build_fat_slice_ref(data, n, arg_abi.ty)?
                                         .unwrap_or(arg_val)
                                 }
                                 // `&Vec<T>` / `&&Vec<T>`: build
