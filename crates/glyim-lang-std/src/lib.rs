@@ -271,7 +271,6 @@ static FULL_PUBS: &[(&str, &[&str])] = &[
             "current_dir",
             "temp_dir",
             "home_dir",
-            "args_os",
         ],
     ),
     ("time", &["Duration", "Instant", "SystemTime", "UNIX_EPOCH"]),
@@ -401,6 +400,17 @@ static MINIMAL_PUBS: &[(&str, &[&str])] = &[
         ],
     ),
     ("future", &["Poll", "Waker", "Context", "Future"]),
+    (
+        "env",
+        &[
+            "args",
+            "var",
+            "set_var",
+            "current_dir",
+            "temp_dir",
+            "home_dir",
+        ],
+    ),
     (
         "cmp",
         &[
