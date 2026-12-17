@@ -12,19 +12,7 @@ registry holds only *open* gaps; closed entries retire to the git history
 of this file and of the registry (the RG-10 verdict's contract, see
 `tools/glyim-ledger/src/gates.rs`).
 
-Registry snapshot: 1 open gaps — 0 witnessed, 1 unwitnessed (witness debt,
+Registry snapshot: 0 open gaps — 0 witnessed, 0 unwitnessed (witness debt,
 plan §3.3: allowed, but never silent).
-
-## Witness debt
-
-- GAP-0021 — Codegen resolves a HIR-interned String const name through a divergent TyCtx interner snapshot; assembling env into the minimal stdlib makes glyip project builds panic 'Key out of bounds'
-
-## GAP-0021 — Codegen resolves a HIR-interned String const name through a divergent TyCtx interner snapshot; assembling env into the minimal stdlib makes glyip project builds panic 'Key out of bounds'
-
-- class: `b` (silent wrong behaviour — always first in the work queue)
-- affects: `STD-STD-ENV`
-- caps affected features at `L0`
-- opened in: v0.11.0
-- status: unwitnessed (witness debt)
 
 <!-- ledger:known-gaps:end -->
