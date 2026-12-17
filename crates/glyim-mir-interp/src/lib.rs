@@ -543,7 +543,7 @@ impl<'tcx> Interpreter<'tcx> {
                     InterpValue::Uint(0),
                 ])))
             }
-            (1020, "as_ptr") | (1020, "as_mut_ptr") => {
+            (1020, "as_mut_ptr") => {
                 // Return a Ref to the elements aggregate (field 0) of the
                 // receiver place, so callers (env buffer hooks, raw reads)
                 // can read/write the buffer in place. Falls back to a
@@ -2044,7 +2044,7 @@ impl<'tcx> Interpreter<'tcx> {
         };
         let new_elems: Vec<InterpValue> = bytes
             .iter()
-            .map(|b| InterpValue::Uint(*b as u128))
+            .map(|b| InterpValue::Uint(u128::from(*b)))
             .collect();
         self.write_place_frame(*frame, &place, InterpValue::Aggregate(new_elems))
             .is_ok()
@@ -2060,7 +2060,7 @@ impl<'tcx> Interpreter<'tcx> {
                 projection,
             }) => self
                 .deref_ref_value(*frame, *local, projection)
-                .unwrap_or_else(|_| InterpValue::Unit),
+                .unwrap_or(InterpValue::Unit),
             other => other.cloned().unwrap_or(InterpValue::Unit),
         };
         let payload = Self::byte_payload(&resolved);
@@ -2236,7 +2236,7 @@ impl<'tcx> Interpreter<'tcx> {
                         if s.len() > cap {
                             Ok(Some(InterpValue::Int(-1)))
                         } else if self.write_bytes_through_ref(
-                            &args.get(0).cloned().unwrap_or(InterpValue::Unit),
+                            &args.first().cloned().unwrap_or(InterpValue::Unit),
                             s.as_bytes(),
                         ) {
                             Ok(Some(InterpValue::Int(s.len() as i128)))
@@ -2250,7 +2250,7 @@ impl<'tcx> Interpreter<'tcx> {
             "glyim_env_args_count" => Ok(Some(InterpValue::Uint(std::env::args().len() as u128))),
             "glyim_env_args_get_buf" => {
                 let index = args
-                    .get(0)
+                    .first()
                     .and_then(|v| match v {
                         InterpValue::Uint(n) => Some(*n as usize),
                         InterpValue::Int(n) => Some((*n).max(0) as usize),
