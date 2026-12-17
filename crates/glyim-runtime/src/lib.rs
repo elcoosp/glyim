@@ -220,7 +220,7 @@ pub unsafe extern "C" fn glyim_free_cstr(ptr: *mut u8) {
 /// # Safety
 ///
 /// `buf` must be valid for writes of `cap` bytes (or null).
-unsafe fn copy_to_buf(data: &[u8], buf: *mut u8, cap: usize) -> isize {
+fn copy_to_buf(data: &[u8], buf: *mut u8, cap: usize) -> isize {
     if buf.is_null() || data.len() > cap {
         return -1;
     }
@@ -302,7 +302,7 @@ pub unsafe extern "C" fn glyim_env_var_buf(
         return -1;
     };
     match std::env::var(name_str) {
-        Ok(value) => unsafe { copy_to_buf(value.as_bytes(), buf, cap) },
+        Ok(value) => copy_to_buf(value.as_bytes(), buf, cap),
         Err(_) => -1,
     }
 }
@@ -315,7 +315,7 @@ pub unsafe extern "C" fn glyim_env_var_buf(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn glyim_env_current_dir_buf(buf: *mut u8, cap: usize) -> isize {
     match std::env::current_dir() {
-        Ok(path) => unsafe { copy_to_buf(path.to_string_lossy().as_bytes(), buf, cap) },
+        Ok(path) => copy_to_buf(path.to_string_lossy().as_bytes(), buf, cap),
         Err(_) => -1,
     }
 }
@@ -328,7 +328,7 @@ pub unsafe extern "C" fn glyim_env_current_dir_buf(buf: *mut u8, cap: usize) -> 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn glyim_env_current_exe_buf(buf: *mut u8, cap: usize) -> isize {
     match std::env::current_exe() {
-        Ok(path) => unsafe { copy_to_buf(path.to_string_lossy().as_bytes(), buf, cap) },
+        Ok(path) => copy_to_buf(path.to_string_lossy().as_bytes(), buf, cap),
         Err(_) => -1,
     }
 }
@@ -341,7 +341,7 @@ pub unsafe extern "C" fn glyim_env_current_exe_buf(buf: *mut u8, cap: usize) -> 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn glyim_env_home_dir_buf(buf: *mut u8, cap: usize) -> isize {
     match dirs_home_dir() {
-        Some(path_str) => unsafe { copy_to_buf(path_str.as_bytes(), buf, cap) },
+        Some(path_str) => copy_to_buf(path_str.as_bytes(), buf, cap),
         None => -1,
     }
 }
@@ -354,7 +354,7 @@ pub unsafe extern "C" fn glyim_env_home_dir_buf(buf: *mut u8, cap: usize) -> isi
 /// `buf` must be valid for writes of `cap` bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn glyim_env_temp_dir_buf(buf: *mut u8, cap: usize) -> isize {
-    unsafe { copy_to_buf(std::env::temp_dir().to_string_lossy().as_bytes(), buf, cap) }
+    copy_to_buf(std::env::temp_dir().to_string_lossy().as_bytes(), buf, cap)
 }
 
 /// Buffer-ABI variant of [`glyim_env_args_get`]: copies arg `index` into
@@ -366,7 +366,7 @@ pub unsafe extern "C" fn glyim_env_temp_dir_buf(buf: *mut u8, cap: usize) -> isi
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn glyim_env_args_get_buf(index: usize, buf: *mut u8, cap: usize) -> isize {
     match std::env::args().nth(index) {
-        Some(arg) => unsafe { copy_to_buf(arg.as_bytes(), buf, cap) },
+        Some(arg) => copy_to_buf(arg.as_bytes(), buf, cap),
         None => -1,
     }
 }
