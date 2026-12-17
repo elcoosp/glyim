@@ -226,6 +226,92 @@ pub unsafe extern "C" fn glyim_free_cstr(ptr: *mut u8) {
 /// # Safety
 ///
 /// - `name` must point to valid UTF-8 data of exactly `name_len` bytes
+/// Copy `data` into a caller-provided buffer (the buffer ABI used by
+/// `env.g`'s getters), returning the byte count or -1 when the buffer
+/// is too small / null.
+unsafe fn copy_to_buf(data: &[u8], buf: *mut u8, cap: usize) -> isize {
+    if buf.is_null() || data.len() > cap {
+        return -1;
+    }
+    // SAFETY: caller guarantees `buf` is valid for `cap` bytes; `data` is
+    // a live slice for the duration of the copy.
+    unsafe {
+        std::ptr::copy_nonoverlapping(data.as_ptr(), buf, data.len());
+    }
+    data.len() as isize
+}
+
+/// Buffer-ABI variant of [`glyim_env_var`]: copies the value into the
+/// caller's buffer, returning its byte length or -1 when unset/too small.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn glyim_env_var_buf(
+    name: *const u8,
+    name_len: usize,
+    buf: *mut u8,
+    cap: usize,
+) -> isize {
+    if name.is_null() {
+        return -1;
+    }
+    // SAFETY: caller guarantees `name` is valid UTF-8 for `name_len` bytes.
+    let name_bytes = unsafe { crate::fs::slice_from_raw_parts(name, name_len) };
+    let Ok(name_str) = std::str::from_utf8(name_bytes) else {
+        return -1;
+    };
+    match std::env::var(name_str) {
+        Ok(value) => copy_to_buf(value.as_bytes(), buf, cap),
+        Err(_) => -1,
+    }
+}
+
+/// Buffer-ABI variant of [`glyim_env_current_dir`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn glyim_env_current_dir_buf(buf: *mut u8, cap: usize) -> isize {
+    match std::env::current_dir() {
+        Ok(path) => copy_to_buf(path.to_string_lossy().as_bytes(), buf, cap),
+        Err(_) => -1,
+    }
+}
+
+/// Buffer-ABI variant of [`glyim_env_current_exe`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn glyim_env_current_exe_buf(buf: *mut u8, cap: usize) -> isize {
+    match std::env::current_exe() {
+        Ok(path) => copy_to_buf(path.to_string_lossy().as_bytes(), buf, cap),
+        Err(_) => -1,
+    }
+}
+
+/// Buffer-ABI variant of [`glyim_env_home_dir`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn glyim_env_home_dir_buf(buf: *mut u8, cap: usize) -> isize {
+    match dirs_home_dir() {
+        Some(path_str) => copy_to_buf(path_str.as_bytes(), buf, cap),
+        None => -1,
+    }
+}
+
+/// Buffer-ABI variant of [`glyim_env_temp_dir`]: `std::env::temp_dir`
+/// never fails, so this always succeeds given a large-enough buffer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn glyim_env_temp_dir_buf(buf: *mut u8, cap: usize) -> isize {
+    copy_to_buf(std::env::temp_dir().to_string_lossy().as_bytes(), buf, cap)
+}
+
+/// Buffer-ABI variant of [`glyim_env_args_get`]: copies arg `index` into
+/// the caller's buffer, returning its byte length or -1 out of bounds.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn glyim_env_args_get_buf(
+    index: usize,
+    buf: *mut u8,
+    cap: usize,
+) -> isize {
+    match std::env::args().nth(index) {
+        Some(arg) => copy_to_buf(arg.as_bytes(), buf, cap),
+        None => -1,
+    }
+}
+
 /// - `out_ptr` and `out_len` must be valid, non-null pointers
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn glyim_env_var(

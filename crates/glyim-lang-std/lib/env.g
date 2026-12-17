@@ -6,10 +6,10 @@
 /// Returns the filesystem path that the current process was started from.
 fn current_dir() -> Result<String, String> {
     extern "C" {
-        fn glyim_env_current_dir(buf: *mut u8, cap: usize) -> isize;
+        fn glyim_env_current_dir_buf(buf: *mut u8, cap: usize) -> isize;
     }
     let mut buf = Vec::with_capacity(4096);
-    let n = unsafe { glyim_env_current_dir(buf.as_mut_ptr(), buf.capacity()) };
+    let n = unsafe { glyim_env_current_dir_buf(buf.as_mut_ptr(), buf.capacity()) };
     if n < 0 {
         Result::Err("failed to get current directory".to_string())
     } else {
@@ -34,10 +34,10 @@ fn set_current_dir(path: &str) -> Result<(), String> {
 /// Fetches the environment variable `key` from the current process.
 fn var(key: &str) -> Result<String, String> {
     extern "C" {
-        fn glyim_env_var(key: *const u8, key_len: usize, buf: *mut u8, cap: usize) -> isize;
+        fn glyim_env_var_buf(key: *const u8, key_len: usize, buf: *mut u8, cap: usize) -> isize;
     }
     let mut buf = Vec::with_capacity(4096);
-    let n = unsafe { glyim_env_var(key.as_ptr(), key.len(), buf.as_mut_ptr(), buf.capacity()) };
+    let n = unsafe { glyim_env_var_buf(key.as_ptr(), key.len(), buf.as_mut_ptr(), buf.capacity()) };
     if n < 0 {
         Result::Err(format!("environment variable '{}' not found", key))
     } else {
@@ -105,14 +105,14 @@ fn vars() -> Vec<(String, String)> {
 fn args() -> Vec<String> {
     extern "C" {
         fn glyim_env_args_count() -> usize;
-        fn glyim_env_args_get(index: usize, buf: *mut u8, cap: usize) -> i32;
+        fn glyim_env_args_get_buf(index: usize, buf: *mut u8, cap: usize) -> isize;
     }
     let count = unsafe { glyim_env_args_count() };
     let mut result = Vec::new();
     let mut i = 0;
     while i < count {
         let mut buf = [0u8; 4096];
-        let rc = unsafe { glyim_env_args_get(i, buf.as_mut_ptr(), buf.len()) };
+        let rc = unsafe { glyim_env_args_get_buf(i, buf.as_mut_ptr(), buf.len()) };
         if rc >= 0 {
             result.push(String::from_utf8_lossy(&buf).to_string());
         }
@@ -124,10 +124,10 @@ fn args() -> Vec<String> {
 /// Returns the first argument (the program name), or a default.
 fn current_exe() -> Result<String, String> {
     extern "C" {
-        fn glyim_env_current_exe(buf: *mut u8, cap: usize) -> isize;
+        fn glyim_env_current_exe_buf(buf: *mut u8, cap: usize) -> isize;
     }
     let mut buf = Vec::with_capacity(4096);
-    let n = unsafe { glyim_env_current_exe(buf.as_mut_ptr(), buf.capacity()) };
+    let n = unsafe { glyim_env_current_exe_buf(buf.as_mut_ptr(), buf.capacity()) };
     if n < 0 {
         Result::Err("failed to get current executable path".to_string())
     } else {
@@ -147,10 +147,10 @@ enum HomeDirError {
 /// Returns the path to the user's home directory.
 fn home_dir() -> Result<String, HomeDirError> {
     extern "C" {
-        fn glyim_env_home_dir(buf: *mut u8, cap: usize) -> isize;
+        fn glyim_env_home_dir_buf(buf: *mut u8, cap: usize) -> isize;
     }
     let mut buf = Vec::with_capacity(4096);
-    let n = unsafe { glyim_env_home_dir(buf.as_mut_ptr(), buf.capacity()) };
+    let n = unsafe { glyim_env_home_dir_buf(buf.as_mut_ptr(), buf.capacity()) };
     if n < 0 {
         Result::Err(HomeDirError::Unknown)
     } else {
@@ -165,10 +165,10 @@ fn home_dir() -> Result<String, HomeDirError> {
 /// Returns the path to a temporary directory.
 fn temp_dir() -> String {
     extern "C" {
-        fn glyim_env_temp_dir(buf: *mut u8, cap: usize) -> isize;
+        fn glyim_env_temp_dir_buf(buf: *mut u8, cap: usize) -> isize;
     }
     let mut buf = Vec::with_capacity(4096);
-    let n = unsafe { glyim_env_temp_dir(buf.as_mut_ptr(), buf.capacity()) };
+    let n = unsafe { glyim_env_temp_dir_buf(buf.as_mut_ptr(), buf.capacity()) };
     if n < 0 {
         "/tmp".to_string()
     } else {
