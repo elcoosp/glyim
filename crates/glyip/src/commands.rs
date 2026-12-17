@@ -510,7 +510,8 @@ fn compile_and_run_compiled(
         // `main` and the native link fails ("undefined reference to main").
         // Target the host triple so the produced object links and runs on the
         // dev machine (see `host_target_triple`).
-        let mut llvm = glyim_codegen_llvm::LlvmBackend::with_db(&db).with_target(host_target_triple());
+        let mut llvm =
+            glyim_codegen_llvm::LlvmBackend::with_db(&db).with_target(host_target_triple());
         if let Some(main_id) =
             glyim_pipeline::Pipeline::entry_main_local_id_with_proc_registry(&mut db, file, None)
         {
