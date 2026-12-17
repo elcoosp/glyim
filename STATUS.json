@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1391,
+  "records": 1394,
   "summary": {
     "L0": 87,
-    "L1": 27,
+    "L1": 26,
     "L2": 13,
     "L3": 3,
-    "L4": 123,
+    "L4": 124,
     "L5": 0
   },
   "entries": [
@@ -1633,7 +1633,7 @@
       "id": "STD-STD-ENV",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
