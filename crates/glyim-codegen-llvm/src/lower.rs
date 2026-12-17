@@ -9883,9 +9883,37 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         };
         let mut param_idx = 0;
         if is_sret {
-            let sret_attr = self.context.create_enum_attribute(
+            // LLVM 23 requires `sret` to carry the element type (a type
+            // attribute, like `byval` below); the enum form is rejected
+            // by llvm-nm/llvm-dis with "Missing param element type for
+            // attribute upgrade".
+            let sret_llvm_ty = self.llvm_type_for_ty(fn_abi.ret.ty)?;
+            let sret_any_ty = match sret_llvm_ty {
+                inkwell::types::BasicTypeEnum::ArrayType(t) => {
+                    inkwell::types::AnyTypeEnum::ArrayType(t)
+                }
+                inkwell::types::BasicTypeEnum::FloatType(t) => {
+                    inkwell::types::AnyTypeEnum::FloatType(t)
+                }
+                inkwell::types::BasicTypeEnum::IntType(t) => {
+                    inkwell::types::AnyTypeEnum::IntType(t)
+                }
+                inkwell::types::BasicTypeEnum::PointerType(t) => {
+                    inkwell::types::AnyTypeEnum::PointerType(t)
+                }
+                inkwell::types::BasicTypeEnum::StructType(t) => {
+                    inkwell::types::AnyTypeEnum::StructType(t)
+                }
+                inkwell::types::BasicTypeEnum::VectorType(t) => {
+                    inkwell::types::AnyTypeEnum::VectorType(t)
+                }
+                inkwell::types::BasicTypeEnum::ScalableVectorType(t) => {
+                    inkwell::types::AnyTypeEnum::ScalableVectorType(t)
+                }
+            };
+            let sret_attr = self.context.create_type_attribute(
                 inkwell::attributes::Attribute::get_named_enum_kind_id("sret"),
-                0,
+                sret_any_ty,
             );
             call_result.add_attribute(
                 inkwell::attributes::AttributeLoc::Param(param_idx),
@@ -10300,9 +10328,35 @@ pub(crate) fn lower_body<'ctx>(
         is_sret_ret = matches!(fn_abi.ret.mode, glyim_layout::PassMode::Indirect { .. });
         let mut param_idx = 0;
         if matches!(fn_abi.ret.mode, glyim_layout::PassMode::Indirect { .. }) {
-            let sret_attr = context.create_enum_attribute(
+            // See the call-site note: `sret` must be a type attribute.
+            let sret_llvm_ty = llvm_type_for_ty(ty_ctx, &target_info, context, fn_abi.ret.ty)
+                .unwrap_or(context.i8_type().into());
+            let sret_any_ty = match sret_llvm_ty {
+                inkwell::types::BasicTypeEnum::ArrayType(t) => {
+                    inkwell::types::AnyTypeEnum::ArrayType(t)
+                }
+                inkwell::types::BasicTypeEnum::FloatType(t) => {
+                    inkwell::types::AnyTypeEnum::FloatType(t)
+                }
+                inkwell::types::BasicTypeEnum::IntType(t) => {
+                    inkwell::types::AnyTypeEnum::IntType(t)
+                }
+                inkwell::types::BasicTypeEnum::PointerType(t) => {
+                    inkwell::types::AnyTypeEnum::PointerType(t)
+                }
+                inkwell::types::BasicTypeEnum::StructType(t) => {
+                    inkwell::types::AnyTypeEnum::StructType(t)
+                }
+                inkwell::types::BasicTypeEnum::VectorType(t) => {
+                    inkwell::types::AnyTypeEnum::VectorType(t)
+                }
+                inkwell::types::BasicTypeEnum::ScalableVectorType(t) => {
+                    inkwell::types::AnyTypeEnum::ScalableVectorType(t)
+                }
+            };
+            let sret_attr = context.create_type_attribute(
                 inkwell::attributes::Attribute::get_named_enum_kind_id("sret"),
-                0,
+                sret_any_ty,
             );
             function.add_attribute(
                 inkwell::attributes::AttributeLoc::Param(param_idx),
