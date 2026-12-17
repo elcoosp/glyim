@@ -533,6 +533,48 @@ impl<'tcx> Interpreter<'tcx> {
                 })?;
                 Ok(Some(v))
             }
+            (1020, "with_capacity") => {
+                // Same model limitation as `reserve` below: no separate
+                // capacity word, so this is `Vec::new()` (len 0); a later
+                // `set_len` after filling via a raw buffer works because
+                // the elements aggregate is the buffer.
+                Ok(Some(InterpValue::Aggregate(vec![
+                    InterpValue::Aggregate(Vec::new()),
+                    InterpValue::Uint(0),
+                ])))
+            }
+            (1020, "as_ptr") | (1020, "as_mut_ptr") => {
+                // Return a Ref to the elements aggregate (field 0) of the
+                // receiver place, so callers (env buffer hooks, raw reads)
+                // can read/write the buffer in place. Falls back to a
+                // symbolic Ptr over a clone when there is no place.
+                match arg_operands.first() {
+                    Some(Operand::Copy(p) | Operand::Move(p)) => {
+                        let mut proj: Vec<glyim_mir::ProjectionElem> = p.projection.to_vec();
+                        proj.push(glyim_mir::ProjectionElem::Field(
+                            glyim_type::FieldIdx::from_usize(0),
+                        ));
+                        Ok(Some(InterpValue::Ref {
+                            frame: self.frame_depth,
+                            local: p.local.to_raw() as usize,
+                            projection: proj.into_boxed_slice(),
+                        }))
+                    }
+                    _ => {
+                        let v = self.builtin_deref(&receiver)?;
+                        let elems = match &v {
+                            InterpValue::Aggregate(fields) if !fields.is_empty() => {
+                                fields[0].clone()
+                            }
+                            other => other.clone(),
+                        };
+                        Ok(Some(InterpValue::Ptr {
+                            base: Box::new(elems),
+                            byte_offset: 0,
+                        }))
+                    }
+                }
+            }
             (1020, "reserve") => {
                 // Model limitation: the interpreter's Vec has no separate
                 // capacity word, so `reserve` is a no-op. Assertions should
@@ -1984,6 +2026,55 @@ impl<'tcx> Interpreter<'tcx> {
     /// T140-PATCHED-IO: dispatch an `extern "C"` FFI call by registered
     /// symbol name. Returns `Ok(Some(ret))` when recognised (caller writes
     /// `ret` and jumps to the continuation), `Ok(None)` otherwise.
+    /// Write `bytes` into the buffer addressed by a `Ref` value produced
+    /// by `Vec::as_mut_ptr` (a Ref to the elements aggregate), replacing
+    /// its contents. Returns false when `buf` is not such a Ref.
+    fn write_bytes_through_ref(&mut self, buf: &InterpValue, bytes: &[u8]) -> bool {
+        let InterpValue::Ref {
+            frame,
+            local,
+            projection,
+        } = buf
+        else {
+            return false;
+        };
+        let place = glyim_mir::Place {
+            local: glyim_mir::LocalIdx::from_usize(*local),
+            projection: projection.clone(),
+        };
+        let new_elems: Vec<InterpValue> = bytes
+            .iter()
+            .map(|b| InterpValue::Uint(*b as u128))
+            .collect();
+        self.write_place_frame(*frame, &place, InterpValue::Aggregate(new_elems))
+            .is_ok()
+    }
+
+    fn bytes_arg(&self, args: &[InterpValue], idx: usize, len_idx: usize) -> Vec<u8> {
+        // `key.as_ptr()` evaluates to a Ref into the string local (or a
+        // Ptr); resolve Refs through their place before reading bytes.
+        let resolved = match args.get(idx) {
+            Some(InterpValue::Ref {
+                frame,
+                local,
+                projection,
+            }) => self
+                .deref_ref_value(*frame, *local, projection)
+                .unwrap_or_else(|_| InterpValue::Unit),
+            other => other.cloned().unwrap_or(InterpValue::Unit),
+        };
+        let payload = Self::byte_payload(&resolved);
+        let len = args
+            .get(len_idx)
+            .and_then(|v| match v {
+                InterpValue::Uint(n) => Some(*n as usize),
+                InterpValue::Int(n) => Some((*n).max(0) as usize),
+                _ => None,
+            })
+            .unwrap_or(payload.len());
+        payload.as_bytes()[..payload.len().min(len)].to_vec()
+    }
+
     fn try_call_extern(
         &mut self,
         callee_id: &DefId,
@@ -2075,6 +2166,119 @@ impl<'tcx> Interpreter<'tcx> {
                     })
                     .unwrap_or(0);
                 Err(InterpError::Panic(format!("exit({code})")))
+            }
+            // ENV-BUF: buffer-ABI environment hooks (glyim-runtime
+            // glyim_env_*_buf). Writes go through the caller's Vec buffer
+            // Ref so a following `set_len` + `from_utf8` sees the bytes.
+            "glyim_env_var_buf" => {
+                let key = self.bytes_arg(args, 0, 1);
+                let key_str = String::from_utf8_lossy(&key).into_owned();
+                let cap = args
+                    .get(3)
+                    .and_then(|v| match v {
+                        InterpValue::Uint(n) => Some(*n as usize),
+                        InterpValue::Int(n) => Some((*n).max(0) as usize),
+                        _ => None,
+                    })
+                    .unwrap_or(usize::MAX);
+                // Model limitation: capacity() reports len (0 for a fresh
+                // with_capacity buffer), so 0 means unbounded here.
+                let cap = if cap == 0 { usize::MAX } else { cap };
+                match std::env::var(&key_str) {
+                    Ok(value) if value.len() <= cap => {
+                        if self.write_bytes_through_ref(
+                            &args.get(2).cloned().unwrap_or(InterpValue::Unit),
+                            value.as_bytes(),
+                        ) {
+                            Ok(Some(InterpValue::Int(value.len() as i128)))
+                        } else {
+                            Ok(Some(InterpValue::Int(-1)))
+                        }
+                    }
+                    _ => Ok(Some(InterpValue::Int(-1))),
+                }
+            }
+            "glyim_env_set_var" => {
+                let key = self.bytes_arg(args, 0, 1);
+                let val = self.bytes_arg(args, 2, 3);
+                // SAFETY: this is the interpreter process itself; the
+                // glyim program explicitly requested the mutation via
+                // env::set_var, mirroring the runtime's own FFI body.
+                unsafe {
+                    std::env::set_var(
+                        String::from_utf8_lossy(&key).into_owned(),
+                        String::from_utf8_lossy(&val).into_owned(),
+                    );
+                }
+                Ok(Some(InterpValue::Int(0)))
+            }
+            "glyim_env_remove_var" => {
+                let key = self.bytes_arg(args, 0, 1);
+                // SAFETY: see glyim_env_set_var above.
+                unsafe {
+                    std::env::remove_var(String::from_utf8_lossy(&key).into_owned());
+                }
+                Ok(Some(InterpValue::Int(0)))
+            }
+            "glyim_env_current_dir_buf" => {
+                let cap = args
+                    .get(1)
+                    .and_then(|v| match v {
+                        InterpValue::Uint(n) => Some(*n as usize),
+                        InterpValue::Int(n) => Some((*n).max(0) as usize),
+                        _ => None,
+                    })
+                    .unwrap_or(usize::MAX);
+                let cap = if cap == 0 { usize::MAX } else { cap };
+                match std::env::current_dir() {
+                    Ok(path) => {
+                        let s = path.to_string_lossy().into_owned();
+                        if s.len() > cap {
+                            Ok(Some(InterpValue::Int(-1)))
+                        } else if self.write_bytes_through_ref(
+                            &args.get(0).cloned().unwrap_or(InterpValue::Unit),
+                            s.as_bytes(),
+                        ) {
+                            Ok(Some(InterpValue::Int(s.len() as i128)))
+                        } else {
+                            Ok(Some(InterpValue::Int(-1)))
+                        }
+                    }
+                    Err(_) => Ok(Some(InterpValue::Int(-1))),
+                }
+            }
+            "glyim_env_args_count" => Ok(Some(InterpValue::Uint(std::env::args().len() as u128))),
+            "glyim_env_args_get_buf" => {
+                let index = args
+                    .get(0)
+                    .and_then(|v| match v {
+                        InterpValue::Uint(n) => Some(*n as usize),
+                        InterpValue::Int(n) => Some((*n).max(0) as usize),
+                        _ => None,
+                    })
+                    .unwrap_or(usize::MAX);
+                let cap = args
+                    .get(2)
+                    .and_then(|v| match v {
+                        InterpValue::Uint(n) => Some(*n as usize),
+                        InterpValue::Int(n) => Some((*n).max(0) as usize),
+                        _ => None,
+                    })
+                    .unwrap_or(usize::MAX);
+                let cap = if cap == 0 { usize::MAX } else { cap };
+                match std::env::args().nth(index) {
+                    Some(arg) if arg.len() <= cap => {
+                        if self.write_bytes_through_ref(
+                            &args.get(1).cloned().unwrap_or(InterpValue::Unit),
+                            arg.as_bytes(),
+                        ) {
+                            Ok(Some(InterpValue::Int(arg.len() as i128)))
+                        } else {
+                            Ok(Some(InterpValue::Int(-1)))
+                        }
+                    }
+                    _ => Ok(Some(InterpValue::Int(-1))),
+                }
             }
             _ => {
                 // Interpreter fidelity gap (KNOWN_GAPS §externs): an extern

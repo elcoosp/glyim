@@ -301,11 +301,7 @@ pub unsafe extern "C" fn glyim_env_temp_dir_buf(buf: *mut u8, cap: usize) -> isi
 /// Buffer-ABI variant of [`glyim_env_args_get`]: copies arg `index` into
 /// the caller's buffer, returning its byte length or -1 out of bounds.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn glyim_env_args_get_buf(
-    index: usize,
-    buf: *mut u8,
-    cap: usize,
-) -> isize {
+pub unsafe extern "C" fn glyim_env_args_get_buf(index: usize, buf: *mut u8, cap: usize) -> isize {
     match std::env::args().nth(index) {
         Some(arg) => copy_to_buf(arg.as_bytes(), buf, cap),
         None => -1,
@@ -2235,6 +2231,41 @@ pub unsafe extern "C" fn glyim_string_push_str(
         std::ptr::write_unaligned(str_header as *mut *mut u8, new_ptr);
         std::ptr::write_unaligned(str_header.add(8) as *mut usize, new_len);
         std::ptr::write_unaligned(str_header.add(16) as *mut usize, new_len);
+    }
+}
+
+/// Allocate a `Vec<T>` header (`{ptr, cap, len}` at bytes 0/8/16) with
+/// room for `cap` elements of `elem_size` bytes, written to
+/// `vec_header`. Backs `Vec::with_capacity` lowering; the LLVM backend
+/// previously left the method unimplemented (KNOWN_GAPS §6 P1-C2).
+///
+/// # Safety
+/// `vec_header` must point to 24 writable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn glyim_vec_with_capacity(
+    vec_header: *mut u8,
+    cap: usize,
+    elem_size: usize,
+) {
+    // SAFETY: caller guarantees `vec_header` is valid for 24 bytes.
+    unsafe {
+        if cap == 0 || elem_size == 0 {
+            std::ptr::write_unaligned(vec_header as *mut *mut u8, std::ptr::null_mut());
+            std::ptr::write_unaligned(vec_header.add(8) as *mut usize, 0);
+            std::ptr::write_unaligned(vec_header.add(16) as *mut usize, 0);
+            return;
+        }
+        let total = match cap.checked_mul(elem_size) {
+            Some(t) => t,
+            None => return,
+        };
+        let new_buf = glyim_alloc(total, 8);
+        std::ptr::write_unaligned(vec_header as *mut *mut u8, new_buf);
+        std::ptr::write_unaligned(
+            vec_header.add(8) as *mut usize,
+            if new_buf.is_null() { 0 } else { cap },
+        );
+        std::ptr::write_unaligned(vec_header.add(16) as *mut usize, 0);
     }
 }
 

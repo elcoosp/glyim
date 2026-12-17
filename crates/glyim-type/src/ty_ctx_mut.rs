@@ -2888,9 +2888,6 @@ impl TyCtxMut {
         ];
         for (recv_ty, name, inputs, output) in prim_bit_methods {
             let fn_id = FnDefId::from_usize(self.next_builtin_fn_id);
-            if std::env::var("GLYIM_DBG_FNID").is_ok() {
-                eprintln!("[FNID] prim_bit fn_id={} name={}", fn_id.to_raw(), name);
-            }
             self.next_builtin_fn_id -= 1;
             let n = self.resolver.intern(name);
             let inputs_subst =
@@ -2959,9 +2956,6 @@ impl TyCtxMut {
         ];
         for (recv_ty, name, inputs, output) in prim_entries {
             let fn_id = FnDefId::from_usize(self.next_builtin_fn_id);
-            if std::env::var("GLYIM_DBG_FNID").is_ok() {
-                eprintln!("[FNID] prim fn_id={} name={}", fn_id.to_raw(), name);
-            }
             self.next_builtin_fn_id -= 1;
             let n = self.resolver.intern(name);
             let inputs_subst =

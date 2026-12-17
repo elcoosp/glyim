@@ -4794,6 +4794,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 | "new"
                 | "push_str"
                 | "push"
+                | "with_capacity"
                 | "clear"
                 | "into_bytes"
                 | "from"
@@ -5499,6 +5500,103 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 self.builder
                     .build_unconditional_branch(tb)
                     .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("branch: {e:?}"))])?;
+            }
+            return Ok(true);
+        }
+
+        // Vec::with_capacity(cap): allocate `cap` elements and store the
+        // {ptr, cap, len=0} header into the destination via the runtime
+        // helper (same layout as glyim_vec_push below).
+        if method == "with_capacity" && _recv_adt.to_raw() == 1020 {
+            let Some(cap_op) = args.first() else {
+                return Ok(false);
+            };
+            let cap_val = self.lower_operand(cap_op)?;
+            if !cap_val.is_int_value() {
+                return Ok(false);
+            }
+            let cap_iv = cap_val.into_int_value();
+            let cap64 = if cap_iv.get_type().get_bit_width() == 64 {
+                cap_iv
+            } else if cap_iv.get_type().get_bit_width() < 64 {
+                self.builder
+                    .build_int_z_extend(cap_iv, self.llvm_int_type(64), "wc_cap_zext")
+                    .map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!(
+                            "vec with_capacity zext: {e:?}"
+                        ))]
+                    })?
+            } else {
+                self.builder
+                    .build_int_truncate(cap_iv, self.llvm_int_type(64), "wc_cap_trunc")
+                    .map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!(
+                            "vec with_capacity trunc: {e:?}"
+                        ))]
+                    })?
+            };
+            // Element size from the receiver ADT's substitution (Vec<T>).
+            let (elem_ty_rust, elem_size_u64) = {
+                let dest_ty = self.place_ty(destination);
+                let sub = match self.ty_ctx.ty_kind(dest_ty) {
+                    TyKind::Adt(_, sub) => Some(*sub),
+                    _ => None,
+                };
+                let et = sub
+                    .and_then(|sub| {
+                        self.ty_ctx
+                            .substitution_args(sub)
+                            .first()
+                            .and_then(|a| match a {
+                                GenericArg::Ty(t) => Some(*t),
+                                _ => None,
+                            })
+                    })
+                    .unwrap_or_else(|| self.ty_ctx.unknown_ty());
+                let lc = FullLayoutComputer::new(self.ty_ctx, self.target_info.clone());
+                let sz = lc.layout_of(et).map(|l| l.size.as_u64()).map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "vec with_capacity layout: {e:?}"
+                    ))]
+                })?;
+                (et, sz)
+            };
+            let _ = elem_ty_rust;
+            let header_ptr = self.place_ptr(destination)?;
+            let helper = self.declare_void_helper(
+                "glyim_vec_with_capacity",
+                &[
+                    self.context
+                        .ptr_type(inkwell::AddressSpace::default())
+                        .into(),
+                    self.llvm_int_type(64).into(),
+                    self.llvm_int_type(64).into(),
+                ],
+            );
+            let cargs: Vec<inkwell::values::BasicMetadataValueEnum> = vec![
+                header_ptr.into(),
+                cap64.into(),
+                self.llvm_int_type(64)
+                    .const_int(elem_size_u64, false)
+                    .into(),
+            ];
+            self.builder
+                .build_call(helper, &cargs, "vec_with_capacity_call")
+                .map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "vec with_capacity call: {e:?}"
+                    ))]
+                })?;
+            if let Some(target_bb) = target {
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .expect("vec with_capacity target");
+                self.builder.build_unconditional_branch(tb).map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "vec with_capacity branch: {e:?}"
+                    ))]
+                })?;
             }
             return Ok(true);
         }
@@ -8918,6 +9016,78 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     })?
                     .into_struct_value();
                 val = agg.as_basic_value_enum();
+            }
+            // Vec<T> header arriving already flattened to `[3 x i64]`
+            // (word 0 = data ptr as int, word 2 = len): same unpack as
+            // the String branch, for thin-ptr and fat destinations.
+            // Unwrap a 1-field struct wrapping the array (the Vec
+            // header's `{ [3 x i64] }` shape) to the bare array first.
+            if val.get_type() != dest_llvm_ty
+                && val.is_struct_value()
+                && val.into_struct_value().get_type().count_fields() == 1
+            {
+                val = self
+                    .builder
+                    .build_extract_value(val.into_struct_value(), 0, "vec_arr_unwrap")
+                    .map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!(
+                            "vec header unwrap failed: {e:?}"
+                        ))]
+                    })?;
+            }
+            if val.get_type() != dest_llvm_ty && val.is_array_value() {
+                let arr = val.into_array_value();
+                let p_i = self
+                    .builder
+                    .build_extract_value(arr, 0, "vec_arr_pi")
+                    .map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!(
+                            "vec array ptr extract failed: {e:?}"
+                        ))]
+                    })?
+                    .into_int_value();
+                let ptr_ty = self.context.ptr_type(inkwell::AddressSpace::default());
+                let p = self
+                    .builder
+                    .build_int_to_ptr(p_i, ptr_ty, "vec_arr_p")
+                    .map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!(
+                            "vec array inttoptr failed: {e:?}"
+                        ))]
+                    })?;
+                if dest_llvm_ty.is_pointer_type() {
+                    val = p.as_basic_value_enum();
+                } else if dest_llvm_ty.is_struct_type() {
+                    let l = self
+                        .builder
+                        .build_extract_value(arr, 2, "vec_arr_li")
+                        .map_err(|e| {
+                            vec![GlyimDiagnostic::internal_error(format!(
+                                "vec array len extract failed: {e:?}"
+                            ))]
+                        })?;
+                    let dst_sty = dest_llvm_ty.into_struct_type();
+                    let mut agg = dst_sty.get_undef();
+                    agg = self
+                        .builder
+                        .build_insert_value(agg, p, 0, "vec_arr_i0")
+                        .map_err(|e| {
+                            vec![GlyimDiagnostic::internal_error(format!(
+                                "vec array insert 0 failed: {e:?}"
+                            ))]
+                        })?
+                        .into_struct_value();
+                    agg = self
+                        .builder
+                        .build_insert_value(agg, l, 1, "vec_arr_i1")
+                        .map_err(|e| {
+                            vec![GlyimDiagnostic::internal_error(format!(
+                                "vec array insert 1 failed: {e:?}"
+                            ))]
+                        })?
+                        .into_struct_value();
+                    val = agg.as_basic_value_enum();
+                }
             }
             if val.get_type() != dest_llvm_ty
                 && val.is_struct_value()
