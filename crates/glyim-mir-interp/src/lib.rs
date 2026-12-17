@@ -34,6 +34,12 @@ pub struct Interpreter<'tcx> {
     /// T140-PATCHED-IO: bytes captured from FFI writes.
     stdout_buf: Vec<u8>,
     stderr_buf: Vec<u8>,
+    /// Environment variables written by the interpreted program
+    /// (`env::set_var` / `env::remove_var` hooks). Kept interpreter-local
+    /// rather than mutating the host process environment: `set_var` is
+    /// `unsafe` in edition 2024 and process-global mutation races other
+    /// tests in the same runner. Reads consult this map first.
+    env_vars: FxHashMap<String, String>,
     /// Registered bodies by owner `DefId`. A generic function has one
     /// entry per monomorphized instantiation (GAP-0010): call resolution
     /// picks the candidate whose parameter types match the call's
@@ -184,6 +190,7 @@ impl<'tcx> Interpreter<'tcx> {
             recursion_depth: 0,
             stdout_buf: Vec::new(),
             stderr_buf: Vec::new(),
+            env_vars: FxHashMap::default(),
             function_table: FxHashMap::default(),
             current_body_owner: None,
             current_arg_count: 0,
@@ -2184,8 +2191,13 @@ impl<'tcx> Interpreter<'tcx> {
                 // Model limitation: capacity() reports len (0 for a fresh
                 // with_capacity buffer), so 0 means unbounded here.
                 let cap = if cap == 0 { usize::MAX } else { cap };
-                match std::env::var(&key_str) {
-                    Ok(value) if value.len() <= cap => {
+                let looked_up = self
+                    .env_vars
+                    .get(&key_str)
+                    .cloned()
+                    .or_else(|| std::env::var(&key_str).ok());
+                match looked_up {
+                    Some(value) if value.len() <= cap => {
                         if self.write_bytes_through_ref(
                             &args.get(2).cloned().unwrap_or(InterpValue::Unit),
                             value.as_bytes(),
@@ -2201,23 +2213,16 @@ impl<'tcx> Interpreter<'tcx> {
             "glyim_env_set_var" => {
                 let key = self.bytes_arg(args, 0, 1);
                 let val = self.bytes_arg(args, 2, 3);
-                // SAFETY: this is the interpreter process itself; the
-                // glyim program explicitly requested the mutation via
-                // env::set_var, mirroring the runtime's own FFI body.
-                unsafe {
-                    std::env::set_var(
-                        String::from_utf8_lossy(&key).into_owned(),
-                        String::from_utf8_lossy(&val).into_owned(),
-                    );
-                }
+                self.env_vars.insert(
+                    String::from_utf8_lossy(&key).into_owned(),
+                    String::from_utf8_lossy(&val).into_owned(),
+                );
                 Ok(Some(InterpValue::Int(0)))
             }
             "glyim_env_remove_var" => {
                 let key = self.bytes_arg(args, 0, 1);
-                // SAFETY: see glyim_env_set_var above.
-                unsafe {
-                    std::env::remove_var(String::from_utf8_lossy(&key).into_owned());
-                }
+                self.env_vars
+                    .remove(&String::from_utf8_lossy(&key).into_owned());
                 Ok(Some(InterpValue::Int(0)))
             }
             "glyim_env_current_dir_buf" => {
