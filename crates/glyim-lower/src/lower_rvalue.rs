@@ -4225,10 +4225,17 @@ impl MirBuilder<'_> {
         // peels `&`/`&mut` before applying the index operation). Required for
         // the common `buf[..n]` pattern where `buf: &mut [u8]` / `&[T]`.
         let raw_base_ty = base_place.ty(self.ctx.ty_ctx(), &self.locals);
-        let base_place = if matches!(self.ctx.ty_ctx().ty_kind(raw_base_ty), TyKind::Ref(..)) {
-            self.place_with_projection(base_place, ProjectionElem::Deref)
-        } else {
-            base_place
+        // Auto-deref `&T` and `Vec<T>` (a `Vec` range-slices to its slice
+        // through `Deref`): downstream `Len` and the data-pointer field
+        // read only understand the deref'd array/slice shape, and codegen
+        // rejected `Len` on a raw `Vec` with "Len on non-array/slice/str
+        // type".
+        let base_place = match self.ctx.ty_ctx().ty_kind(raw_base_ty) {
+            TyKind::Ref(..) => self.place_with_projection(base_place, ProjectionElem::Deref),
+            TyKind::Adt(adt_id, _) if *adt_id == glyim_core::def_id::AdtId::from_usize(1020) => {
+                self.place_with_projection(base_place, ProjectionElem::Deref)
+            }
+            _ => base_place,
         };
         // Determine the element type and whether we have a slice or array.
         let base_ty = base_place.ty(self.ctx.ty_ctx(), &self.locals);
