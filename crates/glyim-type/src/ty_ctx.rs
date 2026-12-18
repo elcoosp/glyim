@@ -792,6 +792,35 @@ impl TyCtx {
         found
     }
 
+    /// Resolve `Ty::method` (an associated function written on a type,
+    /// e.g. `i32::default()`) without knowing the trait: scan the impl
+    /// dispatch table for any trait implemented for `ty` that provides
+    /// `method_name`. Peels reference layers like
+    /// [`Self::resolve_trait_method`]. When several traits provide the
+    /// name the first registered wins (the table is insertion-ordered by
+    /// impl registration).
+    #[must_use]
+    pub fn trait_method_by_self_ty(&self, ty: Ty, method_name: Name) -> Option<FnDefId> {
+        let mut base = ty;
+        while let TyKind::Ref(_, inner, _) = self.ty_kind(base) {
+            base = *inner;
+        }
+        for cand in [
+            base,
+            self.mk_ref(Region::Erased, base, Mutability::Not),
+            self.mk_ref(Region::Erased, base, Mutability::Mut),
+        ] {
+            for ((_, self_ty), methods) in &self.impl_method_fns {
+                if *self_ty == cand
+                    && let Some(&fn_def_id) = methods.get(&method_name)
+                {
+                    return Some(fn_def_id);
+                }
+            }
+        }
+        None
+    }
+
     /// Whether `adt_id` has an explicit `Drop` impl (or is a registered owning
     /// builtin). This is the single authority consulted by `needs_drop`; it
     /// replaces the previous per-crate guesses (`glyim-lower` hardcoded

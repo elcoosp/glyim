@@ -1172,6 +1172,42 @@ impl FnCtxt<'_> {
             }
         }
 
+        // 2c. Trait associated fn written on a concrete type
+        //     (`i32::default()`): resolve the type segment, then find any
+        //     trait implemented for it that provides the method name.
+        if path.segments.len() == 2
+            && let Some(type_name) = Some(path.segments[0].name)
+        {
+            let type_path = glyim_hir::Path {
+                segments: vec![glyim_hir::PathSegment {
+                    name: type_name,
+                    generic_args: None,
+                }],
+                kind: glyim_core::path::PathKind::Plain,
+            };
+            let ty = crate::tyconv::resolve_type_ref(
+                self.ctx,
+                self.infer,
+                self.def_map,
+                self.diagnostics,
+                &glyim_hir::TypeRef::Path(type_path),
+                &self.param_map,
+                span,
+            );
+            if !self.ctx.is_unresolved(ty)
+                && let Some(fn_def_id) = self.ctx.trait_method_by_self_ty(ty, path.segments[1].name)
+            {
+                let substs = self.ctx.intern_substitution(vec![]);
+                let fn_ty = self.ctx.mk_ty(TyKind::FnDef(fn_def_id, substs));
+                let thir_expr = thir::Expr {
+                    kind: thir::ExprKind::FnRef(fn_def_id),
+                    ty: fn_ty,
+                    span,
+                };
+                return (thir_expr, fn_ty);
+            }
+        }
+
         // Type-namespace resolution (ADTs, traits) is not a value expression;
         //    fall through to the unresolved-name diagnostic.
         // CT-2 M3.4: emit + carry whichever diagnostic fired.

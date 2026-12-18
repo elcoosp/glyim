@@ -1614,6 +1614,26 @@ impl TyCtxMut {
         None
     }
 
+    /// Resolve `Ty::method` without knowing the trait (e.g.
+    /// `i32::default()`); mirror of the frozen-context lookup.
+    #[must_use]
+    pub fn trait_method_by_self_ty(&self, ty: crate::Ty, method_name: Name) -> Option<FnDefId> {
+        let mut base = ty;
+        while let crate::TyKind::Ref(_, inner, _) = self.ty_kind(base) {
+            base = *inner;
+        }
+        for cand in [base, ty] {
+            for ((_, self_ty), methods) in &self.impl_method_fns {
+                if *self_ty == cand
+                    && let Some(&fn_id) = methods.get(&method_name)
+                {
+                    return Some(fn_id);
+                }
+            }
+        }
+        None
+    }
+
     /// Mirror of `TyCtx::implements_trait` on the mutable context (the
     /// solver's unsizing gate runs here while impls are being registered):
     /// whether any `impl trait_def_id for <concrete>` entry exists for the
