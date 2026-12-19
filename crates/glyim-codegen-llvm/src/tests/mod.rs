@@ -2,6 +2,7 @@ mod abi_classify;
 mod aggregate_lowering;
 mod assert_terminator;
 mod bitwise_ops;
+mod builtin_string;
 mod call_abi;
 mod call_c_abi;
 mod call_cleanup;
