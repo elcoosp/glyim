@@ -4173,6 +4173,13 @@ impl<'tcx> Interpreter<'tcx> {
                     InterpError::Panic(format!("deref of uninitialized static {def_id:?}"))
                 })
             }
+            // `Box<T>` (and any one-field ADT wrapper with a `Deref` impl) is
+            // modelled as `Aggregate([T])` (see the `Box::new` arm), so `*box`
+            // unwraps exactly one field. One level only: `**b` is two separate
+            // `Deref` operations, each unwrapping its own wrapper.
+            (UnOp::Deref, InterpValue::Aggregate(fields)) if fields.len() == 1 => {
+                Ok(fields[0].clone())
+            }
             (
                 UnOp::Deref,
                 InterpValue::Ref {
@@ -4431,6 +4438,14 @@ impl<'tcx> Interpreter<'tcx> {
                     }
                     // A `Slice` is already the dereferenced view.
                     InterpValue::Slice { .. } => {}
+                    // A one-field aggregate is a `Box<T>`-style wrapper
+                    // (`Aggregate([T])`): unwrap exactly one level and keep the
+                    // field's type so later `Field` steps classify correctly
+                    // (e.g. an enum payload skips its discriminant tag).
+                    InterpValue::Aggregate(fields) if fields.len() == 1 => {
+                        val = fields[0].clone();
+                        current_ty = self.get_field_type(current_ty, FieldIdx::from_usize(0));
+                    }
                     // Dereferencing a symbolic pointer resolves the element
                     // at its byte offset.
                     InterpValue::Ptr { .. } => {
