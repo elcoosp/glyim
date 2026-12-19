@@ -177,7 +177,29 @@ impl<'a> MonoCtx<'a> {
             }
             self.queue.push_back(item.clone());
         }
+        self.drain_queue(mir_bodies, drop_glue_body);
+    }
 
+    /// Scan `body` for the mono items it references and collect them (and
+    /// their transitive references). Used for bodies codegen emits outside
+    /// the mono root set (closure bodies): without this their callees are
+    /// forward-declared but never defined.
+    pub fn collect_from_body(
+        &mut self,
+        body: &glyim_mir::Body,
+        mir_bodies: &dyn Fn(DefId, &Substitution) -> Arc<glyim_mir::Body>,
+        drop_glue_body: &dyn Fn(Ty) -> Arc<glyim_mir::Body>,
+    ) {
+        self.scan_body_for_refs(body);
+        self.drain_queue(mir_bodies, drop_glue_body);
+    }
+
+    /// Drain the pending queue: fetch/scan bodies until it empties.
+    fn drain_queue(
+        &mut self,
+        mir_bodies: &dyn Fn(DefId, &Substitution) -> Arc<glyim_mir::Body>,
+        drop_glue_body: &dyn Fn(Ty) -> Arc<glyim_mir::Body>,
+    ) {
         while let Some(item) = self.queue.pop_front() {
             if self.seen.contains(&item) || self.cache.contains_key(&item) {
                 continue;

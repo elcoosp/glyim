@@ -72,6 +72,12 @@ pub struct MonoPhase<'a> {
     /// it yet — it exists until a Retained mount call references the
     /// constant). Empty for programs without GSX views.
     pub gsx_blueprint_statics: &'a [MirConst],
+    /// Optimized closure bodies codegen emits directly
+    /// (`LowerOutput::closure_bodies_codegen`). They bypass mono's root
+    /// walk, so their referenced items are scanned into the mono set
+    /// explicitly (otherwise a callee only a closure references is
+    /// forward-declared and never defined: undefined `__glyim_fn_*`).
+    pub closure_bodies: &'a [(glyim_type::Symbol, Arc<Body>)],
 }
 
 impl CompilerPhase for MonoPhase<'_> {
@@ -137,6 +143,9 @@ impl CompilerPhase for MonoPhase<'_> {
             //
             mono_ctx.with_pre_subst_bodies(self.mir_bodies_map);
             mono_ctx.collect(&mono_roots, &body_provider, &drop_provider);
+            for (_sym, cbody) in self.closure_bodies {
+                mono_ctx.collect_from_body(cbody, &body_provider, &drop_provider);
+            }
             // T101-PATCHED [LOW-10]: run polymorphization deduplication.
             // With the pre-subst map available, this collapses distinct
             // instantiations of the same generic fn that differ only in

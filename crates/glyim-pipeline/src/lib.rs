@@ -218,6 +218,7 @@ impl<'a> PipelineChain<'a> {
             std::sync::Arc<glyim_mir::Body>,
         >,
         gsx_blueprint_statics: &[glyim_mir::MirConst],
+        closure_bodies: &[(glyim_type::Symbol, std::sync::Arc<glyim_mir::Body>)],
     ) -> CompResult<phase::mono::MonoOutput> {
         phase::mono::MonoPhase {
             parse_root,
@@ -225,6 +226,7 @@ impl<'a> PipelineChain<'a> {
             def_map,
             mir_bodies_map,
             gsx_blueprint_statics,
+            closure_bodies,
         }
         .run(&mut self.pctx)
     }
@@ -625,6 +627,7 @@ impl Pipeline {
             &dm.def_map,
             &lower.mir_bodies_map,
             &lower.gsx_blueprint_statics,
+            &lower.closure_bodies_codegen,
         )?;
         let emit = chain.emit(
             &lower,
