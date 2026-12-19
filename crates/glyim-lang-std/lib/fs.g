@@ -208,6 +208,26 @@ impl Write for File {
         }
     }
 
+    // `Write::write_all` is a required trait method (see io.g), so the
+    // `File` impl must provide it or `file.write_all(..)` has no matching
+    // impl to resolve against.
+    fn write_all(&mut self, buf: &[u8]) -> Result<()> {
+        let mut written = 0;
+        while written < buf.len() {
+            match self.write(&buf[written..]) {
+                Result::Ok(0) => {
+                    return Result::Err(Error::new(
+                        ErrorKind::WriteZero,
+                        "failed to write whole buffer".to_string(),
+                    ));
+                }
+                Result::Ok(n) => written += n,
+                Result::Err(e) => return Result::Err(e),
+            }
+        }
+        Result::Ok(())
+    }
+
     fn flush(&mut self) -> Result<()> {
         extern "C" {
             fn glyim_fs_flush(fd: i32) -> i32;
