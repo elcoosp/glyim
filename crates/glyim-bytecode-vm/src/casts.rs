@@ -265,6 +265,8 @@ fn target_name(target: crate::CastTarget) -> &'static str {
         crate::CastTarget::F64 => "F64",
         crate::CastTarget::Bool => "Bool",
         crate::CastTarget::Char => "Char",
+        crate::CastTarget::I128 => "I128",
+        crate::CastTarget::U128 => "U128",
     }
 }
 

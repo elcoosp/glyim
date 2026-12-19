@@ -80,6 +80,28 @@ fn read_i64(code: &[u8], pos: usize) -> Read {
     Read::Value(i64::from_le_bytes(b).to_string())
 }
 
+/// Read a little-endian signed `i128` payload at `pos` (the
+/// `OP_LOAD_CONST_I128` width).
+fn read_i128(code: &[u8], pos: usize) -> Read {
+    if pos + 16 > code.len() {
+        return Read::Truncated;
+    }
+    let mut b = [0u8; 16];
+    b.copy_from_slice(&code[pos..pos + 16]);
+    Read::Value(i128::from_le_bytes(b).to_string())
+}
+
+/// Read a little-endian unsigned `u128` payload at `pos` (the
+/// `OP_LOAD_CONST_U128` width).
+fn read_u128(code: &[u8], pos: usize) -> Read {
+    if pos + 16 > code.len() {
+        return Read::Truncated;
+    }
+    let mut b = [0u8; 16];
+    b.copy_from_slice(&code[pos..pos + 16]);
+    Read::Value(u128::from_le_bytes(b).to_string())
+}
+
 /// Read a little-endian `u32` payload at `pos` (index / count / target
 /// width).
 fn read_u32(code: &[u8], pos: usize) -> Read {
@@ -201,6 +223,8 @@ pub(crate) fn decode_instruction(
     };
     match op {
         crate::Opcode::LoadConst => take(read_i64(code, pos), op_name(op), 8),
+        crate::Opcode::LoadConstI128 => take(read_i128(code, pos), op_name(op), 16),
+        crate::Opcode::LoadConstU128 => take(read_u128(code, pos), op_name(op), 16),
         crate::Opcode::LoadConstF64 => {
             // The float constant renders as both the IEEE-754 value and the
             // raw bit pattern, so a hand-corrupted bit pattern stays visible.
@@ -358,6 +382,8 @@ pub(crate) fn op_name(op: crate::Opcode) -> &'static str {
         crate::Opcode::LoadConst => "OP_LOAD_CONST",
         crate::Opcode::LoadConstF64 => "OP_LOAD_CONST_F64",
         crate::Opcode::LoadConstStr => "OP_LOAD_CONST_STR",
+        crate::Opcode::LoadConstI128 => "OP_LOAD_CONST_I128",
+        crate::Opcode::LoadConstU128 => "OP_LOAD_CONST_U128",
         crate::Opcode::Add => "OP_ADD",
         crate::Opcode::Sub => "OP_SUB",
         crate::Opcode::Mul => "OP_MUL",

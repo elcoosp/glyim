@@ -1,7 +1,7 @@
 use crate::{
     BytecodeBackend, CodegenBackend, OP_ADD, OP_DEREF, OP_DROP, OP_JUMP, OP_JUMP_IF, OP_LOAD_CONST,
-    OP_LOAD_CONST_F64, OP_LOAD_LOCAL, OP_LOAD_LOCAL_ADDR, OP_REPEAT, OP_RETURN, OP_STORE_FIELD,
-    OP_STORE_LOCAL, OP_TRAP,
+    OP_LOAD_CONST_F64, OP_LOAD_CONST_I128, OP_LOAD_CONST_U128, OP_LOAD_LOCAL, OP_LOAD_LOCAL_ADDR,
+    OP_REPEAT, OP_RETURN, OP_STORE_FIELD, OP_STORE_LOCAL, OP_TRAP,
 };
 use glyim_core::{
     IndexVec,
@@ -10,7 +10,7 @@ use glyim_core::{
 };
 use glyim_mir::*;
 use glyim_span::Span;
-use glyim_type::{FieldIdx, Ty};
+use glyim_type::{FieldIdx, Ty, TyKind};
 use std::sync::Arc;
 
 /// Helper: create a minimal Body with given basic blocks.
@@ -3096,5 +3096,101 @@ fn rt11_bool_switch_true_target_is_branch_value_1() {
     assert_eq!(
         false_target, 2,
         "the fall-through OP_JUMP must target the false block (block 2), got {false_target}",
+    );
+}
+
+// ============================================================================
+// Wide integers: i128/u128 constants travel under their own opcodes
+// ============================================================================
+
+/// Build a backend whose `TyCtx` knows a single wide primitive, returning the
+/// backend and that type's handle.
+fn wide_backend(wide: TyKind) -> (BytecodeBackend, Ty) {
+    let mut ctx_mut = glyim_type::TyCtxMut::new(glyim_core::Interner::default());
+    let ty = ctx_mut.mk_ty(wide);
+    let ctx = ctx_mut.freeze();
+    (
+        BytecodeBackend::with_ty_ctx(Arc::new(ctx), glyim_core::TargetInfo::default()),
+        ty,
+    )
+}
+
+/// A body that assigns one constant to local 0 and returns.
+fn const_body(ty: Ty, kind: MirConstKind) -> Arc<Body> {
+    make_body(
+        vec![block(
+            vec![stmt(StatementKind::Assign(
+                Place::new(LocalIdx::from_usize(0)),
+                Rvalue::Use(Operand::Constant(MirConst {
+                    kind,
+                    ty,
+                    span: Span::DUMMY,
+                })),
+            ))],
+            term(TerminatorKind::Return),
+        )],
+        vec![local_decl(ty)],
+        0,
+    )
+}
+
+#[test]
+fn wide_i128_const_emits_load_const_i128_with_16_byte_payload() {
+    let (backend, ty) = wide_backend(TyKind::Int(IntTy::I128));
+    let value = i128::MAX;
+    let bc = backend
+        .generate_function(&const_body(ty, MirConstKind::Int(value)))
+        .expect("i128 constant must be supported");
+    let pos = bc
+        .iter()
+        .position(|&b| b == OP_LOAD_CONST_I128)
+        .expect("expected OP_LOAD_CONST_I128");
+    let mut payload = [0u8; 16];
+    payload.copy_from_slice(&bc[pos + 1..pos + 17]);
+    assert_eq!(i128::from_le_bytes(payload), value);
+}
+
+#[test]
+fn wide_u128_const_emits_load_const_u128_with_16_byte_payload() {
+    let (backend, ty) = wide_backend(TyKind::Uint(UintTy::U128));
+    let value = u128::MAX;
+    let bc = backend
+        .generate_function(&const_body(ty, MirConstKind::Uint(value)))
+        .expect("u128 constant must be supported");
+    let pos = bc
+        .iter()
+        .position(|&b| b == OP_LOAD_CONST_U128)
+        .expect("expected OP_LOAD_CONST_U128");
+    let mut payload = [0u8; 16];
+    payload.copy_from_slice(&bc[pos + 1..pos + 17]);
+    assert_eq!(u128::from_le_bytes(payload), value);
+}
+
+#[test]
+fn wide_u128_typed_int_const_still_loads_unsigned() {
+    // A `u128` literal lowered as `MirConstKind::Int` must follow the type,
+    // not the kind: emitting it signed would make `u128::MAX > 0` false.
+    let (backend, ty) = wide_backend(TyKind::Uint(UintTy::U128));
+    let bc = backend
+        .generate_function(&const_body(ty, MirConstKind::Int(0)))
+        .expect("u128-typed Int constant must be supported");
+    assert!(
+        bc.contains(&OP_LOAD_CONST_U128),
+        "u128-typed Int constant must load unsigned, got {bc:?}"
+    );
+    assert!(!bc.contains(&OP_LOAD_CONST_I128));
+}
+
+#[test]
+fn wide_i128_local_is_no_longer_rejected() {
+    let (backend, ty) = wide_backend(TyKind::Int(IntTy::I128));
+    let body = make_body(
+        vec![block(vec![], term(TerminatorKind::Return))],
+        vec![local_decl(ty)],
+        0,
+    );
+    assert!(
+        backend.generate_function(&body).is_ok(),
+        "an i128 local must not be rejected"
     );
 }

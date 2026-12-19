@@ -74,6 +74,10 @@ pub enum StepDetail {
     None,
     /// `OP_LOAD_CONST`: the pushed `i64` constant.
     ConstInt(i64),
+    /// `OP_LOAD_CONST_I128`: the pushed `i128` constant.
+    ConstI128(i128),
+    /// `OP_LOAD_CONST_U128`: the pushed `u128` constant.
+    ConstU128(u128),
     /// `OP_LOAD_CONST_F64`: the raw IEEE-754 bit pattern (the disasm
     /// convention — a corrupted bit pattern stays visible).
     ConstFloatBits(u64),
@@ -306,6 +310,8 @@ pub(crate) fn render_detail(detail: &StepDetail, module: &Module) -> String {
     match *detail {
         StepDetail::None => String::new(),
         StepDetail::ConstInt(v) => format!(" {v}"),
+        StepDetail::ConstI128(v) => format!(" {v}"),
+        StepDetail::ConstU128(v) => format!(" {v}"),
         StepDetail::ConstFloatBits(bits) => {
             format!(" {} (bits 0x{bits:016x})", f64::from_bits(bits))
         }
@@ -357,8 +363,26 @@ pub(crate) fn step_detail(code: &[u8], pool: &[String], pos: usize, op: Opcode) 
         b.copy_from_slice(&code[pos..pos + 4]);
         Some(u32::from_le_bytes(b))
     };
+    let read_i128 = |pos: usize| -> Option<i128> {
+        if pos + 16 > code.len() {
+            return None;
+        }
+        let mut b = [0u8; 16];
+        b.copy_from_slice(&code[pos..pos + 16]);
+        Some(i128::from_le_bytes(b))
+    };
+    let read_u128 = |pos: usize| -> Option<u128> {
+        if pos + 16 > code.len() {
+            return None;
+        }
+        let mut b = [0u8; 16];
+        b.copy_from_slice(&code[pos..pos + 16]);
+        Some(u128::from_le_bytes(b))
+    };
     match op {
         Opcode::LoadConst => read_i64(pos).map(StepDetail::ConstInt),
+        Opcode::LoadConstI128 => read_i128(pos).map(StepDetail::ConstI128),
+        Opcode::LoadConstU128 => read_u128(pos).map(StepDetail::ConstU128),
         Opcode::LoadConstF64 => read_i64(pos).map(|bits| StepDetail::ConstFloatBits(bits as u64)),
         Opcode::LoadConstStr => read_u32(pos).map(|idx| StepDetail::ConstStr {
             pool_index: idx as usize,

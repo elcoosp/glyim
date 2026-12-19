@@ -408,18 +408,48 @@ impl MathSink for MathCollector {
 /// the verdict already.
 #[must_use]
 pub fn binop_wrapped(op: crate::Opcode, lhs: &crate::Value, rhs: &crate::Value) -> bool {
-    let (crate::Value::Int(a), crate::Value::Int(b)) = (lhs, rhs) else {
+    use crate::Value;
+    // Narrow pairings keep the historical i64 verdict (shifts mask & 63).
+    if let (Value::Int(a), Value::Int(b)) = (lhs, rhs) {
+        return match op {
+            crate::Opcode::Add => a.checked_add(*b).is_none(),
+            crate::Opcode::Sub => a.checked_sub(*b).is_none(),
+            crate::Opcode::Mul => a.checked_mul(*b).is_none(),
+            // `wrapping_shl`/`wrapping_shr` shift by `(amount as u32) & 63`;
+            // the shift was masked exactly when that effective amount
+            // differs from the operand the machine was handed.
+            crate::Opcode::Shl => i64::from((*b as u32) & 63) != *b,
+            crate::Opcode::Shr => i64::from((*b as u32) & 63) != *b,
+            _ => false,
+        };
+    }
+    // Both operands unsigned: judge overflow in the u128 domain.
+    if let (Value::Uint128(a), Value::Uint128(b)) = (lhs, rhs) {
+        return match op {
+            crate::Opcode::Add => a.checked_add(*b).is_none(),
+            crate::Opcode::Sub => a.checked_sub(*b).is_none(),
+            crate::Opcode::Mul => a.checked_mul(*b).is_none(),
+            crate::Opcode::Shl => u128::from((*b as u32) & 127) != *b,
+            crate::Opcode::Shr => u128::from((*b as u32) & 127) != *b,
+            _ => false,
+        };
+    }
+    // Any other wide pairing promotes to i128 (shifts mask & 127).
+    let wide = |v: &Value| match v {
+        Value::Int(n) => Some(i128::from(*n)),
+        Value::Int128(n) => Some(*n),
+        Value::Uint128(n) => Some(*n as i128),
+        _ => None,
+    };
+    let (Some(a), Some(b)) = (wide(lhs), wide(rhs)) else {
         return false;
     };
     match op {
-        crate::Opcode::Add => a.checked_add(*b).is_none(),
-        crate::Opcode::Sub => a.checked_sub(*b).is_none(),
-        crate::Opcode::Mul => a.checked_mul(*b).is_none(),
-        // `wrapping_shl`/`wrapping_shr` shift by `(amount as u32) & 63`;
-        // the shift was masked exactly when that effective amount
-        // differs from the operand the machine was handed.
-        crate::Opcode::Shl => i64::from((*b as u32) & 63) != *b,
-        crate::Opcode::Shr => i64::from((*b as u32) & 63) != *b,
+        crate::Opcode::Add => a.checked_add(b).is_none(),
+        crate::Opcode::Sub => a.checked_sub(b).is_none(),
+        crate::Opcode::Mul => a.checked_mul(b).is_none(),
+        crate::Opcode::Shl => i128::from((b as u32) & 127) != b,
+        crate::Opcode::Shr => i128::from((b as u32) & 127) != b,
         _ => false,
     }
 }

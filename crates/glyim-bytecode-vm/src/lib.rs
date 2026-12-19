@@ -154,16 +154,25 @@ pub use window::{WindowCollector, render_window};
 /// A runtime value on the VM stack / in a local slot.
 ///
 /// Scalars are `Int(i64)` (also used for bools: 0 = false, 1 = true, and as
-/// opaque pointer/address slots in the per-frame memory model), `Float(f64)`
-/// (pushed by `OP_LOAD_CONST_F64` and produced by float arithmetic — the
-/// emitter emits float constants as raw `f64` bits, so without a dedicated
-/// value kind the machine silently executed float arithmetic as *integer*
-/// arithmetic over the bit patterns), and `Tuple` holds aggregate literals
-/// produced by `OP_AGGREGATE`.
+/// opaque pointer/address slots in the per-frame memory model),
+/// `Int128(i128)`/`Uint128(u128)` (pushed by `OP_LOAD_CONST_I128` /
+/// `OP_LOAD_CONST_U128` and produced by wide arithmetic and casts — two
+/// distinct kinds because ordered comparison, division, remainder and right
+/// shift depend on signedness at runtime, the same split the MIR
+/// interpreter's `InterpValue::Int`/`Uint` carries), `Float(f64)` (pushed by
+/// `OP_LOAD_CONST_F64` and produced by float arithmetic — the emitter emits
+/// float constants as raw `f64` bits, so without a dedicated value kind the
+/// machine silently executed float arithmetic as *integer* arithmetic over
+/// the bit patterns), and `Tuple` holds aggregate literals produced by
+/// `OP_AGGREGATE`.
 #[derive(Debug, Clone)]
 pub enum Value {
-    /// A 64-bit integer scalar (also used for bools/addresses).
+    /// A 64-bit signed integer scalar (also used for bools/addresses).
     Int(i64),
+    /// A 128-bit signed integer scalar.
+    Int128(i128),
+    /// A 128-bit unsigned integer scalar.
+    Uint128(u128),
     /// A 64-bit IEEE-754 float scalar.
     Float(f64),
     /// A byte string resolved from the module's string pool (pushed by
@@ -182,6 +191,8 @@ impl PartialEq for Value {
     fn eq(&self, other: &Value) -> bool {
         match (self, other) {
             (Value::Int(a), Value::Int(b)) => a == b,
+            (Value::Int128(a), Value::Int128(b)) => a == b,
+            (Value::Uint128(a), Value::Uint128(b)) => a == b,
             (Value::Float(a), Value::Float(b)) => a.to_bits() == b.to_bits(),
             (Value::Str(a), Value::Str(b)) => a == b,
             (Value::Tuple(a), Value::Tuple(b)) => a == b,
@@ -204,6 +215,8 @@ impl Value {
     pub fn kind_name(&self) -> &'static str {
         match self {
             Value::Int(_) => "Int",
+            Value::Int128(_) => "Int128",
+            Value::Uint128(_) => "Uint128",
             Value::Float(_) => "Float",
             Value::Str(_) => "Str",
             Value::Tuple(_) => "Tuple",
@@ -296,6 +309,14 @@ pub enum Opcode {
     /// constants survive the process boundary as content, not as opaque
     /// interner indices.
     LoadConstStr = 0x24,
+    /// `OP_LOAD_CONST_I128`: push a 128-bit signed integer constant. The
+    /// payload is 16 little-endian bytes of the `i128` value. A distinct
+    /// opcode (rather than a wider `LoadConst`) keeps every pre-existing
+    /// constant stream and module image byte-identical.
+    LoadConstI128 = 0x25,
+    /// `OP_LOAD_CONST_U128`: push a 128-bit unsigned integer constant. The
+    /// payload is 16 little-endian bytes of the `u128` value.
+    LoadConstU128 = 0x26,
     /// `Variant`.
     LoadLocalAddr = 0x29,
     /// `Variant`.
@@ -349,6 +370,8 @@ impl Opcode {
             0x22 => Opcode::CallIndirect,
             0x23 => Opcode::LoadConstF64,
             0x24 => Opcode::LoadConstStr,
+            0x25 => Opcode::LoadConstI128,
+            0x26 => Opcode::LoadConstU128,
             0x29 => Opcode::LoadLocalAddr,
             0x2A => Opcode::StoreField,
             0x2B => Opcode::Deref,
@@ -402,6 +425,8 @@ impl Opcode {
             Opcode::CallIndirect => "CallIndirect",
             Opcode::LoadConstF64 => "LoadConstF64",
             Opcode::LoadConstStr => "LoadConstStr",
+            Opcode::LoadConstI128 => "LoadConstI128",
+            Opcode::LoadConstU128 => "LoadConstU128",
             Opcode::LoadLocalAddr => "LoadLocalAddr",
             Opcode::StoreField => "StoreField",
             Opcode::Deref => "Deref",
@@ -733,6 +758,10 @@ pub enum CastTarget {
     Bool = 13,
     /// `char` (identity at the value level).
     Char = 14,
+    /// `i128`.
+    I128 = 15,
+    /// `u128` (the 128-bit bit pattern reinterpreted as unsigned).
+    U128 = 16,
 }
 
 impl CastTarget {
@@ -757,6 +786,8 @@ impl CastTarget {
             12 => CastTarget::F64,
             13 => CastTarget::Bool,
             14 => CastTarget::Char,
+            15 => CastTarget::I128,
+            16 => CastTarget::U128,
             _ => return None,
         })
     }
@@ -788,13 +819,15 @@ fn cast_value(kind: u8, target: CastTarget, operand: Value) -> ExecResult<Value>
     const CAST_FLOAT_TO_FLOAT: u8 = 7;
     match kind {
         CAST_INT_TO_INT => Ok(match operand {
-            Value::Int(v) => Value::Int(trunc_i128(i128::from(v), target) as i64),
+            Value::Int(v) => cast_int_result(i128::from(v), target),
+            Value::Int128(v) => cast_int_result(v, target),
+            Value::Uint128(v) => cast_int_result(v as i128, target),
             // The interpreter's IntToInt passes non-int operands through
             // unchanged (its `other => Ok(other)` arm).
             other => other,
         }),
         CAST_FLOAT_TO_INT => match operand {
-            Value::Float(f) => Ok(Value::Int(trunc_i128(f as i128, target) as i64)),
+            Value::Float(f) => Ok(cast_int_result(trunc_i128(f as i128, target), target)),
             other => Err(VmError::CastOperandMismatch {
                 kind: "FloatToInt",
                 operand: other.kind_name(),
@@ -802,6 +835,8 @@ fn cast_value(kind: u8, target: CastTarget, operand: Value) -> ExecResult<Value>
         },
         CAST_INT_TO_FLOAT => match operand {
             Value::Int(v) => Ok(Value::Float(v as f64)),
+            Value::Int128(v) => Ok(Value::Float(v as f64)),
+            Value::Uint128(v) => Ok(Value::Float(v as f64)),
             other => Err(VmError::CastOperandMismatch {
                 kind: "IntToFloat",
                 operand: other.kind_name(),
@@ -837,7 +872,32 @@ fn trunc_i128(v: i128, target: CastTarget) -> i128 {
         CastTarget::U32 => i128::from(v as u32),
         CastTarget::U64 => i128::from(v as u64),
         CastTarget::Usize => (v as usize) as i128,
+        // 128-bit targets keep the full width: `i128` is the identity and
+        // `u128` is the same bit pattern reinterpreted (matching the
+        // interpreter's `trunc_to_ty`, whose I128/U128 arms return `v`).
+        CastTarget::I128 | CastTarget::U128 => v,
         _ => v,
+    }
+}
+
+/// Wrap a truncated integer cast result into the VM value kind that matches
+/// the target's width/signedness: a 128-bit target stays wide (signed or
+/// unsigned), every narrower target fits in the plain 64-bit `Int`.
+fn cast_int_result(v: i128, target: CastTarget) -> Value {
+    // Truncation is idempotent, so callers may pass a raw or an already
+    // truncated value.
+    let t = trunc_i128(v, target);
+    match target {
+        CastTarget::I128 => Value::Int128(t),
+        CastTarget::U128 => Value::Uint128(t as u128),
+        // Narrow and non-integer targets: `t` fits i64 for every integer
+        // width; the fallback keeps a wide value wide instead of silently
+        // truncating when the target carries no width information
+        // (`Unknown`, `Bool`, `Char`, `F32`, `F64`).
+        _ => match i64::try_from(t) {
+            Ok(n) => Value::Int(n),
+            Err(_) => Value::Int128(t),
+        },
     }
 }
 
@@ -1733,6 +1793,14 @@ impl Vm {
                     }
                     self.push_operand(Value::Str(s));
                 }
+                Opcode::LoadConstI128 => {
+                    let v = Vm::read_i128(code, &mut self.frames[frame_idx].pc)?;
+                    self.push_operand(Value::Int128(v));
+                }
+                Opcode::LoadConstU128 => {
+                    let v = Vm::read_u128(code, &mut self.frames[frame_idx].pc)?;
+                    self.push_operand(Value::Uint128(v));
+                }
                 Opcode::LoadLocal => {
                     let idx = Vm::read_u32(code, &mut self.frames[frame_idx].pc)? as usize;
                     let v = self.local_ref(idx)?.clone();
@@ -1850,7 +1918,10 @@ impl Vm {
                     // it, and so does a trapping division.
                     let math_face = if self.maths.is_some() {
                         match (&a, &b) {
-                            (Value::Int(_), Value::Int(_)) => Some((a.clone(), b.clone())),
+                            (
+                                Value::Int(_) | Value::Int128(_) | Value::Uint128(_),
+                                Value::Int(_) | Value::Int128(_) | Value::Uint128(_),
+                            ) => Some((a.clone(), b.clone())),
                             _ => None,
                         }
                     } else {
@@ -1906,15 +1977,16 @@ impl Vm {
                     // operand copy is paid only when a sink is attached;
                     // a float operand faults below and reports nothing —
                     // the fault stream owns it.
-                    let math_face =
-                        if self.maths.is_some() && matches!(op, Opcode::Neg | Opcode::Not) {
-                            match &a {
-                                Value::Int(_) => Some(a.clone()),
-                                _ => None,
-                            }
-                        } else {
-                            None
-                        };
+                    let math_face = if self.maths.is_some()
+                        && matches!(op, Opcode::Neg | Opcode::Not)
+                    {
+                        match &a {
+                            Value::Int(_) | Value::Int128(_) | Value::Uint128(_) => Some(a.clone()),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
                     let r = self.unop(op, a)?;
                     if let (Some(sink), Some(operand)) = (self.floats.as_mut(), neg_face) {
                         sink.float_neg(&crate::floats::FloatNeg {
@@ -1929,7 +2001,12 @@ impl Vm {
                             Opcode::Neg => sink.math_neg(&crate::math::MathNeg {
                                 func,
                                 pc,
-                                wrapped: operand == Value::Int(i64::MIN),
+                                wrapped: match &operand {
+                                    Value::Int(n) => *n == i64::MIN,
+                                    Value::Int128(n) => *n == i128::MIN,
+                                    Value::Uint128(n) => *n == 1 << 127,
+                                    _ => false,
+                                },
                                 operand,
                                 result: r.clone(),
                             }),
@@ -2065,7 +2142,11 @@ impl Vm {
                         // Length is only meaningful for aggregates; scalars
                         // read as 0 (the pre-float VM's convention for
                         // non-aggregate locals).
-                        Value::Int(_) | Value::Float(_) | Value::Str(_) => 0,
+                        Value::Int(_)
+                        | Value::Int128(_)
+                        | Value::Uint128(_)
+                        | Value::Float(_)
+                        | Value::Str(_) => 0,
                     };
                     // The projection seam's hook (the `projections`
                     // module): one event per executed length read, fired
@@ -2089,7 +2170,11 @@ impl Vm {
                     let v = self.pop()?;
                     let discr = match &v {
                         Value::Tuple(elems) => elems.len() as i64,
-                        Value::Int(_) | Value::Float(_) | Value::Str(_) => 0,
+                        Value::Int(_)
+                        | Value::Int128(_)
+                        | Value::Uint128(_)
+                        | Value::Float(_)
+                        | Value::Str(_) => 0,
                     };
                     // The projection seam's discriminant hook (the
                     // `projections` module): one event per executed
@@ -2343,6 +2428,32 @@ impl Vm {
                 Ok(Value::Float(r))
             }
             (Value::Int(a), Value::Int(b)) => Ok(Value::Int(self.binop_int(op, *a, *b)?)),
+            // Wide pairings. Same-kind operands keep their signedness; a
+            // mixed pairing promotes to the widest common domain (unsigned
+            // when both sides are non-negative, signed otherwise). MIR's
+            // type checker never produces a mixed signed/unsigned binop
+            // without an explicit cast, so the promotion only has to be
+            // exact for the representable cases it can see.
+            (Value::Int128(a), Value::Int128(b)) => self.binop_i128(op, *a, *b),
+            (Value::Uint128(a), Value::Uint128(b)) => self.binop_u128(op, *a, *b),
+            (Value::Int(a), Value::Int128(b)) => self.binop_i128(op, i128::from(*a), *b),
+            (Value::Int128(a), Value::Int(b)) => self.binop_i128(op, *a, i128::from(*b)),
+            (Value::Int(a), Value::Uint128(b)) => {
+                if *a < 0 {
+                    self.binop_i128(op, i128::from(*a), *b as i128)
+                } else {
+                    self.binop_u128(op, *a as u128, *b)
+                }
+            }
+            (Value::Uint128(a), Value::Int(b)) => {
+                if *b < 0 {
+                    self.binop_i128(op, *a as i128, i128::from(*b))
+                } else {
+                    self.binop_u128(op, *a, *b as u128)
+                }
+            }
+            (Value::Int128(a), Value::Uint128(b)) => self.binop_i128(op, *a, *b as i128),
+            (Value::Uint128(a), Value::Int128(b)) => self.binop_i128(op, *a as i128, *b),
             // String equality is content equality: pool-backed `Value::Str`s
             // compare by bytes, not by the interner index an opaque
             // `OP_LOAD_CONST` used to carry (equality-by-index only worked
@@ -2393,14 +2504,73 @@ impl Vm {
         })
     }
 
+    /// The 128-bit signed integer binary-op path: the same wrapping/trapping
+    /// contract as [`Vm::binop_int`] at `i128` width. Comparisons and the
+    /// `And`/`Or` logic ops answer in the VM's `Int` bool encoding;
+    /// arithmetic, bitwise, and shift ops answer wide (`wrapping_shl`
+    /// masks the shift amount by 127).
+    fn binop_i128(&self, op: Opcode, a: i128, b: i128) -> ExecResult<Value> {
+        Ok(match op {
+            Opcode::Add => Value::Int128(a.wrapping_add(b)),
+            Opcode::Sub => Value::Int128(a.wrapping_sub(b)),
+            Opcode::Mul => Value::Int128(a.wrapping_mul(b)),
+            Opcode::Div => Value::Int128(a.checked_div(b).ok_or(VmError::AbnormalTermination)?),
+            Opcode::Rem => Value::Int128(a.checked_rem(b).ok_or(VmError::AbnormalTermination)?),
+            Opcode::Eq => Value::Int(i64::from(a == b)),
+            Opcode::Ne => Value::Int(i64::from(a != b)),
+            Opcode::Lt => Value::Int(i64::from(a < b)),
+            Opcode::Gt => Value::Int(i64::from(a > b)),
+            Opcode::Le => Value::Int(i64::from(a <= b)),
+            Opcode::Ge => Value::Int(i64::from(a >= b)),
+            Opcode::And => Value::Int(i64::from((a != 0) && (b != 0))),
+            Opcode::Or => Value::Int(i64::from((a != 0) || (b != 0))),
+            Opcode::BitAnd => Value::Int128(a & b),
+            Opcode::BitOr => Value::Int128(a | b),
+            Opcode::BitXor => Value::Int128(a ^ b),
+            Opcode::Shl => Value::Int128(a.wrapping_shl(b as u32)),
+            Opcode::Shr => Value::Int128(a.wrapping_shr(b as u32)),
+            _ => unreachable!("binop called on non-binary op"),
+        })
+    }
+
+    /// The 128-bit unsigned integer binary-op path: like [`Vm::binop_i128`]
+    /// but with unsigned comparison, division, remainder, and right shift.
+    fn binop_u128(&self, op: Opcode, a: u128, b: u128) -> ExecResult<Value> {
+        Ok(match op {
+            Opcode::Add => Value::Uint128(a.wrapping_add(b)),
+            Opcode::Sub => Value::Uint128(a.wrapping_sub(b)),
+            Opcode::Mul => Value::Uint128(a.wrapping_mul(b)),
+            Opcode::Div => Value::Uint128(a.checked_div(b).ok_or(VmError::AbnormalTermination)?),
+            Opcode::Rem => Value::Uint128(a.checked_rem(b).ok_or(VmError::AbnormalTermination)?),
+            Opcode::Eq => Value::Int(i64::from(a == b)),
+            Opcode::Ne => Value::Int(i64::from(a != b)),
+            Opcode::Lt => Value::Int(i64::from(a < b)),
+            Opcode::Gt => Value::Int(i64::from(a > b)),
+            Opcode::Le => Value::Int(i64::from(a <= b)),
+            Opcode::Ge => Value::Int(i64::from(a >= b)),
+            Opcode::And => Value::Int(i64::from((a != 0) && (b != 0))),
+            Opcode::Or => Value::Int(i64::from((a != 0) || (b != 0))),
+            Opcode::BitAnd => Value::Uint128(a & b),
+            Opcode::BitOr => Value::Uint128(a | b),
+            Opcode::BitXor => Value::Uint128(a ^ b),
+            Opcode::Shl => Value::Uint128(a.wrapping_shl(b as u32)),
+            Opcode::Shr => Value::Uint128(a.wrapping_shr(b as u32)),
+            _ => unreachable!("binop called on non-binary op"),
+        })
+    }
+
     /// Unary op dispatch: `Neg` is defined for both scalar kinds (IEEE
     /// negation for `Float`), `Not` only for `Int` — over a `Float` it is an
     /// explicit [`VmError::UnOpTypeMismatch`], not a silent bit reinterpretation.
     fn unop(&self, op: Opcode, a: Value) -> ExecResult<Value> {
         match (op, &a) {
             (Opcode::Neg, Value::Int(a)) => Ok(Value::Int(a.wrapping_neg())),
+            (Opcode::Neg, Value::Int128(a)) => Ok(Value::Int128(a.wrapping_neg())),
+            (Opcode::Neg, Value::Uint128(a)) => Ok(Value::Uint128(a.wrapping_neg())),
             (Opcode::Neg, Value::Float(a)) => Ok(Value::Float(-*a)),
             (Opcode::Not, Value::Int(a)) => Ok(Value::Int(i64::from(*a == 0))),
+            (Opcode::Not, Value::Int128(a)) => Ok(Value::Int(i64::from(*a == 0))),
+            (Opcode::Not, Value::Uint128(a)) => Ok(Value::Int(i64::from(*a == 0))),
             _ => Err(VmError::UnOpTypeMismatch {
                 op: op.name(),
                 operand: a.kind_name(),
@@ -2416,6 +2586,18 @@ impl Vm {
         let v = self.pop()?;
         match v {
             Value::Int(n) => Ok(n),
+            // A wide operand in an i64 role (address, count, call target,
+            // switch discriminant) fits only when its value does; an
+            // out-of-range wide value is the same loud `ExpectedInt`
+            // refusal as any other unusable kind, never a truncation.
+            Value::Int128(n) => i64::try_from(n).map_err(|_| VmError::ExpectedInt {
+                role,
+                found: "Int128",
+            }),
+            Value::Uint128(n) => i64::try_from(n).map_err(|_| VmError::ExpectedInt {
+                role,
+                found: "Uint128",
+            }),
             other => Err(VmError::ExpectedInt {
                 role,
                 found: other.kind_name(),
@@ -2593,6 +2775,26 @@ impl Vm {
         *pc += 8;
         Ok(i64::from_le_bytes(bytes))
     }
+
+    fn read_i128(code: &[u8], pc: &mut usize) -> ExecResult<i128> {
+        if *pc + 16 > code.len() {
+            return Err(VmError::UnexpectedEndOfCode);
+        }
+        let mut bytes = [0u8; 16];
+        bytes.copy_from_slice(&code[*pc..*pc + 16]);
+        *pc += 16;
+        Ok(i128::from_le_bytes(bytes))
+    }
+
+    fn read_u128(code: &[u8], pc: &mut usize) -> ExecResult<u128> {
+        if *pc + 16 > code.len() {
+            return Err(VmError::UnexpectedEndOfCode);
+        }
+        let mut bytes = [0u8; 16];
+        bytes.copy_from_slice(&code[*pc..*pc + 16]);
+        *pc += 16;
+        Ok(u128::from_le_bytes(bytes))
+    }
 }
 
 /// A chunk of bytecode to execute, plus the number of locals it needs.
@@ -2672,6 +2874,22 @@ mod tests {
             self.op(Opcode::LoadConst);
             self.i64(v);
         }
+        /// Emit a `LoadConstI128 v` pair.
+        fn load_const_i128(&mut self, v: i128) {
+            self.op(Opcode::LoadConstI128);
+            self.code.extend_from_slice(&v.to_le_bytes());
+        }
+        /// Emit a `LoadConstU128 v` pair.
+        fn load_const_u128(&mut self, v: u128) {
+            self.op(Opcode::LoadConstU128);
+            self.code.extend_from_slice(&v.to_le_bytes());
+        }
+        /// Emit a `Cast kind target` triple.
+        fn cast(&mut self, kind: u8, target: CastTarget) {
+            self.op(Opcode::Cast);
+            self.code.push(kind);
+            self.code.push(target as u8);
+        }
         /// Emit a `LoadLocal idx` pair.
         fn load_local(&mut self, idx: u32) {
             self.op(Opcode::LoadLocal);
@@ -2704,6 +2922,136 @@ mod tests {
         let mut vm = Vm::new();
         let result = vm.run(&Chunk::with_locals(a.finish(0, 0).code, 0)).unwrap();
         assert_eq!(result, Value::Int(14));
+    }
+
+    // --- 128-bit integers ---
+
+    #[test]
+    fn wide_const_round_trips_i128() {
+        let mut a = Asm::new();
+        a.load_const_i128(i128::MAX);
+        a.op(Opcode::Return);
+        let module = Module::new(vec![a.finish(0, 0)], 0);
+        assert_eq!(module.run().unwrap(), Value::Int128(i128::MAX));
+    }
+
+    #[test]
+    fn wide_const_round_trips_u128() {
+        let mut a = Asm::new();
+        a.load_const_u128(u128::MAX);
+        a.op(Opcode::Return);
+        let module = Module::new(vec![a.finish(0, 0)], 0);
+        assert_eq!(module.run().unwrap(), Value::Uint128(u128::MAX));
+    }
+
+    #[test]
+    fn wide_arithmetic_wraps_at_128_bits() {
+        let run = |lhs: i128, rhs: i128, op: Opcode| {
+            let mut a = Asm::new();
+            a.load_const_i128(lhs);
+            a.load_const_i128(rhs);
+            a.op(op);
+            a.op(Opcode::Return);
+            Module::new(vec![a.finish(0, 0)], 0).run().unwrap()
+        };
+        assert_eq!(
+            run(i128::MAX, 1, Opcode::Add),
+            Value::Int128(i128::MIN),
+            "add wraps"
+        );
+        assert_eq!(
+            run(i128::MIN, 1, Opcode::Sub),
+            Value::Int128(i128::MAX),
+            "sub wraps"
+        );
+        assert_eq!(
+            run(i128::MAX, 2, Opcode::Mul),
+            Value::Int128(-2),
+            "mul wraps"
+        );
+    }
+
+    #[test]
+    fn wide_signed_and_unsigned_compare_differ() {
+        // The same all-ones bit pattern is -1 signed and MAX unsigned.
+        let compare = |a: Value, b: Value, op: Opcode| {
+            let mut asm = Asm::new();
+            match a {
+                Value::Int128(v) => asm.load_const_i128(v),
+                Value::Uint128(v) => asm.load_const_u128(v),
+                Value::Int(v) => asm.load_const(v),
+                _ => unreachable!(),
+            }
+            match b {
+                Value::Int128(v) => asm.load_const_i128(v),
+                Value::Uint128(v) => asm.load_const_u128(v),
+                Value::Int(v) => asm.load_const(v),
+                _ => unreachable!(),
+            }
+            asm.op(op);
+            asm.op(Opcode::Return);
+            Module::new(vec![asm.finish(0, 0)], 0).run().unwrap()
+        };
+        assert_eq!(
+            compare(Value::Int128(-1), Value::Int128(0), Opcode::Lt),
+            Value::Int(1),
+            "signed -1 < 0"
+        );
+        assert_eq!(
+            compare(Value::Uint128(u128::MAX), Value::Uint128(0), Opcode::Gt),
+            Value::Int(1),
+            "unsigned MAX > 0"
+        );
+        assert_eq!(
+            compare(Value::Uint128(u128::MAX), Value::Uint128(1), Opcode::Shr),
+            Value::Uint128(u128::MAX >> 1),
+            "unsigned right shift is logical"
+        );
+    }
+
+    #[test]
+    fn wide_cast_truncates_to_target_width() {
+        // (2^64 + 5) as i64 == 5
+        let mut a = Asm::new();
+        a.load_const_i128((1i128 << 64) + 5);
+        a.cast(0, CastTarget::I64);
+        a.op(Opcode::Return);
+        assert_eq!(
+            Module::new(vec![a.finish(0, 0)], 0).run().unwrap(),
+            Value::Int(5)
+        );
+
+        // -1i64 as u128 == u128::MAX (sign-extend, then reinterpret)
+        let mut b = Asm::new();
+        b.load_const(-1);
+        b.cast(0, CastTarget::U128);
+        b.op(Opcode::Return);
+        assert_eq!(
+            Module::new(vec![b.finish(0, 0)], 0).run().unwrap(),
+            Value::Uint128(u128::MAX)
+        );
+
+        // u128::MAX as i128 == -1 (reinterpret), then as i64 == -1
+        let mut c = Asm::new();
+        c.load_const_u128(u128::MAX);
+        c.cast(0, CastTarget::I128);
+        c.cast(0, CastTarget::I64);
+        c.op(Opcode::Return);
+        assert_eq!(
+            Module::new(vec![c.finish(0, 0)], 0).run().unwrap(),
+            Value::Int(-1)
+        );
+    }
+
+    #[test]
+    fn wide_div_and_rem_trap_on_zero() {
+        let mut a = Asm::new();
+        a.load_const_i128(1);
+        a.load_const_i128(0);
+        a.op(Opcode::Div);
+        a.op(Opcode::Return);
+        let err = Module::new(vec![a.finish(0, 0)], 0).run().unwrap_err();
+        assert_eq!(err, VmError::AbnormalTermination);
     }
 
     #[test]

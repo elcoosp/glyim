@@ -290,6 +290,8 @@ pub fn render_watch(events: &[WatchEvent], module: &Module) -> String {
 pub(crate) fn render_value(value: &Value) -> String {
     match value {
         Value::Int(n) => format!("{n}"),
+        Value::Int128(n) => format!("{n}"),
+        Value::Uint128(n) => format!("{n}"),
         Value::Float(f) => format!("{f} (bits 0x{:016x})", f.to_bits()),
         Value::Str(s) => format!("{s:?}"),
         Value::Tuple(elems) => {

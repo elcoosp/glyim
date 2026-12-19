@@ -116,6 +116,8 @@ fn detail_suffix(detail: &StepDetail) -> String {
     match *detail {
         StepDetail::None => String::new(),
         StepDetail::ConstInt(v) => format!(" {v}"),
+        StepDetail::ConstI128(v) => format!(" {v}"),
+        StepDetail::ConstU128(v) => format!(" {v}"),
         StepDetail::ConstFloatBits(bits) => {
             format!(" {} (bits 0x{bits:016x})", f64::from_bits(bits))
         }
