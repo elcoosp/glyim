@@ -533,8 +533,38 @@ const FRONT_HIR_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 100,
 }];
 
+/// The cdylib loader round trip: compile the `pm_doubler` fixture with the
+/// host `rustc`, load the produced shared library, and expand through it.
+const PROC_MACRO_LOADER_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-proc-macro",
+    test_target: None,
+    filters: &["load_cdylib_round_trip_compiles_and_expands"],
+    min_passed: 1,
+}];
+
+/// In-memory registry expansion: identity expansion, the unknown-macro
+/// `None`, and registry merging.
+const PROC_MACRO_EXPANSION_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-proc-macro",
+    test_target: None,
+    filters: &[
+        "registry_expands_identity_roundtrip",
+        "registry_unknown_macro_returns_none",
+        "registry_merge_combines_macros",
+    ],
+    min_passed: 3,
+}];
+
+/// The C-ABI token-stream round trip: alloc, push, read back, free.
+const PROC_MACRO_ABI_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-proc-macro",
+    test_target: None,
+    filters: &["abi_alloc_push_free_roundtrip"],
+    min_passed: 1,
+}];
+
 /// The committed scenario catalogue (descriptor order = record order).
-const SCENARIOS: [Scenario; 37] = [
+const SCENARIOS: [Scenario; 40] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -904,6 +934,36 @@ const SCENARIOS: [Scenario; 37] = [
         backend: Backend::Gam,
         declared_backends: &["gam"],
         cargo: Some(FRONT_HIR_INVOCATIONS),
+    },
+    Scenario {
+        name: "proc-macro-loader",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["COMPILER-PROC-MACRO-LOADER"],
+        primary: "crates/glyim-proc-macro/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(PROC_MACRO_LOADER_INVOCATIONS),
+    },
+    Scenario {
+        name: "proc-macro-expansion",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["COMPILER-PROC-MACRO-EXPANSION"],
+        primary: "crates/glyim-proc-macro/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(PROC_MACRO_EXPANSION_INVOCATIONS),
+    },
+    Scenario {
+        name: "proc-macro-abi",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["COMPILER-PROC-MACRO-ABI"],
+        primary: "crates/glyim-proc-macro/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(PROC_MACRO_ABI_INVOCATIONS),
     },
 ];
 
@@ -1483,6 +1543,9 @@ mod tests {
             "compile-fail",
             "compile-pass",
             "compile-fail",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
             "compile-pass",
             "compile-pass",
             "compile-pass",

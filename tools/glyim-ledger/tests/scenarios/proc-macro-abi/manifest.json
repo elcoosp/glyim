@@ -1,0 +1,9 @@
+{
+  "name": "proc-macro-abi",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "COMPILER-PROC-MACRO-ABI"
+  ],
+  "fixture": "crates/glyim-proc-macro/src/lib.rs"
+}

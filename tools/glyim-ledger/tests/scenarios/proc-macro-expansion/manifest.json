@@ -1,0 +1,9 @@
+{
+  "name": "proc-macro-expansion",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "COMPILER-PROC-MACRO-EXPANSION"
+  ],
+  "fixture": "crates/glyim-proc-macro/src/lib.rs"
+}
