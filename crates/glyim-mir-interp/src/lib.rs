@@ -582,6 +582,27 @@ impl<'tcx> Interpreter<'tcx> {
                     }
                 }
             }
+            (1060, "as_mut_ptr") => {
+                // Slice model (a bare array unsized to `[T]`): unlike `Vec`,
+                // there is no `[elements, len]` wrapper, so the pointer is a
+                // Ref to the receiver place itself. env.g's `vars()`/`args()`
+                // pass fixed `[0u8; N]` buffers through here; the env buffer
+                // hooks then write bytes back through that Ref.
+                match arg_operands.first() {
+                    Some(Operand::Copy(p) | Operand::Move(p)) => Ok(Some(InterpValue::Ref {
+                        frame: self.frame_depth,
+                        local: p.local.to_raw() as usize,
+                        projection: p.projection.to_vec().into_boxed_slice(),
+                    })),
+                    _ => {
+                        let v = self.builtin_deref(&receiver)?;
+                        Ok(Some(InterpValue::Ptr {
+                            base: Box::new(v),
+                            byte_offset: 0,
+                        }))
+                    }
+                }
+            }
             (1020, "reserve") => {
                 // Model limitation: the interpreter's Vec has no separate
                 // capacity word, so `reserve` is a no-op. Assertions should
@@ -2082,6 +2103,39 @@ impl<'tcx> Interpreter<'tcx> {
         payload.as_bytes()[..payload.len().min(len)].to_vec()
     }
 
+    /// ENV-BUF: the process environment with this interpreter's local
+    /// `env_vars` overrides applied on top. `set_var` inserts into the map,
+    /// so an override replaces the process entry (or appends when the key
+    /// is new); `remove_var` drops the map entry. Recomputed per call so
+    /// `vars_count` and `vars_get` always observe the same snapshot.
+    fn merged_env_vars(&self) -> Vec<(String, String)> {
+        let mut merged: Vec<(String, String)> = std::env::vars().collect();
+        for (key, value) in &self.env_vars {
+            match merged.iter_mut().find(|(k, _)| k == key) {
+                Some(slot) => slot.1.clone_from(value),
+                None => merged.push((key.clone(), value.clone())),
+            }
+        }
+        merged
+    }
+
+    /// Write `bytes` into `buf` through the caller's buffer Ref, zero-padding
+    /// up to `cap` when it is a concrete capacity. The stdlib's `vars()` scans
+    /// fixed `[0u8; N]` arrays for a NUL terminator, so the buffer must keep
+    /// its declared length while the payload is shortened.
+    fn write_padded_bytes_through_ref(
+        &mut self,
+        buf: &InterpValue,
+        bytes: &[u8],
+        cap: usize,
+    ) -> bool {
+        let mut out = bytes.to_vec();
+        if cap != usize::MAX && cap > out.len() {
+            out.resize(cap, 0);
+        }
+        self.write_bytes_through_ref(buf, &out)
+    }
+
     fn try_call_extern(
         &mut self,
         callee_id: &DefId,
@@ -2250,6 +2304,141 @@ impl<'tcx> Interpreter<'tcx> {
                         }
                     }
                     Err(_) => Ok(Some(InterpValue::Int(-1))),
+                }
+            }
+            "glyim_env_current_exe_buf" => {
+                let cap = args
+                    .get(1)
+                    .and_then(|v| match v {
+                        InterpValue::Uint(n) => Some(*n as usize),
+                        InterpValue::Int(n) => Some((*n).max(0) as usize),
+                        _ => None,
+                    })
+                    .unwrap_or(usize::MAX);
+                let cap = if cap == 0 { usize::MAX } else { cap };
+                match std::env::current_exe() {
+                    Ok(path) => {
+                        let s = path.to_string_lossy().into_owned();
+                        if s.len() > cap {
+                            Ok(Some(InterpValue::Int(-1)))
+                        } else if self.write_bytes_through_ref(
+                            &args.first().cloned().unwrap_or(InterpValue::Unit),
+                            s.as_bytes(),
+                        ) {
+                            Ok(Some(InterpValue::Int(s.len() as i128)))
+                        } else {
+                            Ok(Some(InterpValue::Int(-1)))
+                        }
+                    }
+                    Err(_) => Ok(Some(InterpValue::Int(-1))),
+                }
+            }
+            "glyim_env_home_dir_buf" => {
+                let cap = args
+                    .get(1)
+                    .and_then(|v| match v {
+                        InterpValue::Uint(n) => Some(*n as usize),
+                        InterpValue::Int(n) => Some((*n).max(0) as usize),
+                        _ => None,
+                    })
+                    .unwrap_or(usize::MAX);
+                let cap = if cap == 0 { usize::MAX } else { cap };
+                let home = std::env::var_os("HOME")
+                    .filter(|h| !h.is_empty())
+                    .or_else(|| std::env::var_os("USERPROFILE").filter(|h| !h.is_empty()));
+                match home {
+                    Some(home) => {
+                        let s = home.to_string_lossy().into_owned();
+                        if s.len() > cap {
+                            Ok(Some(InterpValue::Int(-1)))
+                        } else if self.write_bytes_through_ref(
+                            &args.first().cloned().unwrap_or(InterpValue::Unit),
+                            s.as_bytes(),
+                        ) {
+                            Ok(Some(InterpValue::Int(s.len() as i128)))
+                        } else {
+                            Ok(Some(InterpValue::Int(-1)))
+                        }
+                    }
+                    None => Ok(Some(InterpValue::Int(-1))),
+                }
+            }
+            "glyim_env_temp_dir_buf" => {
+                let cap = args
+                    .get(1)
+                    .and_then(|v| match v {
+                        InterpValue::Uint(n) => Some(*n as usize),
+                        InterpValue::Int(n) => Some((*n).max(0) as usize),
+                        _ => None,
+                    })
+                    .unwrap_or(usize::MAX);
+                let cap = if cap == 0 { usize::MAX } else { cap };
+                let s = std::env::temp_dir().to_string_lossy().into_owned();
+                if s.len() > cap {
+                    Ok(Some(InterpValue::Int(-1)))
+                } else if self.write_bytes_through_ref(
+                    &args.first().cloned().unwrap_or(InterpValue::Unit),
+                    s.as_bytes(),
+                ) {
+                    Ok(Some(InterpValue::Int(s.len() as i128)))
+                } else {
+                    Ok(Some(InterpValue::Int(-1)))
+                }
+            }
+            "glyim_env_vars_count" => Ok(Some(InterpValue::Uint(
+                self.merged_env_vars().len() as u128
+            ))),
+            "glyim_env_vars_get" => {
+                let index = args
+                    .first()
+                    .and_then(|v| match v {
+                        InterpValue::Uint(n) => Some(*n as usize),
+                        InterpValue::Int(n) => Some((*n).max(0) as usize),
+                        _ => None,
+                    })
+                    .unwrap_or(usize::MAX);
+                let key_cap = args
+                    .get(2)
+                    .and_then(|v| match v {
+                        InterpValue::Uint(n) => Some(*n as usize),
+                        InterpValue::Int(n) => Some((*n).max(0) as usize),
+                        _ => None,
+                    })
+                    .unwrap_or(usize::MAX);
+                let val_cap = args
+                    .get(4)
+                    .and_then(|v| match v {
+                        InterpValue::Uint(n) => Some(*n as usize),
+                        InterpValue::Int(n) => Some((*n).max(0) as usize),
+                        _ => None,
+                    })
+                    .unwrap_or(usize::MAX);
+                let key_cap = if key_cap == 0 { usize::MAX } else { key_cap };
+                let val_cap = if val_cap == 0 { usize::MAX } else { val_cap };
+                let vars = self.merged_env_vars();
+                match vars.get(index) {
+                    // Mirror glyim-runtime: out of range is -1, a buffer too
+                    // small for key/value is -2 (lengths are compared with
+                    // the capacity, reserving room for the terminator).
+                    None => Ok(Some(InterpValue::Int(-1))),
+                    Some((key, value)) => {
+                        if key.len() >= key_cap || value.len() >= val_cap {
+                            return Ok(Some(InterpValue::Int(-2)));
+                        }
+                        let key_ref = args.get(1).cloned().unwrap_or(InterpValue::Unit);
+                        let val_ref = args.get(3).cloned().unwrap_or(InterpValue::Unit);
+                        if self.write_padded_bytes_through_ref(&key_ref, key.as_bytes(), key_cap)
+                            && self.write_padded_bytes_through_ref(
+                                &val_ref,
+                                value.as_bytes(),
+                                val_cap,
+                            )
+                        {
+                            Ok(Some(InterpValue::Int(0)))
+                        } else {
+                            Ok(Some(InterpValue::Int(-1)))
+                        }
+                    }
                 }
             }
             "glyim_env_args_count" => Ok(Some(InterpValue::Uint(std::env::args().len() as u128))),
@@ -3612,7 +3801,7 @@ impl<'tcx> Interpreter<'tcx> {
         right: &InterpValue,
         dest_ty: Ty,
     ) -> InterpResult<InterpValue> {
-        use InterpValue::{Bool, Float, Int, Ref, StaticPtr, String, Uint};
+        use InterpValue::{Aggregate, Bool, Float, Int, Ref, StaticPtr, String, Uint};
         // Pointer comparisons in slice/iterator code (`ptr == end`,
         // `ptr < end`) are address comparisons. `Ptr` has no flat address,
         // so compare its encoded base address plus byte offset, matching the
@@ -3804,6 +3993,18 @@ impl<'tcx> Interpreter<'tcx> {
                 BinOp::Or => Ok(Bool(*l || *r)),
                 _ => Err(InterpError::Panic(format!(
                     "unsupported bool binop: {op:?}"
+                ))),
+            },
+            // Aggregate equality: struct fields, tuple elements and enum
+            // `[tag, payload]` models compare structurally, recursively
+            // through `InterpValue`'s own `PartialEq` (which already
+            // handles `Aggregate`, scalars and pointers). Only `Eq`/`Ne`
+            // are meaningful; arithmetic on aggregates stays an error.
+            (Aggregate(l), Aggregate(r)) => match op {
+                BinOp::Eq => Ok(Bool(l == r)),
+                BinOp::Ne => Ok(Bool(l != r)),
+                _ => Err(InterpError::Panic(format!(
+                    "unsupported aggregate binop: {op:?}"
                 ))),
             },
             (Float(l), Float(r)) => {

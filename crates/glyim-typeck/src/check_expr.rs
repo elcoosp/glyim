@@ -627,6 +627,27 @@ impl FnCtxt<'_> {
                     Err(token) => self.error_ty_from(token),
                 };
 
+                // `==`/`!=` on a user ADT that implements `PartialEq`: desugar
+                // to a call of the registered `eq` method. The scalar/string
+                // lowering below has no aggregate arm (it would ICE at
+                // codegen or panic in the interpreter), and Rust defines
+                // these operators through `PartialEq` anyway. Only ADTs are
+                // handled here so primitives keep their direct lowering (and
+                // so the `eq` body's own primitive comparisons cannot recurse
+                // into this desugar).
+                if matches!(op, BinOp::Eq | BinOp::Ne)
+                    && !self.ctx.is_unresolved(operand_ty)
+                    && let Some(desugared) = self.try_desugar_partial_eq(
+                        lhs_expr.clone(),
+                        rhs_expr.clone(),
+                        operand_ty,
+                        *op,
+                        span,
+                    )
+                {
+                    return desugared;
+                }
+
                 let result_ty = match op {
                     BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Gt | BinOp::LtEq | BinOp::GtEq => {
                         // P1-C5 (production-readiness plan §6): reject
@@ -4350,6 +4371,95 @@ impl FnCtxt<'_> {
             // User ADTs with data, tuples, arrays, unions, dyn, fn pointers.
             _ => false,
         }
+    }
+
+    /// Desugar `lhs == rhs` / `lhs != rhs` on an ADT into a call to the
+    /// `PartialEq::eq` method registered for that type. Returns `None` when
+    /// no `PartialEq` impl is visible, leaving the caller to keep the
+    /// existing scalar/enum lowering (and its incomparable-type diagnostic).
+    ///
+    /// `ne` is not resolved separately: the trait's default is `!self.eq(other)`
+    /// and the impl-level default-method pass registers it under the same
+    /// shape, so negating `eq` preserves the observable result for every impl
+    /// that does not override `ne`. (Overriding `ne` is not modeled yet; the
+    /// default is the only `ne` the stdlib defines.)
+    fn try_desugar_partial_eq(
+        &mut self,
+        lhs: thir::Expr,
+        rhs: thir::Expr,
+        operand_ty: Ty,
+        op: BinOp,
+        span: Span,
+    ) -> Option<(thir::Expr, Ty)> {
+        // Only user ADTs need the trait indirection. Scalars, strings and
+        // references keep their direct lowering (and `&T == &T` remains the
+        // address compare the `Ref` arm of `comparison_comparable` gates).
+        if !matches!(self.ctx.ty_kind(operand_ty), TyKind::Adt(..)) {
+            return None;
+        }
+        let trait_name = self.ctx.resolver().intern("PartialEq");
+        let trait_path = glyim_hir::Path {
+            segments: vec![glyim_hir::PathSegment {
+                name: trait_name,
+                generic_args: None,
+            }],
+            kind: glyim_core::path::PathKind::Plain,
+        };
+        let trait_id =
+            crate::tyconv::resolve_path_to_trait_def_id(self.def_map, self.ctx, &trait_path, span)?;
+        let eq_name = self.ctx.resolver().intern("eq");
+        // Speculative: `resolve_trait_method_fn` unifies the receiver against
+        // each candidate impl. On a miss those unifications must not leak into
+        // the surrounding expression's inference state (they previously turned
+        // unrelated stdlib comparisons into `Err` THIR nodes).
+        let inf_snap = self.infer.snapshot();
+        let diag_len = self.diagnostics.len();
+        let resolved = self.resolve_trait_method_fn(operand_ty, trait_id, eq_name, span);
+        let (fn_id, substs) = match resolved {
+            Some(r) => r,
+            None => {
+                self.infer.rollback_to(inf_snap);
+                self.diagnostics.truncate(diag_len);
+                return None;
+            }
+        };
+        // `PartialEq::eq` takes `&self, &Rhs`; both operands were unified to
+        // `operand_ty` above, so a shared borrow of each is the exact argument.
+        let ref_ty = self.ctx.mk_ref(Region::Erased, operand_ty, Mutability::Not);
+        let make_ref = |operand: thir::Expr| thir::Expr {
+            kind: thir::ExprKind::Ref {
+                mutability: Mutability::Not,
+                operand: Box::new(operand),
+            },
+            ty: ref_ty,
+            span,
+        };
+        let func_ty = self.ctx.mk_ty(TyKind::FnDef(fn_id, substs));
+        let call = thir::Expr {
+            kind: thir::ExprKind::Call {
+                func: Box::new(thir::Expr {
+                    kind: thir::ExprKind::FnRef(fn_id),
+                    ty: func_ty,
+                    span,
+                }),
+                args: vec![make_ref(lhs), make_ref(rhs)],
+            },
+            ty: Ty::BOOL,
+            span,
+        };
+        let expr = match op {
+            BinOp::Eq => call,
+            BinOp::Ne => thir::Expr {
+                kind: thir::ExprKind::Unary {
+                    op: UnOp::Not,
+                    operand: Box::new(call),
+                },
+                ty: Ty::BOOL,
+                span,
+            },
+            _ => return None,
+        };
+        Some((expr, Ty::BOOL))
     }
 
     /// Does `ty` or any of its immediate type-argument positions contain a

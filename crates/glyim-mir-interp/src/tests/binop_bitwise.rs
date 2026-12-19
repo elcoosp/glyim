@@ -481,3 +481,109 @@ fn int_gteq() {
     let body = build_binop_body_int(BinOp::GtEq, 10, 10);
     assert_eq!(run_int_body(&body), InterpValue::Bool(true));
 }
+
+/// Helper: build a body comparing two `Aggregate` constants with `op`.
+/// The aggregate model is the same one enum variants and struct values use
+/// at runtime (`InterpValue::Aggregate`), so this exercises the structural
+/// equality arm without needing a full ADT layout.
+fn build_binop_body_aggregate(op: BinOp, left: Vec<i128>, right: Vec<i128>) -> Body {
+    let owner = DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0));
+    let mut locals = IndexVec::with_capacity(3);
+    for _ in 0..3 {
+        locals.push(LocalDecl {
+            ty: Ty::UNIT,
+            mutability: Mutability::Not,
+            source_info: SourceInfo::new(glyim_span::Span::DUMMY),
+        });
+    }
+    let aggregate = |values: Vec<i128>| MirConst {
+        kind: MirConstKind::Aggregate(
+            values
+                .into_iter()
+                .map(|v| MirConst {
+                    kind: MirConstKind::Int(v),
+                    ty: Ty::UNIT,
+                    span: glyim_span::Span::DUMMY,
+                })
+                .collect(),
+        ),
+        ty: Ty::UNIT,
+        span: glyim_span::Span::DUMMY,
+    };
+    let assign_const = |local: usize, value: MirConst| Statement {
+        kind: StatementKind::Assign(
+            Place::new(LocalIdx::from_usize(local)),
+            Rvalue::Use(Operand::Constant(value)),
+        ),
+        source_info: SourceInfo::new(glyim_span::Span::DUMMY),
+    };
+    let stmts = vec![
+        assign_const(1, aggregate(left)),
+        assign_const(2, aggregate(right)),
+        Statement {
+            kind: StatementKind::Assign(
+                Place::new(LocalIdx::from_usize(0)),
+                Rvalue::BinaryOp(
+                    op,
+                    [
+                        Operand::Copy(Place::new(LocalIdx::from_usize(1))),
+                        Operand::Copy(Place::new(LocalIdx::from_usize(2))),
+                    ],
+                ),
+            ),
+            source_info: SourceInfo::new(glyim_span::Span::DUMMY),
+        },
+    ];
+    let mut basic_blocks = IndexVec::new();
+    basic_blocks.push(BasicBlockData {
+        statements: stmts,
+        terminator: Terminator {
+            kind: TerminatorKind::Return,
+            source_info: SourceInfo::new(glyim_span::Span::DUMMY),
+        },
+    });
+    Body {
+        owner,
+        basic_blocks,
+        locals,
+        arg_count: 0,
+        return_ty: Ty::UNIT,
+        span: glyim_span::Span::DUMMY,
+        var_debug_info: vec![],
+    }
+}
+
+fn run_aggregate_body(body: &Body) -> InterpValue {
+    let ctx = glyim_test::test_frozen_ty_ctx();
+    let mut interp = Interpreter::new(&ctx);
+    let result = interp.run_body(body);
+    assert!(result.is_ok());
+    interp
+        .get_local_value(LocalIdx::from_usize(0))
+        .cloned()
+        .unwrap()
+}
+
+#[test]
+fn aggregate_eq_same_fields() {
+    let body = build_binop_body_aggregate(BinOp::Eq, vec![1, 5], vec![1, 5]);
+    assert_eq!(run_aggregate_body(&body), InterpValue::Bool(true));
+}
+
+#[test]
+fn aggregate_eq_different_payload() {
+    let body = build_binop_body_aggregate(BinOp::Eq, vec![1, 5], vec![1, 6]);
+    assert_eq!(run_aggregate_body(&body), InterpValue::Bool(false));
+}
+
+#[test]
+fn aggregate_eq_different_tag() {
+    let body = build_binop_body_aggregate(BinOp::Eq, vec![0, 5], vec![1, 5]);
+    assert_eq!(run_aggregate_body(&body), InterpValue::Bool(false));
+}
+
+#[test]
+fn aggregate_ne_different_payload() {
+    let body = build_binop_body_aggregate(BinOp::Ne, vec![1, 5], vec![1, 6]);
+    assert_eq!(run_aggregate_body(&body), InterpValue::Bool(true));
+}
