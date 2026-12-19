@@ -27,19 +27,19 @@
 //! `mir_bodies_map`, and `closure_bodies_codegen` from three different
 //! phases).
 use crate::Phase;
-use crate::mono_cache::{make_drop_glue_provider, make_mir_body_provider};
+use crate::mono_cache::{make_drop_glue_provider, make_mir_body_provider_with_synthetic_statics};
 use crate::phase::{CompilerPhase, PhaseCtx, extract_diagnostics};
 use crate::ty_ctx_after_analysis;
 use glyim_core::def_id::DefId;
 use glyim_def_map::CrateDefMap;
 use glyim_diag::CompResult;
 use glyim_hir::CrateHir;
-use glyim_lower::mono::{MonoCtx, MonoItemData};
+use glyim_lower::mono::{MonoCtx, MonoItem, MonoItemData};
 use glyim_lower::post_mono_checks::{
     check_large_mono_set, check_unresolved_virtual_methods, check_unsized_locals,
     check_unused_generic_params,
 };
-use glyim_mir::Body;
+use glyim_mir::{Body, MirConst, MirConstKind};
 use glyim_syntax::SyntaxNode;
 use rustc_hash::FxHashMap;
 use std::collections::BTreeMap;
@@ -65,6 +65,13 @@ pub struct MonoPhase<'a> {
     pub def_map: &'a CrateDefMap,
     /// The optimized MIR body map produced by [`super::lower::LowerPhase`].
     pub mir_bodies_map: &'a BTreeMap<DefId, Arc<Body>>,
+    /// GSX blueprint statics minted by [`super::lower::LowerPhase`]
+    /// (`LowerOutput::gsx_blueprint_statics`): each is enqueued as a
+    /// `MonoItem::Static` root so the minted `__glyim_static_<id>`
+    /// global reaches codegen dead-but-present (no MIR body references
+    /// it yet — it exists until a Retained mount call references the
+    /// constant). Empty for programs without GSX views.
+    pub gsx_blueprint_statics: &'a [MirConst],
 }
 
 impl CompilerPhase for MonoPhase<'_> {
@@ -73,7 +80,7 @@ impl CompilerPhase for MonoPhase<'_> {
         "mono"
     }
     fn run(&self, ctx: &mut PhaseCtx) -> CompResult<Self::Output> {
-        let (mono_roots, discovery_diags) = {
+        let (mut mono_roots, discovery_diags) = {
             let _guard = ctx.recorder.enter(Phase::Mono);
             // M6.3: reach the interner through the `QueryContext` trait, not
             // the `Database` struct — the query boundary is the thing named.
@@ -88,12 +95,28 @@ impl CompilerPhase for MonoPhase<'_> {
         };
         ctx.sink.borrow_mut().extend(discovery_diags);
 
+        // GSX blueprint statics (driver slice c2): enqueue each minted
+        // synthetic static as a `MonoItem::Static` root. The body
+        // provider below synthesizes a carrier body for the synthetic id
+        // (it has no entry in `mir_bodies_map`), and codegen emits the
+        // `__glyim_static_<id>` global from that body.
+        for minted in self.gsx_blueprint_statics {
+            if let MirConstKind::StaticRef { def_id, .. } = &minted.kind {
+                mono_roots.push(MonoItem::Static { def_id: *def_id });
+            }
+        }
+
         let mono_items: Vec<MonoItemData> = {
             let _guard = ctx.recorder.enter(Phase::Mono);
             let mut mono_ctx = MonoCtx::new();
             let ty_ctx_guard = ty_ctx_after_analysis(ctx.db, "monomorphization")?;
             let ty_ctx_ref = ty_ctx_guard.as_ref();
-            let body_provider = make_mir_body_provider(self.mir_bodies_map, ctx.sink, ty_ctx_ref);
+            let body_provider = make_mir_body_provider_with_synthetic_statics(
+                self.mir_bodies_map,
+                ctx.sink,
+                ty_ctx_ref,
+                self.gsx_blueprint_statics,
+            );
             let drop_provider = make_drop_glue_provider(ty_ctx_ref);
             mono_ctx.with_ty_ctx(ty_ctx_ref);
             // T124-PATCHED [PIPE-4]: supply the def-id-to-module map so

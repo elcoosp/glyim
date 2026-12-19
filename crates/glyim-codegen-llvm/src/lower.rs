@@ -10375,6 +10375,226 @@ fn emit_proc_macro_main_wrapper<'ctx>(
     Ok(())
 }
 
+/// GSX blueprint statics (driver slice c2): the pipeline's mono body
+/// provider synthesizes a carrier body for each minted synthetic static
+/// whose single statement is `_0 = Use(Constant(StaticRef { .. }))`.
+/// Recognize that shape (synthetic owner id, `__glyim_static_` symbol when
+/// one was threaded, and the `StaticRef` assignment) so [`lower_body`]
+/// emits the global instead of a function.
+fn synthetic_static_ref_of(body: &Body, symbol: Option<&str>) -> Option<MirConst> {
+    if !glyim_core::def_id::StaticDefId::from_usize(body.owner.local_id.to_raw() as usize)
+        .is_synthetic()
+    {
+        return None;
+    }
+    if let Some(s) = symbol
+        && !s.starts_with("__glyim_static_")
+    {
+        return None;
+    }
+    let block0 = body.basic_blocks.get(BasicBlockIdx::from_usize(0))?;
+    for stmt in &block0.statements {
+        if let StatementKind::Assign(place, Rvalue::Use(Operand::Constant(c))) = &stmt.kind
+            && place.local == LocalIdx::from_usize(0)
+            && matches!(c.kind, MirConstKind::StaticRef { .. })
+        {
+            return Some(c.clone());
+        }
+    }
+    None
+}
+
+/// Emit the `__glyim_static_<id>` global for a synthetic-static carrier
+/// body (see [`synthetic_static_ref_of`]) instead of lowering it as a
+/// function. Idempotent: when the lazy `StaticRef` arm already created the
+/// global (a referencing body lowered first), this is a no-op.
+fn emit_synthetic_static_global<'ctx>(
+    context: &'ctx Context,
+    module: &Module<'ctx>,
+    target_info: &TargetInfo,
+    ty_ctx: &TyCtx,
+    static_ref: &MirConst,
+    symbol: Option<&str>,
+) -> CompResult<()> {
+    let MirConstKind::StaticRef {
+        def_id,
+        init,
+        is_mut,
+    } = &static_ref.kind
+    else {
+        return Err(vec![GlyimDiagnostic::internal_error(
+            "synthetic static carrier body does not carry a StaticRef constant",
+        )]);
+    };
+    let global_name = match symbol {
+        Some(s) => s.to_string(),
+        None => glyim_type::Symbol::static_item(*def_id)
+            .as_str()
+            .to_string(),
+    };
+    if module.get_global(&global_name).is_some() {
+        return Ok(());
+    }
+    let init_val = lower_const_as_constant(context, module, target_info, ty_ctx, init)?;
+    let global = module.add_global(init_val.get_type(), None, &global_name);
+    global.set_initializer(&init_val);
+    global.set_constant(!*is_mut);
+    // External, not Private: the blueprint is dead-but-present until a mount
+    // call references it, and a private unused global is deleted by LLVM's
+    // GlobalDCE (the O0 pipeline included) before the object is written. It
+    // also has to be visible to a referencing body in another CGU.
+    global.set_linkage(inkwell::module::Linkage::External);
+    Ok(())
+}
+
+/// Builder-free constant lowering for synthetic-static initializers:
+/// every arm yields a genuine LLVM `Constant` (usable as a global
+/// initializer), unlike [`LoweringCtx::lower_const`], whose
+/// `String`/`Aggregate` arms go through `Builder` instructions. String
+/// data globals reuse the exact `__glyim_str_<hash>` naming of the
+/// `String` arm so a string shared with a function body is materialized
+/// once. Scoped to the shapes a minted synthetic static can carry today
+/// (GSX blueprints: `Aggregate` of `Uint`/`String` words over scalar
+/// leaves); any other kind is a hard internal error rather than a
+/// silently wrong global.
+fn lower_const_as_constant<'ctx>(
+    context: &'ctx Context,
+    module: &Module<'ctx>,
+    target_info: &TargetInfo,
+    ty_ctx: &TyCtx,
+    c: &MirConst,
+) -> CompResult<BasicValueEnum<'ctx>> {
+    Ok(match &c.kind {
+        MirConstKind::Int(v) => {
+            let int_ty = llvm_type_for_ty(ty_ctx, target_info, context, c.ty)?.into_int_type();
+            if int_ty.get_bit_width() > 64 {
+                int_const_from_bits(int_ty, *v as u128).into()
+            } else {
+                int_ty.const_int(*v as u64, true).into()
+            }
+        }
+        MirConstKind::Uint(v) => {
+            let int_ty = llvm_type_for_ty(ty_ctx, target_info, context, c.ty)?.into_int_type();
+            if int_ty.get_bit_width() > 64 {
+                int_const_from_bits(int_ty, *v).into()
+            } else {
+                int_ty.const_int(*v as u64, false).into()
+            }
+        }
+        MirConstKind::Bool(b) => context.bool_type().const_int(u64::from(*b), false).into(),
+        MirConstKind::FloatBits(bits) => {
+            let float_ty = llvm_type_for_ty(ty_ctx, target_info, context, c.ty)?.into_float_type();
+            float_ty.const_float(f64::from_bits(*bits)).into()
+        }
+        MirConstKind::Char(ch) => context.i32_type().const_int(*ch as u64, false).into(),
+        MirConstKind::Unit => context.struct_type(&[], false).const_zero().into(),
+        MirConstKind::String(name) => {
+            let str_content = ty_ctx.name_str(*name);
+            use std::collections::hash_map::DefaultHasher;
+            use std::hash::{Hash, Hasher};
+            let mut hasher = DefaultHasher::new();
+            str_content.hash(&mut hasher);
+            let hash = hasher.finish();
+            let global_name = format!("__glyim_str_{hash:016x}");
+            let global = if let Some(existing) = module.get_global(&global_name) {
+                existing
+            } else {
+                let const_str = context.const_string(str_content.as_bytes(), true);
+                let str_type = context.i8_type().array_type(str_content.len() as u32 + 1);
+                let g = module.add_global(
+                    str_type,
+                    Some(inkwell::AddressSpace::default()),
+                    &global_name,
+                );
+                g.set_initializer(&const_str);
+                g.set_constant(true);
+                g.set_linkage(inkwell::module::Linkage::Private);
+                g
+            };
+            let struct_ty =
+                llvm_type_for_ty(ty_ctx, target_info, context, c.ty)?.into_struct_type();
+            let len_field = struct_ty.get_field_types().get(1).copied().ok_or_else(|| {
+                vec![GlyimDiagnostic::internal_error(
+                    "string layout is not a {ptr, len} struct",
+                )]
+            })?;
+            let len_ty = len_field.into_int_type();
+            let slots: Vec<BasicValueEnum<'ctx>> = vec![
+                global.as_pointer_value().into(),
+                len_ty.const_int(str_content.len() as u64, false).into(),
+            ];
+            struct_ty.const_named_struct(&slots).into()
+        }
+        MirConstKind::Aggregate(elems) => {
+            let slots: Vec<BasicValueEnum<'ctx>> = elems
+                .iter()
+                .map(|e| lower_const_as_constant(context, module, target_info, ty_ctx, e))
+                .collect::<CompResult<Vec<_>>>()?;
+            match llvm_type_for_ty(ty_ctx, target_info, context, c.ty)? {
+                inkwell::types::BasicTypeEnum::StructType(st) => {
+                    st.const_named_struct(&slots).into()
+                }
+                inkwell::types::BasicTypeEnum::ArrayType(at) => match at.get_element_type() {
+                    inkwell::types::BasicTypeEnum::IntType(it) => it
+                        .const_array(&slots.iter().map(|v| v.into_int_value()).collect::<Vec<_>>())
+                        .into(),
+                    inkwell::types::BasicTypeEnum::FloatType(ft) => ft
+                        .const_array(
+                            &slots
+                                .iter()
+                                .map(|v| v.into_float_value())
+                                .collect::<Vec<_>>(),
+                        )
+                        .into(),
+                    inkwell::types::BasicTypeEnum::PointerType(pt) => pt
+                        .const_array(
+                            &slots
+                                .iter()
+                                .map(|v| v.into_pointer_value())
+                                .collect::<Vec<_>>(),
+                        )
+                        .into(),
+                    inkwell::types::BasicTypeEnum::StructType(st) => st
+                        .const_array(
+                            &slots
+                                .iter()
+                                .map(|v| v.into_struct_value())
+                                .collect::<Vec<_>>(),
+                        )
+                        .into(),
+                    other => {
+                        return Err(vec![GlyimDiagnostic::internal_error(format!(
+                            "synthetic static initializer array element type {other:?} has no \
+                             constant-array constructor",
+                        ))]);
+                    }
+                },
+                other => {
+                    return Err(vec![GlyimDiagnostic::internal_error(format!(
+                        "synthetic static initializer aggregate has non-aggregate LLVM type \
+                         {other:?}",
+                    ))]);
+                }
+            }
+        }
+        MirConstKind::SizeOf(ty) => {
+            let lc = FullLayoutComputer::new(ty_ctx, target_info.clone());
+            let size = lc.layout_of(*ty).map_or(0, |l| l.size.as_u64());
+            llvm_type_for_ty(ty_ctx, target_info, context, c.ty)?
+                .into_int_type()
+                .const_int(size, false)
+                .into()
+        }
+        MirConstKind::Error => llvm_type_for_ty(ty_ctx, target_info, context, c.ty)?.const_zero(),
+        other => {
+            return Err(vec![GlyimDiagnostic::internal_error(format!(
+                "MirConstKind {other:?} reached synthetic-static constant emission: only \
+                 scalar/String/Aggregate initializers are supported there",
+            ))]);
+        }
+    })
+}
+
 pub(crate) fn lower_body<'ctx>(
     context: &'ctx Context,
     module: &Module<'ctx>,
@@ -10388,6 +10608,19 @@ pub(crate) fn lower_body<'ctx>(
     proc_macro_main: Option<u32>,
     symbol: Option<&str>,
 ) -> CompResult<()> {
+    // Synthetic-static carrier bodies (GSX blueprint statics) emit an
+    // eagerly-initialized `__glyim_static_<id>` global, not a function:
+    // they are dead-but-present until a mount call references them.
+    if let Some(static_ref) = synthetic_static_ref_of(body, symbol) {
+        return emit_synthetic_static_global(
+            context,
+            module,
+            &target_info,
+            ty_ctx,
+            &static_ref,
+            symbol,
+        );
+    }
     // When the pipeline supplies a symbol, it is the mangled name minted
     // by the single mangler for this body's `(FnDefId, Substitution)` pair
     // (see `glyim_type::Symbol::fn_symbol`). That guarantees the

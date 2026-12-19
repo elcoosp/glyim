@@ -7,6 +7,8 @@
 
 use glyim_db::{CrateConfig, Database};
 use glyim_mir::MirConstKind;
+#[cfg(feature = "llvm-codegen")]
+use glyim_pipeline::Pipeline;
 use glyim_pipeline::compile_file_to_mir;
 
 fn fixture_path(name: &str, source: &str) -> std::path::PathBuf {
@@ -36,6 +38,27 @@ fn compile(source: &str, name: &str) -> glyim_pipeline::MirCompilation {
     let path = fixture_path(name, source);
     let mut db = test_db();
     compile_file_to_mir(&mut db, &path, 0).expect("fixture compiles")
+}
+
+/// Compile `source` all the way to a relocatable object via the LLVM
+/// backend and return its raw bytes (object files carry symbol names
+/// plainly, so a global's presence is a substring check).
+#[cfg(feature = "llvm-codegen")]
+fn compile_to_object(source: &str, name: &str) -> Vec<u8> {
+    let path = fixture_path(name, source);
+    let out_path = path.with_extension("o");
+    let mut db = test_db();
+    let backend = glyim_codegen_llvm::LlvmBackend::with_db(&db);
+    Pipeline::compile_file(&mut db, &path, &backend, &out_path, None, None, 0)
+        .expect("fixture compiles to object");
+    std::fs::read(&out_path).expect("object file was written")
+}
+
+#[cfg(feature = "llvm-codegen")]
+fn object_contains(bytes: &[u8], needle: &str) -> bool {
+    bytes
+        .windows(needle.len())
+        .any(|window| window == needle.as_bytes())
 }
 
 #[test]
@@ -113,6 +136,45 @@ fn fragment_gsx_view_mints_blueprint_static() {
         matches!(&minted.kind, MirConstKind::StaticRef { def_id, .. } if def_id.is_synthetic()),
         "fragment view must mint a synthetic StaticRef, got {:?}",
         minted.kind
+    );
+}
+
+/// Driver slice c2: compiling a GSX program to an object emits the
+/// `__glyim_static_<synthetic_id>` global (dead-but-present — no body
+/// references it yet).
+#[cfg(feature = "llvm-codegen")]
+#[test]
+fn gsx_blueprint_static_reaches_object_as_global() {
+    let bytes = compile_to_object(
+        "fn main() {\n    let _view = <p class=\"greeting\">\"hello\"</p>;\n}\n",
+        "object_gsx",
+    );
+    assert!(
+        object_contains(&bytes, "__glyim_static_"),
+        "GSX program object must contain the blueprint static global"
+    );
+    // Synthetic index 0 mints the id at the base of the reserved range.
+    let expected = format!(
+        "__glyim_static_{}",
+        glyim_core::def_id::StaticDefId::synthetic_from_index(0)
+            .unwrap()
+            .to_raw()
+    );
+    assert!(
+        object_contains(&bytes, &expected),
+        "object must contain the exact minted global {expected}"
+    );
+}
+
+/// Driver slice c2: a program without GSX views emits no blueprint
+/// global (the mono static roots are empty, so nothing is synthesized).
+#[cfg(feature = "llvm-codegen")]
+#[test]
+fn program_without_gsx_emits_no_blueprint_global() {
+    let bytes = compile_to_object("fn main() -> i32 {\n    42\n}\n", "object_no_gsx");
+    assert!(
+        !object_contains(&bytes, "__glyim_static_"),
+        "no-GSX program object must not contain any blueprint static global"
     );
 }
 

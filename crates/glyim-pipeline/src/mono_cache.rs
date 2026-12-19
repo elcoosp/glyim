@@ -402,7 +402,44 @@ pub(crate) fn make_mir_body_provider<'a>(
     sink: &'a RefCell<DiagSink>,
     ty_ctx: &'a TyCtx,
 ) -> impl Fn(DefId, &Substitution) -> Arc<Body> + 'a {
+    make_mir_body_provider_with_synthetic_statics(bodies, sink, ty_ctx, &[])
+}
+
+/// Like [`make_mir_body_provider`], but additionally synthesizes a
+/// carrier body for each pipeline-minted synthetic static (the GSX
+/// blueprint statics minted in `LowerPhase`): the whole payload is the
+/// `StaticRef` constant itself, so the synthesized body's single
+/// statement is `_0 = Use(Constant(StaticRef { .. }))` (the return place
+/// is typed by the initializer). `glyim-codegen-llvm`'s `lower_body`
+/// recognizes exactly that shape for a `__glyim_static_<id>` symbol and
+/// emits the global eagerly from it.
+///
+/// Lookup happens before the missing-body diagnostic fallback: minted
+/// synthetic ids have no entry in `bodies` by construction, and
+/// reporting them missing would ICE an otherwise clean compile.
+pub(crate) fn make_mir_body_provider_with_synthetic_statics<'a>(
+    bodies: &'a std::collections::BTreeMap<DefId, Arc<Body>>,
+    sink: &'a RefCell<DiagSink>,
+    ty_ctx: &'a TyCtx,
+    synthetic_statics: &'a [MirConst],
+) -> impl Fn(DefId, &Substitution) -> Arc<Body> + 'a {
+    let synthetic: rustc_hash::FxHashMap<DefId, MirConst> = synthetic_statics
+        .iter()
+        .filter_map(|c| match &c.kind {
+            MirConstKind::StaticRef { def_id, .. } => Some((
+                DefId::new(
+                    CrateId::from_usize(0),
+                    LocalDefId::from_usize(def_id.index()),
+                ),
+                c.clone(),
+            )),
+            _ => None,
+        })
+        .collect();
     move |def_id: DefId, substs: &Substitution| -> Arc<Body> {
+        if let Some(static_ref) = synthetic.get(&def_id) {
+            return Arc::new(synthetic_static_body(def_id, static_ref));
+        }
         if let Some(body) = bodies.get(&def_id) {
             if substs.is_empty() {
                 body.clone()
@@ -427,6 +464,45 @@ pub(crate) fn make_mir_body_provider<'a>(
                 LocalDefId::from_usize(0),
             )))
         }
+    }
+}
+
+/// Synthesize the carrier body for a pipeline-minted synthetic static:
+/// one block assigning the whole `StaticRef` constant to the return
+/// place (`_0`), typed by the initializer. This mirrors the shape a user
+/// static's lowered initializer body takes (its init value lands in
+/// `_0`), except the value assigned here is the `StaticRef` itself so
+/// codegen can read the minted `def_id`/`is_mut` back off the constant
+/// instead of trusting the body owner or symbol spelling.
+fn synthetic_static_body(owner: DefId, static_ref: &MirConst) -> Body {
+    let mut locals = glyim_core::arena::IndexVec::new();
+    locals.push(LocalDecl {
+        ty: static_ref.ty,
+        mutability: Mutability::Not,
+        source_info: SourceInfo::new(Span::DUMMY),
+    });
+    let mut basic_blocks = glyim_core::arena::IndexVec::new();
+    basic_blocks.push(BasicBlockData::new(Terminator {
+        kind: TerminatorKind::Return,
+        source_info: SourceInfo::new(Span::DUMMY),
+    }));
+    if let Some(block0) = basic_blocks.get_mut(BasicBlockIdx::from_usize(0)) {
+        block0.statements.push(Statement {
+            kind: StatementKind::Assign(
+                Place::new(LocalIdx::from_usize(0)),
+                Rvalue::Use(Operand::Constant(static_ref.clone())),
+            ),
+            source_info: SourceInfo::new(Span::DUMMY),
+        });
+    }
+    Body {
+        owner,
+        basic_blocks,
+        locals,
+        arg_count: 0,
+        return_ty: static_ref.ty,
+        span: Span::DUMMY,
+        var_debug_info: Vec::new(),
     }
 }
 
