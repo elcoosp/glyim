@@ -3076,7 +3076,9 @@ impl MirBuilder<'_> {
                 operand,
             } => {
                 let base_place = self.lower_expr_to_place(operand);
-                self.place_with_projection(base_place, ProjectionElem::Deref)
+                // `*b` on `Box<T>` is field 0 (inline one-field aggregate);
+                // keep a real `Deref` only for references/pointers.
+                self.place_deref(base_place)
             }
             _ => {
                 let rvalue = self.lower_expr_to_rvalue(expr);
@@ -4208,6 +4210,29 @@ impl MirBuilder<'_> {
         glyim_mir::Place {
             local: base.local,
             projection: proj.into_boxed_slice(),
+        }
+    }
+
+    /// Append the projection that denotes `*base`.
+    ///
+    /// The builtin `Box<T>` ADT (id 1040) carries its payload *inline* as a
+    /// one-field aggregate, so `*b` is exactly `b.0`. Emitting a literal
+    /// `Deref` there would describe a pointer deref of a non-pointer: it
+    /// makes `Place::ty` log "Deref on non-pointer type" and return
+    /// `unknown_ty`, and both codegen backends reject it (LLVM's
+    /// `place_ptr` bails with "Deref on non-pointer type", the interpreter
+    /// cannot write back through it). Canonicalizing to `Field(0)` at place
+    /// construction keeps `Deref` honest for actual references/pointers
+    /// and reuses the ordinary aggregate-field read/write paths.
+    fn place_deref(&self, base: glyim_mir::Place) -> glyim_mir::Place {
+        let base_ty = base.ty(self.ctx.ty_ctx(), &self.locals);
+        if matches!(
+            self.ctx.ty_ctx().ty_kind(base_ty),
+            TyKind::Adt(adt_id, _) if adt_id.to_raw() == 1040
+        ) {
+            self.place_with_projection(base, ProjectionElem::Field(FieldIdx::from_usize(0)))
+        } else {
+            self.place_with_projection(base, ProjectionElem::Deref)
         }
     }
 
