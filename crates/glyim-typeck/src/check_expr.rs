@@ -1668,7 +1668,14 @@ impl FnCtxt<'_> {
                     && let Some(fn_sig) = self.ctx.fn_sig(*fn_def_id)
                 {
                     let expected = fn_sig.inputs.len() as usize;
-                    if arg_exprs.len() != expected {
+                    // A C-variadic callee accepts more arguments than its fixed
+                    // parameters declare, but never fewer.
+                    let wrong_arity = if fn_sig.c_variadic {
+                        arg_exprs.len() < expected
+                    } else {
+                        arg_exprs.len() != expected
+                    };
+                    if wrong_arity {
                         self.diagnostics
                             .push(glyim_diag::GlyimDiagnostic::type_error(
                                 span,
@@ -2271,6 +2278,42 @@ impl FnCtxt<'_> {
                     _ => Vec::new(),
                 };
                 let is_static_dispatch = matches!(dispatch, Some(MethodDispatch::Static(_)));
+                // Arity check against the resolved callee signature. The
+                // receiver is an implicit first argument of a method call, so
+                // the supplied side counts it too; static sigs already list it
+                // among their inputs, builtin sigs list only the explicit args.
+                // Rejecting here keeps a wrong argument count out of lowering,
+                // where the interpreter ICEs on the out-of-range argument index
+                // and LLVM silently ignores the extra argument.
+                let arity = match &dispatch {
+                    Some(MethodDispatch::Static(fn_def_id)) => self
+                        .ctx
+                        .fn_sig(*fn_def_id)
+                        .map(|sig| (sig.inputs.len() as usize, args.len() + 1, sig.c_variadic)),
+                    // Trait and builtin dispatches are deliberately skipped:
+                    // their formals/signatures are not uniform (trait fallback
+                    // paths return empty formals, builtin sigs disagree on
+                    // whether the receiver is an input), so an arity check
+                    // there rejects valid stdlib calls.
+                    _ => None,
+                };
+                if let Some((expected, supplied, c_variadic)) = arity {
+                    let wrong_arity = if c_variadic {
+                        supplied < expected
+                    } else {
+                        supplied != expected
+                    };
+                    if wrong_arity {
+                        self.diagnostics.push(GlyimDiagnostic::type_error(
+                            span,
+                            format!(
+                                "this method takes {expected} argument{} but {supplied} {} supplied",
+                                if expected == 1 { "" } else { "s" },
+                                if supplied == 1 { "was" } else { "were" },
+                            ),
+                        ));
+                    }
+                }
                 let mut arg_exprs = Vec::with_capacity(args.len());
                 for (i, &arg_id) in args.iter().enumerate() {
                     let expected = expected_args.get(i).copied();
