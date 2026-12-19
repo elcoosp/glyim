@@ -580,86 +580,14 @@ impl FnCtxt<'_> {
             // Script 326: primitive associated constants (`usize::MAX`,
             // `u32::MAX`, `u8::MIN`, …). The 2c branch resolves the type
             // path via `resolve_name_to_adt_ty` (which does not handle
-            // primitives) and would fall through. Handle the small stdlib-
-            // used set directly, returning a literal of the primitive type.
+            // primitives) and would fall through. Handle the primitive
+            // `MAX`/`MIN` (and float `INFINITY`/`NAN`) set directly with
+            // their real values, so `i32::MAX` is a genuine `i32` literal
+            // rather than a placeholder `0` of the right type.
             {
                 let first_name = self.ctx.name_str(path.segments[0].name).to_string();
                 let last_name = self.ctx.name_str(last_seg.name).to_string();
-                let prim_ty_hint = match first_name.as_str() {
-                    "usize" => Some((
-                        self.ctx
-                            .mk_ty(TyKind::Uint(glyim_core::primitives::UintTy::Usize)),
-                        true,
-                    )),
-                    "u64" => Some((
-                        self.ctx
-                            .mk_ty(TyKind::Uint(glyim_core::primitives::UintTy::U64)),
-                        true,
-                    )),
-                    "u128" => Some((
-                        self.ctx
-                            .mk_ty(TyKind::Uint(glyim_core::primitives::UintTy::U128)),
-                        true,
-                    )),
-                    "u32" => Some((
-                        self.ctx
-                            .mk_ty(TyKind::Uint(glyim_core::primitives::UintTy::U32)),
-                        true,
-                    )),
-                    "u16" => Some((
-                        self.ctx
-                            .mk_ty(TyKind::Uint(glyim_core::primitives::UintTy::U16)),
-                        true,
-                    )),
-                    "u8" => Some((
-                        self.ctx
-                            .mk_ty(TyKind::Uint(glyim_core::primitives::UintTy::U8)),
-                        true,
-                    )),
-                    "isize" => Some((
-                        self.ctx
-                            .mk_ty(TyKind::Int(glyim_core::primitives::IntTy::Isize)),
-                        false,
-                    )),
-                    "i64" => Some((
-                        self.ctx
-                            .mk_ty(TyKind::Int(glyim_core::primitives::IntTy::I64)),
-                        false,
-                    )),
-                    "i128" => Some((
-                        self.ctx
-                            .mk_ty(TyKind::Int(glyim_core::primitives::IntTy::I128)),
-                        false,
-                    )),
-                    "i32" => Some((
-                        self.ctx
-                            .mk_ty(TyKind::Int(glyim_core::primitives::IntTy::I32)),
-                        false,
-                    )),
-                    "i16" => Some((
-                        self.ctx
-                            .mk_ty(TyKind::Int(glyim_core::primitives::IntTy::I16)),
-                        false,
-                    )),
-                    "i8" => Some((
-                        self.ctx
-                            .mk_ty(TyKind::Int(glyim_core::primitives::IntTy::I8)),
-                        false,
-                    )),
-                    _ => None,
-                };
-                if let Some((ty, is_uint)) = prim_ty_hint
-                    && matches!(last_name.as_str(), "MAX" | "MIN")
-                {
-                    // The literal's actual value is not materialized here
-                    // (const-eval produces the real value at MIR). Emit a
-                    // literal placeholder with the right *type* — that's all
-                    // `check_expr` callers consume.
-                    let lit = if is_uint {
-                        thir::Literal::Uint(0, None)
-                    } else {
-                        thir::Literal::Int(0, None)
-                    };
+                if let Some((ty, lit)) = primitive_assoc_const(self.ctx, &first_name, &last_name) {
                     let thir_expr = thir::Expr {
                         kind: thir::ExprKind::Literal(lit),
                         ty,
@@ -1449,6 +1377,109 @@ pub fn literal_ty(ctx: &mut TyCtxMut, infer: &mut InferenceTable, lit: &Literal)
         Literal::String(_) => ctx.mk_ty(TyKind::String),
         Literal::Unit => Ty::UNIT,
     }
+}
+
+/// Resolve a primitive associated constant (`i32::MAX`, `u8::MIN`,
+/// `f64::INFINITY`, …) to its concrete type and THIR literal value.
+///
+/// Returns `None` for non-primitive type names, unknown associated names and
+/// primitives without `MAX`/`MIN` (e.g. `bool`). The value is materialized
+/// here (rather than left as a placeholder `0`) so it flows through MIR
+/// lowering and const-eval unchanged.
+///
+/// `usize`/`isize` use the target pointer width. The type checker has no
+/// `TargetInfo` handle, and the default target is 64-bit
+/// (`glyim_core::primitives::TargetInfo::default`), so 64 bits is used.
+fn primitive_assoc_const(
+    ctx: &mut TyCtxMut,
+    ty_name: &str,
+    assoc: &str,
+) -> Option<(Ty, thir::Literal)> {
+    use glyim_core::primitives::{FloatTy, IntTy, UintTy};
+    const PTR_BITS: u32 = 64;
+    match ty_name {
+        "i8" => signed_assoc(ctx, IntTy::I8, 8, assoc),
+        "i16" => signed_assoc(ctx, IntTy::I16, 16, assoc),
+        "i32" => signed_assoc(ctx, IntTy::I32, 32, assoc),
+        "i64" => signed_assoc(ctx, IntTy::I64, 64, assoc),
+        "i128" => signed_assoc(ctx, IntTy::I128, 128, assoc),
+        "isize" => signed_assoc(ctx, IntTy::Isize, PTR_BITS, assoc),
+        "u8" => unsigned_assoc(ctx, UintTy::U8, 8, assoc),
+        "u16" => unsigned_assoc(ctx, UintTy::U16, 16, assoc),
+        "u32" => unsigned_assoc(ctx, UintTy::U32, 32, assoc),
+        "u64" => unsigned_assoc(ctx, UintTy::U64, 64, assoc),
+        "u128" => unsigned_assoc(ctx, UintTy::U128, 128, assoc),
+        "usize" => unsigned_assoc(ctx, UintTy::Usize, PTR_BITS, assoc),
+        "f32" => float_assoc(ctx, FloatTy::F32, assoc),
+        "f64" => float_assoc(ctx, FloatTy::F64, assoc),
+        _ => None,
+    }
+}
+
+/// `MAX`/`MIN` for a signed primitive of `bits` width.
+///
+/// Computed by arithmetic-shifting the `i128` extremes so the `i128` case
+/// needs no special handling and never overflows (`1i128 << 127` would).
+fn signed_assoc(
+    ctx: &mut TyCtxMut,
+    ty: glyim_core::primitives::IntTy,
+    bits: u32,
+    assoc: &str,
+) -> Option<(Ty, thir::Literal)> {
+    let shift = 128 - bits;
+    let value = match assoc {
+        "MAX" => i128::MAX >> shift,
+        "MIN" => i128::MIN >> shift,
+        _ => return None,
+    };
+    Some((
+        ctx.mk_ty(TyKind::Int(ty)),
+        thir::Literal::Int(value, Some(ty)),
+    ))
+}
+
+/// `MAX`/`MIN` for an unsigned primitive of `bits` width.
+fn unsigned_assoc(
+    ctx: &mut TyCtxMut,
+    ty: glyim_core::primitives::UintTy,
+    bits: u32,
+    assoc: &str,
+) -> Option<(Ty, thir::Literal)> {
+    let value = match assoc {
+        "MAX" => u128::MAX >> (128 - bits),
+        "MIN" => 0,
+        _ => return None,
+    };
+    Some((
+        ctx.mk_ty(TyKind::Uint(ty)),
+        thir::Literal::Uint(value, Some(ty)),
+    ))
+}
+
+/// `MAX`/`MIN`/`INFINITY`/`NEG_INFINITY`/`NAN` for a float primitive.
+fn float_assoc(
+    ctx: &mut TyCtxMut,
+    ty: glyim_core::primitives::FloatTy,
+    assoc: &str,
+) -> Option<(Ty, thir::Literal)> {
+    use glyim_core::primitives::FloatTy;
+    let bits: u64 = match (ty, assoc) {
+        (FloatTy::F32, "MAX") => 0x7f7f_ffff,
+        (FloatTy::F32, "MIN") => 0xff7f_ffff,
+        (FloatTy::F32, "INFINITY") => 0x7f80_0000,
+        (FloatTy::F32, "NEG_INFINITY") => 0xff80_0000,
+        (FloatTy::F32, "NAN") => 0x7fc0_0000,
+        (FloatTy::F64, "MAX") => 0x7fef_ffff_ffff_ffff,
+        (FloatTy::F64, "MIN") => 0xffef_ffff_ffff_ffff,
+        (FloatTy::F64, "INFINITY") => 0x7ff0_0000_0000_0000,
+        (FloatTy::F64, "NEG_INFINITY") => 0xfff0_0000_0000_0000,
+        (FloatTy::F64, "NAN") => 0x7ff8_0000_0000_0000,
+        _ => return None,
+    };
+    Some((
+        ctx.mk_ty(TyKind::Float(ty)),
+        thir::Literal::FloatBits(bits, ty),
+    ))
 }
 
 pub fn thir_literal(lit: &Literal) -> thir::Literal {
