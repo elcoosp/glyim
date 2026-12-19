@@ -430,29 +430,6 @@ static MINIMAL_PUBS: &[(&str, &[&str])] = &[
             "canonicalize",
         ],
     ),
-    (
-        "thread",
-        &[
-            "Thread",
-            "ThreadId",
-            "spawn",
-            "sleep",
-            "JoinHandle",
-            "yield_now",
-        ],
-    ),
-    (
-        "net",
-        &[
-            "TcpStream",
-            "TcpListener",
-            "UdpSocket",
-            "Ipv4Addr",
-            "Ipv6Addr",
-            "SocketAddr",
-            "IpAddr",
-        ],
-    ),
     ("future", &["Poll", "Waker", "Context", "Future"]),
     (
         "env",
