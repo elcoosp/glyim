@@ -1007,13 +1007,25 @@ impl FnCtxt<'_> {
                 }],
                 kind: path.kind,
             };
-            if crate::tyconv::resolve_path_to_trait_def_id(
-                self.def_map,
-                self.ctx,
-                &trait_path,
-                span,
-            )
-            .is_some()
+            // `resolve_path_to_trait_def_id` has a permissive fallback
+            // that matches type names too; only a *real* trait as the
+            // first segment belongs to this arm. Type-first paths
+            // (`S::default`) fall through to the assoc-fn resolution.
+            let first_seg_name = path.segments[0].name;
+            let precise_trait = self
+                .ctx
+                .trait_by_name
+                .get(&first_seg_name)
+                .and_then(|tid| self.ctx.trait_def(*tid))
+                .is_some();
+            if precise_trait
+                && crate::tyconv::resolve_path_to_trait_def_id(
+                    self.def_map,
+                    self.ctx,
+                    &trait_path,
+                    span,
+                )
+                .is_some()
             {
                 // The first segment is a *trait*: a path like `T::f` that is
                 // not a call has no receiver to dispatch on, so it is a hard
@@ -1197,7 +1209,11 @@ impl FnCtxt<'_> {
             if !self.ctx.is_unresolved(ty)
                 && let Some(fn_def_id) = self.ctx.trait_method_by_self_ty(ty, path.segments[1].name)
             {
-                let substs = self.ctx.intern_substitution(vec![]);
+                // Pin `Self` to the resolved type: the trait method's
+                // signature is written in terms of `Self` (`fn default()
+                // -> Self`), so an empty substitution leaves the result
+                // unsubstituted (an error type at zonk).
+                let substs = self.ctx.intern_substitution(vec![GenericArg::Ty(ty)]);
                 let fn_ty = self.ctx.mk_ty(TyKind::FnDef(fn_def_id, substs));
                 let thir_expr = thir::Expr {
                     kind: thir::ExprKind::FnRef(fn_def_id),

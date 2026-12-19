@@ -1621,6 +1621,19 @@ fn pre_allocate_impl_method_ids(
                     };
                     body_owner_map.insert(bid, local_def_id);
                     let fn_id = FnDefId::from_usize(local_def_id.index());
+                    // Register the trait-method dispatch entry HERE (a
+                    // pre-pass) rather than only during body checking:
+                    // bodies are checked in item order, so a caller
+                    // checked before the impl's own item could not
+                    // resolve `Type::method` (`S::default()`) or trait
+                    // calls provided by it.
+                    if let Some(trait_path) = &impl_item.trait_ref
+                        && let Some(trait_def_id) = tyconv::resolve_path_to_trait_def_id(
+                            def_map, ctx, trait_path, item.span,
+                        )
+                    {
+                        ctx.register_impl_method(trait_def_id, self_ty, method.name, fn_id);
+                    }
                     let combined_generics: Vec<glyim_hir::GenericParam> = impl_item
                         .generic_params
                         .iter()
