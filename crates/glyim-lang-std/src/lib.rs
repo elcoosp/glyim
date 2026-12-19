@@ -471,6 +471,27 @@ static MINIMAL_PUBS: &[(&str, &[&str])] = &[
             "u128_to_string",
         ],
     ),
+    // STD-STD-PROCESS: process.g depends only on Vec/String/Option/Result
+    // (already above) and the `format!` macro (int_str, immediately above).
+    // Appended last so its impl bodies are walked after every type they
+    // name. Item list derived from process.g's top-level declarations.
+    (
+        "process",
+        &[
+            "Command",
+            "Child",
+            "ChildStdin",
+            "ChildStdout",
+            "ChildStderr",
+            "Stdio",
+            "ExitStatus",
+            "Output",
+            "exit",
+            "id",
+            "parent_id",
+            "abort",
+        ],
+    ),
 ];
 
 /// Modules emitted FLAT: their `impl str { .. }` / `impl<T> [T] { .. }`
@@ -546,11 +567,11 @@ pub fn std_source_assembled() -> String {
 
 /// Assemble a **minimal** standard library crate containing only the modules
 /// required for a "hello world" program (and basic collections + I/O). This
-/// excludes `net`, `fs`, `thread`, `sync`, `env`, `time`, `process`, which
-/// currently have compiler-feature gaps that block the full assembled stdlib
-/// from compiling cleanly. `--with-stdlib` uses this variant by default so a
-/// user's first program type-checks and runs; the full stdlib is opt-in via
-/// `--with-full-stdlib` until those remaining gaps are closed.
+/// excludes `net`, `thread`, `sync`, which currently have compiler-feature
+/// gaps that block the full assembled stdlib from compiling cleanly.
+/// `--with-stdlib` uses this variant by default so a user's first program
+/// type-checks and runs; the full stdlib is opt-in via `--with-full-stdlib`
+/// until those remaining gaps are closed.
 #[must_use]
 pub fn std_source_assembled_minimal() -> String {
     assemble(
