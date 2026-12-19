@@ -332,8 +332,8 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | Level | Features |
 |---|---|
 | L0 | 83 |
-| L1 | 29 |
-| L2 | 13 |
+| L1 | 28 |
+| L2 | 14 |
 | L3 | 3 |
 | L4 | 125 |
 | L5 | 0 |
