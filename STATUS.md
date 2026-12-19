@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1397** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1403** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 87 |
+| L0 | 86 |
 | L1 | 26 |
 | L2 | 13 |
 | L3 | 3 |
-| L4 | 124 |
+| L4 | 125 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -185,7 +185,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `STD-STD-SYNC` | std | L4 | L0 | - | - |
 | `STD-STD-TASK` | std | L4 | L0 | - | - |
 | `STD-STD-THREAD` | std | L4 | L0 | - | - |
-| `STD-STD-TIME` | std | L4 | L0 | - | - |
+| `STD-STD-TIME` | std | L4 | L4 | - | - |
 | `TOOL-BENCH-CORPUS-GEN` | tooling | L4 | L0 | - | - |
 | `TOOL-BENCH-COUNTING-ALLOC` | tooling | L4 | L0 | - | - |
 | `TOOL-BENCH-HARNESS` | tooling | L3 | L0 | - | - |
