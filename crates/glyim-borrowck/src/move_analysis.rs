@@ -985,11 +985,30 @@ fn check_place_use_after_move(
         }
     }
 
-    // Check use-after-move — only for non-Copy types.
+    // Check use-after-move — only for non-Copy types. The place's type is
+    // only needed when there actually is a move to report, so compute it
+    // lazily: `Place::ty()` is a best-effort placeholder and some
+    // lower-produced places it cannot classify (e.g. a leftover `Deref` on a
+    // place whose base local is already the referent) are not move paths at
+    // all. Querying it unconditionally spammed the "Deref on non-pointer
+    // type" invariant log for places the moved-state checks then discarded.
     if let UsedPlace::Operand(p) = used_place {
-        let place_ty = p.ty(ctx.ty_ctx(), local_decls);
-        if ctx.is_copy(place_ty) {
-            return;
+        let has_moved_state = move_paths
+            .find(place)
+            .is_some_and(|mp_idx| moved.contains(mp_idx.to_raw() as usize))
+            || (place.projection.is_empty()
+                && move_paths.find_root(place.local).is_some_and(|root_idx| {
+                    move_paths
+                        .get(root_idx)
+                        .children
+                        .iter()
+                        .any(|child| moved.contains(child.to_raw() as usize))
+                }));
+        if has_moved_state {
+            let place_ty = p.ty(ctx.ty_ctx(), local_decls);
+            if ctx.is_copy(place_ty) {
+                return;
+            }
         }
     }
 
