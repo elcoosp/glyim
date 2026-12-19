@@ -399,6 +399,7 @@ static MINIMAL_PUBS: &[(&str, &[&str])] = &[
             "RepeatBytes",
         ],
     ),
+    ("time", &["Duration", "Instant", "SystemTime", "UNIX_EPOCH"]),
     ("future", &["Poll", "Waker", "Context", "Future"]),
     (
         "env",
