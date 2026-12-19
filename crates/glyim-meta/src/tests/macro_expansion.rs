@@ -560,6 +560,45 @@ fn main() {
     );
 }
 
+/// The proc-macro token stream is untrusted input: a kind outside the
+/// compiler's kind space is decoded to `SyntaxKind::Error`, and the expander
+/// must reject the output with a C0001 diagnostic instead of splicing an
+/// error token the parser would silently accept (the parser assumes the
+/// lexer already reported on `Error` tokens).
+#[test]
+fn proc_macro_invalid_token_kind_is_rejected() {
+    use glyim_proc_macro::Registry;
+    use glyim_syntax::SyntaxKind;
+
+    let mut registry = Registry::new();
+    registry.register(
+        "bad",
+        |_input: &[(SyntaxKind, String)]| -> Vec<(SyntaxKind, String)> {
+            vec![(SyntaxKind::Error, "42".to_string())]
+        },
+    );
+
+    let src = r"
+fn main() {
+    bad!();
+}
+";
+    let root = parse_source(src);
+    let mut hygiene = HygieneCtx::new();
+    let mut expander = Expander::new(&mut hygiene);
+    expander.with_proc_registry(Some(&registry));
+    let (expanded, diags) = expander.expand_crate(&root);
+    assert_eq!(diags.len(), 1, "expected exactly one diagnostic: {diags:?}");
+    assert_eq!(diags[0].code.to_string(), "C0001");
+    assert!(
+        diags[0].message.contains("invalid token"),
+        "diagnostic must name the ABI violation, got: {}",
+        diags[0].message
+    );
+    // The bad token must not reach the expanded tree.
+    assert!(!expanded.text().to_string().contains("42"));
+}
+
 /// Count how many times `needle` appears in `haystack`.
 fn count_occurrences(haystack: &str, needle: &str) -> usize {
     haystack.matches(needle).count()

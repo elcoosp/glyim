@@ -508,6 +508,27 @@ impl<'a> ExpanderImpl<'a> {
                     .map(|t| (t.kind().unwrap_or(SyntaxKind::Error), t.text().to_string()))
                     .collect();
                 if let Some(output) = reg.expand(name_str, &input) {
+                    // The dylib's token stream is untrusted input: the ABI
+                    // decoder maps a kind outside the compiler's kind space
+                    // to `SyntaxKind::Error`. A macro has no lexer, so an
+                    // `Error` token in its output can only be that fallback
+                    // (or a deliberately corrupt stream) - reject it with a
+                    // diagnostic here. Letting it through would hand the
+                    // parser a token nobody reported on, and the parser's
+                    // recovery silently accepts `Error` tokens on the
+                    // assumption that the lexer already diagnosed them.
+                    if let Some(pos) = output.iter().position(|(k, _)| *k == SyntaxKind::Error) {
+                        return (
+                            None,
+                            vec![GlyimDiagnostic::macro_error(
+                                call_site,
+                                format!(
+                                    "proc macro '{name_str}' returned an invalid token at index {pos}: \
+                                     its kind is outside the compiler's token-kind space"
+                                ),
+                            )],
+                        );
+                    }
                     let trees: Vec<TokenTree> = output
                         .into_iter()
                         .map(|(k, txt)| TokenTree::Token(k, SmolStr::from(txt)))

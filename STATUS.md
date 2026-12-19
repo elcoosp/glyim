@@ -2,13 +2,13 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1406** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1407** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
 | L0 | 83 |
-| L1 | 29 |
-| L2 | 13 |
+| L1 | 28 |
+| L2 | 14 |
 | L3 | 3 |
 | L4 | 125 |
 | L5 | 0 |
@@ -50,7 +50,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `COMPILER-OPT-DROP-ELAB` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-OPT-SLICE-DEGUGAR` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-OPT-UNREACHABLE-ELIM` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-PROC-MACRO-ABI` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-PROC-MACRO-ABI` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-PROC-MACRO-EXPANSION` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-PROC-MACRO-LOADER` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-SOLVE-AUTO-TRAITS` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
