@@ -1972,6 +1972,32 @@ impl FnCtxt<'_> {
                     if let Some(sig) = self.ctx.fn_sig(def_id).cloned() {
                         let mut subst: rustc_hash::FxHashMap<u32, GenericArg> =
                             rustc_hash::FxHashMap::default();
+                        // Expected-type propagation: a generic parameter that
+                        // appears only in the return type (`fn make_none<T>() ->
+                        // Option<T>` at `let o: Option<i32> = make_none()`) is
+                        // not constrained by any argument or turbofish. Align
+                        // the declared output against the surrounding expected
+                        // type and record the mappings; otherwise the rigid
+                        // `Param(T)` survives and the caller's annotation unify
+                        // reports "mismatched types: T vs i32". Kept in its own
+                        // map so argument- and turbofish-derived substs keep
+                        // priority (a real conflict must still diagnose).
+                        let mut expected_subst: rustc_hash::FxHashMap<u32, GenericArg> =
+                            rustc_hash::FxHashMap::default();
+                        if let Some(expected) = expected_ty
+                            && !self.ctx.is_unresolved(expected)
+                        {
+                            // Only structured returns are aligned: a bare
+                            // `-> T` carries no structure to map, and the
+                            // existing corpus documents that it requires an
+                            // annotation at the call site.
+                            align_impl_param_subst(
+                                self.ctx,
+                                sig.output,
+                                expected,
+                                &mut expected_subst,
+                            );
+                        }
                         // Collect the formal input types into an owned vec so the
                         // immutable borrow of `self.ctx()` ends before the mutable
                         // `unify`/`intern_substitution`/`mk_ty` calls below.
@@ -2162,7 +2188,14 @@ impl FnCtxt<'_> {
                         };
                         let arity = base_substs
                             .len()
-                            .max(subst.keys().copied().max().map_or(0, |k| k as usize + 1));
+                            .max(subst.keys().copied().max().map_or(0, |k| k as usize + 1))
+                            .max(
+                                expected_subst
+                                    .keys()
+                                    .copied()
+                                    .max()
+                                    .map_or(0, |k| k as usize + 1),
+                            );
                         let new_substs = self.ctx.intern_substitution(
                             (0..arity)
                                 .map(|i| {
@@ -2170,6 +2203,7 @@ impl FnCtxt<'_> {
                                         .get(&(i as u32))
                                         .cloned()
                                         .or_else(|| base_substs.get(i).cloned())
+                                        .or_else(|| expected_subst.get(&(i as u32)).cloned())
                                         .unwrap_or_else(|| GenericArg::Ty(self.ctx.unknown_ty()))
                                 })
                                 .collect(),
