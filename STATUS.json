@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1538,
+  "records": 1545,
   "summary": {
     "L0": 65,
     "L1": 10,
-    "L2": 17,
-    "L3": 13,
-    "L4": 148,
+    "L2": 10,
+    "L3": 18,
+    "L4": 150,
     "L5": 0
   },
   "entries": [
@@ -1345,7 +1345,7 @@
       "id": "RUNTIME-FFI-CSTR",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1425,7 +1425,7 @@
       "id": "RUNTIME-FFI-THREAD",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1433,7 +1433,7 @@
       "id": "RUNTIME-FFI-TIME",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1641,7 +1641,7 @@
       "id": "STD-STD-FS",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1761,7 +1761,7 @@
       "id": "TOOL-CLI-CGU",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1777,7 +1777,7 @@
       "id": "TOOL-CLI-DIAG-JSON",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1793,7 +1793,7 @@
       "id": "TOOL-CLI-LTO",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },

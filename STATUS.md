@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1538** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1545** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
 | L0 | 65 |
 | L1 | 10 |
-| L2 | 17 |
-| L3 | 13 |
-| L4 | 148 |
+| L2 | 10 |
+| L3 | 18 |
+| L4 | 150 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -140,7 +140,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `RUNTIME-FFI-ALLOC` | std | L4 | L3 | - | - |
 | `RUNTIME-FFI-ATOMIC` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-CONDVAR` | std | L4 | L3 | - | - |
-| `RUNTIME-FFI-CSTR` | std | L4 | L2 | - | - |
+| `RUNTIME-FFI-CSTR` | std | L4 | L3 | - | - |
 | `RUNTIME-FFI-ENV` | std | L4 | L3 | - | - |
 | `RUNTIME-FFI-ERRNO` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-FS` | std | L4 | L3 | - | - |
@@ -150,8 +150,8 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `RUNTIME-FFI-PROCESS` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-REACTOR` | std | L4 | L3 | - | - |
 | `RUNTIME-FFI-SYNC` | std | L4 | L3 | - | - |
-| `RUNTIME-FFI-THREAD` | std | L4 | L2 | - | - |
-| `RUNTIME-FFI-TIME` | std | L4 | L2 | - | - |
+| `RUNTIME-FFI-THREAD` | std | L4 | L3 | - | - |
+| `RUNTIME-FFI-TIME` | std | L4 | L3 | - | - |
 | `RUNTIME-FFI-VECSTR` | std | L4 | L4 | - | - |
 | `STD-ALLOC-BOX` | std | L4 | L4 | - | - |
 | `STD-ALLOC-GLOBALALLOC` | std | L4 | L1 | - | - |
@@ -177,7 +177,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `STD-CORE-SLICE` | std | L4 | L4 | - | - |
 | `STD-CORE-STR` | std | L4 | L4 | - | - |
 | `STD-STD-ENV` | std | L4 | L4 | - | - |
-| `STD-STD-FS` | std | L4 | L2 | - | - |
+| `STD-STD-FS` | std | L4 | L3 | - | - |
 | `STD-STD-INT-STR` | std | L4 | L4 | - | - |
 | `STD-STD-IO` | std | L4 | L4 | - | - |
 | `STD-STD-NET` | std | L4 | L0 | - | - |
@@ -192,11 +192,11 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-BENCH-RUN` | tooling | L4 | L0 | - | - |
 | `TOOL-BENCH-STABILITY-GATE` | tooling | L4 | L0 | - | - |
 | `TOOL-CLI-BACKEND-FLAG` | tooling | L4 | L1 | - | - |
-| `TOOL-CLI-CGU` | tooling | L4 | L2 | - | - |
+| `TOOL-CLI-CGU` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-DEBUG-INFO` | tooling | L4 | L1 | - | - |
-| `TOOL-CLI-DIAG-JSON` | tooling | L4 | L2 | - | - |
+| `TOOL-CLI-DIAG-JSON` | tooling | L4 | L3 | - | - |
 | `TOOL-CLI-EMIT-FLAGS` | tooling | L4 | L1 | - | - |
-| `TOOL-CLI-LTO` | tooling | L4 | L2 | - | - |
+| `TOOL-CLI-LTO` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-OPT-BISECT` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-OPT-LEVEL` | tooling | L4 | L1 | - | - |
 | `TOOL-CLI-TARGET` | tooling | L4 | L1 | - | - |
