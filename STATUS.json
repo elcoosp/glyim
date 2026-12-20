@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1486,
+  "records": 1494,
   "summary": {
     "L0": 65,
     "L1": 19,
     "L2": 27,
-    "L3": 13,
-    "L4": 129,
+    "L3": 5,
+    "L4": 137,
     "L5": 0
   },
   "entries": [
@@ -141,7 +141,7 @@
       "id": "COMPILER-BCK-LIVENESS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -174,7 +174,7 @@
       "id": "COMPILER-BCK-TWO-PHASE",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -185,7 +185,7 @@
       "id": "COMPILER-FRONT-CST-ROUNDTRIP",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -207,7 +207,7 @@
       "id": "COMPILER-FRONT-HIR",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -273,7 +273,7 @@
       "id": "COMPILER-LAYOUT-ABI-PASSING",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -372,7 +372,7 @@
       "id": "COMPILER-OPT-SLICE-DEGUGAR",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -438,7 +438,7 @@
       "id": "COMPILER-SOLVE-FULFILLMENT",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -460,7 +460,7 @@
       "id": "COMPILER-TI-BIDI",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
