@@ -2,20 +2,20 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1479** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1486** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 67 |
-| L1 | 22 |
-| L2 | 22 |
+| L0 | 65 |
+| L1 | 19 |
+| L2 | 27 |
 | L3 | 13 |
 | L4 | 129 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
 |---|---|---|---|---|---|
-| `CODEGEN-BC-EMIT` | tooling | L3 | L1 | - | - |
+| `CODEGEN-BC-EMIT` | tooling | L3 | L2 | - | - |
 | `CODEGEN-BC-VM` | tooling | L3 | L2 | - | - |
 | `CODEGEN-LLVM-ASM` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `CODEGEN-LLVM-CDYLIB` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -141,17 +141,17 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `RUNTIME-FFI-ATOMIC` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-CONDVAR` | std | L4 | L1 | - | - |
 | `RUNTIME-FFI-CSTR` | std | L4 | L1 | - | - |
-| `RUNTIME-FFI-ENV` | std | L4 | L1 | - | - |
+| `RUNTIME-FFI-ENV` | std | L4 | L2 | - | - |
 | `RUNTIME-FFI-ERRNO` | std | L4 | L1 | - | - |
-| `RUNTIME-FFI-FS` | std | L4 | L1 | - | - |
+| `RUNTIME-FFI-FS` | std | L4 | L2 | - | - |
 | `RUNTIME-FFI-IO` | std | L4 | L4 | - | - |
-| `RUNTIME-FFI-NET` | std | L4 | L0 | - | - |
+| `RUNTIME-FFI-NET` | std | L4 | L1 | - | - |
 | `RUNTIME-FFI-PANIC` | std | L4 | L2 | - | - |
 | `RUNTIME-FFI-PROCESS` | std | L4 | L4 | - | - |
-| `RUNTIME-FFI-REACTOR` | std | L4 | L0 | - | - |
+| `RUNTIME-FFI-REACTOR` | std | L4 | L1 | - | - |
 | `RUNTIME-FFI-SYNC` | std | L4 | L1 | - | - |
 | `RUNTIME-FFI-THREAD` | std | L4 | L1 | - | - |
-| `RUNTIME-FFI-TIME` | std | L4 | L1 | - | - |
+| `RUNTIME-FFI-TIME` | std | L4 | L2 | - | - |
 | `RUNTIME-FFI-VECSTR` | std | L4 | L4 | - | - |
 | `STD-ALLOC-BOX` | std | L4 | L4 | - | - |
 | `STD-ALLOC-GLOBALALLOC` | std | L4 | L1 | - | - |
@@ -181,7 +181,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `STD-STD-INT-STR` | std | L4 | L4 | - | - |
 | `STD-STD-IO` | std | L4 | L4 | - | - |
 | `STD-STD-NET` | std | L4 | L0 | - | - |
-| `STD-STD-PROCESS` | std | L4 | L1 | - | - |
+| `STD-STD-PROCESS` | std | L4 | L2 | - | - |
 | `STD-STD-SYNC` | std | L4 | L0 | - | - |
 | `STD-STD-TASK` | std | L4 | L0 | - | - |
 | `STD-STD-THREAD` | std | L4 | L0 | - | - |
