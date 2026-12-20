@@ -1712,6 +1712,23 @@ fn pre_allocate_impl_method_ids(
 /// one `check_path` derives from the def map when resolving a value-namespace
 /// path (`foo`, `mod::foo`). The flat body-check loop in `typeck_crate` skips
 /// `ModItem` children and delegates them here.
+/// Seed a const evaluator with every already-evaluated `const`/`static`
+/// visible in `module_id`'s value namespace, so an initializer may refer to
+/// an earlier constant by name (`const B: u32 = A | C;`).
+fn attach_const_values<'a>(
+    mut evaluator: glyim_const_eval::ConstEvaluator<'a>,
+    all_const_values: &rustc_hash::FxHashMap<ConstDefId, glyim_const_eval::ConstValue>,
+    def_map: &CrateDefMap,
+    module_id: ModuleId,
+) -> glyim_const_eval::ConstEvaluator<'a> {
+    for (name, (id, _, _)) in def_map.modules[module_id].scope.values.iter() {
+        if let Some(value) = all_const_values.get(&ConstDefId::from_usize(id.index())) {
+            evaluator = evaluator.with_const_value(*name, value.clone());
+        }
+    }
+    evaluator
+}
+
 fn check_fn_items_in_module(
     ctx: &mut TyCtxMut,
     infer: &mut InferenceTable,
@@ -2398,6 +2415,7 @@ fn check_fn_items_in_module(
                             }
                         }
                     }
+                    evaluator = attach_const_values(evaluator, all_const_values, def_map, module_id);
                     // A `static`'s initializer must be const-evaluable
                     // (Rust E0015: "cannot call non-const fn in statics").
                     // Previously the error was swallowed here and
@@ -2552,6 +2570,7 @@ fn check_fn_items_in_module(
                             }
                         }
                     }
+                    evaluator = attach_const_values(evaluator, all_const_values, def_map, module_id);
                     match evaluator.evaluate(root_expr) {
                         Ok(value) => {
                             all_const_values.insert(const_def_id, value);

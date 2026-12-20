@@ -55,6 +55,10 @@ pub struct ConstEvaluator<'a> {
     /// path initializers to a `ConstValue::Fn`. Populated from the
     /// def-map's value namespace when the caller can supply it.
     fn_defs: FxHashMap<Name, glyim_core::def_id::FnDefId>,
+    /// Values of named `const`/`static` items the caller has already
+    /// evaluated, keyed by name. A bare path that resolves to none of the
+    /// above is folded to its value here before giving up.
+    const_values: FxHashMap<Name, ConstValue>,
     /// Set when a `break`/`continue` is encountered inside a loop so the loop
     /// driver can react. `None` means normal flow.
     loop_control: Option<LoopControl>,
@@ -267,6 +271,7 @@ impl<'a> ConstEvaluator<'a> {
             primitive_tys: None,
             const_fns: FxHashMap::default(),
             fn_defs: FxHashMap::default(),
+            const_values: FxHashMap::default(),
             loop_control: None,
         }
     }
@@ -336,6 +341,14 @@ impl<'a> ConstEvaluator<'a> {
     #[must_use]
     pub fn with_fn_def(mut self, name: Name, def_id: glyim_core::def_id::FnDefId) -> Self {
         self.fn_defs.insert(name, def_id);
+        self
+    }
+
+    /// Register the already-evaluated value of a named `const`/`static` item
+    /// so a bare path referring to it folds during evaluation.
+    #[must_use]
+    pub fn with_const_value(mut self, name: Name, value: ConstValue) -> Self {
+        self.const_values.insert(name, value);
         self
     }
 
@@ -441,6 +454,9 @@ impl<'a> ConstEvaluator<'a> {
                         return Ok(ConstValue::Fn(fn_id));
                     }
                     if let Some(val) = self.lookup(name) {
+                        return Ok(val.clone());
+                    }
+                    if let Some(val) = self.const_values.get(&name) {
                         return Ok(val.clone());
                     }
                     // A bare path naming a *zero-field struct* is that

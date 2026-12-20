@@ -2,7 +2,7 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1506** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1507** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
