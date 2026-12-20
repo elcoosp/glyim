@@ -776,33 +776,38 @@ impl MirBuilder<'_> {
                             _ => None,
                         });
                     if let Some(t) = ty_arg {
-                        let value: i128 = if name == "needs_drop" {
-                            i128::from(self.ctx.ty_ctx().needs_drop(t))
+                        // A concrete type folds here. A generic parameter has no
+                        // layout yet (`Param(T)`) - folding it to 0 baked a
+                        // wrong constant into every instantiation, so leave the
+                        // call in place: mono substitutes the callee's type
+                        // argument and the interpreter evaluates the intrinsic
+                        // at runtime (see glyim-mir-interp's call arm).
+                        let value: Option<i128> = if name == "needs_drop" {
+                            Some(i128::from(self.ctx.ty_ctx().needs_drop(t)))
                         } else {
                             let lc = glyim_layout::SimpleLayoutComputer::new(
                                 self.ctx.ty_ctx(),
                                 TargetInfo::x86_64(),
                             );
-                            match lc.layout_of(t) {
-                                Ok(l) => {
-                                    let n = if name == "align_of" {
-                                        l.align.as_u64()
-                                    } else {
-                                        l.size.as_u64()
-                                    };
-                                    i128::from(n)
-                                }
-                                Err(_) => 0,
-                            }
+                            lc.layout_of(t).ok().map(|l| {
+                                let n = if name == "align_of" {
+                                    l.align.as_u64()
+                                } else {
+                                    l.size.as_u64()
+                                };
+                                i128::from(n)
+                            })
                         };
-                        let _ = args;
-                        return glyim_mir::Rvalue::Use(glyim_mir::Operand::Constant(
-                            glyim_mir::MirConst {
-                                kind: glyim_mir::MirConstKind::Uint(value as u128),
-                                ty: expr.ty,
-                                span: expr.span,
-                            },
-                        ));
+                        if let Some(value) = value {
+                            let _ = args;
+                            return glyim_mir::Rvalue::Use(glyim_mir::Operand::Constant(
+                                glyim_mir::MirConst {
+                                    kind: glyim_mir::MirConstKind::Uint(value as u128),
+                                    ty: expr.ty,
+                                    span: expr.span,
+                                },
+                            ));
+                        }
                     }
                 }
                 // Data-carrying variant constructor call (`Some(x)` /

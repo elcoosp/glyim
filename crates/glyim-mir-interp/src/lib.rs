@@ -3053,6 +3053,58 @@ impl<'tcx> Interpreter<'tcx> {
                         return Err(InterpError::Panic("extern call has no continuation".into()));
                     }
 
+                    // Layout intrinsics (`mem::size_of::<T>()` and friends)
+                    // are folded during lowering only when `T` is concrete.
+                    // In a generic body the fold is skipped so the call
+                    // survives to mono; the callee's substitution is
+                    // monomorphized by now, so compute the layout here
+                    // instead of running the empty stdlib stub.
+                    let layout_intrinsic = match &func {
+                        Operand::Constant(c) => match &c.kind {
+                            MirConstKind::Fn(fn_id, substs) => {
+                                self.tcx.const_fn_name(*fn_id).and_then(|name| {
+                                    let ty = self
+                                        .tcx
+                                        .substitution_args(*substs)
+                                        .first()
+                                        .and_then(|a| match a {
+                                            glyim_type::GenericArg::Ty(t) => Some(*t),
+                                            _ => None,
+                                        })?;
+                                    Some((name.to_string(), ty))
+                                })
+                            }
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    if let Some((name, t)) = layout_intrinsic {
+                        let value: u128 = if name == "needs_drop" {
+                            u128::from(self.tcx.needs_drop(t))
+                        } else {
+                            match self.layout.layout_of(t) {
+                                Ok(l) => {
+                                    if name == "align_of" {
+                                        u128::from(l.align.as_u64())
+                                    } else {
+                                        u128::from(l.size.as_u64())
+                                    }
+                                }
+                                Err(_) => 0,
+                            }
+                        };
+                        self.write_place(&destination, InterpValue::Uint(value))?;
+                        if let Some(t) = target {
+                            bb_idx = t;
+                            continue;
+                        }
+                        self.current_body = Some(body);
+                        self.current_bb = bb_idx;
+                        return Err(InterpError::Panic(
+                            "layout intrinsic call has no continuation".into(),
+                        ));
+                    }
+
                     // GAP-0010: select among possibly several registered
                     // instantiations of this generic callee by argument
                     // types / substitution types (see `lookup_callee`).
