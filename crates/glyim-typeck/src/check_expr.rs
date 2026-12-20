@@ -5272,6 +5272,19 @@ impl FnCtxt<'_> {
                             &param_map,
                             span,
                         );
+                        // `Self` is not a generic parameter, so `param_map` does
+                        // not contain it. Method signatures written in terms of
+                        // `Self` (`fn clone(&self) -> Self`, `fn
+                        // strong_count(this: &Self)`) are resolved with this
+                        // map below, so bind `Self` (and the `self` keyword) to
+                        // the impl's self type, mirroring
+                        // `tyconv::resolve_fn_sig`. Without it, `Self` falls
+                        // through `resolve_path_type`'s param-map lookup and is
+                        // reported as `T0001: unresolved type Self`.
+                        let self_name = this.ctx.resolver().intern("Self");
+                        let self_ty = this.infer.resolve_ty_shallow(this.ctx, impl_self_ty);
+                        param_map.insert(self_name, self_ty);
+                        param_map.insert(this.ctx.resolver().intern("self"), self_ty);
                         // Plan unstub-5 P5 (generic-body monomorphization): when the
                         // receiver is a *type parameter* (`f: F`, `&F`, `&mut F`), a
                         // concrete `impl Trait for AddOne`'s `Self` can never unify
