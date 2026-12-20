@@ -1,12 +1,12 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1451,
+  "records": 1460,
   "summary": {
-    "L0": 77,
+    "L0": 75,
     "L1": 24,
-    "L2": 16,
-    "L3": 7,
+    "L2": 13,
+    "L3": 12,
     "L4": 129,
     "L5": 0
   },
@@ -141,7 +141,7 @@
       "id": "COMPILER-BCK-LIVENESS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -273,7 +273,7 @@
       "id": "COMPILER-LAYOUT-ABI-PASSING",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -372,7 +372,7 @@
       "id": "COMPILER-OPT-SLICE-DEGUGAR",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -460,7 +460,7 @@
       "id": "COMPILER-TI-BIDI",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -471,7 +471,7 @@
       "id": "COMPILER-TI-OCCURS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1249,7 +1249,7 @@
       "id": "LANG-VIEW-BLUEPRINTS",
       "tier": "experimental",
       "target_level": "L3",
-      "computed_level": "L1",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1289,7 +1289,7 @@
       "id": "LANG-VIEW-REACTIVITY",
       "tier": "experimental",
       "target_level": "L3",
-      "computed_level": "L1",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1345,7 +1345,7 @@
       "id": "RUNTIME-FFI-CSTR",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1473,7 +1473,7 @@
       "id": "STD-ALLOC-RC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
