@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1406,
+  "records": 1451,
   "summary": {
-    "L0": 83,
-    "L1": 28,
-    "L2": 14,
-    "L3": 3,
-    "L4": 125,
+    "L0": 77,
+    "L1": 24,
+    "L2": 16,
+    "L3": 7,
+    "L4": 129,
     "L5": 0
   },
   "entries": [
@@ -130,7 +130,7 @@
       "id": "COMPILER-BCK-DROP-FLAGS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L1",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -141,7 +141,7 @@
       "id": "COMPILER-BCK-LIVENESS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L1",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -174,7 +174,7 @@
       "id": "COMPILER-BCK-TWO-PHASE",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L1",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -185,7 +185,7 @@
       "id": "COMPILER-FRONT-CST-ROUNDTRIP",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -207,7 +207,7 @@
       "id": "COMPILER-FRONT-HIR",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -273,7 +273,7 @@
       "id": "COMPILER-LAYOUT-ABI-PASSING",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L1",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -361,7 +361,7 @@
       "id": "COMPILER-OPT-DROP-ELAB",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L1",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -372,7 +372,7 @@
       "id": "COMPILER-OPT-SLICE-DEGUGAR",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L1",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -438,7 +438,7 @@
       "id": "COMPILER-SOLVE-FULFILLMENT",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L0",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -460,7 +460,7 @@
       "id": "COMPILER-TI-BIDI",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L1",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -471,7 +471,7 @@
       "id": "COMPILER-TI-OCCURS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L1",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1249,7 +1249,7 @@
       "id": "LANG-VIEW-BLUEPRINTS",
       "tier": "experimental",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1289,7 +1289,7 @@
       "id": "LANG-VIEW-REACTIVITY",
       "tier": "experimental",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1457,7 +1457,7 @@
       "id": "STD-ALLOC-GLOBALALLOC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1569,7 +1569,7 @@
       "id": "STD-CORE-OPS",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1641,7 +1641,7 @@
       "id": "STD-STD-FS",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1673,7 +1673,7 @@
       "id": "STD-STD-PROCESS",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1801,7 +1801,7 @@
       "id": "TOOL-CLI-OPT-BISECT",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
