@@ -4553,6 +4553,15 @@ impl FnCtxt<'_> {
         a: Ty,
         b: Ty,
     ) -> bool {
+        // Inference variables are never a provable mismatch: an unsuffixed
+        // integer literal (`42`) may still become an integer, and the caller's
+        // anchor branch already unifies it against the formal. Checked before
+        // resolution so a literal that shallow-resolves to a concrete type
+        // (e.g. i32) does not start reporting a second, duplicate error.
+        if matches!(ctx.ty_kind(a), TyKind::Infer(_)) || matches!(ctx.ty_kind(b), TyKind::Infer(_))
+        {
+            return false;
+        }
         let a = infer.resolve_ty_shallow(ctx, a);
         let b = infer.resolve_ty_shallow(ctx, b);
         if ctx.is_unresolved(a) || ctx.is_unresolved(b) {
@@ -4565,6 +4574,44 @@ impl FnCtxt<'_> {
             (TyKind::RawPtr(ai, _), TyKind::RawPtr(bi, _)) => {
                 Self::ty_definitely_mismatched(ctx, infer, *ai, *bi)
             }
+            // A raw pointer is compatible with another raw pointer or with a
+            // reference (the `&T -> *const T` / `&mut T -> *mut T` FFI
+            // coercion handled by `InferenceTable::unify`). A ground
+            // non-pointer on the other side is a provable mismatch: an
+            // integer, bool, char or string is not a pointer, so
+            // `glyim_fs_open(7i32, ..)` and `glyim_fs_open("str", ..)` must be
+            // diagnosed. `Ref` is deliberately absent so the intended FFI
+            // coercion is untouched.
+            //
+            // The pointee must be ground too: for a generic `*mut T`
+            // (`ptr::write(ptr, value)`) the scalar argument is the `T` value,
+            // not a pointer, and unifying it against `*mut T` would be a false
+            // positive. Error/unknown pointees are skipped for the same reason
+            // (don't pile on after a failure).
+            (
+                TyKind::RawPtr(ai, _),
+                TyKind::Int(_)
+                | TyKind::Uint(_)
+                | TyKind::Float(_)
+                | TyKind::Bool
+                | TyKind::Char
+                | TyKind::String,
+            ) if !matches!(
+                ctx.ty_kind(*ai),
+                TyKind::Param(_) | TyKind::Infer(_) | TyKind::Error(_) | TyKind::Unknown
+            ) => true,
+            (
+                TyKind::Int(_)
+                | TyKind::Uint(_)
+                | TyKind::Float(_)
+                | TyKind::Bool
+                | TyKind::Char
+                | TyKind::String,
+                TyKind::RawPtr(bi, _),
+            ) if !matches!(
+                ctx.ty_kind(*bi),
+                TyKind::Param(_) | TyKind::Infer(_) | TyKind::Error(_) | TyKind::Unknown
+            ) => true,
             (
                 TyKind::Slice(ai) | TyKind::Array(ai, _),
                 TyKind::Slice(bi) | TyKind::Array(bi, _),
