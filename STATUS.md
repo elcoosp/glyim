@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1519** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1529** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
 | L0 | 65 |
-| L1 | 11 |
-| L2 | 23 |
-| L3 | 17 |
-| L4 | 137 |
+| L1 | 10 |
+| L2 | 17 |
+| L3 | 22 |
+| L4 | 139 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -128,7 +128,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-TY-SLICE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TY-STR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-TY-TUPLE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-VIEW-BLUEPRINTS` | experimental | L3 | L3 | - | - |
+| `LANG-VIEW-BLUEPRINTS` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-DIRECTIVES` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-ELEMENTS` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-HOLES` | experimental | L3 | L4 | - | - |
@@ -137,19 +137,19 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-VIEW-SSR` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-TEST-HOST` | experimental | L3 | L3 | - | - |
 | `LANG-VIEW-VIEWIR` | experimental | L3 | L4 | - | - |
-| `RUNTIME-FFI-ALLOC` | std | L4 | L2 | - | - |
+| `RUNTIME-FFI-ALLOC` | std | L4 | L3 | - | - |
 | `RUNTIME-FFI-ATOMIC` | std | L4 | L4 | - | - |
-| `RUNTIME-FFI-CONDVAR` | std | L4 | L2 | - | - |
-| `RUNTIME-FFI-CSTR` | std | L4 | L1 | - | - |
-| `RUNTIME-FFI-ENV` | std | L4 | L2 | - | - |
+| `RUNTIME-FFI-CONDVAR` | std | L4 | L3 | - | - |
+| `RUNTIME-FFI-CSTR` | std | L4 | L2 | - | - |
+| `RUNTIME-FFI-ENV` | std | L4 | L3 | - | - |
 | `RUNTIME-FFI-ERRNO` | std | L4 | L3 | - | - |
-| `RUNTIME-FFI-FS` | std | L4 | L2 | - | - |
+| `RUNTIME-FFI-FS` | std | L4 | L3 | - | - |
 | `RUNTIME-FFI-IO` | std | L4 | L4 | - | - |
-| `RUNTIME-FFI-NET` | std | L4 | L2 | - | - |
-| `RUNTIME-FFI-PANIC` | std | L4 | L3 | - | - |
+| `RUNTIME-FFI-NET` | std | L4 | L3 | - | - |
+| `RUNTIME-FFI-PANIC` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-PROCESS` | std | L4 | L4 | - | - |
-| `RUNTIME-FFI-REACTOR` | std | L4 | L2 | - | - |
-| `RUNTIME-FFI-SYNC` | std | L4 | L2 | - | - |
+| `RUNTIME-FFI-REACTOR` | std | L4 | L3 | - | - |
+| `RUNTIME-FFI-SYNC` | std | L4 | L3 | - | - |
 | `RUNTIME-FFI-THREAD` | std | L4 | L2 | - | - |
 | `RUNTIME-FFI-TIME` | std | L4 | L2 | - | - |
 | `RUNTIME-FFI-VECSTR` | std | L4 | L4 | - | - |

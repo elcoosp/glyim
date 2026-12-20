@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1519,
+  "records": 1529,
   "summary": {
     "L0": 65,
-    "L1": 11,
-    "L2": 23,
-    "L3": 17,
-    "L4": 137,
+    "L1": 10,
+    "L2": 17,
+    "L3": 22,
+    "L4": 139,
     "L5": 0
   },
   "entries": [
@@ -1249,7 +1249,7 @@
       "id": "LANG-VIEW-BLUEPRINTS",
       "tier": "experimental",
       "target_level": "L3",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1321,7 +1321,7 @@
       "id": "RUNTIME-FFI-ALLOC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1337,7 +1337,7 @@
       "id": "RUNTIME-FFI-CONDVAR",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1345,7 +1345,7 @@
       "id": "RUNTIME-FFI-CSTR",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1353,7 +1353,7 @@
       "id": "RUNTIME-FFI-ENV",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1369,7 +1369,7 @@
       "id": "RUNTIME-FFI-FS",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1385,7 +1385,7 @@
       "id": "RUNTIME-FFI-NET",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1393,7 +1393,7 @@
       "id": "RUNTIME-FFI-PANIC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1409,7 +1409,7 @@
       "id": "RUNTIME-FFI-REACTOR",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1417,7 +1417,7 @@
       "id": "RUNTIME-FFI-SYNC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
