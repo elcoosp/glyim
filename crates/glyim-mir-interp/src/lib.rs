@@ -1443,6 +1443,23 @@ impl<'tcx> Interpreter<'tcx> {
                     InterpValue::Aggregate(fields) => {
                         // Vec-style `{Aggregate(elems), Uint(len)}` vs.
                         // bare array `Aggregate(elem, ..)`.
+                        let recv_ty = arg_operands.first().and_then(|o| self.operand_ty(o));
+                        // A fat slice `{data_ptr, len}` (what range slicing
+                        // lowers to) is not a list of elements: fields[0] is
+                        // the data pointer and fields[1] the length. Treating
+                        // the header as elements made `iter()` yield
+                        // `[ptr as '\0', len]`, so `next()` returned 0 for the
+                        // first element.
+                        let is_fat_slice = recv_ty.is_some_and(|ty| {
+                            matches!(
+                                self.tcx.ty_kind(ty),
+                                TyKind::Ref(_, inner, _)
+                                    if matches!(
+                                        self.tcx.ty_kind(*inner),
+                                        TyKind::Slice(_) | TyKind::String
+                                    )
+                            )
+                        });
                         let elems: Vec<InterpValue> = if fields.len() == 2
                             && matches!(&fields[0], InterpValue::Aggregate(_))
                             && matches!(&fields[1], InterpValue::Uint(_) | InterpValue::Int(_))
@@ -1451,6 +1468,28 @@ impl<'tcx> Interpreter<'tcx> {
                                 InterpValue::Aggregate(buf) => buf.clone(),
                                 _ => Vec::new(),
                             }
+                        } else if is_fat_slice
+                            && fields.len() == 2
+                            && matches!(&fields[1], InterpValue::Uint(_) | InterpValue::Int(_))
+                        {
+                            let len = match &fields[1] {
+                                InterpValue::Uint(n) => *n as usize,
+                                InterpValue::Int(n) => (*n).max(0) as usize,
+                                _ => 0,
+                            };
+                            let elem_ty = recv_ty
+                                .and_then(|ty| self.slice_elem_ty(ty))
+                                .unwrap_or(Ty::UNKNOWN);
+                            let elem_size = self
+                                .layout
+                                .layout_of(elem_ty)
+                                .ok()
+                                .map_or(1, |l| (l.size.as_u64() as usize).max(1));
+                            let mut elems = Vec::with_capacity(len);
+                            for i in 0..len {
+                                elems.push(self.read_element_at(&fields[0], i, elem_size)?);
+                            }
+                            elems
                         } else {
                             fields.clone()
                         };
