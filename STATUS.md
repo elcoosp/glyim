@@ -2,13 +2,13 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1460** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1469** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 75 |
-| L1 | 24 |
-| L2 | 13 |
+| L0 | 71 |
+| L1 | 23 |
+| L2 | 18 |
 | L3 | 12 |
 | L4 | 129 |
 | L5 | 0 |
@@ -41,10 +41,10 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `COMPILER-INTERP-TEST-EXEC` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-LAYOUT-ABI-PASSING` | core | L5 | L3 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-LAYOUT-SIZE-ALIGN` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-MONO-CGU` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-MONO-CGU` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-MONO-MONOMORPHIZE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-MONO-POLYMORPHIZE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-OPT-CFG-SIMPLIFY` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-OPT-CFG-SIMPLIFY` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-OPT-CONST-PROP` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-OPT-DCE` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-OPT-DROP-ELAB` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -52,10 +52,10 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `COMPILER-OPT-UNREACHABLE-ELIM` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-PROC-MACRO-ABI` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-PROC-MACRO-EXPANSION` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-PROC-MACRO-LOADER` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-SOLVE-AUTO-TRAITS` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-PROC-MACRO-LOADER` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-SOLVE-AUTO-TRAITS` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-SOLVE-FULFILLMENT` | core | L5 | L3 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-SOLVE-HRTB` | core | L5 | L1 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-SOLVE-HRTB` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-TI-BIDI` | core | L5 | L3 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-TI-OCCURS` | core | L5 | L3 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-TI-UNIFICATION` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -137,12 +137,12 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-VIEW-SSR` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-TEST-HOST` | experimental | L3 | L3 | - | - |
 | `LANG-VIEW-VIEWIR` | experimental | L3 | L4 | - | - |
-| `RUNTIME-FFI-ALLOC` | std | L4 | L0 | - | - |
+| `RUNTIME-FFI-ALLOC` | std | L4 | L1 | - | - |
 | `RUNTIME-FFI-ATOMIC` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-CONDVAR` | std | L4 | L0 | - | - |
 | `RUNTIME-FFI-CSTR` | std | L4 | L1 | - | - |
 | `RUNTIME-FFI-ENV` | std | L4 | L0 | - | - |
-| `RUNTIME-FFI-ERRNO` | std | L4 | L0 | - | - |
+| `RUNTIME-FFI-ERRNO` | std | L4 | L1 | - | - |
 | `RUNTIME-FFI-FS` | std | L4 | L0 | - | - |
 | `RUNTIME-FFI-IO` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-NET` | std | L4 | L0 | - | - |
@@ -150,8 +150,8 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `RUNTIME-FFI-PROCESS` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-REACTOR` | std | L4 | L0 | - | - |
 | `RUNTIME-FFI-SYNC` | std | L4 | L0 | - | - |
-| `RUNTIME-FFI-THREAD` | std | L4 | L0 | - | - |
-| `RUNTIME-FFI-TIME` | std | L4 | L0 | - | - |
+| `RUNTIME-FFI-THREAD` | std | L4 | L1 | - | - |
+| `RUNTIME-FFI-TIME` | std | L4 | L1 | - | - |
 | `RUNTIME-FFI-VECSTR` | std | L4 | L4 | - | - |
 | `STD-ALLOC-BOX` | std | L4 | L4 | - | - |
 | `STD-ALLOC-GLOBALALLOC` | std | L4 | L1 | - | - |
