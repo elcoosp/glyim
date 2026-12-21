@@ -2,12 +2,12 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1607** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1612** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 38 |
-| L1 | 18 |
+| L0 | 33 |
+| L1 | 23 |
 | L2 | 28 |
 | L3 | 9 |
 | L4 | 160 |
@@ -186,11 +186,11 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `STD-STD-TASK` | std | L4 | L0 | - | - |
 | `STD-STD-THREAD` | std | L4 | L0 | - | - |
 | `STD-STD-TIME` | std | L4 | L4 | - | - |
-| `TOOL-BENCH-CORPUS-GEN` | tooling | L4 | L0 | - | - |
-| `TOOL-BENCH-COUNTING-ALLOC` | tooling | L4 | L0 | - | - |
-| `TOOL-BENCH-HARNESS` | tooling | L3 | L0 | - | - |
-| `TOOL-BENCH-RUN` | tooling | L4 | L0 | - | - |
-| `TOOL-BENCH-STABILITY-GATE` | tooling | L4 | L0 | - | - |
+| `TOOL-BENCH-CORPUS-GEN` | tooling | L4 | L1 | - | - |
+| `TOOL-BENCH-COUNTING-ALLOC` | tooling | L4 | L1 | - | - |
+| `TOOL-BENCH-HARNESS` | tooling | L3 | L1 | - | - |
+| `TOOL-BENCH-RUN` | tooling | L4 | L1 | - | - |
+| `TOOL-BENCH-STABILITY-GATE` | tooling | L4 | L1 | - | - |
 | `TOOL-CLI-BACKEND-FLAG` | tooling | L4 | L2 | - | - |
 | `TOOL-CLI-CGU` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-DEBUG-INFO` | tooling | L4 | L1 | - | - |

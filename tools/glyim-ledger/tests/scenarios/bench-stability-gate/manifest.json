@@ -1,0 +1,9 @@
+{
+  "name": "bench-stability-gate",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-BENCH-STABILITY-GATE"
+  ],
+  "fixture": "tools/glyim-bench/src/stats.rs"
+}

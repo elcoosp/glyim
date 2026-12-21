@@ -600,6 +600,41 @@ const GLYIP_TEST_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 3,
 }];
 
+const BENCH_CORPUS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bench",
+    test_target: None,
+    filters: &["corpus::"],
+    min_passed: 3,
+}];
+
+const BENCH_ALLOC_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bench",
+    test_target: None,
+    filters: &["alloc::tests"],
+    min_passed: 2,
+}];
+
+const BENCH_RUNNER_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bench",
+    test_target: None,
+    filters: &["runner::tests"],
+    min_passed: 3,
+}];
+
+const BENCH_CLI_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bench",
+    test_target: None,
+    filters: &["cli::tests"],
+    min_passed: 5,
+}];
+
+const BENCH_STATS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bench",
+    test_target: None,
+    filters: &["stats::tests"],
+    min_passed: 2,
+}];
+
 const BC_EMIT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-bytecode-vm",
     test_target: None,
@@ -872,7 +907,7 @@ const PROC_MACRO_ABI_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 }];
 
 /// The committed scenario catalogue (descriptor order = record order).
-const SCENARIOS: [Scenario; 84] = [
+const SCENARIOS: [Scenario; 89] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -1442,6 +1477,56 @@ const SCENARIOS: [Scenario; 84] = [
         backend: Backend::Gam,
         declared_backends: &["gam", "llvm"],
         cargo: Some(GLYIP_TEST_INVOCATIONS),
+    },
+    Scenario {
+        name: "bench-corpus-gen",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-BENCH-CORPUS-GEN"],
+        primary: "tools/glyim-bench/src/corpus.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(BENCH_CORPUS_INVOCATIONS),
+    },
+    Scenario {
+        name: "bench-counting-alloc",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-BENCH-COUNTING-ALLOC"],
+        primary: "tools/glyim-bench/src/alloc.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(BENCH_ALLOC_INVOCATIONS),
+    },
+    Scenario {
+        name: "bench-harness",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-BENCH-HARNESS"],
+        primary: "tools/glyim-bench/src/runner.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(BENCH_RUNNER_INVOCATIONS),
+    },
+    Scenario {
+        name: "bench-run",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-BENCH-RUN"],
+        primary: "tools/glyim-bench/src/cli.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(BENCH_CLI_INVOCATIONS),
+    },
+    Scenario {
+        name: "bench-stability-gate",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-BENCH-STABILITY-GATE"],
+        primary: "tools/glyim-bench/src/stats.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(BENCH_STATS_INVOCATIONS),
     },
     Scenario {
         name: "bc-emit",

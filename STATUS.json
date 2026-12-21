@@ -1,10 +1,10 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1607,
+  "records": 1612,
   "summary": {
-    "L0": 38,
-    "L1": 18,
+    "L0": 33,
+    "L1": 23,
     "L2": 28,
     "L3": 9,
     "L4": 160,
@@ -1713,7 +1713,7 @@
       "id": "TOOL-BENCH-CORPUS-GEN",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1721,7 +1721,7 @@
       "id": "TOOL-BENCH-COUNTING-ALLOC",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1729,7 +1729,7 @@
       "id": "TOOL-BENCH-HARNESS",
       "tier": "tooling",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1737,7 +1737,7 @@
       "id": "TOOL-BENCH-RUN",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1745,7 +1745,7 @@
       "id": "TOOL-BENCH-STABILITY-GATE",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
