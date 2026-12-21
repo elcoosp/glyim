@@ -1,0 +1,9 @@
+{
+  "name": "glyip-dep-path-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-GLYIP-DEP-PATH"
+  ],
+  "fixture": "crates/glyip/src/dep.rs"
+}

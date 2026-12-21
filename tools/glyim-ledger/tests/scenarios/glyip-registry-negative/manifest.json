@@ -1,0 +1,9 @@
+{
+  "name": "glyip-registry-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-GLYIP-REGISTRY"
+  ],
+  "fixture": "crates/glyip/src/dep.rs"
+}

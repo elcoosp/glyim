@@ -1,0 +1,9 @@
+{
+  "name": "glyip-lockfile-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-GLYIP-LOCKFILE"
+  ],
+  "fixture": "crates/glyip/src/lockfile.rs"
+}

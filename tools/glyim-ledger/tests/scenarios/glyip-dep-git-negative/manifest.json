@@ -1,0 +1,9 @@
+{
+  "name": "glyip-dep-git-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-GLYIP-DEP-GIT"
+  ],
+  "fixture": "crates/glyip/src/dep.rs"
+}

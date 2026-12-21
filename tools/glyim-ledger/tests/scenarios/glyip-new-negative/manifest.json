@@ -1,0 +1,9 @@
+{
+  "name": "glyip-new-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-GLYIP-NEW"
+  ],
+  "fixture": "crates/glyip/src/commands.rs"
+}

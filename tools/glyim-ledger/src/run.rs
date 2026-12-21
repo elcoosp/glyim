@@ -663,6 +663,62 @@ const BENCH_MATRIX_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 3,
 }];
 
+const GLYIP_DEP_PATH_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["detect_dependency_cycle", "download_crate_without_registry_fails"],
+    min_passed: 2,
+}];
+
+const GLYIP_DEP_GIT_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["conflict_error_names_both_requesters", "semver_conflict_between_dependents_is_detected"],
+    min_passed: 2,
+}];
+
+const GLYIP_DEP_SEMVER_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["resolve_unknown_crate_is_not_found"],
+    min_passed: 1,
+}];
+
+const GLYIP_LOCKFILE_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["validate_lockfile_detects_missing_and_mismatched", "lockfile_conflict_display"],
+    min_passed: 2,
+}];
+
+const GLYIP_MANIFEST_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["parse_invalid_toml", "config_parse_error_display", "config_validation_error_display"],
+    min_passed: 2,
+}];
+
+const GLYIP_BUILD_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["build_fails_without_config", "build_failed_display"],
+    min_passed: 2,
+}];
+
+const GLYIP_NEW_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["new_rejects_existing_directory"],
+    min_passed: 1,
+}];
+
+const GLYIP_REGISTRY_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["crate_index_load_handles_invalid_json"],
+    min_passed: 1,
+}];
+
 const BC_EMIT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-bytecode-vm",
     test_target: None,
@@ -935,7 +991,7 @@ const PROC_MACRO_ABI_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 }];
 
 /// The committed scenario catalogue (descriptor order = record order).
-const SCENARIOS: [Scenario; 93] = [
+const SCENARIOS: [Scenario; 101] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -1595,6 +1651,86 @@ const SCENARIOS: [Scenario; 93] = [
         backend: Backend::Gam,
         declared_backends: &["gam", "llvm"],
         cargo: Some(BENCH_MATRIX_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-dep-path-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-GLYIP-DEP-PATH"],
+        primary: "crates/glyip/src/dep.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_DEP_PATH_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-dep-git-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-GLYIP-DEP-GIT"],
+        primary: "crates/glyip/src/dep.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_DEP_GIT_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-dep-semver-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-GLYIP-DEP-SEMVER"],
+        primary: "crates/glyip/src/dep.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_DEP_SEMVER_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-lockfile-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-GLYIP-LOCKFILE"],
+        primary: "crates/glyip/src/lockfile.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_LOCKFILE_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-manifest-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-GLYIP-MANIFEST"],
+        primary: "crates/glyip/src/config.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_MANIFEST_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-build-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-GLYIP-BUILD"],
+        primary: "crates/glyip/src/commands.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_BUILD_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-new-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-GLYIP-NEW"],
+        primary: "crates/glyip/src/commands.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_NEW_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-registry-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-GLYIP-REGISTRY"],
+        primary: "crates/glyip/src/dep.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_REGISTRY_NEG_INVOCATIONS),
     },
     Scenario {
         name: "bc-emit",

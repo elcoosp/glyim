@@ -1,0 +1,9 @@
+{
+  "name": "glyip-manifest-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-GLYIP-MANIFEST"
+  ],
+  "fixture": "crates/glyip/src/config.rs"
+}
