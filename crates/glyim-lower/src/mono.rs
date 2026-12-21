@@ -424,14 +424,14 @@ impl<'a> MonoCtx<'a> {
                                             }
                                         });
                                         match param_idx {
-                                            Some(idx) => {
+                                            Some(idx) if idx == 0 && !ty_ctx.is_unresolved(st) => {
                                                 let mut args: Vec<GenericArg> = (0..=idx)
                                                     .map(|_| GenericArg::Ty(Ty::UNKNOWN))
                                                     .collect();
                                                 args[idx as usize] = GenericArg::Ty(st);
                                                 ty_ctx.intern_substitution(args)
                                             }
-                                            None => substs,
+                                            _ => substs,
                                         }
                                     }
                                     None => substs,

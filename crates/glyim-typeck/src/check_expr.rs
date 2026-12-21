@@ -2605,6 +2605,9 @@ impl FnCtxt<'_> {
                                                 }
                                             })
                                     })
+                                    .filter(|idx| {
+                                        *idx == 0 && !self.ctx.is_unresolved(recv_inner)
+                                    })
                                     .map(|idx| {
                                         let mut args: Vec<GenericArg> = (0..=idx)
                                             .map(|_| GenericArg::Ty(self.ctx.unknown_ty()))
@@ -3025,6 +3028,9 @@ impl FnCtxt<'_> {
                                                     _ => None,
                                                 }
                                             })
+                                    })
+                                    .filter(|idx| {
+                                        *idx == 0 && !self.ctx.is_unresolved(recv_inner)
                                     })
                                     .map(|idx| {
                                         let mut args: Vec<GenericArg> = (0..=idx)
