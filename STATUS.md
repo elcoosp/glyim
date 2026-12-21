@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1554** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1556** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
 | L0 | 65 |
 | L1 | 8 |
 | L2 | 11 |
-| L3 | 18 |
-| L4 | 151 |
+| L3 | 16 |
+| L4 | 153 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -137,10 +137,10 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-VIEW-SSR` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-TEST-HOST` | experimental | L3 | L3 | - | - |
 | `LANG-VIEW-VIEWIR` | experimental | L3 | L4 | - | - |
-| `RUNTIME-FFI-ALLOC` | std | L4 | L3 | - | - |
+| `RUNTIME-FFI-ALLOC` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-ATOMIC` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-CONDVAR` | std | L4 | L3 | - | - |
-| `RUNTIME-FFI-CSTR` | std | L4 | L3 | - | - |
+| `RUNTIME-FFI-CSTR` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-ENV` | std | L4 | L3 | - | - |
 | `RUNTIME-FFI-ERRNO` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-FS` | std | L4 | L3 | - | - |
