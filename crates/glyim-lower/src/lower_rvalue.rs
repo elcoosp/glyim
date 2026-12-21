@@ -3083,7 +3083,7 @@ impl MirBuilder<'_> {
                 let base_place = self.lower_expr_to_place(operand);
                 // `*b` on `Box<T>` is field 0 (inline one-field aggregate);
                 // keep a real `Deref` only for references/pointers.
-                self.place_deref(base_place)
+                self.place_deref(base_place, expr.span)
             }
             _ => {
                 let rvalue = self.lower_expr_to_rvalue(expr);
@@ -4229,15 +4229,58 @@ impl MirBuilder<'_> {
     /// cannot write back through it). Canonicalizing to `Field(0)` at place
     /// construction keeps `Deref` honest for actual references/pointers
     /// and reuses the ordinary aggregate-field read/write paths.
-    fn place_deref(&self, base: glyim_mir::Place) -> glyim_mir::Place {
+    fn place_deref(
+        &mut self,
+        base: glyim_mir::Place,
+        span: glyim_span::Span,
+    ) -> glyim_mir::Place {
         let base_ty = base.ty(self.ctx.ty_ctx(), &self.locals);
-        if matches!(
-            self.ctx.ty_ctx().ty_kind(base_ty),
-            TyKind::Adt(adt_id, _) if adt_id.to_raw() == 1040
-        ) {
-            self.place_with_projection(base, ProjectionElem::Field(FieldIdx::from_usize(0)))
-        } else {
-            self.place_with_projection(base, ProjectionElem::Deref)
+        // Copy the discriminant out: the borrow of `self.ctx` ends before the
+        // temporary is allocated below.
+        let base_adt = match self.ctx.ty_ctx().ty_kind(base_ty) {
+            TyKind::Adt(adt_id, _) => Some(adt_id.to_raw()),
+            _ => None,
+        };
+        match base_adt {
+            // Box<T> (1040) carries its payload inline as a one-field
+            // aggregate, so `*b` there is exactly `b.0`.
+            Some(1040) => {
+                self.place_with_projection(base, ProjectionElem::Field(FieldIdx::from_usize(0)))
+            }
+            // Vec<T> (1020) and structural pointers keep a real `Deref`:
+            // Place::ty, codegen and the interpreter all understand those.
+            Some(1020) | None => self.place_with_projection(base, ProjectionElem::Deref),
+            // Any other ADT can only be an overloaded trait `Deref` (typeck
+            // accepted `*base` through the Deref registry). MIR has no
+            // projection for a trait deref: emitting a literal `Deref` on an
+            // ADT base made Place::ty log "Deref on non-pointer type" and
+            // return unknown_ty, and the LLVM backend ICEs on it. Evaluate
+            // the deref into a temporary instead and hand that back as the
+            // place, so borrows/reads get a well-typed place. (Writes through
+            // an overloaded DerefMut are not modelled yet: the write lands
+            // in the temporary; lowering the real trait call is the
+            // follow-up.)
+            Some(_) => {
+                let target = self
+                    .ctx
+                    .ty_ctx()
+                    .deref_ty(base_ty)
+                    .unwrap_or_else(|| self.ctx.ty_ctx().unknown_ty());
+                let local =
+                    self.alloc_local(target, glyim_core::primitives::Mutability::Mut, span);
+                let place = glyim_mir::Place::new(local);
+                self.push_stmt(
+                    glyim_mir::StatementKind::Assign(
+                        place.clone(),
+                        glyim_mir::Rvalue::UnaryOp(
+                            glyim_core::primitives::UnOp::Deref,
+                            glyim_mir::Operand::Copy(base),
+                        ),
+                    ),
+                    span,
+                );
+                place
+            }
         }
     }
 
