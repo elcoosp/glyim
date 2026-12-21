@@ -1,0 +1,9 @@
+{
+  "name": "lsp-document-color",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-LSP-COLOR"
+  ],
+  "fixture": "crates/glyim-lsp/src/document_color.rs"
+}

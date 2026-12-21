@@ -1,0 +1,9 @@
+{
+  "name": "lsp-moniker",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-LSP-MONIKER"
+  ],
+  "fixture": "crates/glyim-lsp/src/moniker.rs"
+}

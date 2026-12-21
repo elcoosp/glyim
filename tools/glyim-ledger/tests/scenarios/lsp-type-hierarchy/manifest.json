@@ -1,0 +1,9 @@
+{
+  "name": "lsp-type-hierarchy",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-LSP-TYPE-HIERARCHY"
+  ],
+  "fixture": "crates/glyim-lsp/src/type_hierarchy.rs"
+}

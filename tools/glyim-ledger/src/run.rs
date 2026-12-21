@@ -292,6 +292,125 @@ const LSP_CODE_ACTIONS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 5,
 }];
 
+const LSP_CALL_HIERARCHY_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["call_hierarchy"],
+    min_passed: 5,
+}];
+
+const LSP_DOCUMENT_COLOR_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["document_color"],
+    min_passed: 5,
+}];
+
+const LSP_CODE_LENS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["code_lens"],
+    min_passed: 3,
+}];
+
+const LSP_DOCUMENT_LINK_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["document_link"],
+    min_passed: 3,
+}];
+
+const LSP_DOCUMENT_HIGHLIGHT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["document_highlight"],
+    min_passed: 3,
+}];
+
+const LSP_IMPLEMENTATION_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["implementation"],
+    min_passed: 3,
+}];
+
+const LSP_MONIKER_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["moniker"],
+    min_passed: 5,
+}];
+
+const LSP_ON_TYPE_FORMAT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["on_type_formatting"],
+    min_passed: 5,
+}];
+
+const LSP_RANGE_FORMAT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["range_formatting"],
+    min_passed: 3,
+}];
+
+const LSP_SEMANTIC_TOKENS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["semantic_tokens"],
+    min_passed: 5,
+}];
+
+const LSP_SIGNATURE_HELP_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["signature_help"],
+    min_passed: 3,
+}];
+
+const LSP_TYPE_HIERARCHY_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["type_hierarchy"],
+    min_passed: 3,
+}];
+
+const LSP_WATCHED_FILES_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["watched_files"],
+    min_passed: 3,
+}];
+
+const LSP_WILL_SAVE_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["will_save"],
+    min_passed: 3,
+}];
+
+const LSP_FILE_RENAME_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["file_rename"],
+    min_passed: 3,
+}];
+
+const LSP_PULL_DIAG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["pull_diagnostics"],
+    min_passed: 3,
+}];
+
+const LSP_INLINE_VALUE_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["inline_value"],
+    min_passed: 3,
+}];
+
 const BC_EMIT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-bytecode-vm",
     test_target: None,
@@ -564,7 +683,7 @@ const PROC_MACRO_ABI_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 }];
 
 /// The committed scenario catalogue (descriptor order = record order).
-const SCENARIOS: [Scenario; 40] = [
+const SCENARIOS: [Scenario; 57] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -694,6 +813,176 @@ const SCENARIOS: [Scenario; 40] = [
         backend: Backend::Gam,
         declared_backends: &["gam", "llvm"],
         cargo: Some(LSP_CODE_ACTIONS_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-call-hierarchy",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-CALL-HIERARCHY"],
+        primary: "crates/glyim-lsp/src/call_hierarchy.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_CALL_HIERARCHY_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-document-color",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-COLOR"],
+        primary: "crates/glyim-lsp/src/document_color.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_DOCUMENT_COLOR_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-code-lens",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-CODE-LENS"],
+        primary: "crates/glyim-lsp/src/code_lens.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_CODE_LENS_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-document-link",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-DOC-LINK"],
+        primary: "crates/glyim-lsp/src/document_link.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_DOCUMENT_LINK_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-document-highlight",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-HIGHLIGHT"],
+        primary: "crates/glyim-lsp/src/document_highlight.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_DOCUMENT_HIGHLIGHT_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-implementation",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-IMPLEMENTATION"],
+        primary: "crates/glyim-lsp/src/implementation.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_IMPLEMENTATION_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-moniker",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-MONIKER"],
+        primary: "crates/glyim-lsp/src/moniker.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_MONIKER_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-on-type-format",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-ON-TYPE-FORMAT"],
+        primary: "crates/glyim-lsp/src/on_type_formatting.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_ON_TYPE_FORMAT_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-range-format",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-RANGE-FORMAT"],
+        primary: "crates/glyim-lsp/src/range_formatting.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_RANGE_FORMAT_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-semantic-tokens",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-SEMANTIC-TOKENS"],
+        primary: "crates/glyim-lsp/src/semantic_tokens.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_SEMANTIC_TOKENS_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-signature-help",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-SIGNATURE-HELP"],
+        primary: "crates/glyim-lsp/src/signature_help.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_SIGNATURE_HELP_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-type-hierarchy",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-TYPE-HIERARCHY"],
+        primary: "crates/glyim-lsp/src/type_hierarchy.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_TYPE_HIERARCHY_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-watched-files",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-WATCHED-FILES"],
+        primary: "crates/glyim-lsp/src/watched_files.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_WATCHED_FILES_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-will-save",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-WILL-SAVE"],
+        primary: "crates/glyim-lsp/src/will_save.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_WILL_SAVE_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-file-rename",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-FILE-RENAME"],
+        primary: "crates/glyim-lsp/src/file_rename.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_FILE_RENAME_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-pull-diag",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-PULL-DIAG"],
+        primary: "crates/glyim-lsp/src/pull_diagnostics.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_PULL_DIAG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-inline-value",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-INLINE-VALUE"],
+        primary: "crates/glyim-lsp/src/inline_value.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_INLINE_VALUE_INVOCATIONS),
     },
     Scenario {
         name: "bc-emit",
