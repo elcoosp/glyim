@@ -1,0 +1,9 @@
+{
+  "name": "lsp-call-hierarchy-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-CALL-HIERARCHY"
+  ],
+  "fixture": "crates/glyim-lsp/src/call_hierarchy.rs"
+}

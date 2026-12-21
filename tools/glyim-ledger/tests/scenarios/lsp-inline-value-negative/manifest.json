@@ -1,0 +1,9 @@
+{
+  "name": "lsp-inline-value-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-INLINE-VALUE"
+  ],
+  "fixture": "crates/glyim-lsp/src/inline_value.rs"
+}

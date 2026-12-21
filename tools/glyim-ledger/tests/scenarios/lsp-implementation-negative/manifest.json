@@ -1,0 +1,9 @@
+{
+  "name": "lsp-implementation-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-IMPLEMENTATION"
+  ],
+  "fixture": "crates/glyim-lsp/src/implementation.rs"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "lsp-document-highlight-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-HIGHLIGHT"
+  ],
+  "fixture": "crates/glyim-lsp/src/document_highlight.rs"
+}

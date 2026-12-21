@@ -1,0 +1,9 @@
+{
+  "name": "lsp-file-rename-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-FILE-RENAME"
+  ],
+  "fixture": "crates/glyim-lsp/src/file_rename.rs"
+}

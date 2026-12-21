@@ -1,0 +1,9 @@
+{
+  "name": "lsp-will-save-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-WILL-SAVE"
+  ],
+  "fixture": "crates/glyim-lsp/src/will_save.rs"
+}

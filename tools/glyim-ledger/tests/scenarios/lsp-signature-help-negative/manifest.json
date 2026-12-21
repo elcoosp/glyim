@@ -1,0 +1,9 @@
+{
+  "name": "lsp-signature-help-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-SIGNATURE-HELP"
+  ],
+  "fixture": "crates/glyim-lsp/src/signature_help.rs"
+}

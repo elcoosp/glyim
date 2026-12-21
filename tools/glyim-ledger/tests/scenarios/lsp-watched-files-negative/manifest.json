@@ -1,0 +1,9 @@
+{
+  "name": "lsp-watched-files-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-WATCHED-FILES"
+  ],
+  "fixture": "crates/glyim-lsp/src/watched_files.rs"
+}

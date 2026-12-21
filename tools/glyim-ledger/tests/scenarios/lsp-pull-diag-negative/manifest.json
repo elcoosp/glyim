@@ -1,0 +1,9 @@
+{
+  "name": "lsp-pull-diag-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-PULL-DIAG"
+  ],
+  "fixture": "crates/glyim-lsp/src/pull_diagnostics.rs"
+}

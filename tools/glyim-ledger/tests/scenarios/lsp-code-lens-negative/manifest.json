@@ -1,0 +1,9 @@
+{
+  "name": "lsp-code-lens-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-CODE-LENS"
+  ],
+  "fixture": "crates/glyim-lsp/src/code_lens.rs"
+}

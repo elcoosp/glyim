@@ -1,0 +1,9 @@
+{
+  "name": "lsp-document-link-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-DOC-LINK"
+  ],
+  "fixture": "crates/glyim-lsp/src/document_link.rs"
+}

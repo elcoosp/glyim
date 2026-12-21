@@ -1,0 +1,9 @@
+{
+  "name": "lsp-range-format-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-RANGE-FORMAT"
+  ],
+  "fixture": "crates/glyim-lsp/src/range_formatting.rs"
+}
