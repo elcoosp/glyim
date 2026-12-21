@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1556** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1563** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
 | L0 | 65 |
 | L1 | 8 |
 | L2 | 11 |
-| L3 | 16 |
-| L4 | 153 |
+| L3 | 9 |
+| L4 | 160 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -139,19 +139,19 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-VIEW-VIEWIR` | experimental | L3 | L4 | - | - |
 | `RUNTIME-FFI-ALLOC` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-ATOMIC` | std | L4 | L4 | - | - |
-| `RUNTIME-FFI-CONDVAR` | std | L4 | L3 | - | - |
+| `RUNTIME-FFI-CONDVAR` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-CSTR` | std | L4 | L4 | - | - |
-| `RUNTIME-FFI-ENV` | std | L4 | L3 | - | - |
+| `RUNTIME-FFI-ENV` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-ERRNO` | std | L4 | L4 | - | - |
-| `RUNTIME-FFI-FS` | std | L4 | L3 | - | - |
+| `RUNTIME-FFI-FS` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-IO` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-NET` | std | L4 | L3 | - | - |
 | `RUNTIME-FFI-PANIC` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-PROCESS` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-REACTOR` | std | L4 | L3 | - | - |
-| `RUNTIME-FFI-SYNC` | std | L4 | L3 | - | - |
-| `RUNTIME-FFI-THREAD` | std | L4 | L3 | - | - |
-| `RUNTIME-FFI-TIME` | std | L4 | L3 | - | - |
+| `RUNTIME-FFI-SYNC` | std | L4 | L4 | - | - |
+| `RUNTIME-FFI-THREAD` | std | L4 | L4 | - | - |
+| `RUNTIME-FFI-TIME` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-VECSTR` | std | L4 | L4 | - | - |
 | `STD-ALLOC-BOX` | std | L4 | L4 | - | - |
 | `STD-ALLOC-GLOBALALLOC` | std | L4 | L1 | - | - |
@@ -194,7 +194,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-CLI-BACKEND-FLAG` | tooling | L4 | L2 | - | - |
 | `TOOL-CLI-CGU` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-DEBUG-INFO` | tooling | L4 | L1 | - | - |
-| `TOOL-CLI-DIAG-JSON` | tooling | L4 | L3 | - | - |
+| `TOOL-CLI-DIAG-JSON` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-EMIT-FLAGS` | tooling | L4 | L2 | - | - |
 | `TOOL-CLI-LTO` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-OPT-BISECT` | tooling | L4 | L4 | - | - |

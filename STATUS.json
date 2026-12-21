@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1556,
+  "records": 1563,
   "summary": {
     "L0": 65,
     "L1": 8,
     "L2": 11,
-    "L3": 16,
-    "L4": 153,
+    "L3": 9,
+    "L4": 160,
     "L5": 0
   },
   "entries": [
@@ -1337,7 +1337,7 @@
       "id": "RUNTIME-FFI-CONDVAR",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1353,7 +1353,7 @@
       "id": "RUNTIME-FFI-ENV",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1369,7 +1369,7 @@
       "id": "RUNTIME-FFI-FS",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1417,7 +1417,7 @@
       "id": "RUNTIME-FFI-SYNC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1425,7 +1425,7 @@
       "id": "RUNTIME-FFI-THREAD",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1433,7 +1433,7 @@
       "id": "RUNTIME-FFI-TIME",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1777,7 +1777,7 @@
       "id": "TOOL-CLI-DIAG-JSON",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
