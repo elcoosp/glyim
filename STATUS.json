@@ -1,10 +1,10 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1597,
+  "records": 1607,
   "summary": {
-    "L0": 48,
-    "L1": 8,
+    "L0": 38,
+    "L1": 18,
     "L2": 28,
     "L3": 9,
     "L4": 160,
@@ -1825,7 +1825,7 @@
       "id": "TOOL-GLYIP-BUILD",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1833,7 +1833,7 @@
       "id": "TOOL-GLYIP-DEP-GIT",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1841,7 +1841,7 @@
       "id": "TOOL-GLYIP-DEP-PATH",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1849,7 +1849,7 @@
       "id": "TOOL-GLYIP-DEP-SEMVER",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1857,7 +1857,7 @@
       "id": "TOOL-GLYIP-LOCKFILE",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1865,7 +1865,7 @@
       "id": "TOOL-GLYIP-MANIFEST",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1873,7 +1873,7 @@
       "id": "TOOL-GLYIP-NEW",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1881,7 +1881,7 @@
       "id": "TOOL-GLYIP-REGISTRY",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1889,7 +1889,7 @@
       "id": "TOOL-GLYIP-RUN",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1897,7 +1897,7 @@
       "id": "TOOL-GLYIP-TEST",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },

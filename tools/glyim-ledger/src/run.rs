@@ -530,6 +530,76 @@ const LSP_INLINE_VALUE_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 2,
 }];
 
+const GLYIP_BUILD_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["build"],
+    min_passed: 5,
+}];
+
+const GLYIP_DEP_GIT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["dep_git"],
+    min_passed: 5,
+}];
+
+const GLYIP_DEP_PATH_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["dep_resolution"],
+    min_passed: 5,
+}];
+
+const GLYIP_DEP_SEMVER_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["dep_semver"],
+    min_passed: 5,
+}];
+
+const GLYIP_LOCKFILE_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["lockfile"],
+    min_passed: 5,
+}];
+
+const GLYIP_MANIFEST_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["config"],
+    min_passed: 5,
+}];
+
+const GLYIP_NEW_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["new_project"],
+    min_passed: 3,
+}];
+
+const GLYIP_REGISTRY_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["crate_index_io"],
+    min_passed: 5,
+}];
+
+const GLYIP_RUN_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["run_cmd"],
+    min_passed: 3,
+}];
+
+const GLYIP_TEST_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["test_cmd"],
+    min_passed: 3,
+}];
+
 const BC_EMIT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-bytecode-vm",
     test_target: None,
@@ -802,7 +872,7 @@ const PROC_MACRO_ABI_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 }];
 
 /// The committed scenario catalogue (descriptor order = record order).
-const SCENARIOS: [Scenario; 74] = [
+const SCENARIOS: [Scenario; 84] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -1272,6 +1342,106 @@ const SCENARIOS: [Scenario; 74] = [
         backend: Backend::Gam,
         declared_backends: &["gam", "llvm"],
         cargo: Some(LSP_INLINE_VALUE_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-build",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-GLYIP-BUILD"],
+        primary: "crates/glyip/src/commands.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_BUILD_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-dep-git",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-GLYIP-DEP-GIT"],
+        primary: "crates/glyip/src/dep.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_DEP_GIT_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-dep-path",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-GLYIP-DEP-PATH"],
+        primary: "crates/glyip/src/dep.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_DEP_PATH_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-dep-semver",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-GLYIP-DEP-SEMVER"],
+        primary: "crates/glyip/src/dep.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_DEP_SEMVER_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-lockfile",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-GLYIP-LOCKFILE"],
+        primary: "crates/glyip/src/lockfile.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_LOCKFILE_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-manifest",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-GLYIP-MANIFEST"],
+        primary: "crates/glyip/src/config.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_MANIFEST_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-new",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-GLYIP-NEW"],
+        primary: "crates/glyip/src/commands.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_NEW_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-registry",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-GLYIP-REGISTRY"],
+        primary: "crates/glyip/src/dep.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_REGISTRY_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-run",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-GLYIP-RUN"],
+        primary: "crates/glyip/src/commands.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_RUN_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-test",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-GLYIP-TEST"],
+        primary: "crates/glyip/src/test_discovery.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_TEST_INVOCATIONS),
     },
     Scenario {
         name: "bc-emit",

@@ -2,12 +2,12 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1597** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1607** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 48 |
-| L1 | 8 |
+| L0 | 38 |
+| L1 | 18 |
 | L2 | 28 |
 | L3 | 9 |
 | L4 | 160 |
@@ -200,16 +200,16 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-CLI-OPT-BISECT` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-OPT-LEVEL` | tooling | L4 | L1 | - | - |
 | `TOOL-CLI-TARGET` | tooling | L4 | L1 | - | - |
-| `TOOL-GLYIP-BUILD` | tooling | L4 | L0 | - | - |
-| `TOOL-GLYIP-DEP-GIT` | tooling | L4 | L0 | - | - |
-| `TOOL-GLYIP-DEP-PATH` | tooling | L4 | L0 | - | - |
-| `TOOL-GLYIP-DEP-SEMVER` | tooling | L4 | L0 | - | - |
-| `TOOL-GLYIP-LOCKFILE` | tooling | L4 | L0 | - | - |
-| `TOOL-GLYIP-MANIFEST` | tooling | L4 | L0 | - | - |
-| `TOOL-GLYIP-NEW` | tooling | L4 | L0 | - | - |
-| `TOOL-GLYIP-REGISTRY` | tooling | L4 | L0 | - | - |
-| `TOOL-GLYIP-RUN` | tooling | L4 | L0 | - | - |
-| `TOOL-GLYIP-TEST` | tooling | L4 | L0 | - | - |
+| `TOOL-GLYIP-BUILD` | tooling | L4 | L1 | - | - |
+| `TOOL-GLYIP-DEP-GIT` | tooling | L4 | L1 | - | - |
+| `TOOL-GLYIP-DEP-PATH` | tooling | L4 | L1 | - | - |
+| `TOOL-GLYIP-DEP-SEMVER` | tooling | L4 | L1 | - | - |
+| `TOOL-GLYIP-LOCKFILE` | tooling | L4 | L1 | - | - |
+| `TOOL-GLYIP-MANIFEST` | tooling | L4 | L1 | - | - |
+| `TOOL-GLYIP-NEW` | tooling | L4 | L1 | - | - |
+| `TOOL-GLYIP-REGISTRY` | tooling | L4 | L1 | - | - |
+| `TOOL-GLYIP-RUN` | tooling | L4 | L1 | - | - |
+| `TOOL-GLYIP-TEST` | tooling | L4 | L1 | - | - |
 | `TOOL-LEDGER-CHECK` | tooling | L3 | L0 | - | - |
 | `TOOL-LEDGER-COMPUTE` | tooling | L3 | L0 | - | - |
 | `TOOL-LEDGER-EXPLAIN` | tooling | L3 | L0 | - | - |

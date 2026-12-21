@@ -1,0 +1,9 @@
+{
+  "name": "glyip-dep-path",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-GLYIP-DEP-PATH"
+  ],
+  "fixture": "crates/glyip/src/dep.rs"
+}

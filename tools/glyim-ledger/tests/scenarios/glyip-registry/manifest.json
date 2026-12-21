@@ -1,0 +1,9 @@
+{
+  "name": "glyip-registry",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-GLYIP-REGISTRY"
+  ],
+  "fixture": "crates/glyip/src/dep.rs"
+}
