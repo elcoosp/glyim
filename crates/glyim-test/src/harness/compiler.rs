@@ -356,14 +356,22 @@ impl TestCompiler for PipelineCompiler {
         // previously compiled fixtures with no stdlib in scope at all.
         let with_stdlib = flags.iter().any(|f| f.as_str() == "--with-stdlib");
         let mut combined_storage = String::new();
-        let source: &str = if with_stdlib {
-            combined_storage.push_str(&glyim_lang_std::std_source_assembled_minimal());
+        let fixture_source: &str = source;
+        // The injected stdlib is prepended to the fixture in one source file,
+        // so every fixture span is shifted by the stdlib prefix. Annotations
+        // are fixture-relative: diagnostics are rebased by LINE onto the
+        // fixture before the strategies compare them (see
+        // `rebase_from_stdlib_prefix`).
+        let (source, stdlib_prefix_lines): (&str, usize) = if with_stdlib {
+            let stdlib = glyim_lang_std::std_source_assembled_minimal();
+            combined_storage.push_str(&stdlib);
             combined_storage.push('\n');
-            combined_storage.push_str(source);
+            let prefix_lines = combined_storage.matches('\n').count();
+            combined_storage.push_str(fixture_source);
             combined_storage.push('\n');
-            combined_storage.as_str()
+            (combined_storage.as_str(), prefix_lines)
         } else {
-            source
+            (fixture_source, 0)
         };
 
         // Each `compile()` call writes its source to a temp file that the
@@ -435,6 +443,7 @@ impl TestCompiler for PipelineCompiler {
         // expanded program is pushed back into the VFS (the pipeline reads
         // source from the VFS, not disk) so `compile_file_with_artifacts`
         // re-parses the macro-free source.
+        let mut expanded_src_for_rebase: Option<String> = None;
         let initial_parse = glyim_frontend::parse_to_syntax(source, file_id);
         let mut expansion_diags: Vec<GlyimDiagnostic> = initial_parse.diagnostics.clone();
         if initial_parse.diagnostics.is_empty() {
@@ -457,6 +466,7 @@ impl TestCompiler for PipelineCompiler {
             // separators (walking the green token stream so token boundaries
             // are preserved) so rowan reparses it faithfully (Phase 9.2).
             let expanded_src = glyim_meta::join_tokens_with_spaces(&expanded);
+            expanded_src_for_rebase = Some(expanded_src.clone());
             db.vfs()
                 .add_file_content(&path, Arc::from(expanded_src))
                 .expect("fixture sources are far below the VFS length gate");
@@ -603,6 +613,12 @@ impl TestCompiler for PipelineCompiler {
                 // phases; before this merge they were silently dropped.
                 let mut all_diagnostics = expansion_diags;
                 all_diagnostics.extend(artifacts.warnings.iter().cloned());
+                rebase_from_stdlib_prefix(
+                    &mut all_diagnostics,
+                    fixture_source,
+                    expanded_src_for_rebase.as_deref().unwrap_or(source),
+                    stdlib_prefix_lines,
+                );
                 CompileOutput {
                     diagnostics: all_diagnostics,
                     syntax_tree: None,
@@ -625,6 +641,12 @@ impl TestCompiler for PipelineCompiler {
             }
             Err(mut diags) => {
                 expansion_diags.append(&mut diags);
+                rebase_from_stdlib_prefix(
+                    &mut expansion_diags,
+                    fixture_source,
+                    expanded_src_for_rebase.as_deref().unwrap_or(source),
+                    stdlib_prefix_lines,
+                );
                 CompileOutput {
                     diagnostics: expansion_diags,
                     syntax_tree: None,
@@ -640,6 +662,81 @@ impl TestCompiler for PipelineCompiler {
                     executable_cleanup: None,
                     entry_main,
                 }
+            }
+        }
+    }
+}
+
+/// `--with-stdlib` compiles `stdlib + "\n" + fixture` as one file (mirroring
+/// `glyim_cli::inject_assembled_stdlib`), and macro expansion then
+/// re-serializes the token stream, so diagnostic byte offsets are in
+/// expanded-text coordinates while fixture annotations are written against
+/// the fixture alone. Token re-serialization preserves line structure, so
+/// translate by LINE: a diagnostic's line in the compiled text minus the
+/// stdlib prefix line count is its fixture line; anchor the span at that
+/// line's start in the fixture.
+fn rebase_from_stdlib_prefix(
+    diagnostics: &mut [glyim_diag::GlyimDiagnostic],
+    fixture_source: &str,
+    compiled_source: &str,
+    prefix_lines: usize,
+) {
+    if prefix_lines == 0 {
+        return;
+    }
+    // The fixture's first line in compiled coordinates: total compiled
+    // newlines minus the fixture's own newline count (token
+    // re-serialization preserves the fixture's line structure, while the
+    // stdlib portion may lose lines to macro expansion).
+    let fixture_newlines = fixture_source.matches('\n').count();
+    // (The combined source also appends one trailing newline after the
+    // fixture, which the expanded text retains.)
+    let fixture_start_line = compiled_source
+        .matches('\n')
+        .count()
+        .saturating_sub(fixture_newlines + 1);
+    // Byte offset of the start of each fixture line.
+    let mut line_starts: Vec<usize> = vec![0];
+    for (i, b) in fixture_source.bytes().enumerate() {
+        if b == b'\n' {
+            line_starts.push(i + 1);
+        }
+    }
+    let rebase = |span: &mut glyim_span::Span| {
+        let lo = span.lo().to_usize().min(compiled_source.len());
+        let compiled_line = compiled_source[..lo].matches('\n').count();
+        let fixture_line = compiled_line.saturating_sub(fixture_start_line);
+        let new_lo = line_starts
+            .get(fixture_line)
+            .copied()
+            .unwrap_or(fixture_source.len());
+        let max_len = (fixture_source.len() - new_lo) as u32;
+        let new_len = span.len().min(max_len);
+        if let Ok(new) = glyim_span::Span::new(
+            span.file(),
+            glyim_span::ByteIdx::from_usize(new_lo),
+            new_len,
+            span.ctx(),
+        ) {
+            *span = new;
+        }
+    };
+    for d in diagnostics {
+        rebase(&mut d.span.primary);
+        for (span, _label) in &mut d.span.secondary {
+            rebase(span);
+        }
+        for sub in &mut d.sub_diagnostics {
+            if let Some(ms) = &mut sub.span {
+                rebase(&mut ms.primary);
+                for (span, _label) in &mut ms.secondary {
+                    rebase(span);
+                }
+            }
+        }
+        for suggestion in &mut d.suggestions {
+            for (span, _replacement) in &mut suggestion.replacements {
+                rebase(span);
             }
         }
     }
