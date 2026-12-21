@@ -1854,7 +1854,15 @@ impl FnCtxt<'_> {
                     return (thir::Expr::err(span), self.error_ty_from(token));
                 }
 
-                let (is_fn_def, def_id, is_error) = match self.ctx.ty_kind(func_ty) {
+                // A reference to a callable is callable (`&F` with `F: Fn`):
+                // resolve the callee kind through shared/mutable refs so
+                // `f()` on `&F` reaches the `Param` Fn-bound arm instead of
+                // falling through to "call to non-function type".
+                let callee_ty = match self.ctx.ty_kind(func_ty) {
+                    TyKind::Ref(_, inner, _) => *inner,
+                    _ => func_ty,
+                };
+                let (is_fn_def, def_id, is_error) = match self.ctx.ty_kind(callee_ty) {
                     TyKind::FnDef(def_id, _) => (true, *def_id, false),
                     TyKind::FnPtr(sig) => {
                         let expected_args = sig.inputs.len() as usize;

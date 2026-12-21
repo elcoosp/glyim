@@ -121,6 +121,7 @@ pub(crate) fn collect_generic_params(
     interner: &mut Interner,
 ) -> Vec<GenericParam> {
     let mut generic_params = Vec::new();
+    let mut impl_trait_index = 0u32;
     if let Some(tp_list) = node
         .children()
         .find(|c| c.kind() == SyntaxKind::TypeParamList)
@@ -148,6 +149,43 @@ pub(crate) fn collect_generic_params(
                     span: node_span(&tp),
                 });
             }
+        }
+    }
+    // `impl Trait` in argument position is lowered as an ordinary `Param`
+    // whose `ImplTraitType` child `lower_type_ref` drops, so its bounds are
+    // invisible to `register_bounds` (an `impl FnOnce()` parameter could not
+    // be called: "call to non-function type"). Synthesize the anonymous
+    // generic parameter `resolve_fn_sig` mints for it (`__impl_trait_N`, in
+    // parameter order) carrying the declared bounds, so the Fn-trait
+    // signature gets registered under the same name.
+    if let Some(param_list) = node
+        .children()
+        .find(|c| c.kind() == SyntaxKind::ParamList)
+    {
+        for param in param_list
+            .children()
+            .filter(|c| c.kind() == SyntaxKind::Param)
+        {
+            let Some(bound) = param
+                .children()
+                .find(|c| c.kind() == SyntaxKind::ImplTraitType)
+            else {
+                continue;
+            };
+            let bounds: Vec<TypeRef> = bound
+                .children()
+                .filter(is_type_node)
+                .filter_map(|b| lower_type_ref(&b, interner))
+                .collect();
+            generic_params.push(GenericParam {
+                name: interner.intern(&format!("__impl_trait_{impl_trait_index}")),
+                kind: GenericParamKind::Type {
+                    default: None,
+                    bounds,
+                },
+                span: node_span(&param),
+            });
+            impl_trait_index += 1;
         }
     }
     generic_params
@@ -308,6 +346,44 @@ pub(crate) fn lower_fn_def(
                     },
                     span: node_span(&tp),
                 });
+            }
+        }
+    }
+
+    // `impl Trait` parameters: synthesize the anonymous generic params
+    // (`__impl_trait_N`, in parameter order) carrying their bounds, mirroring
+    // `collect_generic_params`, so `register_bounds` records e.g. the
+    // `FnOnce` signature of an `impl FnOnce()` parameter.
+    {
+        let mut impl_trait_index = 0u32;
+        if let Some(param_list) = node
+            .children()
+            .find(|c| c.kind() == SyntaxKind::ParamList)
+        {
+            for param in param_list
+                .children()
+                .filter(|c| c.kind() == SyntaxKind::Param)
+            {
+                let Some(bound) = param
+                    .children()
+                    .find(|c| c.kind() == SyntaxKind::ImplTraitType)
+                else {
+                    continue;
+                };
+                let bounds: Vec<TypeRef> = bound
+                    .children()
+                    .filter(is_type_node)
+                    .filter_map(|b| lower_type_ref(&b, interner))
+                    .collect();
+                generic_params.push(crate::GenericParam {
+                    name: interner.intern(&format!("__impl_trait_{impl_trait_index}")),
+                    kind: crate::GenericParamKind::Type {
+                        default: None,
+                        bounds,
+                    },
+                    span: node_span(&param),
+                });
+                impl_trait_index += 1;
             }
         }
     }

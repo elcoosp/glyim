@@ -452,11 +452,18 @@ pub fn resolve_fn_sig(
             // representation: the call-site logic in `check_expr.rs`
             // already maps `Param(i)` to the actual argument type, so
             // the sig instantiates correctly.
-            let fresh_index = (generic_params.len() as u32).wrapping_add(impl_trait_param_counter);
-            impl_trait_param_counter = impl_trait_param_counter.wrapping_add(1);
             let param_name = ctx
                 .resolver()
-                .intern(&format!("__impl_trait_{fresh_index}"));
+                .intern(&format!("__impl_trait_{impl_trait_param_counter}"));
+            impl_trait_param_counter = impl_trait_param_counter.wrapping_add(1);
+            // Reuse the index of the parameter synthesized by HIR lowering
+            // (`collect_generic_params`); a mismatch makes
+            // `fn_trait_sig_for(p.name)` miss again.
+            let fresh_index = generic_params
+                .iter()
+                .position(|g| g.name == param_name)
+                .map(|i| i as u32)
+                .unwrap_or_else(|| generic_params.len() as u32);
             ctx.mk_ty(TyKind::Param(glyim_type::ParamTy {
                 index: fresh_index,
                 name: param_name,
