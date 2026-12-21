@@ -191,6 +191,13 @@ impl TestCompiler for PipelineCompiler {
         let mut lint_warn: Vec<String> = Vec::new();
         let mut lint_deny: Vec<String> = Vec::new();
         let mut proc_macro_dep_specs: Vec<String> = Vec::new();
+        // `--backend`/`--emit`/`--lto` values are validated exactly like the
+        // CLI (`ValidConfig::build_parts`): an invalid value is a P0001 parse
+        // diagnostic at a dummy span. Valid values are ignored by the harness
+        // (backend selection stays env-driven), matching prior behaviour.
+        let mut backend_opt: Option<String> = None;
+        let mut emit_opt: Option<String> = None;
+        let mut lto_opt: Option<String> = None;
         let mut i = 0usize;
         while i < flags.len() {
             let f = &flags[i];
@@ -216,6 +223,21 @@ impl TestCompiler for PipelineCompiler {
             } else if f == "--proc-macro-deps" && i + 1 < flags.len() {
                 proc_macro_dep_specs.push(flags[i + 1].clone());
                 i += 1;
+            } else if let Some(v) = f.strip_prefix("--backend=") {
+                backend_opt = Some(v.to_string());
+            } else if f == "--backend" && i + 1 < flags.len() {
+                backend_opt = Some(flags[i + 1].clone());
+                i += 1;
+            } else if let Some(v) = f.strip_prefix("--emit=") {
+                emit_opt = Some(v.to_string());
+            } else if f == "--emit" && i + 1 < flags.len() {
+                emit_opt = Some(flags[i + 1].clone());
+                i += 1;
+            } else if let Some(v) = f.strip_prefix("--lto=") {
+                lto_opt = Some(v.to_string());
+            } else if f == "--lto" && i + 1 < flags.len() {
+                lto_opt = Some(flags[i + 1].clone());
+                i += 1;
             } else if f == "-A" || f == "--allow" {
                 if i + 1 < flags.len() {
                     lint_allow.push(flags[i + 1].clone());
@@ -233,6 +255,52 @@ impl TestCompiler for PipelineCompiler {
                 }
             }
             i += 1;
+        }
+        // Validate `--backend`/`--emit`/`--lto` values in CLI order
+        // (backend, then emit, then lto) with the CLI's exact messages.
+        let flag_error: Option<String> = backend_opt
+            .as_deref()
+            .filter(|v| !matches!(*v, "llvm" | "interp" | "bytecode"))
+            .map(|v| {
+                format!("invalid value for --backend: '{v}' (expected one of: llvm, interp, bytecode)")
+            })
+            .or_else(|| {
+                emit_opt
+                    .as_deref()
+                    .filter(|v| {
+                        !matches!(
+                            *v,
+                            "obj" | "exec" | "mir" | "llvm-ir" | "asm" | "cdylib" | "syntax"
+                                | "stats" | "run"
+                        )
+                    })
+                    .map(|v| {
+                        format!("invalid value for --emit: '{v}' (expected one of: obj, exec, mir, llvm-ir, asm, cdylib, syntax, stats, run)")
+                    })
+            })
+            .or_else(|| {
+                lto_opt
+                    .as_deref()
+                    .filter(|v| !matches!(*v, "off" | "none" | "false" | "fat" | "thin"))
+                    .map(|v| {
+                        format!("invalid value for --lto: '{v}' (expected one of: off, fat, thin)")
+                    })
+            });
+        if let Some(message) = flag_error {
+            return CompileOutput {
+                diagnostics: vec![glyim_diag::GlyimDiagnostic::parse_error(
+                    glyim_diag::Span::DUMMY,
+                    message,
+                )],
+                syntax_tree: None,
+                def_map: None,
+                typeck_result: None,
+                mir_bodies: Vec::new(),
+                ty_ctx: None,
+                executable_path: None,
+                executable_cleanup: None,
+                entry_main: None,
+            };
         }
         // Default to the *host* triple (mirrors the executor). The
         // differential test compiles once and links the LLVM object; a

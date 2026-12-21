@@ -2,13 +2,13 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1551** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1553** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
 | L0 | 65 |
-| L1 | 10 |
-| L2 | 9 |
+| L1 | 8 |
+| L2 | 11 |
 | L3 | 18 |
 | L4 | 151 |
 | L5 | 0 |
@@ -191,11 +191,11 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-BENCH-HARNESS` | tooling | L3 | L0 | - | - |
 | `TOOL-BENCH-RUN` | tooling | L4 | L0 | - | - |
 | `TOOL-BENCH-STABILITY-GATE` | tooling | L4 | L0 | - | - |
-| `TOOL-CLI-BACKEND-FLAG` | tooling | L4 | L1 | - | - |
+| `TOOL-CLI-BACKEND-FLAG` | tooling | L4 | L2 | - | - |
 | `TOOL-CLI-CGU` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-DEBUG-INFO` | tooling | L4 | L1 | - | - |
 | `TOOL-CLI-DIAG-JSON` | tooling | L4 | L3 | - | - |
-| `TOOL-CLI-EMIT-FLAGS` | tooling | L4 | L1 | - | - |
+| `TOOL-CLI-EMIT-FLAGS` | tooling | L4 | L2 | - | - |
 | `TOOL-CLI-LTO` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-OPT-BISECT` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-OPT-LEVEL` | tooling | L4 | L1 | - | - |
