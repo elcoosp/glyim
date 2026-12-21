@@ -1,1 +1,5 @@
 ERROR[T0001]: type annotations needed
+ --> type_annotations_needed.g:12:1
+             |
+12 |     Result::Ok(5).unwrap()
+             | ^^^^^^^^^^^^^

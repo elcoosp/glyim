@@ -722,8 +722,7 @@ impl FnCtxt<'_> {
                     // mirroring the method-call path in `check_expr.rs`.
                     {
                         let mut missing: Vec<u32> = Vec::new();
-                        let mut seen: rustc_hash::FxHashSet<u32> =
-                            rustc_hash::FxHashSet::default();
+                        let mut seen: rustc_hash::FxHashSet<u32> = rustc_hash::FxHashSet::default();
                         let mut stack: Vec<Ty> = vec![sig.output];
                         while let Some(t) = stack.pop() {
                             match self.ctx.ty_kind(t) {
@@ -744,7 +743,7 @@ impl FnCtxt<'_> {
                                     }
                                 }
                                 TyKind::Ref(_, inner, _) | TyKind::RawPtr(inner, _) => {
-                                    stack.push(*inner)
+                                    stack.push(*inner);
                                 }
                                 TyKind::Slice(e) | TyKind::Array(e, _) => stack.push(*e),
                                 TyKind::FnPtr(fsig) => {

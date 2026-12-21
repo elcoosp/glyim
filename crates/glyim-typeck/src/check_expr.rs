@@ -2605,9 +2605,7 @@ impl FnCtxt<'_> {
                                                 }
                                             })
                                     })
-                                    .filter(|idx| {
-                                        *idx == 0 && !self.ctx.is_unresolved(recv_inner)
-                                    })
+                                    .filter(|idx| *idx == 0 && !self.ctx.is_unresolved(recv_inner))
                                     .map(|idx| {
                                         let mut args: Vec<GenericArg> = (0..=idx)
                                             .map(|_| GenericArg::Ty(self.ctx.unknown_ty()))
@@ -3029,9 +3027,7 @@ impl FnCtxt<'_> {
                                                 }
                                             })
                                     })
-                                    .filter(|idx| {
-                                        *idx == 0 && !self.ctx.is_unresolved(recv_inner)
-                                    })
+                                    .filter(|idx| *idx == 0 && !self.ctx.is_unresolved(recv_inner))
                                     .map(|idx| {
                                         let mut args: Vec<GenericArg> = (0..=idx)
                                             .map(|_| GenericArg::Ty(self.ctx.unknown_ty()))
@@ -4721,7 +4717,10 @@ impl FnCtxt<'_> {
             ) if !matches!(
                 ctx.ty_kind(*ai),
                 TyKind::Param(_) | TyKind::Infer(_) | TyKind::Error(_) | TyKind::Unknown
-            ) => true,
+            ) =>
+            {
+                true
+            }
             (
                 TyKind::Int(_)
                 | TyKind::Uint(_)
@@ -4733,7 +4732,10 @@ impl FnCtxt<'_> {
             ) if !matches!(
                 ctx.ty_kind(*bi),
                 TyKind::Param(_) | TyKind::Infer(_) | TyKind::Error(_) | TyKind::Unknown
-            ) => true,
+            ) =>
+            {
+                true
+            }
             (
                 TyKind::Slice(ai) | TyKind::Array(ai, _),
                 TyKind::Slice(bi) | TyKind::Array(bi, _),

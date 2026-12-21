@@ -158,10 +158,7 @@ pub(crate) fn collect_generic_params(
     // generic parameter `resolve_fn_sig` mints for it (`__impl_trait_N`, in
     // parameter order) carrying the declared bounds, so the Fn-trait
     // signature gets registered under the same name.
-    if let Some(param_list) = node
-        .children()
-        .find(|c| c.kind() == SyntaxKind::ParamList)
-    {
+    if let Some(param_list) = node.children().find(|c| c.kind() == SyntaxKind::ParamList) {
         for param in param_list
             .children()
             .filter(|c| c.kind() == SyntaxKind::Param)
@@ -356,10 +353,7 @@ pub(crate) fn lower_fn_def(
     // `FnOnce` signature of an `impl FnOnce()` parameter.
     {
         let mut impl_trait_index = 0u32;
-        if let Some(param_list) = node
-            .children()
-            .find(|c| c.kind() == SyntaxKind::ParamList)
-        {
+        if let Some(param_list) = node.children().find(|c| c.kind() == SyntaxKind::ParamList) {
             for param in param_list
                 .children()
                 .filter(|c| c.kind() == SyntaxKind::Param)

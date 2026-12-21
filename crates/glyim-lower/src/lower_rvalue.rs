@@ -4229,11 +4229,7 @@ impl MirBuilder<'_> {
     /// cannot write back through it). Canonicalizing to `Field(0)` at place
     /// construction keeps `Deref` honest for actual references/pointers
     /// and reuses the ordinary aggregate-field read/write paths.
-    fn place_deref(
-        &mut self,
-        base: glyim_mir::Place,
-        span: glyim_span::Span,
-    ) -> glyim_mir::Place {
+    fn place_deref(&mut self, base: glyim_mir::Place, span: glyim_span::Span) -> glyim_mir::Place {
         let base_ty = base.ty(self.ctx.ty_ctx(), &self.locals);
         // Copy the discriminant out: the borrow of `self.ctx` ends before the
         // temporary is allocated below.
@@ -4266,8 +4262,7 @@ impl MirBuilder<'_> {
                     .ty_ctx()
                     .deref_ty(base_ty)
                     .unwrap_or_else(|| self.ctx.ty_ctx().unknown_ty());
-                let local =
-                    self.alloc_local(target, glyim_core::primitives::Mutability::Mut, span);
+                let local = self.alloc_local(target, glyim_core::primitives::Mutability::Mut, span);
                 let place = glyim_mir::Place::new(local);
                 self.push_stmt(
                     glyim_mir::StatementKind::Assign(

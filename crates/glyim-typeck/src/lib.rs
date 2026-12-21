@@ -2415,7 +2415,8 @@ fn check_fn_items_in_module(
                             }
                         }
                     }
-                    evaluator = attach_const_values(evaluator, all_const_values, def_map, module_id);
+                    evaluator =
+                        attach_const_values(evaluator, all_const_values, def_map, module_id);
                     // A `static`'s initializer must be const-evaluable
                     // (Rust E0015: "cannot call non-const fn in statics").
                     // Previously the error was swallowed here and
@@ -2570,7 +2571,8 @@ fn check_fn_items_in_module(
                             }
                         }
                     }
-                    evaluator = attach_const_values(evaluator, all_const_values, def_map, module_id);
+                    evaluator =
+                        attach_const_values(evaluator, all_const_values, def_map, module_id);
                     match evaluator.evaluate(root_expr) {
                         Ok(value) => {
                             all_const_values.insert(const_def_id, value);

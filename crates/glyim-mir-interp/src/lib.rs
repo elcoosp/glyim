@@ -2551,13 +2551,11 @@ impl<'tcx> Interpreter<'tcx> {
                 self.next_alloc_index = self.next_alloc_index.checked_add(1).ok_or_else(|| {
                     InterpError::Panic("interpreter allocation slots exhausted".into())
                 })?;
-                let def_id =
-                    glyim_core::def_id::StaticDefId::synthetic_from_index(slot).ok_or_else(|| {
+                let def_id = glyim_core::def_id::StaticDefId::synthetic_from_index(slot)
+                    .ok_or_else(|| {
                         InterpError::Panic("interpreter allocation slots exhausted".into())
                     })?;
-                self.globals
-                    .borrow_mut()
-                    .insert(def_id, InterpValue::Unit);
+                self.globals.borrow_mut().insert(def_id, InterpValue::Unit);
                 Ok(Some(InterpValue::StaticPtr { def_id }))
             }
             "glyim_dealloc" => {
@@ -3127,14 +3125,12 @@ impl<'tcx> Interpreter<'tcx> {
                         Operand::Constant(c) => match &c.kind {
                             MirConstKind::Fn(fn_id, substs) => {
                                 self.tcx.const_fn_name(*fn_id).and_then(|name| {
-                                    let ty = self
-                                        .tcx
-                                        .substitution_args(*substs)
-                                        .first()
-                                        .and_then(|a| match a {
+                                    let ty = self.tcx.substitution_args(*substs).first().and_then(
+                                        |a| match a {
                                             glyim_type::GenericArg::Ty(t) => Some(*t),
                                             _ => None,
-                                        })?;
+                                        },
+                                    )?;
                                     Some((name.to_string(), ty))
                                 })
                             }
