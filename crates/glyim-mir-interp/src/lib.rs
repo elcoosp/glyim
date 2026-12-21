@@ -74,6 +74,11 @@ pub struct Interpreter<'tcx> {
     /// `__glyim_static_<id>` globals.
     globals:
         std::cell::RefCell<rustc_hash::FxHashMap<glyim_core::def_id::StaticDefId, InterpValue>>,
+    /// Next synthetic-static slot for a `glyim_alloc` allocation. Allocations
+    /// reuse the `globals` map (keyed at the top of the synthetic range, far
+    /// above the blueprint indices minted from 0) so a copied raw pointer
+    /// observes writes made through any alias, as real heap memory would.
+    next_alloc_index: u32,
     /// Frames that were popped while their return value still held a
     /// `Ref { frame: <this depth> }`. §3.9 of `KNOWN_GAPS.md`: the stdlib's
     /// `impl Iterator for &[T]` binds the slice to a callee-local (`let cur:
@@ -203,6 +208,7 @@ impl<'tcx> Interpreter<'tcx> {
             frame_generations: Vec::new(),
             next_frame_gen: 0,
             globals: std::cell::RefCell::new(rustc_hash::FxHashMap::default()),
+            next_alloc_index: 500_000,
             dead_frames: std::collections::VecDeque::new(),
             next_archive_id: usize::MAX / 2,
             observer: None,
@@ -2512,6 +2518,41 @@ impl<'tcx> Interpreter<'tcx> {
                     }
                     _ => Ok(Some(InterpValue::Int(-1))),
                 }
+            }
+            "glyim_alloc" => {
+                // Model heap allocation with a fresh synthetic-static slot in
+                // `globals`: every copy of the returned pointer names the same
+                // slot, so `ptr::write` through one alias is visible through
+                // another (Rc/Box semantics), unlike a zero placeholder.
+                let slot = self.next_alloc_index;
+                self.next_alloc_index = self.next_alloc_index.checked_add(1).ok_or_else(|| {
+                    InterpError::Panic("interpreter allocation slots exhausted".into())
+                })?;
+                let def_id =
+                    glyim_core::def_id::StaticDefId::synthetic_from_index(slot).ok_or_else(|| {
+                        InterpError::Panic("interpreter allocation slots exhausted".into())
+                    })?;
+                self.globals
+                    .borrow_mut()
+                    .insert(def_id, InterpValue::Unit);
+                Ok(Some(InterpValue::StaticPtr { def_id }))
+            }
+            "glyim_dealloc" => {
+                // Drop the allocation slot so a dangling alias cannot be read
+                // back as live heap (the globals read then panics, like a
+                // use-after-free would on a checked model).
+                let def_id = match args.first() {
+                    Some(InterpValue::StaticPtr { def_id }) => Some(*def_id),
+                    Some(InterpValue::Ptr { base, .. }) => match &**base {
+                        InterpValue::StaticPtr { def_id } => Some(*def_id),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let Some(def_id) = def_id {
+                    self.globals.borrow_mut().remove(&def_id);
+                }
+                Ok(Some(InterpValue::Unit))
             }
             _ => {
                 // Interpreter fidelity gap (KNOWN_GAPS §externs): an extern

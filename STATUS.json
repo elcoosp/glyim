@@ -1,12 +1,12 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1546,
+  "records": 1547,
   "summary": {
     "L0": 65,
     "L1": 10,
-    "L2": 10,
-    "L3": 18,
+    "L2": 9,
+    "L3": 19,
     "L4": 150,
     "L5": 0
   },
@@ -1473,7 +1473,7 @@
       "id": "STD-ALLOC-RC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },

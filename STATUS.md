@@ -2,14 +2,14 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1546** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1547** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
 | L0 | 65 |
 | L1 | 10 |
-| L2 | 10 |
-| L3 | 18 |
+| L2 | 9 |
+| L3 | 19 |
 | L4 | 150 |
 | L5 | 0 |
 
@@ -156,7 +156,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `STD-ALLOC-BOX` | std | L4 | L4 | - | - |
 | `STD-ALLOC-GLOBALALLOC` | std | L4 | L1 | - | - |
 | `STD-ALLOC-RAWVEC` | std | L4 | L4 | - | - |
-| `STD-ALLOC-RC` | std | L4 | L2 | - | - |
+| `STD-ALLOC-RC` | std | L4 | L3 | - | - |
 | `STD-ALLOC-STRING` | std | L4 | L4 | - | - |
 | `STD-ALLOC-VEC` | std | L4 | L4 | - | - |
 | `STD-CORE-CELL` | std | L4 | L4 | - | - |
