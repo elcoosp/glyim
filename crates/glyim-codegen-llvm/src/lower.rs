@@ -2173,9 +2173,23 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
     ) -> CompResult<BasicValueEnum<'ctx>> {
         let layout_computer = FullLayoutComputer::new(self.ty_ctx, self.target_info.clone());
         let layout = layout_computer.layout_of(agg_ty).map_err(|e| {
-            vec![GlyimDiagnostic::internal_error(format!(
-                "layout error building aggregate: {e:?}"
-            ))]
+            match e {
+                // A layout cycle means the type is infinitely sized under the
+                // current by-value Box representation (`struct N { next:
+                // Option<Box<N>> }`). That is a user-facing type error, not an
+                // internal compiler error.
+                glyim_layout::LayoutError::Cycle(ty) => vec![
+                    GlyimDiagnostic::type_error(
+                        glyim_span::Span::DUMMY,
+                        format!(
+                            "recursive type has infinite size: {ty:?} (a type cannot contain itself by value; put it behind a pointer)"
+                        ),
+                    ),
+                ],
+                other => vec![GlyimDiagnostic::internal_error(format!(
+                    "layout error building aggregate: {other:?}"
+                ))],
+            }
         })?;
         let llvm_ty = self.llvm_type_for_ty(agg_ty)?;
         let tmp = self.builder.build_alloca(llvm_ty, "agg_tmp").map_err(|e| {
