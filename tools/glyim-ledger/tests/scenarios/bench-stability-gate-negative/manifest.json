@@ -1,0 +1,9 @@
+{
+  "name": "bench-stability-gate-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-BENCH-STABILITY-GATE"
+  ],
+  "fixture": "tools/glyim-bench/src/matrix.rs"
+}

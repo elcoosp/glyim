@@ -1,0 +1,9 @@
+{
+  "name": "bench-corpus-gen-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-BENCH-CORPUS-GEN"
+  ],
+  "fixture": "tools/glyim-bench/src/corpus.rs"
+}

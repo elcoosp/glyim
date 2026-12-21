@@ -635,6 +635,34 @@ const BENCH_STATS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 2,
 }];
 
+const BENCH_CORPUS_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bench",
+    test_target: None,
+    filters: &["corpus_dir_tests"],
+    min_passed: 3,
+}];
+
+const BENCH_RUNNER_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bench",
+    test_target: None,
+    filters: &["runner::tests"],
+    min_passed: 2,
+}];
+
+const BENCH_CLI_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bench",
+    test_target: None,
+    filters: &["rejects"],
+    min_passed: 2,
+}];
+
+const BENCH_MATRIX_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bench",
+    test_target: None,
+    filters: &["matrix_"],
+    min_passed: 3,
+}];
+
 const BC_EMIT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-bytecode-vm",
     test_target: None,
@@ -907,7 +935,7 @@ const PROC_MACRO_ABI_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 }];
 
 /// The committed scenario catalogue (descriptor order = record order).
-const SCENARIOS: [Scenario; 89] = [
+const SCENARIOS: [Scenario; 93] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -1527,6 +1555,46 @@ const SCENARIOS: [Scenario; 89] = [
         backend: Backend::Gam,
         declared_backends: &["gam", "llvm"],
         cargo: Some(BENCH_STATS_INVOCATIONS),
+    },
+    Scenario {
+        name: "bench-corpus-gen-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-BENCH-CORPUS-GEN"],
+        primary: "tools/glyim-bench/src/corpus.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(BENCH_CORPUS_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "bench-harness-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-BENCH-HARNESS"],
+        primary: "tools/glyim-bench/src/runner.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(BENCH_RUNNER_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "bench-run-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-BENCH-RUN"],
+        primary: "tools/glyim-bench/src/cli.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(BENCH_CLI_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "bench-stability-gate-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-BENCH-STABILITY-GATE"],
+        primary: "tools/glyim-bench/src/matrix.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(BENCH_MATRIX_NEG_INVOCATIONS),
     },
     Scenario {
         name: "bc-emit",

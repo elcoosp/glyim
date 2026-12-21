@@ -1,0 +1,9 @@
+{
+  "name": "bench-harness-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-BENCH-HARNESS"
+  ],
+  "fixture": "tools/glyim-bench/src/runner.rs"
+}

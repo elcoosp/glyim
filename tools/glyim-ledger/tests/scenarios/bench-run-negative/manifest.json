@@ -1,0 +1,9 @@
+{
+  "name": "bench-run-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-BENCH-RUN"
+  ],
+  "fixture": "tools/glyim-bench/src/cli.rs"
+}
