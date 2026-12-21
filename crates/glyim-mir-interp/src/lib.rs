@@ -1185,6 +1185,29 @@ impl<'tcx> Interpreter<'tcx> {
                     Ok(Some(InterpValue::Aggregate(vec![InterpValue::Int(1), arg])))
                 }
             }
+            (1061, "from_utf8") => {
+                // `str::from_utf8(&[u8]) -> Result<&str, E>`. The argument is
+                // the slice's byte payload; there was no arm for this builtin,
+                // so the call fell through to `lookup_callee` and panicked
+                // "function not found" for the empty stdlib stub. Validate
+                // the bytes and tag Ok/Err the same way `String::from_utf8`
+                // does; the error payload is the (unconstrained) error value,
+                // modelled as Unit.
+                let arg = args.first().cloned().unwrap_or(InterpValue::Unit);
+                let derefed = self.builtin_deref(&arg)?;
+                let bytes = Self::byte_payload(&derefed);
+                if std::str::from_utf8(bytes.as_bytes()).is_ok() {
+                    Ok(Some(InterpValue::Aggregate(vec![
+                        InterpValue::Int(0),
+                        InterpValue::String(bytes),
+                    ])))
+                } else {
+                    Ok(Some(InterpValue::Aggregate(vec![
+                        InterpValue::Int(1),
+                        InterpValue::Unit,
+                    ])))
+                }
+            }
             (1050, "from" | "from_utf8_lossy") => {
                 // `String::from(&str)`: the argument is the string view.
                 let s = args

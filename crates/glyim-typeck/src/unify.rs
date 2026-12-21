@@ -714,6 +714,56 @@ impl FnCtxt<'_> {
                             e.insert(GenericArg::Ty(fresh));
                         }
                     }
+                    // Output-only parameters (e.g. `Result`'s `E` in
+                    // `str::from_utf8 -> Result<&str, E>`) are not supplied by
+                    // the ADT substitution above, so they would stay rigid
+                    // `Param`s and reach codegen unresolved. Freshen each one
+                    // to an inference variable the caller can constrain,
+                    // mirroring the method-call path in `check_expr.rs`.
+                    {
+                        let mut missing: Vec<u32> = Vec::new();
+                        let mut seen: rustc_hash::FxHashSet<u32> =
+                            rustc_hash::FxHashSet::default();
+                        let mut stack: Vec<Ty> = vec![sig.output];
+                        while let Some(t) = stack.pop() {
+                            match self.ctx.ty_kind(t) {
+                                TyKind::Param(p) => {
+                                    if !subst.contains_key(&p.index) && seen.insert(p.index) {
+                                        missing.push(p.index);
+                                    }
+                                }
+                                TyKind::Adt(_, s)
+                                | TyKind::FnDef(_, s)
+                                | TyKind::Closure(_, s)
+                                | TyKind::Tuple(s)
+                                | TyKind::Opaque(_, s) => {
+                                    for a in self.ctx.substitution_args(*s) {
+                                        if let GenericArg::Ty(tt) = a {
+                                            stack.push(*tt);
+                                        }
+                                    }
+                                }
+                                TyKind::Ref(_, inner, _) | TyKind::RawPtr(inner, _) => {
+                                    stack.push(*inner)
+                                }
+                                TyKind::Slice(e) | TyKind::Array(e, _) => stack.push(*e),
+                                TyKind::FnPtr(fsig) => {
+                                    stack.push(fsig.output);
+                                    for a in self.ctx.substitution_args(fsig.inputs) {
+                                        if let GenericArg::Ty(tt) = a {
+                                            stack.push(*tt);
+                                        }
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        for idx in missing {
+                            let v = self.infer.new_ty_var(self.ctx);
+                            let fresh = self.ctx.mk_ty(TyKind::Infer(InferVar::Ty(v)));
+                            subst.insert(idx, GenericArg::Ty(fresh));
+                        }
+                    }
                     let output = self.ctx.subst_ty(sig.output, &subst);
                     let substs = self.ctx.intern_substitution(vec![]);
                     let fn_ty = self.ctx.mk_ty(TyKind::FnDef(fn_id, substs));
