@@ -395,6 +395,50 @@ impl<'a> MonoCtx<'a> {
                                 Some(s) if !s.is_empty() => s,
                                 _ => Substitution::empty(),
                             };
+                            // Blanket impls on a non-ADT receiver
+                            // (`impl<T: Send> IntoCode for T` called on an
+                            // `i32`) have no ADT substitution to reuse, so the
+                            // method kept its rigid `Param(T)` self type and
+                            // codegen ICE'd in `fn_abi_of`. Align the method
+                            // signature's receiver parameter against the
+                            // concrete receiver type instead.
+                            let substs = if substs.is_empty() {
+                                match self_ty {
+                                    Some(st) => {
+                                        let param_idx = ty_ctx.fn_sig(fn_def_id).and_then(|sig| {
+                                            let first = ty_ctx
+                                                .substitution_args(sig.inputs)
+                                                .first()
+                                                .and_then(|a| match a {
+                                                    GenericArg::Ty(t) => Some(*t),
+                                                    _ => None,
+                                                })?;
+                                            let peeled = match ty_ctx.ty_kind(first) {
+                                                TyKind::Ref(_, inner, _)
+                                                | TyKind::RawPtr(inner, _) => *inner,
+                                                _ => first,
+                                            };
+                                            match ty_ctx.ty_kind(peeled) {
+                                                TyKind::Param(p) => Some(p.index),
+                                                _ => None,
+                                            }
+                                        });
+                                        match param_idx {
+                                            Some(idx) => {
+                                                let mut args: Vec<GenericArg> = (0..=idx)
+                                                    .map(|_| GenericArg::Ty(Ty::UNKNOWN))
+                                                    .collect();
+                                                args[idx as usize] = GenericArg::Ty(st);
+                                                ty_ctx.intern_substitution(args)
+                                            }
+                                            None => substs,
+                                        }
+                                    }
+                                    None => substs,
+                                }
+                            } else {
+                                substs
+                            };
                             let fn_ty = ty_ctx.mk_ty(TyKind::FnDef(fn_def_id, substs));
                             *c = glyim_mir::MirConst {
                                 kind: MirConstKind::Fn(fn_def_id, substs),

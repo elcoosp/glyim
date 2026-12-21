@@ -2575,7 +2575,44 @@ impl FnCtxt<'_> {
                                 TyKind::Slice(e) | TyKind::Array(e, _) => {
                                     vec![GenericArg::Ty(*e)]
                                 }
-                                _ => Vec::new(),
+                                // Blanket impl on a non-ADT receiver
+                                // (`impl<T: Send> IntoCode for T` on an `i32`):
+                                // the impl parameter is the receiver type
+                                // itself. Align the method signature's
+                                // receiver parameter against it, or mono
+                                // enqueues the generic body with `Param(T)`
+                                // locals and codegen ICEs in `fn_abi_of`.
+                                _ => self
+                                    .ctx
+                                    .fn_sig(fn_def_id)
+                                    .and_then(|sig| {
+                                        self.ctx
+                                            .substitution_args(sig.inputs)
+                                            .first()
+                                            .and_then(|a| match a {
+                                                GenericArg::Ty(t) => Some(*t),
+                                                _ => None,
+                                            })
+                                            .and_then(|t| {
+                                                let peeled = match self.ctx.ty_kind(t) {
+                                                    TyKind::Ref(_, inner, _)
+                                                    | TyKind::RawPtr(inner, _) => *inner,
+                                                    _ => t,
+                                                };
+                                                match self.ctx.ty_kind(peeled) {
+                                                    TyKind::Param(p) => Some(p.index),
+                                                    _ => None,
+                                                }
+                                            })
+                                    })
+                                    .map(|idx| {
+                                        let mut args: Vec<GenericArg> = (0..=idx)
+                                            .map(|_| GenericArg::Ty(self.ctx.unknown_ty()))
+                                            .collect();
+                                        args[idx as usize] = GenericArg::Ty(recv_inner);
+                                        args
+                                    })
+                                    .unwrap_or_default(),
                             }
                         };
                         // Method-level substitution: the turbofish, when
@@ -2959,7 +2996,44 @@ impl FnCtxt<'_> {
                                 TyKind::Slice(e) | TyKind::Array(e, _) => {
                                     vec![GenericArg::Ty(*e)]
                                 }
-                                _ => Vec::new(),
+                                // Blanket impl on a non-ADT receiver
+                                // (`impl<T: Send> IntoCode for T` on an `i32`):
+                                // the impl parameter is the receiver type
+                                // itself. Align the method signature's
+                                // receiver parameter against it, or mono
+                                // enqueues the generic body with `Param(T)`
+                                // locals and codegen ICEs in `fn_abi_of`.
+                                _ => self
+                                    .ctx
+                                    .fn_sig(fn_def_id)
+                                    .and_then(|sig| {
+                                        self.ctx
+                                            .substitution_args(sig.inputs)
+                                            .first()
+                                            .and_then(|a| match a {
+                                                GenericArg::Ty(t) => Some(*t),
+                                                _ => None,
+                                            })
+                                            .and_then(|t| {
+                                                let peeled = match self.ctx.ty_kind(t) {
+                                                    TyKind::Ref(_, inner, _)
+                                                    | TyKind::RawPtr(inner, _) => *inner,
+                                                    _ => t,
+                                                };
+                                                match self.ctx.ty_kind(peeled) {
+                                                    TyKind::Param(p) => Some(p.index),
+                                                    _ => None,
+                                                }
+                                            })
+                                    })
+                                    .map(|idx| {
+                                        let mut args: Vec<GenericArg> = (0..=idx)
+                                            .map(|_| GenericArg::Ty(self.ctx.unknown_ty()))
+                                            .collect();
+                                        args[idx as usize] = GenericArg::Ty(recv_inner);
+                                        args
+                                    })
+                                    .unwrap_or_default(),
                             }
                         };
                         let substs = self.ctx.intern_substitution(builtin_substs);

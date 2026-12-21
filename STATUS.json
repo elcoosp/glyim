@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1550,
+  "records": 1551,
   "summary": {
     "L0": 65,
     "L1": 10,
     "L2": 9,
-    "L3": 19,
-    "L4": 150,
+    "L3": 18,
+    "L4": 151,
     "L5": 0
   },
   "entries": [
@@ -427,7 +427,7 @@
       "id": "COMPILER-SOLVE-AUTO-TRAITS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
