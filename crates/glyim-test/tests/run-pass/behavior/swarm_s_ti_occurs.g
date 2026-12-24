@@ -14,7 +14,7 @@
 //@ mode: run-pass
 //@ expect-exit: 42
 //@ feature: COMPILER-TI-OCCURS, TOOL-TEST-RUN-PASS
-//@ backends: gam
+//@ backends: gam, llvm
 
 // 1. Self-recursive nominal type: the recursion goes through `Option` and
 //    `Box`, so the occurs check sees a finite spine `Option<Box<Node>>`.

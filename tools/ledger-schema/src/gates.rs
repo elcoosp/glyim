@@ -16,10 +16,14 @@
 //! - `evidence` — which evidence source the verdict engine may consult
 //!   today: `none` (no source records this gate yet → the honest
 //!   `unmeasured` verdict), `levels` (the M1.8 compute outcome), `gaps`
-//!   (the M1.7 gap registry), or one of the performance measurement
-//!   sections `determinism` / `budgets` / `scaling` / `memory` /
-//!   `ide-latency` / `reproducible` (the committed
-//!   `perf/measurements.json` document, schema
+//!   (the M1.7 gap registry), `diagnostics` (the M3.3 error-code
+//!   registry + negative fixtures), `surface` (the panic/unsafe surface
+//!   ratchet), `spec` (the GAM/language-reference rule registry),
+//!   `stdlib` (the stdlib public-surface docs), `tooling` (the tooling
+//!   feature levels), `stability` (the edition policy + stability tags),
+//!   or one of the performance measurement sections `determinism` /
+//!   `budgets` / `scaling` / `memory` / `ide-latency` / `reproducible`
+//!   (the committed `perf/measurements.json` document, schema
 //!   `glyim.bench-measurements/1`). The enum is deliberately closed:
 //!   wiring a new source is a code change that lands with the source, so
 //!   a declaration can never claim an input the engine does not have.
@@ -105,6 +109,23 @@ pub enum GateEvidence {
     /// `reproducibility` section) — used by the reproducible release gate
     /// (plan RG-17).
     Reproducible,
+    /// The M3.3 error-code registry + compile-fail fixtures — used by the
+    /// diagnostics-quality gate (plan RG-06).
+    Diagnostics,
+    /// The panic/unsafe surface ratchets (metrics scan + unsafe allow-list)
+    /// — used by the panic/unsafe-surface gate (plan RG-07).
+    Surface,
+    /// The GAM / language-reference rule registry — used by the spec
+    /// coverage gate (plan RG-20).
+    Spec,
+    /// The stdlib public-surface docs — used by the stdlib gate (plan
+    /// RG-21).
+    Stdlib,
+    /// The tooling feature levels — used by the tooling gate (plan RG-22).
+    Tooling,
+    /// The edition policy + stability tags — used by the stability gate
+    /// (plan RG-23).
+    Stability,
 }
 
 impl GateEvidence {
@@ -121,6 +142,12 @@ impl GateEvidence {
             Self::Memory => "memory",
             Self::IdeLatency => "ide-latency",
             Self::Reproducible => "reproducible",
+            Self::Diagnostics => "diagnostics",
+            Self::Surface => "surface",
+            Self::Spec => "spec",
+            Self::Stdlib => "stdlib",
+            Self::Tooling => "tooling",
+            Self::Stability => "stability",
         }
     }
 }
@@ -411,6 +438,33 @@ evidence = "none"
             diagnostics.first().map(|d| d.code),
             Some(CODE_GATES_ENTRY)
         ));
+    }
+
+    #[test]
+    fn every_evidence_spelling_round_trips_as_str() {
+        for evidence in [
+            GateEvidence::None,
+            GateEvidence::Levels,
+            GateEvidence::Gaps,
+            GateEvidence::Diagnostics,
+            GateEvidence::Surface,
+            GateEvidence::Spec,
+            GateEvidence::Stdlib,
+            GateEvidence::Tooling,
+            GateEvidence::Stability,
+        ] {
+            let text = format!(
+                "schema = \"glyim.ledger-gates-registry/1\"\n\n[[gate]]\nid = \"RG-06\"\ntitle = \"t\"\ncriterion = \"c\"\nevidence = \"{}\"\n",
+                evidence.as_str()
+            );
+            let (registry, diagnostics) = loaded(&text);
+            assert!(
+                diagnostics.is_empty(),
+                "{}: {diagnostics:?}",
+                evidence.as_str()
+            );
+            assert_eq!(registry.expect("registry").gates[0].evidence, evidence);
+        }
     }
 
     #[test]

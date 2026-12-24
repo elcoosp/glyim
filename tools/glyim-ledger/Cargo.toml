@@ -12,6 +12,9 @@ ledger-schema = { path = "../ledger-schema" }
 # schema `glyim.bench-measurements/1`) and its strict loader: the gate
 # engine consumes the measurements the bench producer writes.
 glyim-bench = { path = "../glyim-bench" }
+# RG-07 panic/unsafe surface: reuse the M0.6 metrics scanner and the CT-8
+# unsafe-allowlist ratchet (test-region stripping, allow-list loader).
+glyim-metrics = { path = "../glyim-metrics" }
 # Fixture-bytes digesting for the `evidence audit` face: the recomputed
 # `fixture_sha256` is what the drift verdict compares against (the same
 # hex spelling the harness evidence emitter records).
