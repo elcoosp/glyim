@@ -14,6 +14,9 @@ libc = "0.2"
 miette = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+# Content addressing of compiled artifacts (the determinism and
+# reproducibility measurement procedures).
+sha2 = { workspace = true }
 # The M2.6 budgets seam loads the committed `glyim.bench-budgets/1` TOML
 # document (the waivers-loader precedent in glyim-ledger's diff slice).
 toml = { workspace = true }

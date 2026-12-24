@@ -1,0 +1,142 @@
+{
+  "schema": "glyim.bench-measurements/1",
+  "determinism": {
+    "threads": [
+      1,
+      2,
+      4,
+      8,
+      16
+    ],
+    "seeds": [
+      0,
+      1,
+      42
+    ],
+    "path_prefixes": [
+      "prefix-a",
+      "prefix-b"
+    ],
+    "machines": [
+      "mac-mini-2"
+    ],
+    "cases": 60,
+    "identical": true,
+    "digest": "d510bb91f797cbd8022da0bff65b0fb0033f050766f436ad46f73a4ab428f974"
+  },
+  "scaling": {
+    "entries": [
+      {
+        "generator": "wide",
+        "exponent": -0.2265252431875774,
+        "points": 4
+      },
+      {
+        "generator": "deep",
+        "exponent": 0.1918106218326106,
+        "points": 4
+      },
+      {
+        "generator": "generic",
+        "exponent": 0.12722555102853358,
+        "points": 4
+      },
+      {
+        "generator": "trait",
+        "exponent": 0.4250542928747624,
+        "points": 4
+      },
+      {
+        "generator": "match",
+        "exponent": 0.23255219043232755,
+        "points": 4
+      },
+      {
+        "generator": "macro",
+        "exponent": -0.16006210696355339,
+        "points": 4
+      },
+      {
+        "generator": "closure",
+        "exponent": 0.29855137465865267,
+        "points": 4
+      }
+    ]
+  },
+  "memory": {
+    "entries": [
+      {
+        "program": "wide-0-32",
+        "peak_rss_kb": 27296
+      },
+      {
+        "program": "wide-1-32",
+        "peak_rss_kb": 27328
+      },
+      {
+        "program": "deep-0-32",
+        "peak_rss_kb": 27360
+      },
+      {
+        "program": "deep-1-32",
+        "peak_rss_kb": 27408
+      },
+      {
+        "program": "generic-0-32",
+        "peak_rss_kb": 27424
+      },
+      {
+        "program": "generic-1-32",
+        "peak_rss_kb": 27328
+      },
+      {
+        "program": "trait-0-32",
+        "peak_rss_kb": 27760
+      },
+      {
+        "program": "trait-1-32",
+        "peak_rss_kb": 27648
+      },
+      {
+        "program": "match-0-32",
+        "peak_rss_kb": 27280
+      },
+      {
+        "program": "match-1-32",
+        "peak_rss_kb": 27328
+      },
+      {
+        "program": "closure-0-32",
+        "peak_rss_kb": 27536
+      },
+      {
+        "program": "closure-1-32",
+        "peak_rss_kb": 27616
+      }
+    ]
+  },
+  "ide_latency": {
+    "samples": 25,
+    "diagnostics_p95_ms": 2.064,
+    "completion_p95_ms": 0.092792
+  },
+  "reproducibility": {
+    "builds": 2,
+    "artifacts": [
+      {
+        "name": "wide-0-32",
+        "digests": [
+          "9ec1571a295c2001065ec155b5454a430d235676f623a1fe3e5150658d3a82e7",
+          "9ec1571a295c2001065ec155b5454a430d235676f623a1fe3e5150658d3a82e7"
+        ]
+      },
+      {
+        "name": "deep-0-32",
+        "digests": [
+          "bcdf3400d8804c9f677d232d89c50353cd31e4293f9396f2fd8bd2ca5a162050",
+          "bcdf3400d8804c9f677d232d89c50353cd31e4293f9396f2fd8bd2ca5a162050"
+        ]
+      }
+    ]
+  }
+}
