@@ -69,13 +69,6 @@
   generic substitution was dropped, leaving `Param(0)` in the monomorphized
   body). Witness `lang_closure_ref_call.g` (GAM and LLVM exit 3).
 
-### 1.7 Extern-call argument checking holes
-- Wrong pointer *types* are accepted (only ground scalar-vs-pointer and arity
-  are diagnosed).
-- `String` ADT spelling passed to a pointer parameter is accepted.
-- `FnPtr` callee path checks arity only, never argument types.
-- Unsuffixed integer literals are accepted for any integer parameter.
-
 ## 2. Blocked stdlib modules
 - `net`, `thread`, `sync`, `task` are excluded from the minimal stdlib
   (`MINIMAL_PUBS`), and `--with-full-stdlib` is only a doc-comment mention.
