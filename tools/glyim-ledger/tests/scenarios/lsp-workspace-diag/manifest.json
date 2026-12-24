@@ -1,0 +1,9 @@
+{
+  "name": "lsp-workspace-diag",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-LSP-WORKSPACE-DIAG"
+  ],
+  "fixture": "crates/glyim-lsp/src/workspace_diagnostics.rs"
+}

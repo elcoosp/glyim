@@ -1,0 +1,9 @@
+{
+  "name": "cli-target",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-CLI-TARGET"
+  ],
+  "fixture": "crates/glyim-cli/src/linker.rs"
+}

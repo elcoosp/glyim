@@ -1,0 +1,9 @@
+{
+  "name": "ledger-next-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LEDGER-NEXT"
+  ],
+  "fixture": "tools/glyim-ledger/src/next.rs"
+}

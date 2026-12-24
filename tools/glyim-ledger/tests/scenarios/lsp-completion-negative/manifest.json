@@ -1,0 +1,9 @@
+{
+  "name": "lsp-completion-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-COMPLETION"
+  ],
+  "fixture": "crates/glyim-lsp/src/completion.rs"
+}

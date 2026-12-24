@@ -1,0 +1,9 @@
+{
+  "name": "lsp-format",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-LSP-FORMAT"
+  ],
+  "fixture": "crates/glyim-lsp/src/formatting.rs"
+}

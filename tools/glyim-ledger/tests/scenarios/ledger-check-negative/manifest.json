@@ -1,0 +1,9 @@
+{
+  "name": "ledger-check-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LEDGER-CHECK"
+  ],
+  "fixture": "tools/glyim-ledger/src/lib.rs"
+}

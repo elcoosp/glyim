@@ -1,0 +1,9 @@
+{
+  "name": "lsp-linked-edit-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-LINKED-EDIT"
+  ],
+  "fixture": "crates/glyim-lsp/src/linked_editing.rs"
+}

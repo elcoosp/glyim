@@ -134,9 +134,16 @@
 ## 6. Feature ladder
 - 253 registered features; most target L5. None at L5: L5 needs fuzz CPU-hours,
   mutation kill rate, translation validation and spec coverage, all unmeasured.
-- ~65 features remain at L0 (mostly tooling without scenarios).
-- Recent advances: LSP 17 features to L2, glyip 8 to L2, bench 4 to L2
-  (scenarios in `tools/glyim-ledger/src/run.rs`).
+- 6 features remain at L0: the blocked stdlib modules (`STD-STD-NET`,
+  `STD-STD-SYNC`, `STD-STD-TASK`, `STD-STD-THREAD`), `TOOL-METRICS-RATCHET`
+  and `TOOL-TEST-MOCKS`.
+- Recent advances: LSP 17 features to L2, glyip 8 to L2, bench 4 to L2, then
+  LSP/ledger/CLI tooling scenarios (22 features to L2, 6 to L1; scenarios in
+  `tools/glyim-ledger/src/run.rs`). The remaining L1 tooling features
+  (`TOOL-CLI-DEBUG-INFO`, `TOOL-CLI-OPT-LEVEL`, `TOOL-LSP-CODE-ACTIONS`,
+  `TOOL-LSP-DIAG`, `TOOL-LSP-FOLDING`, `TOOL-LSP-FORMAT`, `TOOL-LSP-GOTO-DEF`,
+  `TOOL-LSP-HOVER`, `TOOL-LSP-REFERENCES`) have positive coverage only and
+  need negative scenarios to reach L2.
 
 ## 7. Performance workstream (master plan M6-M8)
 - Query-based incremental compiler, parallel phases, separate compilation,
