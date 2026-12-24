@@ -37,7 +37,7 @@ use url::Url;
 const UNIT_SOURCE: &str = "use crate::shapes::Point;\nstruct Point { x: i32, y: i32 }\nfn area(p: Point) -> i32 {\n    p.x\n}\nfn main() {\n    let p = Point { x: 1, y: 2 };\n    area(p)\n}\n";
 const UNITS: usize = 32;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `units` analysis units, analyzed once, the
     // database populated exactly like the analysis driver does.
     let mut source = String::with_capacity(UNITS * UNIT_SOURCE.len());
@@ -83,7 +83,7 @@ fn main() {
     // lock-free database.
     {
         let syntaxes = db.syntaxes.read();
-        let green = syntaxes.get(&file_id).expect("corpus file is stored");
+        let green = syntaxes.get(&file_id).ok_or("corpus file is stored")?;
         let index = db.symbol_index.read();
         let src = ParseTreeDeclarationSource::new(
             green,
@@ -113,7 +113,7 @@ fn main() {
     let body_off = source
         .find("let p = Point")
         .map(|i| i + "let p = ".len())
-        .expect("the corpus carries a body occurrence of the import");
+        .ok_or("the corpus carries a body occurrence of the import")?;
     let before = &source[..body_off];
     let line = before.matches('\n').count() as u32;
     let line_start = before.rfind('\n').map_or(0, |i| i + 1);
@@ -121,7 +121,7 @@ fn main() {
         let uri = Url::from_file_path(&path)
             .ok()
             .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-            .expect("bench fixture path converts to a URI");
+            .ok_or("bench fixture path converts to a URI")?;
         GotoDefinitionParams {
             text_document_position_params: TextDocumentPositionParams {
                 text_document: TextDocumentIdentifier { uri },
@@ -152,4 +152,5 @@ fn main() {
     );
 
     black_box(wire_hits);
+    Ok(())
 }

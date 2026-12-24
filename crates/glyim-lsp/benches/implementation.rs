@@ -40,7 +40,7 @@ const UNIT_SOURCE: &str = "trait Shape {\n\
                            }\n";
 const UNITS: usize = 64;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `units` trait/impl groups, lowered once, the
     // database populated exactly like the analysis driver does.
     let mut source = String::with_capacity(UNITS * UNIT_SOURCE.len());
@@ -75,7 +75,7 @@ fn main() {
         + UNIT_SOURCE
             .find("impl Shape for Unit")
             .map(|i| i + "impl ".len())
-            .expect("bench fixture carries the `impl Shape for Unit` head");
+            .ok_or("bench fixture carries the `impl Shape for Unit` head")?;
 
     // Policy bench: the choice over the session's stored HIRs through the
     // seam, no database locks — the unit the policy tests pin. The HIR
@@ -109,7 +109,7 @@ fn main() {
                 uri: Url::from_file_path(&path)
                     .ok()
                     .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-                    .expect("bench fixture path converts to a URI"),
+                    .ok_or("bench fixture path converts to a URI")?,
             },
             position: {
                 let mut line = 0u32;
@@ -139,7 +139,7 @@ fn main() {
     let mut wire_hits = 0usize;
     for _ in 0..1_000 {
         let response =
-            goto_implementation(&db, &file_map, &params).expect("request hits the trait");
+            goto_implementation(&db, &file_map, &params).ok_or("request hits the trait")?;
         wire_hits += 1;
         black_box(&response);
     }
@@ -150,4 +150,5 @@ fn main() {
     );
 
     black_box(wire_hits);
+    Ok(())
 }

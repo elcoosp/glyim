@@ -149,23 +149,23 @@ fn float_loop_module(count: i64) -> Module {
 
 /// Run a module with a fresh float collector attached and return the
 /// typed collector.
-fn floats_run(module: &Module) -> FloatCollector {
+fn floats_run(module: &Module) -> Result<FloatCollector, Box<dyn std::error::Error>> {
     let mut vm = Vm::new().with_floats(Box::new(FloatCollector::new()));
     let _ = vm.run_module(module);
-    let mut boxed = vm.take_floats().expect("sink still attached");
-    boxed
+    let mut boxed = vm.take_floats().ok_or("sink still attached")?;
+    Ok(boxed
         .as_any()
         .downcast_ref::<FloatCollector>()
-        .expect("the collector came back")
-        .clone()
+        .ok_or("the collector came back")?
+        .clone())
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. The one-binop kernel: two constant pushes and a multiply,
     //    each line spelling its site, its operands, and the bit-exact
     //    answer.
     let module = kernel_module();
-    let floats = floats_run(&module);
+    let floats = floats_run(&module)?;
     println!("one float kernel:");
     println!("{}", render_floats(&floats));
 
@@ -173,7 +173,7 @@ fn main() {
     //    `inf * 0.0` is NaN — never faults, and the specials folds
     //    keep the path visible.
     let specials = specials_module();
-    let floats = floats_run(&specials);
+    let floats = floats_run(&specials)?;
     println!("the IEEE-754 specials (never faults):");
     println!("{}", render_floats(&floats));
     println!(
@@ -186,21 +186,21 @@ fn main() {
     //    the machine's `Int` bool — reported with the operands, and
     //    the specials folds stay at zero.
     let comparison = comparison_module();
-    let floats = floats_run(&comparison);
+    let floats = floats_run(&comparison)?;
     println!("the comparison face (an Int answer):");
     println!("{}", render_floats(&floats));
 
     // 4. The unary face: the IEEE negation, bit-exact (`-0.0` is
     //    distinct from `0.0`).
     let neg = neg_module();
-    let floats = floats_run(&neg);
+    let floats = floats_run(&neg)?;
     println!("the negation face:");
     println!("{}", render_floats(&floats));
 
     // 5. The float-heavy shape: a countdown loop runs the kernel per
     //    iteration — the tallies count every float operation.
     let loop_module = float_loop_module(3);
-    let floats = floats_run(&loop_module);
+    let floats = floats_run(&loop_module)?;
     println!(
         "a 3-iteration float-heavy loop: {} events ({} pushes, {} binops, {} negs)\n",
         floats.events().len(),
@@ -213,12 +213,12 @@ fn main() {
     //    events and flags the overflow — displayed, never a silent
     //    drop.
     let mut vm = Vm::new().with_floats(Box::new(FloatCollector::bounded(6)));
-    let _ = vm.run_module(&loop_module).expect("module runs");
-    let mut boxed = vm.take_floats().expect("sink still attached");
+    let _ = vm.run_module(&loop_module)?;
+    let mut boxed = vm.take_floats().ok_or("sink still attached")?;
     let bounded = boxed
         .as_any()
         .downcast_ref::<FloatCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .clone();
     println!(
         "bounded(6) over thirteen events: {} events kept, overflowed = {}\n",
@@ -231,7 +231,7 @@ fn main() {
     //    constant push that executed before it still reports.
     let mixed = mixed_kind_module();
     let outcome = Vm::new().run_module(&mixed);
-    let floats = floats_run(&mixed);
+    let floats = floats_run(&mixed)?;
     println!("the refused shape: {outcome:?}");
     println!(
         "captured {} events, {} binops — the refusal itself reports nothing\n",
@@ -242,14 +242,15 @@ fn main() {
     // 8. The read-only proof: the traced run's result equals the
     //    untraced one exactly (the seam observes — it never changes
     //    execution).
-    let untraced = Vm::new().run_module(&module).expect("untraced run");
+    let untraced = Vm::new().run_module(&module)?;
     let traced = {
         let mut vm = Vm::new().with_floats(Box::new(FloatCollector::new()));
-        let value = vm.run_module(&module).expect("traced run");
-        let _ = vm.take_floats().expect("sink still attached");
+        let value = vm.run_module(&module)?;
+        let _ = vm.take_floats().ok_or("sink still attached")?;
         value
     };
     println!(
         "read-only: traced {traced:?} == untraced {untraced:?} — the seam observes, execution unchanged"
     );
+    Ok(())
 }

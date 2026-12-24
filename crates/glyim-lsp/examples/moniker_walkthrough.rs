@@ -48,7 +48,7 @@ const DOC: &str = "use crate::shapes::Point as Pt;\n\
                    \x20   helper()\n\
                    }\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Populate the database exactly like the analysis driver does: file
     // map, source map, symbol index, parse trees.
     let db = glyim_lsp::AnalysisDatabase::new();
@@ -71,7 +71,11 @@ fn main() {
     db.hirs.write().insert(file_id, hir);
     db.syntaxes.write().insert(file_id, parse_result.green_node);
 
-    let uri = Uri::from_str(Url::from_file_path(&doc_path).unwrap().as_ref()).unwrap();
+    let uri = Uri::from_str(
+        Url::from_file_path(&doc_path)
+            .map_err(|()| "path converts to a URI")?
+            .as_ref(),
+    )?;
     let params_at = |offset: usize| {
         let (line, character) = offset_to_line_col(DOC, offset);
         MonikerParams {
@@ -91,8 +95,12 @@ fn main() {
 
     // A cursor on the alias inside the `use` statement: the identity is
     // the spelled path, not the alias.
-    let on_use = monikers(&db, &file_map, &params_at(DOC.find("as Pt").unwrap() + 4))
-        .expect("the import binding answers");
+    let on_use = monikers(
+        &db,
+        &file_map,
+        &params_at(DOC.find("as Pt").ok_or("value present")? + 4),
+    )
+    .ok_or("the import binding answers")?;
     println!("textDocument/moniker on the `Pt` binding:");
     for m in &on_use {
         println!(
@@ -108,9 +116,9 @@ fn main() {
     let on_struct = monikers(
         &db,
         &file_map,
-        &params_at(DOC.find("struct Widget").unwrap() + 7),
+        &params_at(DOC.find("struct Widget").ok_or("value present")? + 7),
     )
-    .expect("the struct is recorded");
+    .ok_or("the struct is recorded")?;
     println!("textDocument/moniker on the `Widget` definition:");
     for m in &on_struct {
         println!(
@@ -127,9 +135,9 @@ fn main() {
     let on_usage = monikers(
         &db,
         &file_map,
-        &params_at(DOC.find("Pt { x: 1 }").unwrap() + 2),
+        &params_at(DOC.find("Pt { x: 1 }").ok_or("value present")? + 2),
     )
-    .expect("the usage resolves to the import");
+    .ok_or("the usage resolves to the import")?;
     println!("textDocument/moniker on the `Pt` usage:");
     for m in &on_usage {
         println!(
@@ -150,12 +158,17 @@ fn main() {
     assert_eq!(on_struct[0].identifier, "Widget");
     assert_eq!(on_struct[0].kind, Some(lsp_types::MonikerKind::Export));
     assert_eq!(on_usage[0].identifier, "crate::shapes::Point");
-    let local_binding = monikers(&db, &file_map, &params_at(DOC.find("let w =").unwrap() + 4));
+    let local_binding = monikers(
+        &db,
+        &file_map,
+        &params_at(DOC.find("let w =").ok_or("value present")? + 4),
+    );
     assert!(
         local_binding.is_none(),
         "a zero-width local recording answers no identity"
     );
     println!("\nwalkthrough complete: recorded facts answer the identities, never a guess.");
+    Ok(())
 }
 
 /// The uniqueness level's wire spelling, for the walkthrough's printout.

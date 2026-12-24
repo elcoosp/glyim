@@ -56,21 +56,21 @@ fn main_fn() -> Function {
     Function::new(code, 1, 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The image round trip composes with the seam: ship the bytes, decode
     // them back, then watch the loaded module's operand stream.
     let module = Module::with_strings(vec![helper(), main_fn()], vec!["abc".to_string()], 1);
     let bytes = encode_module(&module);
-    let loaded = decode_module(&bytes).expect("the artifact we just encoded decodes");
+    let loaded = decode_module(&bytes)?;
 
     let collector = StackCollector::new();
     let mut vm = Vm::new().with_stack(Box::new(collector));
-    let value = vm.run_module(&loaded).expect("the watched run succeeds");
-    let mut boxed = vm.take_stack().expect("the sink is still attached");
+    let value = vm.run_module(&loaded)?;
+    let mut boxed = vm.take_stack().ok_or("the sink is still attached")?;
     let events: Vec<_> = boxed
         .as_any()
         .downcast_ref::<StackCollector>()
-        .expect("the collector came back through as_any")
+        .ok_or("the collector came back through as_any")?
         .clone()
         .into_events();
 
@@ -87,12 +87,12 @@ fn main() {
     println!();
     let collector = StackCollector::new();
     let mut vm = Vm::new().with_stack(Box::new(collector));
-    let _ = vm.run_module(&loaded).expect("run");
-    let mut boxed = vm.take_stack().expect("attached");
+    let _ = vm.run_module(&loaded)?;
+    let mut boxed = vm.take_stack().ok_or("attached")?;
     let c = boxed
         .as_any()
         .downcast_ref::<StackCollector>()
-        .expect("collector");
+        .ok_or("collector")?;
     println!(
         "folds: pushed {} / popped {} / net growth {} / max depth {}",
         c.pushed_count(),
@@ -128,12 +128,12 @@ fn main() {
     let countdown = Module::new(vec![Function::with_blocks(code, 1, 1, vec![head])], 0);
     let collector = StackCollector::new();
     let mut vm = Vm::new().with_stack(Box::new(collector));
-    let value = vm.run_module(&countdown).expect("the countdown runs");
-    let mut boxed = vm.take_stack().expect("attached");
+    let value = vm.run_module(&countdown)?;
+    let mut boxed = vm.take_stack().ok_or("attached")?;
     let c = boxed
         .as_any()
         .downcast_ref::<StackCollector>()
-        .expect("collector");
+        .ok_or("collector")?;
     println!(
         "countdown result {value:?}; {} movements captured (max depth {})",
         c.len(),
@@ -145,12 +145,12 @@ fn main() {
     // host. The flag is a displayed fact, never a silent drop.
     let bounded = StackCollector::bounded(2);
     let mut vm = Vm::new().with_stack(Box::new(bounded));
-    let _ = vm.run_module(&countdown).expect("runs");
-    let mut boxed = vm.take_stack().expect("attached");
+    let _ = vm.run_module(&countdown)?;
+    let mut boxed = vm.take_stack().ok_or("attached")?;
     let c = boxed
         .as_any()
         .downcast_ref::<StackCollector>()
-        .expect("collector");
+        .ok_or("collector")?;
     println!(
         "bounded(2): captured {} movements, overflowed={}",
         c.len(),
@@ -170,11 +170,11 @@ fn main() {
     let err = vm
         .run_module(&module)
         .expect_err("the second pop underflows");
-    let mut boxed = vm.take_stack().expect("attached");
+    let mut boxed = vm.take_stack().ok_or("attached")?;
     let c = boxed
         .as_any()
         .downcast_ref::<StackCollector>()
-        .expect("collector");
+        .ok_or("collector")?;
     println!(
         "underflow: {err:?}, captured {} movements (the failed pop is silent)",
         c.len()
@@ -185,12 +185,12 @@ fn main() {
     // stream stays silent there.
     let module = Module::new(vec![Function::new(vec![Opcode::Return as u8], 0, 0)], 0);
     let mut vm = Vm::new().with_stack(Box::new(StackCollector::new()));
-    let value = vm.run_module(&module).expect("unit return runs");
-    let mut boxed = vm.take_stack().expect("attached");
+    let value = vm.run_module(&module)?;
+    let mut boxed = vm.take_stack().ok_or("attached")?;
     let c = boxed
         .as_any()
         .downcast_ref::<StackCollector>()
-        .expect("collector");
+        .ok_or("collector")?;
     println!(
         "unit return: {value:?}, {} movements (the substituted Unit never rides the stack)",
         c.len()
@@ -200,7 +200,7 @@ fn main() {
     // `debug!` event per movement, visible to any subscriber that enables
     // it. The run itself is unchanged.
     let mut vm = Vm::new().with_stack(Box::new(TracingStackSink));
-    let value = vm.run_module(&loaded).expect("runs");
+    let value = vm.run_module(&loaded)?;
     assert_eq!(value, Value::Int(42));
     println!("TracingStackSink run: {value:?} (one debug! event per movement)");
 
@@ -233,4 +233,5 @@ fn main() {
         }),
     );
     println!("done.");
+    Ok(())
 }

@@ -55,14 +55,14 @@ fn cast_loop() -> Module {
     Module::new(vec![Function::new(main, 1, 0)], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const ROUNDS: u32 = 20;
     let module = cast_loop();
 
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let mut vm = Vm::new();
-        let _ = black_box(vm.run_module(&module).expect("untraced run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let untraced = start.elapsed();
 
@@ -70,8 +70,8 @@ fn main() {
     let mut executed = 0u64;
     for _ in 0..ROUNDS {
         let mut vm = Vm::new().with_casts(Box::new(CastCollector::new()));
-        let _ = black_box(vm.run_module(&module).expect("cast run"));
-        let mut boxed = vm.take_casts().expect("attached");
+        let _ = black_box(vm.run_module(&module)?);
+        let mut boxed = vm.take_casts().ok_or("attached")?;
         executed += boxed
             .as_any()
             .downcast_ref::<CastCollector>()
@@ -81,8 +81,8 @@ fn main() {
     let captured = start.elapsed();
 
     let mut vm = Vm::new().with_casts(Box::new(CastCollector::new()));
-    let _ = vm.run_module(&module).expect("render run");
-    let mut boxed = vm.take_casts().expect("attached");
+    let _ = vm.run_module(&module)?;
+    let mut boxed = vm.take_casts().ok_or("attached")?;
     let events = boxed
         .as_any()
         .downcast_ref::<CastCollector>()
@@ -97,4 +97,5 @@ fn main() {
         "cast-loop runs (20 x 10k casts): untraced {untraced:?} | per-cast hook {captured:?} ({executed} casts captured) | render {render:?} ({rendered} bytes over {} events)",
         events.len(),
     );
+    Ok(())
 }

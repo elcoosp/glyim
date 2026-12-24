@@ -34,7 +34,7 @@ const UNIT_SOURCE: &str = "fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n\
 fn entry() -> i32 {\n    add(1, 2)\n}\n";
 const UNITS: usize = 32;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `units` call units, analyzed once, the database
     // populated exactly like the analysis driver does.
     let mut source = String::with_capacity(UNITS * UNIT_SOURCE.len());
@@ -74,7 +74,7 @@ fn main() {
     let second_arg_offset = source
         .find("add(1, 2)")
         .map(|i| i + 7)
-        .expect("bench fixture carries `add(1, 2)`");
+        .ok_or("bench fixture carries `add(1, 2)`")?;
 
     // Policy bench: the innermost-call scan + signature lookup + active
     // parameter count through the seams, no database locks. The guards
@@ -110,7 +110,7 @@ fn main() {
     let uri = Url::from_file_path(&path)
         .ok()
         .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-        .expect("bench fixture path converts to a URI");
+        .ok_or("bench fixture path converts to a URI")?;
     let (line, character) = {
         let mut line = 0u32;
         let mut last_nl = 0usize;
@@ -142,7 +142,7 @@ fn main() {
     let t1 = Instant::now();
     let mut wire_hits = 0usize;
     for _ in 0..1_000 {
-        let help = signature_help(&db, &file_map, &params).expect("request hits the call");
+        let help = signature_help(&db, &file_map, &params).ok_or("request hits the call")?;
         wire_hits += 1;
         black_box(&help);
     }
@@ -153,4 +153,5 @@ fn main() {
     );
 
     black_box(wire_hits);
+    Ok(())
 }

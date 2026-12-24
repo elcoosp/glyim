@@ -27,7 +27,7 @@ use lsp_types::{CreateFilesParams, DeleteFilesParams, FileCreate, FileDelete};
 use std::path::PathBuf;
 use url::Url;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Populate the session exactly like the driver keeps it: the editor
     // owns `main.g` (file map, no watched record), the server loaded
     // `generated.g` through watching (file map + watched record).
@@ -42,7 +42,11 @@ fn main() {
         .write()
         .insert(PathBuf::from("/walkthrough/generated.g"));
 
-    let uri = |p: &str| Url::from_file_path(p).unwrap().to_string();
+    let uri = |p: &str| -> Result<String, Box<dyn std::error::Error>> {
+        Ok(Url::from_file_path(p)
+            .map_err(|()| "path converts to a URI")?
+            .to_string())
+    };
 
     // One create burst: the editor's explorer created two files — a
     // stranger the session never knew and the editor-owned document
@@ -52,10 +56,10 @@ fn main() {
         &CreateFilesParams {
             files: vec![
                 FileCreate {
-                    uri: uri("/walkthrough/new_module.g"),
+                    uri: uri("/walkthrough/new_module.g")?,
                 },
                 FileCreate {
-                    uri: uri("/walkthrough/main.g"),
+                    uri: uri("/walkthrough/main.g")?,
                 },
             ],
         },
@@ -87,10 +91,10 @@ fn main() {
         &DeleteFilesParams {
             files: vec![
                 FileDelete {
-                    uri: uri("/walkthrough/generated.g"),
+                    uri: uri("/walkthrough/generated.g")?,
                 },
                 FileDelete {
-                    uri: uri("/walkthrough/main.g"),
+                    uri: uri("/walkthrough/main.g")?,
                 },
             ],
         },
@@ -113,4 +117,5 @@ fn main() {
         "  the editor-owned delete is skipped — didClose owns the \
          lifecycle"
     );
+    Ok(())
 }
