@@ -34,7 +34,11 @@ pub(crate) fn llvm_type_for_ty<'ctx>(
         TyKind::Float(ft) => match ft.bit_width() {
             32 => context.f32_type().into(),
             64 => context.f64_type().into(),
-            other => panic!("Unsupported float width {other} in TyKind::Float"),
+            other => {
+                return Err(vec![GlyimDiagnostic::internal_error(format!(
+                    "Unsupported float width {other} in TyKind::Float"
+                ))]);
+            }
         },
         TyKind::Char => int_type(context, 32).into(),
         TyKind::String => {
@@ -331,8 +335,14 @@ pub(crate) fn llvm_type_for_ty<'ctx>(
 }
 
 fn int_type(context: &Context, bits: u32) -> IntType<'_> {
-    let non_zero = NonZeroU32::new(bits).unwrap_or_else(|| NonZeroU32::new(64).unwrap());
-    context.custom_width_int_type(non_zero).unwrap()
+    let non_zero = NonZeroU32::new(bits).unwrap_or(NonZeroU32::new(64).unwrap_or(NonZeroU32::MIN));
+    match context.custom_width_int_type(non_zero) {
+        Ok(ty) => ty,
+        // INVARIANT (C4): `custom_width_int_type` only rejects zero-bit
+        // widths and `non_zero` is non-zero by construction — fall back to
+        // i64 rather than panicking on a compiler invariant.
+        Err(_) => context.i64_type(),
+    }
 }
 
 /// Creates an opaque LLVM type of exactly the given size and alignment.
@@ -383,6 +393,13 @@ mod tests {
     use super::*;
     use inkwell::context::Context;
     use inkwell::targets::{InitializationConfig, Target, TargetData};
+
+    #[test]
+    fn test_int_type_zero_width_falls_back() {
+        let context = Context::create();
+        assert_eq!(int_type(&context, 0).get_bit_width(), 64);
+        assert_eq!(int_type(&context, 32).get_bit_width(), 32);
+    }
 
     #[test]
     fn test_opaque_sized_type() {

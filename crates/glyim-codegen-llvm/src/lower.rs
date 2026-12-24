@@ -28,6 +28,11 @@ use inkwell::values::{
 use rustc_hash::FxHashMap;
 use std::num::NonZeroU32;
 
+/// Bundle the internal diagnostic for a failed LLVM builder step.
+fn llvm_error(what: &str, err: impl std::fmt::Display) -> Vec<GlyimDiagnostic> {
+    vec![GlyimDiagnostic::internal_error(format!("{what}: {err}"))]
+}
+
 fn local_ty(body: &Body, local: LocalIdx) -> Ty {
     body.locals[local].ty
 }
@@ -334,13 +339,13 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             let alloca = self
                 .builder
                 .build_alloca(self.context.i8_type(), &name)
-                .expect("alloca failed");
+                .map_err(|e| llvm_error("alloca failed", e))?;
             self.locals[local] = Some(alloca);
         } else {
             let alloca = self
                 .builder
                 .build_alloca(llvm_ty, &name)
-                .expect("alloca failed");
+                .map_err(|e| llvm_error("alloca failed", e))?;
             // Plan §19.3: enforce the *real* computed alignment at every alloca
             // site unconditionally (not only above a 16-byte threshold). The
             // opaque sized type cannot carry alignment > 16 through its type
@@ -358,8 +363,12 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         Ok(())
     }
 
-    fn get_local_ptr(&self, local: LocalIdx) -> PointerValue<'ctx> {
-        self.locals[local].unwrap_or_else(|| panic!("local {} not allocated", local.index()))
+    fn get_local_ptr(&self, local: LocalIdx) -> CompResult<PointerValue<'ctx>> {
+        self.locals
+            .get(local)
+            .copied()
+            .flatten()
+            .ok_or_else(|| llvm_error("local pointer", "local was not allocated"))
     }
 
     fn lower_operand(&self, operand: &Operand) -> CompResult<BasicValueEnum<'ctx>> {
@@ -371,7 +380,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 Ok(self
                     .builder
                     .build_load(llvm_ty, ptr, "load")
-                    .expect("load failed"))
+                    .map_err(|e| llvm_error("load failed", e))?)
             }
             Operand::Constant(c) => self.lower_const(c),
         }
@@ -445,14 +454,14 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 let str_ptr = self
                     .builder
                     .build_bit_cast(global.as_pointer_value(), ptr_type, "str_ptr")
-                    .expect("bitcast for string constant failed")
+                    .map_err(|e| llvm_error("bitcast for string constant failed", e))?
                     .into_pointer_value();
                 let len_val = i64_type.const_int(str_content.len() as u64, false);
                 let agg = struct_ty.const_zero();
                 let inserted_ptr = self
                     .builder
                     .build_insert_value(agg, str_ptr, 0, "str_ptr_insert")
-                    .expect("insert ptr failed");
+                    .map_err(|e| llvm_error("insert ptr failed", e))?;
                 let inserted_ptr = match inserted_ptr {
                     inkwell::values::AggregateValueEnum::StructValue(s) => s,
                     _ => unreachable!(),
@@ -460,7 +469,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 let inserted_len = self
                     .builder
                     .build_insert_value(inserted_ptr, len_val, 1, "str_len_insert")
-                    .expect("insert len failed");
+                    .map_err(|e| llvm_error("insert len failed", e))?;
                 match inserted_len {
                     inkwell::values::AggregateValueEnum::StructValue(s) => {
                         Ok(s.as_basic_value_enum())
@@ -847,7 +856,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
     }
 
     fn place_ptr(&self, place: &Place) -> CompResult<PointerValue<'ctx>> {
-        let base = self.get_local_ptr(place.local);
+        let base = self.get_local_ptr(place.local)?;
         if place.projection.is_empty() {
             return Ok(base);
         }
@@ -1013,7 +1022,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         let loaded = self
                             .builder
                             .build_load(llvm_ty, ptr, "deref_load")
-                            .expect("deref load failed");
+                            .map_err(|e| llvm_error("deref load failed", e))?;
                         ptr = loaded.into_pointer_value();
                     }
                     current_ty = match self.ty_ctx.ty_kind(current_ty) {
@@ -1147,7 +1156,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         let base_i8 = self
                             .builder
                             .build_bit_cast(ptr, i8_ptr, "field_base_i8")
-                            .expect("bitcast to i8* failed")
+                            .map_err(|e| llvm_error("bitcast to i8* failed", e))?
                             .into_pointer_value();
                         let offset_val = self.llvm_int_type(64).const_int(offset, false);
                         unsafe {
@@ -1158,7 +1167,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                                     &[offset_val],
                                     "field_offset",
                                 )
-                                .expect("field offset GEP failed")
+                                .map_err(|e| llvm_error("field offset GEP failed", e))?
                         }
                     } else {
                         let field_idx = u64::from(idx.to_raw());
@@ -1174,7 +1183,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                                     &[zero, field_index],
                                     "field_gep",
                                 )
-                                .expect("field gep failed")
+                                .map_err(|e| llvm_error("field gep failed", e))?
                         }
                     };
                     let field_ty = match self.ty_ctx.ty_kind(current_ty) {
@@ -1332,13 +1341,13 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         ptr = self
                             .builder
                             .build_bit_cast(ptr, field_ptr_ty, "field_ptr")
-                            .expect("bitcast to field type failed")
+                            .map_err(|e| llvm_error("bitcast to field type failed", e))?
                             .into_pointer_value();
                         current_ty = field_ty;
                     }
                 }
                 ProjectionElem::Index(local_idx) => {
-                    let index_ptr = self.get_local_ptr(*local_idx);
+                    let index_ptr = self.get_local_ptr(*local_idx)?;
                     // LL-5: load the index local at its DECLARED width, then
                     // extend to i64. Loading 8 bytes from a 4-byte `i32` slot
                     // pulled adjacent stack bytes into the high bits and drove
@@ -1348,7 +1357,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     let raw = self
                         .builder
                         .build_load(local_llvm_ty, index_ptr, "index_load")
-                        .expect("index load failed")
+                        .map_err(|e| llvm_error("index load failed", e))?
                         .into_int_value();
                     let i64_ty = self.llvm_int_type(64);
                     let index_val = if local_llvm_ty == i64_ty.as_basic_type_enum() {
@@ -1356,11 +1365,11 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     } else if self.is_signed_int_ty(local_ty) {
                         self.builder
                             .build_int_s_extend(raw, i64_ty, "idx_sext")
-                            .expect("sext failed")
+                            .map_err(|e| llvm_error("sext failed", e))?
                     } else {
                         self.builder
                             .build_int_z_extend(raw, i64_ty, "idx_zext")
-                            .expect("zext failed")
+                            .map_err(|e| llvm_error("zext failed", e))?
                     };
                     // `Vec<T>` (AdtId 1020) indexes like `[T]`, but its
                     // header is `{[3 x i64]}` (data ptr, capacity, length) —
@@ -1450,12 +1459,12 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                                     &[zero_i64, zero_i64],
                                     "slice_field0_gep",
                                 )
-                                .expect("slice field0 gep failed")
+                                .map_err(|e| llvm_error("slice field0 gep failed", e))?
                         };
                         let data_ptr = self
                             .builder
                             .build_load(i8_ptr_ty, field0_ptr, "slice_data_ptr")
-                            .expect("load data ptr failed")
+                            .map_err(|e| llvm_error("load data ptr failed", e))?
                             .into_pointer_value();
                         let elem_llvm_ty = self.llvm_type_for_ty(elem_ty)?;
                         let elem_ptr = unsafe {
@@ -1466,7 +1475,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                                     &[index_val],
                                     "slice_elem_gep",
                                 )
-                                .expect("slice elem gep failed")
+                                .map_err(|e| llvm_error("slice elem gep failed", e))?
                         };
                         ptr = elem_ptr;
                         current_ty = elem_ty;
@@ -1481,7 +1490,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                                     &[zero_i64, index_val],
                                     "array_index_gep",
                                 )
-                                .expect("array index gep failed")
+                                .map_err(|e| llvm_error("array index gep failed", e))?
                         };
                         current_ty = elem_ty;
                     }
@@ -1553,7 +1562,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         let base_i8 = self
                             .builder
                             .build_bit_cast(ptr, i8_ptr, "downcast_base_i8")
-                            .expect("bitcast failed")
+                            .map_err(|e| llvm_error("bitcast failed", e))?
                             .into_pointer_value();
                         let offset_val = self.llvm_int_type(64).const_int(data_start, false);
                         ptr = unsafe {
@@ -1564,7 +1573,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                                     &[offset_val],
                                     "variant_data_ptr",
                                 )
-                                .expect("downcast GEP failed")
+                                .map_err(|e| llvm_error("downcast GEP failed", e))?
                         };
                         downcast_variant = Some(*variant_idx);
                     }
@@ -1589,15 +1598,16 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                                 let val = self
                                     .builder
                                     .build_load(llvm_ty, ptr, "slice_len_load")
-                                    .expect("load failed");
-                                let struct_val = match val {
-                                    BasicValueEnum::StructValue(s) => s,
-                                    _ => panic!("slice value not a struct"),
+                                    .map_err(|e| llvm_error("load failed", e))?;
+                                let BasicValueEnum::StructValue(struct_val) = val else {
+                                    return Err(vec![GlyimDiagnostic::internal_error(
+                                        "slice value is not a struct",
+                                    )]);
                                 };
 
                                 self.builder
                                     .build_extract_value(struct_val, 1, "slice_len_extract")
-                                    .expect("extract failed")
+                                    .map_err(|e| llvm_error("extract failed", e))?
                                     .into_int_value()
                             }
                             _ => {
@@ -1609,7 +1619,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         let offset_val = self.llvm_int_type(64).const_int(*offset, false);
                         self.builder
                             .build_int_sub(len, offset_val, "sub_index")
-                            .expect("sub failed")
+                            .map_err(|e| llvm_error("sub failed", e))?
                     } else {
                         self.llvm_int_type(64).const_int(*offset, false)
                     };
@@ -1618,15 +1628,16 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         let val = self
                             .builder
                             .build_load(llvm_ty, ptr, "slice_load")
-                            .expect("load failed");
-                        let struct_val = match val {
-                            BasicValueEnum::StructValue(s) => s,
-                            _ => panic!("slice value not a struct"),
+                            .map_err(|e| llvm_error("load failed", e))?;
+                        let BasicValueEnum::StructValue(struct_val) = val else {
+                            return Err(vec![GlyimDiagnostic::internal_error(
+                                "slice value is not a struct",
+                            )]);
                         };
 
                         self.builder
                             .build_extract_value(struct_val, 0, "slice_data_ptr")
-                            .expect("extract failed")
+                            .map_err(|e| llvm_error("extract failed", e))?
                             .into_pointer_value()
                     } else {
                         ptr
@@ -1648,7 +1659,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                                 &[index_val],
                                 "const_index_gep",
                             )
-                            .expect("const index gep failed")
+                            .map_err(|e| llvm_error("const index gep failed", e))?
                     };
                     current_ty = elem_ty;
                 }
@@ -1684,20 +1695,21 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                             let val = self
                                 .builder
                                 .build_load(llvm_ty, ptr, "subslice_base_load")
-                                .expect("load failed");
-                            let struct_val = match val {
-                                BasicValueEnum::StructValue(s) => s,
-                                _ => panic!("slice value not a struct"),
+                                .map_err(|e| llvm_error("load failed", e))?;
+                            let BasicValueEnum::StructValue(struct_val) = val else {
+                                return Err(vec![GlyimDiagnostic::internal_error(
+                                    "slice value is not a struct",
+                                )]);
                             };
                             let dp = self
                                 .builder
                                 .build_extract_value(struct_val, 0, "subslice_data_ptr")
-                                .expect("extract failed")
+                                .map_err(|e| llvm_error("extract failed", e))?
                                 .into_pointer_value();
                             let ln = self
                                 .builder
                                 .build_extract_value(struct_val, 1, "subslice_len")
-                                .expect("extract failed")
+                                .map_err(|e| llvm_error("extract failed", e))?
                                 .into_int_value();
                             (dp, ln)
                         }
@@ -1728,15 +1740,15 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         let end_val = self
                             .builder
                             .build_int_sub(base_len, to_val, "subslice_end")
-                            .expect("sub failed");
+                            .map_err(|e| llvm_error("sub failed", e))?;
                         self.builder
                             .build_int_sub(end_val, from_val, "subslice_len")
-                            .expect("sub failed")
+                            .map_err(|e| llvm_error("sub failed", e))?
                     } else {
                         // `to` is an absolute index: subslice is `[from .. to]`.
                         self.builder
                             .build_int_sub(to_val, from_val, "subslice_len")
-                            .expect("sub failed")
+                            .map_err(|e| llvm_error("sub failed", e))?
                     };
                     let elem_llvm_ty = self.llvm_type_for_ty(elem_ty)?;
                     let new_data_ptr = unsafe {
@@ -1747,7 +1759,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                                 &[from_val],
                                 "subslice_data_ptr",
                             )
-                            .expect("gep failed")
+                            .map_err(|e| llvm_error("gep failed", e))?
                     };
                     let ptr_ty = self.context.ptr_type(AddressSpace::default());
                     let slice_struct_ty = self
@@ -1756,19 +1768,19 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     let tmp = self
                         .builder
                         .build_alloca(slice_struct_ty, "subslice_tmp")
-                        .expect("alloca failed");
+                        .map_err(|e| llvm_error("alloca failed", e))?;
                     let agg = slice_struct_ty.const_zero();
                     let agg = self
                         .builder
                         .build_insert_value(agg, new_data_ptr, 0, "subslice_ptr_insert")
-                        .expect("insert failed");
+                        .map_err(|e| llvm_error("insert failed", e))?;
                     let agg = self
                         .builder
                         .build_insert_value(agg, new_len, 1, "subslice_len_insert")
-                        .expect("insert failed");
+                        .map_err(|e| llvm_error("insert failed", e))?;
                     self.builder
                         .build_store(tmp, agg.as_basic_value_enum())
-                        .expect("store failed");
+                        .map_err(|e| llvm_error("store failed", e))?;
                     ptr = tmp;
                 }
             }
@@ -1787,7 +1799,9 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 let expected_ty = self.place_ty(place);
                 let val = self.lower_rvalue(rvalue, expected_ty)?;
                 let ptr = self.place_ptr(place)?;
-                self.builder.build_store(ptr, val).expect("store failed");
+                self.builder
+                    .build_store(ptr, val)
+                    .map_err(|e| llvm_error("store failed", e))?;
                 Ok(())
             }
             StatementKind::StorageLive(local) => {
@@ -2023,12 +2037,12 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                             } else {
                                 self.builder
                                     .build_bit_cast(val, llvm_elem_ty, "array_elem_cast")
-                                    .expect("bitcast failed")
+                                    .map_err(|e| llvm_error("bitcast failed", e))?
                             };
                             agg = self
                                 .builder
                                 .build_insert_value(agg, val, i as u32, "array_insert")
-                                .expect("insert value failed");
+                                .map_err(|e| llvm_error("insert value failed", e))?;
                         }
                         Ok(agg.as_basic_value_enum())
                     }
@@ -2124,7 +2138,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         let val = self
                             .builder
                             .build_load(llvm_ty, ptr, "slice_len_load")
-                            .expect("load failed");
+                            .map_err(|e| llvm_error("load failed", e))?;
                         let struct_val = match val {
                             BasicValueEnum::StructValue(s) => s,
                             _ => {
@@ -2136,7 +2150,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         let len_val = self
                             .builder
                             .build_extract_value(struct_val, 1, "slice_len_extract")
-                            .expect("extract value failed");
+                            .map_err(|e| llvm_error("extract value failed", e))?;
                         len_val.into_int_value()
                     }
                     other => {
@@ -2166,7 +2180,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     agg = self
                         .builder
                         .build_insert_value(agg, val, i, "repeat_insert")
-                        .expect("insert value failed");
+                        .map_err(|e| llvm_error("insert value failed", e))?;
                 }
                 Ok(agg.as_basic_value_enum())
             }
@@ -4187,10 +4201,13 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         self.set_debug_location(terminator.source_info.span);
         match &terminator.kind {
             TerminatorKind::Goto { target } => {
-                let target_bb = self.bb_map.get(target).unwrap();
+                let target_bb = self
+                    .bb_map
+                    .get(target)
+                    .ok_or_else(|| llvm_error("target basic block", "missing lowering entry"))?;
                 self.builder
                     .build_unconditional_branch(*target_bb)
-                    .expect("branch failed");
+                    .map_err(|e| llvm_error("branch failed", e))?;
                 Ok(())
             }
             TerminatorKind::SwitchInt {
@@ -4200,7 +4217,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             } => {
                 let discr_val = self.lower_operand(discr)?;
                 let discr_int = discr_val.into_int_value();
-                let otherwise = *self.bb_map.get(&targets.otherwise()).unwrap();
+                let otherwise = *self
+                    .bb_map
+                    .get(&targets.otherwise())
+                    .ok_or_else(|| llvm_error("switch otherwise", "missing lowering entry"))?;
                 let case_ty = self.llvm_type_for_ty(*switch_ty)?.into_int_type();
 
                 if targets.iter().count() == 0 {
@@ -4215,7 +4235,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     let mut branches = Vec::new();
                     for (val, bb) in targets.iter() {
                         let const_val = int_const_from_bits(case_ty, val);
-                        let bb_val = *self.bb_map.get(&bb).unwrap();
+                        let bb_val = *self
+                            .bb_map
+                            .get(&bb)
+                            .ok_or_else(|| llvm_error("switch case", "missing lowering entry"))?;
                         branches.push((const_val, bb_val));
                     }
                     self.builder
@@ -4234,7 +4257,9 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     || ret_ty == Ty::NEVER
                     || ret_ty == Ty::UNIT
                 {
-                    self.builder.build_return(None).expect("return failed");
+                    self.builder
+                        .build_return(None)
+                        .map_err(|e| llvm_error("return failed", e))?;
                 } else if self.is_sret {
                     // Composite return via hidden sret pointer (first parameter).
                     let ret_op =
@@ -4243,19 +4268,23 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     let params = self.function.get_params();
                     let sret_ptr = params
                         .first()
-                        .expect("sret parameter missing")
+                        .ok_or_else(|| {
+                            llvm_error("sret parameter missing", "no parameters on function")
+                        })?
                         .into_pointer_value();
                     self.builder
                         .build_store(sret_ptr, val)
-                        .expect("store sret failed");
-                    self.builder.build_return(None).expect("return failed");
+                        .map_err(|e| llvm_error("store sret failed", e))?;
+                    self.builder
+                        .build_return(None)
+                        .map_err(|e| llvm_error("return failed", e))?;
                 } else {
                     let ret_op =
                         glyim_mir::Operand::Move(glyim_mir::Place::new(LocalIdx::from_usize(0)));
                     let val = self.lower_operand(&ret_op)?;
                     self.builder
                         .build_return(Some(&val))
-                        .expect("return failed");
+                        .map_err(|e| llvm_error("return failed", e))?;
                 }
                 Ok(())
             }
@@ -4296,14 +4325,17 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         expected_val,
                         "assert_check",
                     )
-                    .expect("assert cmp failed");
-                let target_bb = *self.bb_map.get(target).unwrap();
+                    .map_err(|e| llvm_error("assert cmp failed", e))?;
+                let target_bb = *self
+                    .bb_map
+                    .get(target)
+                    .ok_or_else(|| llvm_error("target basic block", "missing lowering entry"))?;
                 let fail_bb = self
                     .context
                     .append_basic_block(self.function, "assert_fail");
                 self.builder
                     .build_conditional_branch(cmp, target_bb, fail_bb)
-                    .expect("assert br failed");
+                    .map_err(|e| llvm_error("assert br failed", e))?;
                 self.builder.position_at_end(fail_bb);
 
                 // Route assertion failure through the runtime panic entry
@@ -4344,7 +4376,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 let msg_ptr = self
                     .builder
                     .build_bit_cast(msg_global.as_pointer_value(), i8_ptr_ty, "msg_ptr")
-                    .expect("bitcast failed")
+                    .map_err(|e| llvm_error("bitcast failed", e))?
                     .into_pointer_value();
                 let msg_len = i64_ty.const_int(msg_str.len() as u64, false);
                 let panic_args: Vec<BasicMetadataValueEnum<'ctx>> =
@@ -4367,7 +4399,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 Ok(())
             }
             TerminatorKind::Drop { place, target } => {
-                let target_bb = *self.bb_map.get(target).unwrap();
+                let target_bb = *self
+                    .bb_map
+                    .get(target)
+                    .ok_or_else(|| llvm_error("target basic block", "missing lowering entry"))?;
                 // A `Drop` on a place whose *base local* is `()` or
                 // `Ty::UNKNOWN` is spurious. Check the base local's declared
                 // type directly (before `place_ty`, which would log
@@ -5031,7 +5066,9 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         ))]
                     })?;
                     if let Some(target_bb) = target {
-                        let tb = *self.bb_map.get(target_bb).expect("atomic new target");
+                        let tb = *self.bb_map.get(target_bb).ok_or_else(|| {
+                            llvm_error("atomic new target", "missing basic block")
+                        })?;
                         self.builder.build_unconditional_branch(tb).map_err(|e| {
                             vec![GlyimDiagnostic::internal_error(format!(
                                 "atomic new br: {e:?}"
@@ -5101,7 +5138,9 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         ))]
                     })?;
                     if let Some(target_bb) = target {
-                        let tb = *self.bb_map.get(target_bb).expect("atomic load target");
+                        let tb = *self.bb_map.get(target_bb).ok_or_else(|| {
+                            llvm_error("atomic load target", "missing basic block")
+                        })?;
                         self.builder.build_unconditional_branch(tb).map_err(|e| {
                             vec![GlyimDiagnostic::internal_error(format!(
                                 "atomic load br: {e:?}"
@@ -5170,7 +5209,9 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                             ))]
                         })?;
                     if let Some(target_bb) = target {
-                        let tb = *self.bb_map.get(target_bb).expect("atomic store target");
+                        let tb = *self.bb_map.get(target_bb).ok_or_else(|| {
+                            llvm_error("atomic store target", "missing basic block")
+                        })?;
                         self.builder.build_unconditional_branch(tb).map_err(|e| {
                             vec![GlyimDiagnostic::internal_error(format!(
                                 "atomic store br: {e:?}"
@@ -5302,7 +5343,9 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         ))]
                     })?;
                     if let Some(target_bb) = target {
-                        let tb = *self.bb_map.get(target_bb).expect("atomic cas target");
+                        let tb = *self.bb_map.get(target_bb).ok_or_else(|| {
+                            llvm_error("atomic cas target", "missing basic block")
+                        })?;
                         self.builder.build_unconditional_branch(tb).map_err(|e| {
                             vec![GlyimDiagnostic::internal_error(format!(
                                 "atomic cas br: {e:?}"
@@ -5394,7 +5437,9 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         ))]
                     })?;
                     if let Some(target_bb) = target {
-                        let tb = *self.bb_map.get(target_bb).expect("atomic fetch target");
+                        let tb = *self.bb_map.get(target_bb).ok_or_else(|| {
+                            llvm_error("atomic fetch target", "missing basic block")
+                        })?;
                         self.builder.build_unconditional_branch(tb).map_err(|e| {
                             vec![GlyimDiagnostic::internal_error(format!(
                                 "atomic fetch br: {e:?}"
@@ -5509,7 +5554,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         ))]
                     })?;
                 if let Some(target_bb) = target {
-                    let tb = *self.bb_map.get(target_bb).expect("new target");
+                    let tb = *self
+                        .bb_map
+                        .get(target_bb)
+                        .ok_or_else(|| llvm_error("new target", "missing basic block"))?;
                     self.builder.build_unconditional_branch(tb).map_err(|e| {
                         vec![GlyimDiagnostic::internal_error(format!("branch: {e:?}"))]
                     })?;
@@ -5534,7 +5582,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 .build_store(dp, dest_llvm_ty0.const_zero())
                 .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("store new: {e:?}"))])?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("new target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("new target", "missing basic block"))?;
                 self.builder
                     .build_unconditional_branch(tb)
                     .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("branch: {e:?}"))])?;
@@ -5596,7 +5647,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 ))]
             })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("as_str target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("as_str target", "missing basic block"))?;
                 self.builder
                     .build_unconditional_branch(tb)
                     .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("branch: {e:?}"))])?;
@@ -5671,7 +5725,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     ))]
                 })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("push_str target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("push_str target", "missing basic block"))?;
                 self.builder
                     .build_unconditional_branch(tb)
                     .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("branch: {e:?}"))])?;
@@ -5766,7 +5823,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 let tb = *self
                     .bb_map
                     .get(target_bb)
-                    .expect("vec with_capacity target");
+                    .ok_or_else(|| llvm_error("vec with_capacity target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "vec with_capacity branch: {e:?}"
@@ -5871,7 +5928,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     ))]
                 })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("vec push target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("vec push target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "vec push branch: {e:?}"
@@ -5946,7 +6006,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 ))]
             })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("is_power_of_two target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("is_power_of_two target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "is_power_of_two branch: {e:?}"
@@ -6075,7 +6138,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 ))]
             })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("checked target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("checked target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "{method} branch: {e:?}"
@@ -6369,7 +6435,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 ))]
             })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("saturating target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("saturating target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "{method} branch: {e:?}"
@@ -6424,7 +6493,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 ))]
             })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("wrapping target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("wrapping target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "{method} branch: {e:?}"
@@ -6702,7 +6774,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 ))]
             })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("bit intrinsic target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("bit intrinsic target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "{method} branch: {e:?}"
@@ -6778,7 +6853,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     ))]
                 })?;
                 if let Some(t) = target {
-                    let tb = *self.bb_map.get(t).expect("iter target");
+                    let tb = *self
+                        .bb_map
+                        .get(t)
+                        .ok_or_else(|| llvm_error("iter target", "missing basic block"))?;
                     self.builder.build_unconditional_branch(tb).map_err(|e| {
                         vec![GlyimDiagnostic::internal_error(format!("iter br: {e:?}"))]
                     })?;
@@ -6796,7 +6874,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 ))]
             })?;
             if let Some(t) = target {
-                let tb = *self.bb_map.get(t).expect("iter target");
+                let tb = *self
+                    .bb_map
+                    .get(t)
+                    .ok_or_else(|| llvm_error("iter target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!("iter br: {e:?}"))]
                 })?;
@@ -6917,7 +6998,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 ))]
             })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("as_slice target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("as_slice target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "as_slice branch: {e:?}"
@@ -7082,7 +7166,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     ))]
                 })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("Vec::clone target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("Vec::clone target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "Vec::clone branch: {e:?}"
@@ -7138,7 +7225,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 ))]
             })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("capacity target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("capacity target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "capacity branch: {e:?}"
@@ -7198,7 +7288,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 ))]
             })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("set_len target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("set_len target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "set_len branch: {e:?}"
@@ -7287,7 +7380,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 ))]
             })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("truncate target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("truncate target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "truncate branch: {e:?}"
@@ -7451,7 +7547,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 .build_store(dest_ptr, result)
                 .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("pop store: {e:?}"))])?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("pop target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("pop target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "pop branch: {e:?}"
@@ -7531,7 +7630,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     ))]
                 })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("insert target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("insert target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "insert branch: {e:?}"
@@ -7617,7 +7719,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     ))]
                 })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("reserve target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("reserve target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "reserve branch: {e:?}"
@@ -7721,7 +7826,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     ))]
                 })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("copy_from_slice target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("copy_from_slice target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "copy_from_slice branch: {e:?}"
@@ -7831,7 +7939,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 })?;
             }
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("split_at target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("split_at target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "split_at branch: {e:?}"
@@ -7898,7 +8009,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     ))]
                 })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("vec clear target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("vec clear target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "vec clear branch: {e:?}"
@@ -7951,7 +8065,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     ))]
                 })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("into_bytes target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("into_bytes target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "into_bytes branch: {e:?}"
@@ -7999,7 +8116,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 .build_call(helper, &cargs, "from_call")
                 .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("from call: {e:?}"))])?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("from target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("from target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "from branch: {e:?}"
@@ -8115,7 +8235,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             let Some(target_idx) = target else {
                 return Ok(false);
             };
-            let target_bb = *self.bb_map.get(target_idx).expect("fu target");
+            let target_bb = *self
+                .bb_map
+                .get(target_idx)
+                .ok_or_else(|| llvm_error("fu target", "missing basic block"))?;
             self.builder
                 .build_conditional_branch(is_ok, ok_bb, err_bb)
                 .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("fu br: {e:?}"))])?;
@@ -8474,7 +8597,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 ))]
             })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("vec remove target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("vec remove target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "vec remove branch: {e:?}"
@@ -8570,7 +8696,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         ))]
                     })?;
                 if let Some(target_bb) = target {
-                    let tb = *self.bb_map.get(target_bb).expect("to_vec array target");
+                    let tb = *self
+                        .bb_map
+                        .get(target_bb)
+                        .ok_or_else(|| llvm_error("to_vec array target", "missing basic block"))?;
                     self.builder.build_unconditional_branch(tb).map_err(|e| {
                         vec![GlyimDiagnostic::internal_error(format!(
                             "to_vec array branch: {e:?}"
@@ -8652,7 +8781,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     ))]
                 })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("to_vec target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("to_vec target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "to_vec branch: {e:?}"
@@ -8761,7 +8893,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     ))]
                 })?;
             if let Some(target_bb) = target {
-                let tb = *self.bb_map.get(target_bb).expect("to_string target");
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("to_string target", "missing basic block"))?;
                 self.builder
                     .build_unconditional_branch(tb)
                     .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("branch: {e:?}"))])?;
@@ -8840,7 +8975,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 ))]
             })?;
             if let Some(t) = target {
-                let tb = *self.bb_map.get(t).expect("array len target");
+                let tb = *self
+                    .bb_map
+                    .get(t)
+                    .ok_or_else(|| llvm_error("array len target", "missing basic block"))?;
                 self.builder.build_unconditional_branch(tb).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
                         "array len br: {e:?}"
@@ -8990,15 +9128,17 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             };
             self.builder
                 .build_store(dest_ptr, stored)
-                .expect("store len/is_empty failed");
+                .map_err(|e| llvm_error("store len/is_empty failed", e))?;
             if let Some(target_bb) = target {
-                let target_block = *self
-                    .bb_map
-                    .get(target_bb)
-                    .expect("builtin intrinsic target block not found");
+                let target_block = *self.bb_map.get(target_bb).ok_or_else(|| {
+                    llvm_error(
+                        "builtin intrinsic target block not found",
+                        "missing basic block",
+                    )
+                })?;
                 self.builder
                     .build_unconditional_branch(target_block)
-                    .expect("branch after len/is_empty failed");
+                    .map_err(|e| llvm_error("branch after len/is_empty failed", e))?;
             }
             return Ok(true);
         }
@@ -9097,7 +9237,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     ))]
                 })?;
                 if let Some(t) = target {
-                    let tb = *self.bb_map.get(t).expect("is_* target");
+                    let tb = *self
+                        .bb_map
+                        .get(t)
+                        .ok_or_else(|| llvm_error("is_* target", "missing basic block"))?;
                     self.builder.build_unconditional_branch(tb).map_err(|e| {
                         vec![GlyimDiagnostic::internal_error(format!("is_* br: {e:?}"))]
                     })?;
@@ -9128,7 +9271,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             let Some(target_idx) = target else {
                 return Ok(false);
             };
-            let target_bb = *self.bb_map.get(target_idx).expect("payload target");
+            let target_bb = *self
+                .bb_map
+                .get(target_idx)
+                .ok_or_else(|| llvm_error("payload target", "missing basic block"))?;
             let Some(current_fn) = self
                 .builder
                 .get_insert_block()
@@ -9442,15 +9588,17 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         }
         self.builder
             .build_store(dest_ptr, val)
-            .expect("store intrinsic result failed");
+            .map_err(|e| llvm_error("store intrinsic result failed", e))?;
         if let Some(target_bb) = target {
-            let target_block = *self
-                .bb_map
-                .get(target_bb)
-                .expect("builtin intrinsic target block not found");
+            let target_block = *self.bb_map.get(target_bb).ok_or_else(|| {
+                llvm_error(
+                    "builtin intrinsic target block not found",
+                    "missing basic block",
+                )
+            })?;
             self.builder
                 .build_unconditional_branch(target_block)
-                .expect("branch after builtin intrinsic failed");
+                .map_err(|e| llvm_error("branch after builtin intrinsic failed", e))?;
         }
         Ok(true)
     }
@@ -10080,7 +10228,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             let sret_ptr = self
                 .builder
                 .build_alloca(sret_llvm_ty, "sret")
-                .expect("alloca sret failed");
+                .map_err(|e| llvm_error("alloca sret failed", e))?;
             llvm_args.push(sret_ptr.as_basic_value_enum());
             sret_alloca = Some(sret_ptr);
         }
@@ -10298,10 +10446,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     let tmp_ptr = self
                         .builder
                         .build_alloca(llvm_ty, "arg")
-                        .expect("alloca arg failed");
+                        .map_err(|e| llvm_error("alloca arg failed", e))?;
                     self.builder
                         .build_store(tmp_ptr, arg_val)
-                        .expect("store arg failed");
+                        .map_err(|e| llvm_error("store arg failed", e))?;
                     llvm_args.push(tmp_ptr.as_basic_value_enum());
                 }
                 PassMode::Ignore => unreachable!(),
@@ -10485,16 +10633,16 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             }
         }
         if is_sret {
-            let sret_ptr = sret_alloca.unwrap();
+            let sret_ptr = sret_alloca.ok_or_else(|| llvm_error("sret", "missing sret alloca"))?;
             let sret_ty = self.llvm_type_for_ty(fn_abi.ret.ty)?;
             let sret_val = self
                 .builder
                 .build_load(sret_ty, sret_ptr, "sret_load")
-                .expect("load sret failed");
+                .map_err(|e| llvm_error("load sret failed", e))?;
             let dest_ptr = self.place_ptr(destination)?;
             self.builder
                 .build_store(dest_ptr, sret_val)
-                .expect("store sret failed");
+                .map_err(|e| llvm_error("store sret failed", e))?;
         } else if !matches!(fn_abi.ret.mode, PassMode::Ignore) {
             let ret_val = match call_result.as_any_value_enum() {
                 AnyValueEnum::IntValue(v) => BasicValueEnum::IntValue(v),
@@ -10513,18 +10661,21 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             let dest_ptr = self.place_ptr(destination)?;
             self.builder
                 .build_store(dest_ptr, ret_val)
-                .expect("store ret failed");
+                .map_err(|e| llvm_error("store ret failed", e))?;
         }
         {
             if let Some(target_bb) = target {
-                let target_block = self.bb_map.get(target_bb).expect("target block not found");
+                let target_block = self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("target block not found", "missing basic block"))?;
                 self.builder
                     .build_unconditional_branch(*target_block)
-                    .expect("branch failed");
+                    .map_err(|e| llvm_error("branch failed", e))?;
             } else {
                 self.builder
                     .build_unreachable()
-                    .expect("unreachable failed");
+                    .map_err(|e| llvm_error("unreachable failed", e))?;
             }
         }
         Ok(())
@@ -11190,10 +11341,6 @@ pub(crate) fn lower_body<'ctx>(
     for _ in 0..num_locals {
         locals.push(None);
     }
-    let _ptr_type = context.ptr_type(AddressSpace::default());
-    let _i64_type = context
-        .custom_width_int_type(NonZeroU32::new(64).unwrap())
-        .unwrap();
     let mut lowering_ctx = LoweringCtx {
         context,
         builder,
@@ -11248,29 +11395,36 @@ pub(crate) fn lower_body<'ctx>(
         let param_idx = next_llvm_param;
         next_llvm_param += 1;
         if let Some(param_val) = params.get(param_idx as usize) {
-            let local_ptr = lowering_ctx.get_local_ptr(local_idx);
+            let local_ptr = lowering_ctx.get_local_ptr(local_idx)?;
             let arg_mode = matches!(arg_abi.mode, glyim_layout::PassMode::Indirect { .. });
             if arg_mode {
-                let llvm_ty = lowering_ctx
-                    .llvm_type_for_ty(body.locals.get(local_idx).map(|l| l.ty).unwrap())?;
+                let llvm_ty = lowering_ctx.llvm_type_for_ty(
+                    body.locals
+                        .get(local_idx)
+                        .map(|l| l.ty)
+                        .ok_or_else(|| llvm_error("param local", "missing local type"))?,
+                )?;
                 let loaded = lowering_ctx
                     .builder
                     .build_load(llvm_ty, param_val.into_pointer_value(), "param_load")
-                    .expect("failed to load byval param");
+                    .map_err(|e| llvm_error("failed to load byval param", e))?;
                 lowering_ctx
                     .builder
                     .build_store(local_ptr, loaded)
-                    .expect("failed to store param into local");
+                    .map_err(|e| llvm_error("failed to store param into local", e))?;
             } else {
                 lowering_ctx
                     .builder
                     .build_store(local_ptr, *param_val)
-                    .expect("failed to store param into local");
+                    .map_err(|e| llvm_error("failed to store param into local", e))?;
             }
         }
     }
     for (bb_idx, bb_data) in body.basic_blocks.iter_enumerated() {
-        let llvm_bb = lowering_ctx.bb_map.get(&bb_idx).unwrap();
+        let llvm_bb = lowering_ctx
+            .bb_map
+            .get(&bb_idx)
+            .ok_or_else(|| llvm_error("basic block", "missing lowering entry"))?;
         lowering_ctx.builder.position_at_end(*llvm_bb);
         // ADR-0005: no landingpads — cleanup blocks (if any survive in
         // hand-built MIR) lower as ordinary blocks.
@@ -11310,7 +11464,7 @@ pub(crate) fn lower_body<'ctx>(
             callee.set_call_conventions(0u32); // LLVMCCallConv::C
             let call = main_builder
                 .build_call(callee, &[], "call_glyim_main")
-                .expect("failed to build main call");
+                .map_err(|e| llvm_error("failed to build main call", e))?;
             let retval = if matches!(ty_ctx.ty_kind(body.return_ty), TyKind::Never | TyKind::Unit) {
                 BasicValueEnum::IntValue(i32_type.const_int(0, false))
             } else {
@@ -11320,7 +11474,7 @@ pub(crate) fn lower_body<'ctx>(
             };
             main_builder
                 .build_return(Some(&retval))
-                .expect("failed to build main return");
+                .map_err(|e| llvm_error("failed to build main return", e))?;
         }
     }
 
@@ -11334,4 +11488,16 @@ pub(crate) fn lower_body<'ctx>(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::llvm_error;
+
+    #[test]
+    fn llvm_error_wraps_builder_failure() {
+        let diags = llvm_error("load failed", "boom");
+        assert_eq!(diags.len(), 1);
+        assert!(diags[0].message.contains("load failed: boom"));
+    }
 }
