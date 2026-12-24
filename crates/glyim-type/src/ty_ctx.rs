@@ -792,6 +792,60 @@ impl TyCtx {
         found
     }
 
+    /// Resolve the `deref` method of the overloaded `Deref` impl that
+    /// applies to `ty`.
+    ///
+    /// The dispatch table is keyed by the impl's *template* self type
+    /// (`Rc<Param(0)>`), not the concrete instantiation (`Rc<i32>`), so the
+    /// lookup matches structurally, treating a `Param` in the template as
+    /// matching any argument type. The `Deref` trait id is not pinned (it is
+    /// declared in the stdlib and may resolve to either the def-map or the
+    /// synthetic id), so the scan keys on the method name instead.
+    #[must_use]
+    pub fn deref_method_for(&self, ty: Ty) -> Option<FnDefId> {
+        let deref_name = self.resolver().intern("deref");
+        let mut base = ty;
+        while let TyKind::Ref(_, inner, _) = self.ty_kind(base) {
+            base = *inner;
+        }
+        let mut found: Option<FnDefId> = None;
+        for ((_, self_ty), methods) in &self.impl_method_fns {
+            if let Some(&fn_id) = methods.get(&deref_name)
+                && self.template_self_matches(*self_ty, base)
+            {
+                found = Some(fn_id);
+            }
+        }
+        found
+    }
+
+    /// Whether an impl's template self type unifies structurally with a
+    /// concrete receiver type (a `Param` in the template matches any
+    /// argument). Used by [`Self::deref_method_for`].
+    fn template_self_matches(&self, template: Ty, concrete: Ty) -> bool {
+        if template == concrete {
+            return true;
+        }
+        match (self.ty_kind(template), self.ty_kind(concrete)) {
+            (TyKind::Adt(a, sa), TyKind::Adt(b, sb)) if a == b => {
+                let ta = self.substitution_args(*sa);
+                let tb = self.substitution_args(*sb);
+                ta.len() == tb.len()
+                    && ta.iter().zip(tb.iter()).all(|(x, y)| match (x, y) {
+                        (GenericArg::Ty(x), GenericArg::Ty(y)) => {
+                            matches!(self.ty_kind(*x), TyKind::Param(_))
+                                || self.template_self_matches(*x, *y)
+                        }
+                        _ => true,
+                    })
+            }
+            (TyKind::Ref(_, ai, _), TyKind::Ref(_, bi, _)) => self.template_self_matches(*ai, *bi),
+            (TyKind::Slice(a), TyKind::Slice(b)) => self.template_self_matches(*a, *b),
+            (TyKind::Param(_), _) => true,
+            _ => false,
+        }
+    }
+
     /// Resolve `Ty::method` (an associated function written on a type,
     /// e.g. `i32::default()`) without knowing the trait: scan the impl
     /// dispatch table for any trait implemented for `ty` that provides

@@ -276,18 +276,26 @@ fn align_impl_param_subst(
 ) {
     let formal = match ctx.ty_kind(formal) {
         glyim_type::TyKind::Ref(_, inner, _) => *inner,
-        other => match other {
-            glyim_type::TyKind::Adt(..) => formal,
-            _ => return,
-        },
+        _ => formal,
     };
     let actual = match ctx.ty_kind(actual) {
         glyim_type::TyKind::Ref(_, inner, _) => *inner,
-        other => match other {
-            glyim_type::TyKind::Adt(..) => actual,
-            _ => return,
-        },
+        _ => actual,
     };
+    // A generic parameter reached through a reference — `f: &F` with
+    // `F: Fn` called with `&closure` — maps to the pointee type.
+    if let glyim_type::TyKind::Param(p) = ctx.ty_kind(formal) {
+        if !matches!(
+            ctx.ty_kind(actual),
+            glyim_type::TyKind::Param(_)
+                | glyim_type::TyKind::Infer(_)
+                | glyim_type::TyKind::Unknown
+                | glyim_type::TyKind::Error(_)
+        ) {
+            subst.insert(p.index, glyim_type::GenericArg::Ty(actual));
+        }
+        return;
+    }
     let (TyKind::Adt(_, fsub), TyKind::Adt(_, asub)) = (ctx.ty_kind(formal), ctx.ty_kind(actual))
     else {
         return;

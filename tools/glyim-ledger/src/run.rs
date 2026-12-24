@@ -666,14 +666,20 @@ const BENCH_MATRIX_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 const GLYIP_DEP_PATH_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyip",
     test_target: None,
-    filters: &["detect_dependency_cycle", "download_crate_without_registry_fails"],
+    filters: &[
+        "detect_dependency_cycle",
+        "download_crate_without_registry_fails",
+    ],
     min_passed: 2,
 }];
 
 const GLYIP_DEP_GIT_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyip",
     test_target: None,
-    filters: &["conflict_error_names_both_requesters", "semver_conflict_between_dependents_is_detected"],
+    filters: &[
+        "conflict_error_names_both_requesters",
+        "semver_conflict_between_dependents_is_detected",
+    ],
     min_passed: 2,
 }];
 
@@ -687,14 +693,21 @@ const GLYIP_DEP_SEMVER_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 const GLYIP_LOCKFILE_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyip",
     test_target: None,
-    filters: &["validate_lockfile_detects_missing_and_mismatched", "lockfile_conflict_display"],
+    filters: &[
+        "validate_lockfile_detects_missing_and_mismatched",
+        "lockfile_conflict_display",
+    ],
     min_passed: 2,
 }];
 
 const GLYIP_MANIFEST_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyip",
     test_target: None,
-    filters: &["parse_invalid_toml", "config_parse_error_display", "config_validation_error_display"],
+    filters: &[
+        "parse_invalid_toml",
+        "config_parse_error_display",
+        "config_validation_error_display",
+    ],
     min_passed: 2,
 }];
 

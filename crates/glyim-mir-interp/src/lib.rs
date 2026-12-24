@@ -5337,22 +5337,31 @@ impl<'tcx> Interpreter<'tcx> {
             // Plan §12.1: a closure value is an aggregate
             // `[Fn(def_id), captures...]`; unpack it so the captured values can
             // be passed as leading arguments to the closure body.
-            Operand::Copy(place) | Operand::Move(place) => match self.read_place(place)? {
-                InterpValue::Fn(def_id) => Ok((def_id, Vec::new())),
-                InterpValue::Aggregate(fields) => {
-                    if let Some(InterpValue::Fn(def_id)) = fields.first() {
-                        let captured = fields[1..].to_vec();
-                        Ok((*def_id, captured))
-                    } else {
-                        Err(InterpError::Panic(format!(
-                            "indirect call through non-function value: {fields:?}"
-                        )))
-                    }
+            Operand::Copy(place) | Operand::Move(place) => {
+                let mut value = self.read_place(place)?;
+                // A call through a reference to a callable (`f()` where
+                // `f: &F` with `F: Fn`): peel the reference(s) before
+                // looking for the closure aggregate / function value.
+                while matches!(value, InterpValue::Ref { .. }) {
+                    value = self.builtin_deref(&value)?;
                 }
-                other => Err(InterpError::Panic(format!(
-                    "indirect call through non-function value: {other:?}"
-                ))),
-            },
+                match value {
+                    InterpValue::Fn(def_id) => Ok((def_id, Vec::new())),
+                    InterpValue::Aggregate(fields) => {
+                        if let Some(InterpValue::Fn(def_id)) = fields.first() {
+                            let captured = fields[1..].to_vec();
+                            Ok((*def_id, captured))
+                        } else {
+                            Err(InterpError::Panic(format!(
+                                "indirect call through non-function value: {fields:?}"
+                            )))
+                        }
+                    }
+                    other => Err(InterpError::Panic(format!(
+                        "indirect call through non-function value: {other:?}"
+                    ))),
+                }
+            }
         }
     }
 

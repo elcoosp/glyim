@@ -2374,14 +2374,16 @@ impl TyCtxMut {
         let result_subst =
             self.intern_substitution(vec![GenericArg::Ty(t_var), GenericArg::Ty(_e_var)]);
         let result_ty = self.mk_ty(TyKind::Adt(result_id, result_subst));
-        // `str::from_utf8(&[u8]) -> Result<&str, E>`: the `&str` element is
-        // concrete; the error `E` is left as `Param(1)` so the inferred-output
-        // fix in `try_builtin_method` turns it into a fresh inference var
-        // (constrained by the caller's `.map_err(Error::new(...))`).
+        // `str::from_utf8(&[u8]) -> Result<&str, Utf8Error>`: both halves are
+        // concrete. An unconstrained error parameter zonked to `Ty::UNKNOWN`,
+        // whose `Result<&str, UNKNOWN>` has no usable layout on the LLVM
+        // backend (`unsupported intrinsic from_utf8 ... dst={}`). Callers
+        // that want a different error type use `.map_err(...)`, which does
+        // not require the builtin's own error to be a type variable.
         let str_ref_ty = self.mk_ty(TyKind::Ref(Region::Erased, str_ty, Mutability::Not));
         let ref_slice_u8_ty = self.mk_ty(TyKind::Ref(Region::Erased, slice_u8, Mutability::Not));
         let str_from_utf8_subst =
-            self.intern_substitution(vec![GenericArg::Ty(str_ref_ty), GenericArg::Ty(_e_var)]);
+            self.intern_substitution(vec![GenericArg::Ty(str_ref_ty), GenericArg::Ty(Ty::UNIT)]);
         let str_from_utf8_result = self.mk_ty(TyKind::Adt(result_id, str_from_utf8_subst));
         let str_find_subst = self.intern_substitution(vec![GenericArg::Ty(usize_ty)]);
         let str_find_result = self.mk_ty(TyKind::Adt(option_id, str_find_subst));

@@ -19,6 +19,7 @@ use glyim_core::def_id::{ConstDefId, CrateId, DefId, FnDefId, LocalDefId, Static
 fn is_builtin_fn_id(def_id: FnDefId) -> bool {
     def_id.is_synthetic_builtin() || def_id.to_raw() >= 500_000
 }
+use glyim_layout::LayoutComputer;
 use glyim_mir::{self, MirConstKind, Operand, Rvalue, StatementKind, TerminatorKind};
 use glyim_type::*;
 use std::sync::Arc;
@@ -248,6 +249,7 @@ impl<'a> MonoCtx<'a> {
             // enqueues the impl and codegen sees a static call.
             let mut body = body;
             self.devirtualize(&mut body);
+            self.fold_layout_intrinsics(&mut body);
 
             self.scan_body_for_refs(&body);
             // Mangle the symbol from the *same* identity that produced this
@@ -315,6 +317,117 @@ impl<'a> MonoCtx<'a> {
                 let drop_ty = local_decl.ty;
                 self.enqueue(MonoItem::DropGlue { ty: drop_ty });
             }
+        }
+    }
+
+    /// Fold calls to the layout intrinsics (`mem::size_of::<T>()`,
+    /// `align_of::<T>()`, `needs_drop::<T>()`) whose type argument became
+    /// concrete during monomorphization.
+    ///
+    /// Lowering folds these when the call site already names a concrete type;
+    /// in a generic body the type is a `Param` and the call survives to mono.
+    /// After substitution the callee still names the empty `.g` stub, whose
+    /// LLVM codegen returns an uninitialised value (the `Rc` layout read back
+    /// as 1 instead of the real size). Replace the call with a constant
+    /// assignment so both backends see the substituted layout.
+    fn fold_layout_intrinsics(&self, body: &mut Arc<glyim_mir::Body>) {
+        let Some(ty_ctx) = self.ty_ctx else {
+            return;
+        };
+        let needs_fold = body.basic_blocks.iter().any(|b| {
+            if let TerminatorKind::Call { func, .. } = &b.terminator.kind
+                && let Operand::Constant(c) = func
+                && let MirConstKind::Fn(def_id, _) = &c.kind
+            {
+                ty_ctx.const_fn_name(*def_id).is_some()
+            } else {
+                false
+            }
+        });
+        if !needs_fold {
+            return;
+        }
+        let body_mut = Arc::make_mut(body);
+        let layout = glyim_layout::SimpleLayoutComputer::new(
+            ty_ctx,
+            glyim_core::primitives::TargetInfo::x86_64(),
+        );
+        for block in body_mut.basic_blocks.iter_mut() {
+            let TerminatorKind::Call {
+                func,
+                destination,
+                target,
+                ..
+            } = &block.terminator.kind
+            else {
+                continue;
+            };
+            let Some(next_block) = *target else {
+                continue;
+            };
+            let Operand::Constant(c) = func else {
+                continue;
+            };
+            let MirConstKind::Fn(def_id, _) = &c.kind else {
+                continue;
+            };
+            let Some(name) = ty_ctx.const_fn_name(*def_id) else {
+                continue;
+            };
+            let ty_arg = match ty_ctx.ty_kind(c.ty) {
+                TyKind::FnDef(_, substs) => {
+                    ty_ctx
+                        .substitution_args(*substs)
+                        .first()
+                        .and_then(|a| match a {
+                            GenericArg::Ty(t) => Some(*t),
+                            _ => None,
+                        })
+                }
+                _ => None,
+            };
+            let Some(t) = ty_arg else {
+                continue;
+            };
+            if matches!(
+                ty_ctx.ty_kind(t),
+                TyKind::Param(_)
+                    | TyKind::Infer(_)
+                    | TyKind::Projection(_)
+                    | TyKind::Unknown
+                    | TyKind::Error(_)
+            ) {
+                continue;
+            }
+            let kind = match name {
+                "needs_drop" => MirConstKind::Bool(ty_ctx.needs_drop(t)),
+                "size_of" | "align_of" => {
+                    let Ok(l) = layout.layout_of(t) else {
+                        continue;
+                    };
+                    let n = if name == "align_of" {
+                        l.align.as_u64()
+                    } else {
+                        l.size.as_u64()
+                    };
+                    MirConstKind::Uint(u128::from(n))
+                }
+                _ => continue,
+            };
+            let destination = destination.clone();
+            let span = block.terminator.source_info.span;
+            let ty = body_mut
+                .locals
+                .get(destination.local)
+                .map_or(glyim_type::Ty::UNIT, |d| d.ty);
+            block.statements.push(glyim_mir::Statement {
+                kind: StatementKind::Assign(
+                    destination,
+                    Rvalue::Use(Operand::Constant(glyim_mir::MirConst { kind, ty, span })),
+                ),
+                source_info: glyim_mir::SourceInfo::new(span),
+            });
+            block.terminator.kind = TerminatorKind::Goto { target: next_block };
         }
     }
 

@@ -9,20 +9,18 @@
 ## 1. Compiler defects (root-caused, not fixed)
 
 ### 1.1 `Rc` ICE on the LLVM backend (top priority)
-- Symptom: `[X0000] fn type lowering failed: fn_abi_of failed: UnknownType(Ty(0))`
-  compiling `Rc::new`/`Cell::new` on the LLVM backend (`--with-stdlib`).
-- Confirmed chain: trait-method registration stores `Ty::UNKNOWN` as the self
-  parameter (`crates/glyim-typeck/src/lib.rs:663`, by design - it records the
-  receiver kind only) -> the value is interned into `Substitution(96) = [UNKNOWN]`
-  -> mono enqueues `FnDefId(707)`/`FnDefId(654)` with it -> `fn_abi_of` ICEs.
-- Ruled out by experiment: blanket-impl fallback guards, index-0 restriction,
-  fresh inference fill for unconstrained call params, receiver-preference in
-  the devirtualizer, `place_deref` UNKNOWN fallback.
-- Suggested fix: never intern an unresolved type into a callee substitution -
-  sanitize at the point a `MethodDef` signature becomes a `FnDef` substitution
-  (replace unresolved entries with the concrete receiver or a fresh variable).
-- Witness to keep: `swarm_ad_alloc_rc_run.g` under `GLYIM_TEST_REAL_LLVM=1`,
-  plus `swarm_aa_solve_auto_traits_run.g` (fixed).
+- Fixed (2026-12-24). Root cause was the opposite of the earlier note: the
+  path-call resolver re-registered the impl's signature with *fresh inference
+  vars*, so the second call's `FnDef` substitution could never align with the
+  stale template and zonked to `[UNKNOWN]`. It now only re-registers when the
+  substituted parameters are fully concrete (`crates/glyim-typeck/src/unify.rs`).
+  Three further latent bugs surfaced once the ICE was gone and are fixed with
+  it: generic-body `mem::size_of`/`align_of`/`needs_drop` folding in
+  monomorphization, one-argument builtin `new` constructors (`Cell::new` /
+  `UnsafeCell::new`) storing their argument instead of zeroing the destination,
+  and `Rc` strong-count/deref reads on the native backend.
+- Witnesses: `swarm_ad_alloc_rc_run.g` (now passes on the LLVM backend too),
+  `lang_generic_layout_intrinsics.g`, `std_cell_new_value.g`, `std_rc_deref.g`.
 
 ### 1.2 `Box<T>` is modelled by value
 - `crates/glyim-type/src/ty_ctx_mut.rs:2167` declares Box's field as `T`, not
@@ -35,25 +33,22 @@
   (`Box::new` as heap slot). Or keep the diagnostic and document Box as inline.
 
 ### 1.3 `str::from_utf8` LLVM lowering
-- `X0000 unsupported intrinsic from_utf8 receiver/destination shape
-  (recv={ptr,i64}, dst={})`.
-- The builtin returns `Result<&str, E>` with `E` unconstrained; it zonks to an
-  error type. The intrinsic gate (`crates/glyim-codegen-llvm/src/lower.rs:7843`)
-  keys only on `(String AdtId, "from_utf8")` and reads a Vec header.
-- Done so far: typeck freshens output-only params; interpreter models the call
-  (`(1061, "from_utf8")`), witness `run-pass/behavior/swarm_ad_str_from_utf8.g`.
-- Remaining: give the builtin a concrete error type and implement slice-shaped
-  lowering (or decline cleanly and give the stub a real body).
+- Fixed (2026-12-24). The builtin's error parameter is now concrete (`Result<&str, ()>`),
+  so the destination no longer zonks to `Result<&str, UNKNOWN>` (the `dst={}` shape).
+  The LLVM intrinsic table gained a slice-shaped `(str AdtId, "from_utf8")` arm:
+  it extracts the `{ptr, len}` fat pointer, validates via `glyim_str_is_utf8`, and
+  builds `Result::Ok(&str)` / `Result::Err(())`. Witness
+  `run-pass/behavior/swarm_ad_str_from_utf8.g` now exits 42 on GAM and LLVM.
 
 ### 1.4 Overloaded `Deref` as a place
-- `place_deref` now evaluates non-Box/non-Vec ADTs into a temporary
-  (`crates/glyim-lower/src/lower_rvalue.rs`), removing the malformed
-  `Place{ADT,[Deref]}` that made `Place::ty` log and the LLVM backend ICE.
-- Still wrong semantically: the temporary holds the raw pointer field, not the
-  pointee (`*rc` on `Rc<i32>` yields the pointer, not the value). Needs
-  lowering of the real `Deref::deref` call (the deref registry stores only the
-  target type, not the impl method `DefId`).
-- Same for `DerefMut`: writes land in the temporary.
+- Fixed (2026-12-24) for reads. `place_deref` now lowers the real
+  `Deref::deref(&base)` call — resolved structurally via
+  `TyCtx::deref_method_for` (the dispatch table is keyed by the impl's
+  `Rc<Param(0)>` template) — and reads through the returned reference. The
+  unary `*base` rvalue path goes through it too. Witness `std_rc_deref.g`
+  (`*rc + 23` = 42 on GAM and LLVM).
+- Still open: writes through an overloaded `DerefMut` are not routed through
+  `deref_mut` yet.
 
 ### 1.5 HRTB is unwired
 - `for<'a>` is rejected by the parser (P0001).
@@ -62,8 +57,11 @@
 - Lifetime mismatches are broadly accepted (see `swarm_t_solve_hrtb_negative.g`).
 
 ### 1.6 `&F` call-through-reference at runtime
-- Typeck now peels `Ref` before classifying the callee, but the interpreter
-  aborts when executing a call through a `Ref` receiver.
+- Fixed (2026-12-24). The interpreter derefs a `Ref` callee before unpacking
+  the closure; LLVM codegen peels the reference with a `Deref` projection; and
+  the call site now records `F := closure` for a `&F` formal (previously the
+  generic substitution was dropped, leaving `Param(0)` in the monomorphized
+  body). Witness `lang_closure_ref_call.g` (GAM and LLVM exit 3).
 
 ### 1.7 Extern-call argument checking holes
 - Wrong pointer *types* are accepted (only ground scalar-vs-pointer and arity
