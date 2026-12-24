@@ -1,0 +1,9 @@
+{
+  "name": "glyip-manifest-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-GLYIP-MANIFEST"
+  ],
+  "fixture": "crates/glyip/src/config.rs"
+}

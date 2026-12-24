@@ -1,0 +1,9 @@
+{
+  "name": "lsp-linked-edit-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-LINKED-EDIT"
+  ],
+  "fixture": "crates/glyim-lsp/src/linked_editing.rs"
+}

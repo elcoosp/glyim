@@ -1,0 +1,9 @@
+{
+  "name": "lsp-implementation-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-IMPLEMENTATION"
+  ],
+  "fixture": "crates/glyim-lsp/src/implementation.rs"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "glyip-lockfile-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-GLYIP-LOCKFILE"
+  ],
+  "fixture": "crates/glyip/src/lockfile.rs"
+}

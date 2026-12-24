@@ -1,0 +1,9 @@
+{
+  "name": "lsp-signature-help-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-SIGNATURE-HELP"
+  ],
+  "fixture": "crates/glyim-lsp/src/signature_help.rs"
+}

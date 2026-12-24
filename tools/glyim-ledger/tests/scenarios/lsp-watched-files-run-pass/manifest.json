@@ -1,0 +1,9 @@
+{
+  "name": "lsp-watched-files-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-WATCHED-FILES"
+  ],
+  "fixture": "crates/glyim-lsp/src/watched_files.rs"
+}

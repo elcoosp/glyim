@@ -1,0 +1,9 @@
+{
+  "name": "ledger-compute-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LEDGER-COMPUTE"
+  ],
+  "fixture": "tools/glyim-ledger/src/compute.rs"
+}

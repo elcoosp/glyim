@@ -1,0 +1,9 @@
+{
+  "name": "ledger-schema-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LEDGER-SCHEMA"
+  ],
+  "fixture": "tools/ledger-schema/src/lib.rs"
+}

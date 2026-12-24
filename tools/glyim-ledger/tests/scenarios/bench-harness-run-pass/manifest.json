@@ -1,0 +1,9 @@
+{
+  "name": "bench-harness-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-BENCH-HARNESS"
+  ],
+  "fixture": "tools/glyim-bench/src/runner.rs"
+}
