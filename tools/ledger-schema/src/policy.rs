@@ -11,9 +11,10 @@
 //!   rules for those features at that level),
 //! - whether open-gap caps apply (`[gap_caps]`),
 //! - the hardening thresholds `[hardening]` (plan's "CPU-hour thresholds"):
-//!   the fuzz-hour and mutation-kill gates an L5 target implies. No evidence
-//!   kind records these yet, so the engine reports them as *unmeasured*
-//!   rather than pretending they are satisfied.
+//!   the fuzz-hour and mutation-kill gates an L5 target implies. The engine
+//!   compares them against the fuzz-campaign and mutation-evidence stores;
+//!   an absent store reports the axis as *unmeasured* rather than pretending
+//!   the threshold is satisfied.
 //!
 //! `L0` is the registry-declaration baseline (no rules can strengthen it) and
 //! `L5` is deliberately *not* expressible as evidence rules: a rule table for
