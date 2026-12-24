@@ -41,12 +41,14 @@
 //! plug in as new [`ledger_schema::GateEvidence`] variants plus one rule
 //! arm in [`evaluate_gates`], never as verdict fields.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use ledger_schema::{
     Diagnostic, GapClass, GapEntry, GapStatus, GateEntry, GateEvidence, GateRegistry, Level,
-    Severity, Sourced, Tier, load_gates,
+    Severity, Sourced, Tier, load_gates, load_project_registry,
 };
 use serde::Serialize;
 
@@ -136,6 +138,23 @@ impl GatesOutcome {
 
 // -- engine -----------------------------------------------------------------
 
+/// Inputs every gate rule may consult.
+///
+/// `root` is the project root the declaration was loaded from and is the
+/// anchor for the filesystem-backed evidence sources (error-code registry,
+/// surface ratchets, spec rules, stdlib sources, stability policy). The
+/// level and gap sources keep the already-loaded in-memory outcomes so the
+/// report and `ledger compute`/`gaps` can never disagree.
+#[derive(Debug, Clone, Copy)]
+pub struct GateInputs<'a> {
+    /// Project root the evidence files are read from.
+    pub root: &'a Path,
+    /// The M1.8 compute outcome (per-feature readiness levels).
+    pub levels: &'a [FeatureLevel],
+    /// The M1.7 gap registry (open gaps, classes, witness debt).
+    pub gaps: &'a [Sourced<GapEntry>],
+}
+
 /// Computes one [`GateVerdictRow`] per declared gate.
 ///
 /// The rule arms are per [`GateEvidence`] source; `None` renders
@@ -143,32 +162,30 @@ impl GatesOutcome {
 /// declaration order — the plan's RG-01…RG-24 order — so consumers never
 /// re-sort.
 #[must_use]
-pub fn evaluate_gates(
-    registry: &GateRegistry,
-    levels: &[FeatureLevel],
-    gaps: &[Sourced<GapEntry>],
-) -> Vec<GateVerdictRow> {
+pub fn evaluate_gates(registry: &GateRegistry, inputs: &GateInputs<'_>) -> Vec<GateVerdictRow> {
     registry
         .gates
         .iter()
-        .map(|gate| evaluate_gate(gate, levels, gaps))
+        .map(|gate| evaluate_gate(gate, inputs))
         .collect()
 }
 
 /// Verdict for a single declared gate (the per-gate arm of
 /// [`evaluate_gates`]).
-fn evaluate_gate(
-    gate: &GateEntry,
-    levels: &[FeatureLevel],
-    gaps: &[Sourced<GapEntry>],
-) -> GateVerdictRow {
+fn evaluate_gate(gate: &GateEntry, inputs: &GateInputs<'_>) -> GateVerdictRow {
     let (verdict, detail) = match gate.evidence {
         GateEvidence::None => (
             GateVerdict::Unmeasured,
             "no evidence source records this gate yet".to_string(),
         ),
-        GateEvidence::Levels => levels_gate_verdict(levels),
-        GateEvidence::Gaps => gaps_gate_verdict(gaps),
+        GateEvidence::Levels => levels_gate_verdict(inputs.levels),
+        GateEvidence::Gaps => gaps_gate_verdict(inputs.gaps),
+        GateEvidence::Diagnostics => diagnostics_gate_verdict(inputs.root),
+        GateEvidence::Surface => surface_gate_verdict(inputs.root),
+        GateEvidence::Spec => spec_gate_verdict(inputs.root),
+        GateEvidence::Stdlib => stdlib_gate_verdict(inputs.root),
+        GateEvidence::Tooling => tooling_gate_verdict(inputs.levels),
+        GateEvidence::Stability => stability_gate_verdict(inputs.root),
     };
     GateVerdictRow {
         id: gate.id.clone(),
@@ -272,6 +289,462 @@ fn gaps_gate_verdict(gaps: &[Sourced<GapEntry>]) -> (GateVerdict, String) {
     }
 }
 
+/// A human-size sample of up to three names for a deterministic detail line.
+fn sample_names<S: AsRef<str>>(names: &[S]) -> String {
+    let picked: Vec<&str> = names.iter().take(3).map(AsRef::as_ref).collect();
+    if picked.is_empty() {
+        "none".to_string()
+    } else {
+        picked.join(", ")
+    }
+}
+
+/// Rule arm for the `diagnostics` evidence source (plan RG-06: "every error
+/// code documented (`--explain`), has >= 1 negative fixture, spans valid,
+/// ordering deterministic").
+///
+/// The registry and the compile-fail fixture declarations are both on disk
+/// (`crates/glyim-diag/errors/codes.toml`, `//@ expect-error-code:`), so
+/// documentation and negative-fixture coverage are computed exactly. Span
+/// validity and deterministic ordering are properties of the diagnostic
+/// pipeline that no ledger evidence source records yet: when every
+/// measurable clause holds the gate is `unmeasured` (never silently passed),
+/// and a measured clause that misses fails the gate.
+fn diagnostics_gate_verdict(root: &Path) -> (GateVerdict, String) {
+    let codes = match crate::error_codes::registered_codes(root) {
+        Ok(codes) => codes,
+        Err(message) => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("cannot read the error-code registry: {message}"),
+            );
+        }
+    };
+    if codes.is_empty() {
+        return (
+            GateVerdict::Unmeasured,
+            "error-code registry declares no codes".to_string(),
+        );
+    }
+    let declared: BTreeSet<String> = crate::error_codes::fixture_declared_codes(root)
+        .into_iter()
+        .map(|(code, _)| code)
+        .collect();
+    let known: BTreeSet<&str> = codes.iter().map(|code| code.display.as_str()).collect();
+    let undocumented: Vec<&str> = codes
+        .iter()
+        .filter(|code| !code.documented)
+        .map(|code| code.display.as_str())
+        .collect();
+    let uncovered: Vec<&str> = codes
+        .iter()
+        .filter(|code| !declared.contains(&code.display))
+        .map(|code| code.display.as_str())
+        .collect();
+    let unregistered: Vec<&str> = declared
+        .iter()
+        .filter(|code| !known.contains(code.as_str()))
+        .map(String::as_str)
+        .collect();
+    let total = codes.len();
+    if !undocumented.is_empty() || !uncovered.is_empty() || !unregistered.is_empty() {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{}/{total} error code(s) documented (--explain); {}/{total} have >= 1 negative fixture; \
+                 {} fixture-declared code(s) unregistered (examples: documented missing=[{}], \
+                 fixture missing=[{}], unregistered=[{}])",
+                total - undocumented.len(),
+                total - uncovered.len(),
+                unregistered.len(),
+                sample_names(&undocumented),
+                sample_names(&uncovered),
+                sample_names(&unregistered),
+            ),
+        );
+    }
+    (
+        GateVerdict::Unmeasured,
+        format!(
+            "{total}/{total} error code(s) documented (--explain) and covered by >= 1 negative fixture; \
+             span validity and diagnostic ordering are not recorded by any ledger evidence source"
+        ),
+    )
+}
+
+/// Rule arm for the `tooling` evidence source (plan RG-22: "`glyip`, LSP,
+/// formatter features at their `target_level`").
+fn tooling_gate_verdict(levels: &[FeatureLevel]) -> (GateVerdict, String) {
+    let tooling: Vec<&FeatureLevel> = levels
+        .iter()
+        .filter(|entry| entry.tier == Tier::Tooling)
+        .collect();
+    if tooling.is_empty() {
+        return (
+            GateVerdict::Unmeasured,
+            "no tooling features in the readiness registry".to_string(),
+        );
+    }
+    let below: Vec<&FeatureLevel> = tooling
+        .iter()
+        .copied()
+        .filter(|entry| (entry.computed_level as usize) < (entry.target_level as usize))
+        .collect();
+    let ids: Vec<String> = below.iter().map(|entry| entry.id.clone()).collect();
+    let detail = format!(
+        "{}/{} tooling feature(s) at target_level; {} below (examples: {})",
+        tooling.len() - below.len(),
+        tooling.len(),
+        below.len(),
+        sample_names(&ids),
+    );
+    if below.is_empty() {
+        (GateVerdict::Pass, detail)
+    } else {
+        (GateVerdict::Fail, detail)
+    }
+}
+
+/// Count allow-listed panic sites from `ledger/panic-allowlist.toml` when
+/// present (`[[allow]]` entries); an absent file is an empty allow-list, not
+/// an error.
+fn panic_allowlist_entries(root: &Path) -> Result<usize, String> {
+    let path = root.join("ledger").join("panic-allowlist.toml");
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(err) => return Err(format!("{}: {err}", path.display())),
+    };
+    let value: toml::Value =
+        toml::from_str(&text).map_err(|err| format!("{}: {err}", path.display()))?;
+    Ok(value
+        .get("allow")
+        .and_then(toml::Value::as_array)
+        .map_or(0, Vec::len))
+}
+
+/// Rule arm for the `surface` evidence source (plan RG-07: "`unwrap/expect/
+/// panic` outside allow-list = 0; `unsafe` only in allow-listed modules,
+/// each Miri-clean").
+///
+/// The panic count reuses the M0.6 metrics scanner (test regions stripped)
+/// and the unsafe count reuses the CT-8 ratchet against
+/// `ledger/unsafe-allowlist.toml`. Miri-clean status has no ledger evidence
+/// source yet, so a clean surface is reported `unmeasured`, never passed.
+fn surface_gate_verdict(root: &Path) -> (GateVerdict, String) {
+    let allowlist_path = root.join("ledger").join("unsafe-allowlist.toml");
+    let allowlist = match glyim_metrics::UnsafeAllowlist::load(&allowlist_path) {
+        Ok(allowlist) => allowlist,
+        Err(message) => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("cannot load ledger/unsafe-allowlist.toml: {message}"),
+            );
+        }
+    };
+    let allowed_panic = match panic_allowlist_entries(root) {
+        Ok(count) => count,
+        Err(message) => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("cannot read ledger/panic-allowlist.toml: {message}"),
+            );
+        }
+    };
+    let metrics = glyim_metrics::scan_tree(root);
+    let panic_macros = glyim_metrics::count_panic_sites(root);
+    let panic_sites = metrics.unwrap_count + panic_macros;
+    let outside_panic = panic_sites.saturating_sub(allowed_panic);
+    let unsafe_outside = glyim_metrics::count_unsafe_outside_allowlist(root, &allowlist);
+    let detail = format!(
+        "{outside_panic} unwrap/expect/panic site(s) outside tests and the {allowed_panic}-entry \
+         panic allow-list ({} unwrap/expect + {panic_macros} panic!); {} unsafe item(s) outside the \
+         {}-crate unsafe allow-list; Miri-clean status is not recorded by any ledger evidence source",
+        metrics.unwrap_count,
+        unsafe_outside.total,
+        allowlist.allowed_crates().len(),
+    );
+    if outside_panic > 0 || unsafe_outside.total > 0 {
+        (GateVerdict::Fail, detail)
+    } else {
+        (GateVerdict::Unmeasured, detail)
+    }
+}
+
+/// The future home of the GAM / language-reference rule registry; absent
+/// today, which is why RG-20 is honestly unmeasured.
+const SPEC_RULE_REGISTRY: &str = "ledger/spec-rules.toml";
+
+/// Rule arm for the `spec` evidence source (plan RG-20: ">= 95% of GAM and
+/// language-reference rules have a positive and a negative test").
+///
+/// The rule registry (`ledger/spec-rules.toml`, `[[rule]]` entries with
+/// `id`, `positive`, `negative` test counts) does not exist yet: the GAM
+/// spec and language-reference rule IDs are unlanded work, so the gate is
+/// `unmeasured` rather than passed.
+fn spec_gate_verdict(root: &Path) -> (GateVerdict, String) {
+    let path = root.join(SPEC_RULE_REGISTRY);
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return (
+                GateVerdict::Unmeasured,
+                format!(
+                    "no spec rule registry at {SPEC_RULE_REGISTRY} (the GAM spec and \
+                     language-reference rule IDs do not exist yet)"
+                ),
+            );
+        }
+        Err(err) => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("cannot read {SPEC_RULE_REGISTRY}: {err}"),
+            );
+        }
+    };
+    let value: toml::Value = match toml::from_str(&text) {
+        Ok(value) => value,
+        Err(err) => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("{SPEC_RULE_REGISTRY}: {err}"),
+            );
+        }
+    };
+    let rules = value
+        .get("rule")
+        .and_then(toml::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let total = rules.len();
+    if total == 0 {
+        return (
+            GateVerdict::Unmeasured,
+            format!("{SPEC_RULE_REGISTRY} declares no [[rule]] entries"),
+        );
+    }
+    let mut covered = 0usize;
+    let mut uncovered = Vec::new();
+    for rule in &rules {
+        let positive = rule
+            .get("positive")
+            .and_then(toml::Value::as_integer)
+            .unwrap_or(0)
+            > 0;
+        let negative = rule
+            .get("negative")
+            .and_then(toml::Value::as_integer)
+            .unwrap_or(0)
+            > 0;
+        if positive && negative {
+            covered += 1;
+        } else {
+            uncovered.push(
+                rule.get("id")
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or("<unnamed>")
+                    .to_string(),
+            );
+        }
+    }
+    let pass = covered * 100 >= total * 95;
+    let detail = format!(
+        "{covered}/{total} GAM/language-reference rule(s) have a positive and a negative test \
+         ({}%, target >= 95%)",
+        covered * 100 / total
+    );
+    if pass {
+        (GateVerdict::Pass, detail)
+    } else {
+        (
+            GateVerdict::Fail,
+            format!("{detail}; uncovered: {}", sample_names(&uncovered)),
+        )
+    }
+}
+
+/// True when the top-level declaration named `item` in a stdlib `.g` file
+/// is immediately preceded (attribute lines skipped) by a `///` or `/**`
+/// doc comment.
+fn stdlib_item_documented(source: &str, item: &str) -> bool {
+    let lines: Vec<&str> = source.lines().collect();
+    for (index, line) in lines.iter().enumerate() {
+        if line.trim().is_empty() || line.starts_with(char::is_whitespace) {
+            continue;
+        }
+        let body = line.strip_prefix("pub ").unwrap_or(line);
+        let Some(rest) = [
+            "fn ", "struct ", "enum ", "trait ", "type ", "const ", "static ", "macro ",
+        ]
+        .iter()
+        .find_map(|keyword| body.strip_prefix(keyword)) else {
+            continue;
+        };
+        let name: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '!')
+            .collect();
+        if name.trim_end_matches('!') != item.trim_end_matches('!') {
+            continue;
+        }
+        let mut back = index;
+        while back > 0 {
+            back -= 1;
+            let previous = lines[back].trim();
+            if previous.starts_with("#[") {
+                continue;
+            }
+            if previous.starts_with("///") || previous.starts_with("/**") {
+                return true;
+            }
+            break;
+        }
+    }
+    false
+}
+
+/// Rule arm for the `stdlib` evidence source (plan RG-21: "100% public items
+/// documented and tested; stdlib benchmark suite has budgets").
+///
+/// The public surface is the stdlib inventory claimed by the registry
+/// (`stdlib.<crate>.<module>.<item>` keys), and documentation is checked
+/// against the `.g` sources. Item-level test mapping and the stdlib
+/// benchmark budgets have no ledger evidence source yet, so complete docs
+/// are reported `unmeasured`; any undocumented item fails the gate.
+fn stdlib_gate_verdict(root: &Path) -> (GateVerdict, String) {
+    let loaded = load_project_registry(root);
+    let mut keys: BTreeSet<String> = BTreeSet::new();
+    for feature in loaded.registry.features() {
+        for key in &feature.entry.inventory {
+            if key.starts_with("stdlib.") {
+                keys.insert(key.clone());
+            }
+        }
+    }
+    let total = keys.len();
+    if total == 0 {
+        return (
+            GateVerdict::Unmeasured,
+            "no stdlib public items in the feature inventory".to_string(),
+        );
+    }
+    let mut cache: BTreeMap<PathBuf, Option<String>> = BTreeMap::new();
+    let mut documented = 0usize;
+    let mut undocumented = Vec::new();
+    for key in &keys {
+        let mut parts = key.split('.');
+        let _stdlib = parts.next();
+        let crate_short = parts.next().unwrap_or_default();
+        let module = parts.next().unwrap_or_default();
+        let item = parts.next().unwrap_or_default();
+        let Some(path) = ledger_schema::STDLIB_LIB_DIRS
+            .iter()
+            .find(|(_, short)| *short == crate_short)
+            .map(|(dir, _)| root.join(dir).join(format!("{module}.g")))
+        else {
+            undocumented.push(key.clone());
+            continue;
+        };
+        let source = cache
+            .entry(path.clone())
+            .or_insert_with(|| fs::read_to_string(&path).ok());
+        match source {
+            Some(text) if stdlib_item_documented(text, item) => documented += 1,
+            _ => undocumented.push(key.clone()),
+        }
+    }
+    let detail = format!(
+        "{documented}/{total} stdlib public item(s) documented; {} undocumented (examples: {}); \
+         item-level test coverage and stdlib benchmark budgets are not recorded by any ledger \
+         evidence source",
+        undocumented.len(),
+        sample_names(&undocumented),
+    );
+    if undocumented.is_empty() {
+        (GateVerdict::Unmeasured, detail)
+    } else {
+        (GateVerdict::Fail, detail)
+    }
+}
+
+/// Collect every `.toml` file under `dir` in sorted order.
+fn collect_toml_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(read) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<_> = read.filter_map(Result::ok).collect();
+    entries.sort_by_key(std::fs::DirEntry::file_name);
+    for entry in entries {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_toml_files(&path, out);
+        } else if path.extension().is_some_and(|ext| ext == "toml") {
+            out.push(path);
+        }
+    }
+}
+
+/// Count public language-surface features (tier `core` or `std`) and how
+/// many carry a `stability = "stable" | "unstable"` tag.
+fn count_stability_tags(root: &Path) -> (usize, usize) {
+    let mut paths = Vec::new();
+    collect_toml_files(&root.join("ledger").join("features"), &mut paths);
+    paths.sort();
+    let mut tagged = 0usize;
+    let mut surface = 0usize;
+    for path in paths {
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(value) = toml::from_str::<toml::Value>(&text) else {
+            continue;
+        };
+        let Some(features) = value.get("feature").and_then(toml::Value::as_array) else {
+            continue;
+        };
+        for feature in features {
+            let tier = feature
+                .get("tier")
+                .and_then(toml::Value::as_str)
+                .unwrap_or_default();
+            if tier != "core" && tier != "std" {
+                continue;
+            }
+            surface += 1;
+            let tag = feature
+                .get("stability")
+                .and_then(toml::Value::as_str)
+                .unwrap_or_default();
+            if tag == "stable" || tag == "unstable" {
+                tagged += 1;
+            }
+        }
+    }
+    (tagged, surface)
+}
+
+/// Rule arm for the `stability` evidence source (plan RG-23: "edition policy
+/// written; public language surface tagged stable/unstable").
+fn stability_gate_verdict(root: &Path) -> (GateVerdict, String) {
+    let policy_path = root.join("docs").join("edition-policy.md");
+    let policy_written = fs::read_to_string(&policy_path).is_ok_and(|text| !text.trim().is_empty());
+    let (tagged, surface) = count_stability_tags(root);
+    let detail = format!(
+        "edition policy {}; {tagged}/{surface} public language/std feature(s) tagged \
+         stable/unstable",
+        if policy_written {
+            "written"
+        } else {
+            "not written (docs/edition-policy.md missing)"
+        },
+    );
+    if policy_written && surface > 0 && tagged == surface {
+        (GateVerdict::Pass, detail)
+    } else {
+        (GateVerdict::Fail, detail)
+    }
+}
+
 // -- executor ---------------------------------------------------------------
 
 /// Runs a full `ledger gates` pass over `root`: loads the gate
@@ -306,7 +779,14 @@ pub fn run_gates(root: &Path, evidence: Option<&Path>) -> GatesOutcome {
         };
     };
 
-    let rows = evaluate_gates(&registry, &compute.entries, &gaps.gaps);
+    let rows = evaluate_gates(
+        &registry,
+        &GateInputs {
+            root,
+            levels: &compute.entries,
+            gaps: &gaps.gaps,
+        },
+    );
     let failing = rows
         .iter()
         .filter(|row| row.verdict == GateVerdict::Fail)
@@ -422,6 +902,21 @@ mod tests {
         }
     }
 
+    fn evaluate(
+        registry: &GateRegistry,
+        levels: &[FeatureLevel],
+        gaps: &[Sourced<GapEntry>],
+    ) -> Vec<GateVerdictRow> {
+        evaluate_gates(
+            registry,
+            &GateInputs {
+                root: Path::new("."),
+                levels,
+                gaps,
+            },
+        )
+    }
+
     fn feature(id: &str, tier: Tier, computed: Level) -> FeatureLevel {
         FeatureLevel {
             id: id.to_string(),
@@ -486,7 +981,7 @@ mod tests {
 
     #[test]
     fn gates_without_evidence_are_unmeasured_and_displayed() {
-        let rows = evaluate_gates(&registry(&[gate("RG-01", GateEvidence::None)]), &[], &[]);
+        let rows = evaluate(&registry(&[gate("RG-01", GateEvidence::None)]), &[], &[]);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].verdict, GateVerdict::Unmeasured);
         assert!(
@@ -499,13 +994,13 @@ mod tests {
 
     #[test]
     fn rg10_passes_on_an_empty_gap_registry() {
-        let rows = evaluate_gates(&registry(&[gate("RG-10", GateEvidence::Gaps)]), &[], &[]);
+        let rows = evaluate(&registry(&[gate("RG-10", GateEvidence::Gaps)]), &[], &[]);
         assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);
     }
 
     #[test]
     fn rg10_fails_on_open_class_b_gaps() {
-        let rows = evaluate_gates(
+        let rows = evaluate(
             &registry(&[gate("RG-10", GateEvidence::Gaps)]),
             &[],
             &[gap("GAP-0002", GapClass::B, true, None)],
@@ -520,7 +1015,7 @@ mod tests {
 
     #[test]
     fn rg10_fails_when_a_class_a_gap_lacks_a_pinned_diagnostic() {
-        let rows = evaluate_gates(
+        let rows = evaluate(
             &registry(&[gate("RG-10", GateEvidence::Gaps)]),
             &[],
             &[gap("GAP-0009", GapClass::A, true, None)],
@@ -537,7 +1032,7 @@ mod tests {
 
     #[test]
     fn rg10_fails_on_witness_debt() {
-        let rows = evaluate_gates(
+        let rows = evaluate(
             &registry(&[gate("RG-10", GateEvidence::Gaps)]),
             &[],
             &[gap("GAP-0002", GapClass::B, false, None)],
@@ -552,7 +1047,7 @@ mod tests {
 
     #[test]
     fn rg10_passes_when_every_gap_is_diagnosed_and_witnessed() {
-        let rows = evaluate_gates(
+        let rows = evaluate(
             &registry(&[gate("RG-10", GateEvidence::Gaps)]),
             &[],
             &[
@@ -565,7 +1060,7 @@ mod tests {
 
     #[test]
     fn rg09_fails_naming_core_std_features_below_l4() {
-        let rows = evaluate_gates(
+        let rows = evaluate(
             &registry(&[gate("RG-09", GateEvidence::Levels)]),
             &[
                 feature("LANG-TRAITS", Tier::Core, Level::L2),
@@ -584,7 +1079,7 @@ mod tests {
 
     #[test]
     fn rg09_fails_on_core_features_below_l5_even_when_l4_is_met() {
-        let rows = evaluate_gates(
+        let rows = evaluate(
             &registry(&[gate("RG-09", GateEvidence::Levels)]),
             &[
                 feature("LANG-TRAITS", Tier::Core, Level::L4),
@@ -598,7 +1093,7 @@ mod tests {
 
     #[test]
     fn rg09_ignores_tooling_and_experimental_tiers() {
-        let rows = evaluate_gates(
+        let rows = evaluate(
             &registry(&[gate("RG-09", GateEvidence::Levels)]),
             &[
                 feature("TOOL-LSP", Tier::Tooling, Level::L0),
@@ -611,13 +1106,13 @@ mod tests {
 
     #[test]
     fn rg09_is_unmeasured_without_readiness_entries() {
-        let rows = evaluate_gates(&registry(&[gate("RG-09", GateEvidence::Levels)]), &[], &[]);
+        let rows = evaluate(&registry(&[gate("RG-09", GateEvidence::Levels)]), &[], &[]);
         assert_eq!(rows[0].verdict, GateVerdict::Unmeasured);
     }
 
     #[test]
     fn rg09_passes_only_when_core_reaches_l5() {
-        let rows = evaluate_gates(
+        let rows = evaluate(
             &registry(&[gate("RG-09", GateEvidence::Levels)]),
             &[
                 feature("LANG-TRAITS", Tier::Core, Level::L5),
@@ -630,7 +1125,7 @@ mod tests {
 
     #[test]
     fn rows_keep_declaration_order() {
-        let rows = evaluate_gates(
+        let rows = evaluate(
             &registry(&[
                 gate("RG-09", GateEvidence::Levels),
                 gate("RG-01", GateEvidence::None),
@@ -647,9 +1142,264 @@ mod tests {
     fn evaluation_is_deterministic_under_repeated_calls() {
         let reg = registry(&[gate("RG-10", GateEvidence::Gaps)]);
         let gaps = vec![gap("GAP-0002", GapClass::B, true, None)];
-        let first = evaluate_gates(&reg, &[], &gaps);
-        let second = evaluate_gates(&reg, &[], &gaps);
+        let first = evaluate(&reg, &[], &gaps);
+        let second = evaluate(&reg, &[], &gaps);
         assert_eq!(first, second);
+    }
+
+    // -- new evidence sources -------------------------------------------
+
+    const ONE_CODE: &str = "[[code]]\ncategory = \"Type\"\nnumber = 50\ntitle = \"non-exhaustive match\"\nexplanation = \"add arms\"\n";
+
+    fn seed_diagnostics(root: &Path, with_fixture: bool, with_explanation: bool) {
+        let diag = root.join("crates/glyim-diag/errors");
+        std::fs::create_dir_all(&diag).unwrap();
+        let codes = if with_explanation {
+            ONE_CODE.to_string()
+        } else {
+            ONE_CODE.replace("explanation = \"add arms\"", "explanation = \"\"")
+        };
+        std::fs::write(diag.join("codes.toml"), codes).unwrap();
+        if with_fixture {
+            let fixture = root.join("crates/glyim-test/tests/compile-fail/match.g");
+            std::fs::create_dir_all(fixture.parent().unwrap()).unwrap();
+            std::fs::write(fixture, "//@ expect-error-code: T0050\nfn main() {}\n").unwrap();
+        }
+    }
+
+    #[test]
+    fn rg06_reports_documented_and_covered_codes_as_unmeasured() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_diagnostics(dir.path(), true, true);
+        let (verdict, detail) = diagnostics_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(detail.contains("1/1 error code(s) documented"), "{detail}");
+        assert!(detail.contains("span validity"), "{detail}");
+    }
+
+    #[test]
+    fn rg06_fails_when_a_code_is_uncovered_or_undocumented() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_diagnostics(dir.path(), false, true);
+        let (verdict, detail) = diagnostics_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("0/1 have >= 1 negative fixture"),
+            "{detail}"
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        seed_diagnostics(dir.path(), true, false);
+        let (verdict, detail) = diagnostics_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("0/1 error code(s) documented"), "{detail}");
+    }
+
+    #[test]
+    fn rg06_arm_reads_the_registry_at_the_input_root() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_diagnostics(dir.path(), true, true);
+        let reg = registry(&[gate("RG-06", GateEvidence::Diagnostics)]);
+        let rows = evaluate_gates(
+            &reg,
+            &GateInputs {
+                root: dir.path(),
+                levels: &[],
+                gaps: &[],
+            },
+        );
+        assert_eq!(rows[0].verdict, GateVerdict::Unmeasured);
+        assert!(
+            rows[0].detail.contains("1/1 error code(s)"),
+            "{}",
+            rows[0].detail
+        );
+    }
+
+    fn seed_unsafe_allowlist(root: &Path) {
+        let ledger = root.join("ledger");
+        std::fs::create_dir_all(&ledger).unwrap();
+        std::fs::write(
+            ledger.join("unsafe-allowlist.toml"),
+            "schema = \"glyim.unsafe-allowlist/1\"\n\n[[allow]]\ncrate = \"glyim-runtime\"\nrationale = \"ffi boundary\"\n",
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn rg07_fails_on_unwrap_outside_the_allowlist() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_unsafe_allowlist(dir.path());
+        let src = dir.path().join("crates/glyim-fake/src/lib.rs");
+        std::fs::create_dir_all(src.parent().unwrap()).unwrap();
+        std::fs::write(&src, "pub fn f(x: Option<u8>) -> u8 { x.unwrap() }\n").unwrap();
+        let (verdict, detail) = surface_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("1 unwrap/expect/panic site(s)"), "{detail}");
+        assert!(detail.contains("panic allow-list"), "{detail}");
+    }
+
+    #[test]
+    fn rg07_counts_panic_macros_and_reports_clean_surface_unmeasured() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_unsafe_allowlist(dir.path());
+        let src = dir.path().join("crates/glyim-fake/src/lib.rs");
+        std::fs::create_dir_all(src.parent().unwrap()).unwrap();
+        std::fs::write(&src, "pub fn f() { panic!(\"boom\"); }\n").unwrap();
+        let (verdict, detail) = surface_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("1 panic!"), "{detail}");
+
+        std::fs::write(&src, "pub fn f() -> u8 { 1 }\n").unwrap();
+        let (verdict, detail) = surface_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(detail.contains("0 unsafe item(s)"), "{detail}");
+    }
+
+    #[test]
+    fn rg20_is_unmeasured_without_a_spec_rule_registry() {
+        let dir = tempfile::tempdir().unwrap();
+        let (verdict, detail) = spec_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(detail.contains("no spec rule registry"), "{detail}");
+    }
+
+    fn seed_spec_rules(root: &Path, covered: usize, total: usize) {
+        let ledger = root.join("ledger");
+        std::fs::create_dir_all(&ledger).unwrap();
+        let mut text = String::new();
+        for index in 0..total {
+            let (positive, negative) = if index < covered { (1, 1) } else { (1, 0) };
+            let _ = write!(
+                text,
+                "[[rule]]\nid = \"GAM-TEST-{index:03}\"\npositive = {positive}\nnegative = {negative}\n\n"
+            );
+        }
+        std::fs::write(ledger.join("spec-rules.toml"), text).unwrap();
+    }
+
+    #[test]
+    fn rg20_passes_at_95_percent_and_fails_below() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_spec_rules(dir.path(), 19, 20);
+        let (verdict, detail) = spec_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+        assert!(detail.contains("19/20"), "{detail}");
+
+        let dir = tempfile::tempdir().unwrap();
+        seed_spec_rules(dir.path(), 18, 20);
+        let (verdict, detail) = spec_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("GAM-TEST-018"), "{detail}");
+    }
+
+    fn seed_stdlib(root: &Path, documented: bool) {
+        let features = root.join("ledger/features/std");
+        std::fs::create_dir_all(&features).unwrap();
+        std::fs::write(
+            features.join("std.toml"),
+            "[[feature]]\n\
+             id = \"STD-STD-IO\"\n\
+             title = \"io\"\n\
+             area = \"std.std\"\n\
+             tier = \"std\"\n\
+             spec = \"README.md\"\n\
+             target_level = \"L4\"\n\
+             backends = [\"gam\"]\n\
+             owner_lane = \"B\"\n\
+             inventory = [\"stdlib.std.io.foo\"]\n",
+        )
+        .unwrap();
+        let lib = root.join("crates/glyim-lang-std/lib");
+        std::fs::create_dir_all(&lib).unwrap();
+        let source = if documented {
+            "/// Doc comment.\nfn foo() {}\n"
+        } else {
+            "fn foo() {}\n"
+        };
+        std::fs::write(lib.join("io.g"), source).unwrap();
+    }
+
+    #[test]
+    fn rg21_fails_on_undocumented_stdlib_items_and_reports_complete_docs_unmeasured() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_stdlib(dir.path(), false);
+        let (verdict, detail) = stdlib_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("0/1 stdlib public item(s) documented"),
+            "{detail}"
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        seed_stdlib(dir.path(), true);
+        let (verdict, detail) = stdlib_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(
+            detail.contains("1/1 stdlib public item(s) documented"),
+            "{detail}"
+        );
+    }
+
+    fn feature_with_target(id: &str, tier: Tier, target: Level, computed: Level) -> FeatureLevel {
+        FeatureLevel {
+            id: id.to_string(),
+            tier,
+            target_level: target,
+            computed_level: computed,
+            capped_by: Vec::new(),
+            unmeasured: Vec::new(),
+            missing: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn rg22_fails_tooling_features_below_target_and_passes_at_target() {
+        let levels = [
+            feature_with_target("TOOL-LSP-DIAG", Tier::Tooling, Level::L4, Level::L2),
+            feature_with_target("LANG-CORE", Tier::Core, Level::L5, Level::L4),
+        ];
+        let (verdict, detail) = tooling_gate_verdict(&levels);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("0/1 tooling feature(s) at target_level"),
+            "{detail}"
+        );
+        assert!(detail.contains("TOOL-LSP-DIAG"), "{detail}");
+
+        let levels = [feature_with_target(
+            "TOOL-LSP-DIAG",
+            Tier::Tooling,
+            Level::L4,
+            Level::L4,
+        )];
+        let (verdict, detail) = tooling_gate_verdict(&levels);
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+    }
+
+    #[test]
+    fn rg23_fails_without_edition_policy_or_stability_tags_and_passes_with_both() {
+        let dir = tempfile::tempdir().unwrap();
+        let (verdict, detail) = stability_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("edition policy not written"), "{detail}");
+
+        let docs = dir.path().join("docs");
+        std::fs::create_dir_all(&docs).unwrap();
+        std::fs::write(docs.join("edition-policy.md"), "# Edition policy\n").unwrap();
+        let features = dir.path().join("ledger/features/lang");
+        std::fs::create_dir_all(&features).unwrap();
+        std::fs::write(
+            features.join("core.toml"),
+            "[[feature]]\nid = \"LANG-CORE\"\ntier = \"core\"\nstability = \"stable\"\n",
+        )
+        .unwrap();
+        let (verdict, detail) = stability_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+        assert!(
+            detail.contains("1/1 public language/std feature(s)"),
+            "{detail}"
+        );
     }
 
     // -- outcome ---------------------------------------------------------

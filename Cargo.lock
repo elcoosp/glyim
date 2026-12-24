@@ -1132,6 +1132,7 @@ dependencies = [
 name = "glyim-ledger"
 version = "0.10.0"
 dependencies = [
+ "glyim-metrics",
  "ledger-schema",
  "miette",
  "serde",
