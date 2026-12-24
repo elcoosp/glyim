@@ -126,6 +126,11 @@ pub enum GateEvidence {
     /// The edition policy + stability tags — used by the stability gate
     /// (plan RG-23).
     Stability,
+    /// The supply-chain evidence document (`supply-chain/evidence.json`,
+    /// SBOM digest + cargo-deny/audit results + signed-artifact record) —
+    /// used by the supply-chain gate (plan RG-18).
+    #[serde(rename = "supply-chain")]
+    SupplyChain,
 }
 
 impl GateEvidence {
@@ -148,6 +153,7 @@ impl GateEvidence {
             Self::Stdlib => "stdlib",
             Self::Tooling => "tooling",
             Self::Stability => "stability",
+            Self::SupplyChain => "supply-chain",
         }
     }
 }
@@ -452,6 +458,7 @@ evidence = "none"
             GateEvidence::Stdlib,
             GateEvidence::Tooling,
             GateEvidence::Stability,
+            GateEvidence::SupplyChain,
         ] {
             let text = format!(
                 "schema = \"glyim.ledger-gates-registry/1\"\n\n[[gate]]\nid = \"RG-06\"\ntitle = \"t\"\ncriterion = \"c\"\nevidence = \"{}\"\n",
