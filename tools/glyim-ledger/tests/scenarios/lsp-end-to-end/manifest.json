@@ -1,0 +1,13 @@
+{
+  "name": "lsp-end-to-end",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-HOVER",
+    "TOOL-LSP-GOTO-DEF",
+    "TOOL-LSP-COMPLETION",
+    "TOOL-LSP-SYMBOLS",
+    "TOOL-LSP-FOLDING"
+  ],
+  "fixture": "crates/glyim-lsp/src/tests/end_to_end_tests.rs"
+}

@@ -87,14 +87,18 @@
 - `STD-STD-FS`: native exit 1 vs 42.
 
 ## 4. Test infrastructure
-- The `no-ice` corpus has no evidence records at all (31 fixtures).
-- The 60 s default fixture timeout flakes under full-suite load; consider a
-  higher default or per-fixture `//@ timeout:` on heavy `--with-stdlib` cases.
+- The `no-ice` corpus (31 fixtures) carries `//@ feature:`/`//@ backends:` tags
+  and its runner emits one `glyim.evidence/1` record per fixture when
+  `GLYIM_TEST_EVIDENCE` is set (`compile-fail`, backend `gam`).
+- The default fixture timeout is 180 s (was 60 s, which flaked on heavy
+  `--with-stdlib` cases under full-suite load); `//@ timeout:` still overrides.
+- LSP L3: `tests::end_to_end_tests` drives initialize/didOpen/request dispatch
+  through the built router with a live analysis driver; the ledger scenario
+  `lsp-end-to-end` records it as `run-pass` for the exercised features. The
+  `tests::conformance` group is mapped through the `lsp-conformance` scenario.
 - `--with-stdlib` diagnostics are now rebased onto fixture lines by the harness
   (line-based, since expansion re-serializes the token stream); the CLI itself
   still compiles stdlib+fixture as one shifted file.
-- LSP L3 needs end-to-end request-execution tests; the `tests::conformance`
-  group is not yet mapped to features.
 
 ## 5. Readiness gates (plan §3.10)
 - Passing: RG-10 (gap closure).
