@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1676,
+  "records": 1681,
   "summary": {
     "L0": 6,
-    "L1": 16,
+    "L1": 15,
     "L2": 62,
-    "L3": 8,
-    "L4": 161,
+    "L3": 5,
+    "L4": 165,
     "L5": 0
   },
   "entries": [
@@ -1457,7 +1457,7 @@
       "id": "STD-ALLOC-GLOBALALLOC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1473,7 +1473,7 @@
       "id": "STD-ALLOC-RC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1641,7 +1641,7 @@
       "id": "STD-STD-FS",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1673,7 +1673,7 @@
       "id": "STD-STD-PROCESS",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },

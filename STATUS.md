@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1676** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1681** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
 | L0 | 6 |
-| L1 | 16 |
+| L1 | 15 |
 | L2 | 62 |
-| L3 | 8 |
-| L4 | 161 |
+| L3 | 5 |
+| L4 | 165 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -154,9 +154,9 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `RUNTIME-FFI-TIME` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-VECSTR` | std | L4 | L4 | - | - |
 | `STD-ALLOC-BOX` | std | L4 | L4 | - | - |
-| `STD-ALLOC-GLOBALALLOC` | std | L4 | L1 | - | - |
+| `STD-ALLOC-GLOBALALLOC` | std | L4 | L4 | - | - |
 | `STD-ALLOC-RAWVEC` | std | L4 | L4 | - | - |
-| `STD-ALLOC-RC` | std | L4 | L3 | - | - |
+| `STD-ALLOC-RC` | std | L4 | L4 | - | - |
 | `STD-ALLOC-STRING` | std | L4 | L4 | - | - |
 | `STD-ALLOC-VEC` | std | L4 | L4 | - | - |
 | `STD-CORE-CELL` | std | L4 | L4 | - | - |
@@ -177,11 +177,11 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `STD-CORE-SLICE` | std | L4 | L4 | - | - |
 | `STD-CORE-STR` | std | L4 | L4 | - | - |
 | `STD-STD-ENV` | std | L4 | L4 | - | - |
-| `STD-STD-FS` | std | L4 | L3 | - | - |
+| `STD-STD-FS` | std | L4 | L4 | - | - |
 | `STD-STD-INT-STR` | std | L4 | L4 | - | - |
 | `STD-STD-IO` | std | L4 | L4 | - | - |
 | `STD-STD-NET` | std | L4 | L0 | - | - |
-| `STD-STD-PROCESS` | std | L4 | L3 | - | - |
+| `STD-STD-PROCESS` | std | L4 | L4 | - | - |
 | `STD-STD-SYNC` | std | L4 | L0 | - | - |
 | `STD-STD-TASK` | std | L4 | L0 | - | - |
 | `STD-STD-THREAD` | std | L4 | L0 | - | - |
