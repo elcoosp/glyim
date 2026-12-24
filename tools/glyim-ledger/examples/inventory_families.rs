@@ -206,6 +206,7 @@ fn main() {
             errors: Vec::new(),
             inventory: claims.iter().map(|c| (*c).to_string()).collect(),
             owner_lane: ledger_schema::Lane::F,
+            stability: None,
         },
     };
     let ignores: Vec<InventoryIgnore> = extraction

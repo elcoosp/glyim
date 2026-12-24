@@ -87,6 +87,11 @@ fn __glyim_escape_html_url(s: &str) -> String {
     String::from_utf8(out).unwrap_or_default()
 }
 
+/// Formats a signed 32-bit integer in base 10.
+///
+/// ```glyim
+/// assert_eq!(i32_to_string(-42), "-42");
+/// ```
 fn i32_to_string(n: i32) -> String {
     let mut s = String::new();
     if n == 0 { s.push_str("0"); return s; }
@@ -115,6 +120,11 @@ fn i32_to_string(n: i32) -> String {
     s
 }
 
+/// Formats an unsigned 32-bit integer in base 10.
+///
+/// ```glyim
+/// assert_eq!(u32_to_string(42), "42");
+/// ```
 fn u32_to_string(n: u32) -> String {
     let mut s = String::new();
     if n == 0 { s.push_str("0"); return s; }
@@ -139,12 +149,20 @@ fn u32_to_string(n: u32) -> String {
     s
 }
 
+/// Formats an unsigned 16-bit integer in base 10.
+///
+/// Widens through `u32` since `u16` has no dedicated intrinsic.
 fn u16_to_string(n: u16) -> String {
     // `u16` has no dedicated intrinsic; widen through the supported `u32`
     // conversion (same digits).
     u32_to_string(n as u32)
 }
 
+/// Formats a signed 64-bit integer in base 10.
+///
+/// ```glyim
+/// assert_eq!(i64_to_string(-9_000_000_000), "-9000000000");
+/// ```
 fn i64_to_string(n: i64) -> String {
     let mut s = String::new();
     if n == 0 { s.push_str("0"); return s; }
@@ -173,6 +191,11 @@ fn i64_to_string(n: i64) -> String {
     s
 }
 
+/// Formats an unsigned 64-bit integer in base 10.
+///
+/// ```glyim
+/// assert_eq!(u64_to_string(9_000_000_000), "9000000000");
+/// ```
 fn u64_to_string(n: u64) -> String {
     let mut s = String::new();
     if n == 0 { s.push_str("0"); return s; }
@@ -197,6 +220,11 @@ fn u64_to_string(n: u64) -> String {
     s
 }
 
+/// Formats an unsigned 128-bit integer in base 10.
+///
+/// ```glyim
+/// assert_eq!(u128_to_string(340282366920938463463374607431768211455), "340282366920938463463374607431768211455");
+/// ```
 fn u128_to_string(n: u128) -> String {
     let mut s = String::new();
     if n == 0 { s.push_str("0"); return s; }
@@ -221,6 +249,10 @@ fn u128_to_string(n: u128) -> String {
     s
 }
 
+/// Formats a signed 128-bit integer in base 10.
+///
+/// The magnitude is computed through `u128`, so `i128::MIN` needs no
+/// special case.
 fn i128_to_string(n: i128) -> String {
     // Magnitude via u128 (`0 - bits` wraps to the absolute value), so
     // i128::MIN needs no special case literal.

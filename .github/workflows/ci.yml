@@ -305,7 +305,7 @@ jobs:
         run: bash .github/scripts/check-warn-fallbacks.sh
 
   supply-chain:
-    name: cargo-deny (advisories + licenses)
+    name: supply-chain (deny + audit + SBOM, RG-18)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -315,8 +315,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install cargo-deny
         uses: taiki-e/install-action@cargo-deny
-      - name: cargo deny check
-        run: cargo deny check
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@cargo-audit
+      - name: Supply-chain evidence (RG-18)
+        run: |
+          python3 scripts/supply-chain-evidence.py
+          git diff --exit-code -- supply-chain/
 
   # M0.6 metrics ratchet: `tools/glyim-metrics` measures cheap lexical
   # properties of the tree (code lines, test count, doc coverage, and the
@@ -407,6 +411,8 @@ jobs:
         run: bash scripts/readme-status-block.sh --check
       - name: Diagnostics reference is up to date (M3.3 CT-5 generated docs page)
         run: python3 scripts/gen-diagnostics-docs.py --check
+      - name: Spec rule registry is up to date (RG-20 generated registry)
+        run: python3 scripts/gen-spec-rules.py --check
       - name: Export JSON schemas (determinism smoke)
         run: cargo run -p glyim-ledger -- schema /tmp/ledger-schema.json
 

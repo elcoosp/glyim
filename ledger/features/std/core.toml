@@ -13,6 +13,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "M"
 inventory    = [
     "stdlib.core.cell.Cell",
@@ -30,6 +31,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "T"
 inventory    = [
     "stdlib.core.cmp.Eq",
@@ -50,6 +52,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "T"
 inventory    = [
     "stdlib.core.convert.AsMut",
@@ -69,6 +72,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "T"
 inventory    = [
     "stdlib.core.default.Default",
@@ -82,6 +86,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "M"
 inventory    = [
     "stdlib.core.future.Context",
@@ -98,6 +103,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "M"
 inventory    = [
     "stdlib.core.hint.black_box",
@@ -112,6 +118,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "M"
 inventory    = [
     "stdlib.core.iter.DoubleEndedIterator",
@@ -143,6 +150,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "T"
 inventory    = [
     "stdlib.core.marker.Copy",
@@ -161,6 +169,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "M"
 inventory    = [
     "stdlib.core.mem.ManuallyDrop",
@@ -184,6 +193,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "T"
 inventory    = [
     "stdlib.core.ops.Add",
@@ -226,6 +236,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "M"
 inventory    = [
     "stdlib.core.option.Option",
@@ -239,6 +250,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "M"
 inventory    = [
     "stdlib.core.panic.panic_any",
@@ -253,6 +265,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "M"
 inventory    = [
     "stdlib.core.parse.ParseFloatError",
@@ -267,6 +280,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "M"
 inventory    = [
     "stdlib.core.ptr.NonNull",
@@ -287,6 +301,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "M"
 inventory    = [
     "stdlib.core.result.Result",
@@ -300,6 +315,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "M"
 
 [[feature]]
@@ -310,6 +326,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "M"
 inventory    = [
     "stdlib.core.str.Chars",

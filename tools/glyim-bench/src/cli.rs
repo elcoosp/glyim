@@ -343,7 +343,6 @@ pub fn load_report(path: &PathBuf) -> Result<BenchReport, BenchError> {
 ///
 /// Any measurement-procedure error (compiler launch/exit, scratch IO), a
 /// malformed `--ide-latency` JSON file, or a write failure on `--out`.
-#[allow(clippy::too_many_arguments)]
 pub fn execute_measure(
     glyim: &Path,
     corpus: &Path,
