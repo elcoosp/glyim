@@ -883,6 +883,17 @@ impl FnCtxt<'_> {
                         // Re-register the sig with the substituted param types
                         // so call-argument checking sees concrete expected
                         // types (mirrors the builtin branch above).
+                        //
+                        // Never install a template that still carries fresh
+                        // inference variables: `subst_ty` only rewrites
+                        // `Param`s, so the vars would stick in the global
+                        // signature and no later call could align its own
+                        // `FnDef` substitution with it (the `Rc::new` /
+                        // `strong_count` path enqueued a `[UNKNOWN]` subst
+                        // that ICEd in `fn_abi_of`). Keep the generic `Param`
+                        // template when the parameters are not concrete; the
+                        // call site derives its per-call substitution from the
+                        // arguments instead.
                         if let Some(sig) = self.ctx.fn_sig(fn_def_id).cloned() {
                             let raw_inputs: Vec<GenericArg> =
                                 self.ctx.substitution_args(sig.inputs).to_vec();
@@ -895,18 +906,24 @@ impl FnCtxt<'_> {
                                     other => inputs.push(other),
                                 }
                             }
-                            let inputs = self.ctx.intern_substitution(inputs);
-                            let output = self.ctx.subst_ty(sig.output, &subst);
-                            self.ctx.register_fn_sig(
-                                fn_def_id,
-                                FnSig {
-                                    inputs,
-                                    output,
-                                    c_variadic: sig.c_variadic,
-                                    unsafety: sig.unsafety,
-                                    abi: sig.abi,
-                                },
-                            );
+                            let all_concrete = inputs.iter().all(|a| match a {
+                                GenericArg::Ty(t) => !ty_contains_infer(self.ctx, *t),
+                                _ => true,
+                            });
+                            if all_concrete {
+                                let inputs = self.ctx.intern_substitution(inputs);
+                                let output = self.ctx.subst_ty(sig.output, &subst);
+                                self.ctx.register_fn_sig(
+                                    fn_def_id,
+                                    FnSig {
+                                        inputs,
+                                        output,
+                                        c_variadic: sig.c_variadic,
+                                        unsafety: sig.unsafety,
+                                        abi: sig.abi,
+                                    },
+                                );
+                            }
                         }
                         let thir_expr = thir::Expr {
                             kind: thir::ExprKind::FnRef(fn_def_id),
@@ -1540,5 +1557,22 @@ pub fn thir_literal(lit: &Literal) -> thir::Literal {
         Literal::Char(c) => thir::Literal::Char(*c),
         Literal::String(name) => thir::Literal::String(*name),
         Literal::Unit => thir::Literal::Unit,
+    }
+}
+
+fn ty_contains_infer(ctx: &glyim_type::TyCtxMut, ty: Ty) -> bool {
+    match ctx.ty_kind(ty) {
+        TyKind::Infer(_) => true,
+        TyKind::Adt(_, substs) | TyKind::Tuple(substs) => {
+            ctx.substitution_args(*substs).iter().any(|a| match a {
+                GenericArg::Ty(t) => ty_contains_infer(ctx, *t),
+                _ => false,
+            })
+        }
+        TyKind::Ref(_, inner, _)
+        | TyKind::RawPtr(inner, _)
+        | TyKind::Slice(inner)
+        | TyKind::Array(inner, _) => ty_contains_infer(ctx, *inner),
+        _ => false,
     }
 }

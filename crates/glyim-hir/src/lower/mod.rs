@@ -59,6 +59,7 @@ pub(crate) fn is_type_node(node: &SyntaxNode) -> bool {
     matches!(
         node.kind(),
         SyntaxKind::PathType
+            | SyntaxKind::ForType
             | SyntaxKind::RefType
             | SyntaxKind::RawPtrType
             | SyntaxKind::FnType

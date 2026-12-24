@@ -30,7 +30,9 @@ pub fn resolve_type_ref(
             resolve_path_type(ctx, infer, def_map, diagnostics, path, param_map, span)
         }
 
-        glyim_hir::TypeRef::Ref { inner, mutability } => {
+        glyim_hir::TypeRef::Ref {
+            inner, mutability, ..
+        } => {
             let inner_ty =
                 resolve_type_ref(ctx, infer, def_map, diagnostics, inner, param_map, span);
             // CT-2 M3.4: propagate the child's failure type as-is (its
@@ -74,6 +76,14 @@ pub fn resolve_type_ref(
             }
             let substs = ctx.intern_substitution(tys.into_iter().map(GenericArg::Ty).collect());
             ctx.mk_ty(TyKind::Tuple(substs))
+        }
+
+        // A higher-ranked binder is transparent at the type level here:
+        // regions are erased during HIR->Ty conversion, so a `for<'a> fn(..)`
+        // resolves to the same `FnPtr` as the elided form. The binder itself
+        // is validated against the written lifetimes in the HRTB check pass.
+        glyim_hir::TypeRef::For { inner, .. } => {
+            resolve_type_ref(ctx, infer, def_map, diagnostics, inner, param_map, span)
         }
 
         glyim_hir::TypeRef::Never => Ty::NEVER,

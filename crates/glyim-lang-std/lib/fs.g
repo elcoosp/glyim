@@ -103,12 +103,16 @@ impl OpenOptions {
     }
 
     fn to_flags(&self) -> u32 {
+        // Matches glyim-runtime's FS_O_* encoding: the lowest two bits are
+        // the access mode (RDONLY=0, WRONLY=1, RDWR=2), then APPEND=4,
+        // CREAT=8, TRUNC=16, EXCL=32. `create_new` implies CREAT.
         let mut flags: u32 = 0;
-        if self.read { flags |= 1; }
-        if self.write { flags |= 2; }
+        if self.write {
+            flags |= if self.read { 2 } else { 1 };
+        }
         if self.append { flags |= 4; }
-        if self.truncate { flags |= 8; }
-        if self.create { flags |= 16; }
+        if self.create || self.create_new { flags |= 8; }
+        if self.truncate { flags |= 16; }
         if self.create_new { flags |= 32; }
         flags
     }

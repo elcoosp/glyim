@@ -9,20 +9,18 @@
 ## 1. Compiler defects (root-caused, not fixed)
 
 ### 1.1 `Rc` ICE on the LLVM backend (top priority)
-- Symptom: `[X0000] fn type lowering failed: fn_abi_of failed: UnknownType(Ty(0))`
-  compiling `Rc::new`/`Cell::new` on the LLVM backend (`--with-stdlib`).
-- Confirmed chain: trait-method registration stores `Ty::UNKNOWN` as the self
-  parameter (`crates/glyim-typeck/src/lib.rs:663`, by design - it records the
-  receiver kind only) -> the value is interned into `Substitution(96) = [UNKNOWN]`
-  -> mono enqueues `FnDefId(707)`/`FnDefId(654)` with it -> `fn_abi_of` ICEs.
-- Ruled out by experiment: blanket-impl fallback guards, index-0 restriction,
-  fresh inference fill for unconstrained call params, receiver-preference in
-  the devirtualizer, `place_deref` UNKNOWN fallback.
-- Suggested fix: never intern an unresolved type into a callee substitution -
-  sanitize at the point a `MethodDef` signature becomes a `FnDef` substitution
-  (replace unresolved entries with the concrete receiver or a fresh variable).
-- Witness to keep: `swarm_ad_alloc_rc_run.g` under `GLYIM_TEST_REAL_LLVM=1`,
-  plus `swarm_aa_solve_auto_traits_run.g` (fixed).
+- Fixed (2026-12-24). Root cause was the opposite of the earlier note: the
+  path-call resolver re-registered the impl's signature with *fresh inference
+  vars*, so the second call's `FnDef` substitution could never align with the
+  stale template and zonked to `[UNKNOWN]`. It now only re-registers when the
+  substituted parameters are fully concrete (`crates/glyim-typeck/src/unify.rs`).
+  Three further latent bugs surfaced once the ICE was gone and are fixed with
+  it: generic-body `mem::size_of`/`align_of`/`needs_drop` folding in
+  monomorphization, one-argument builtin `new` constructors (`Cell::new` /
+  `UnsafeCell::new`) storing their argument instead of zeroing the destination,
+  and `Rc` strong-count/deref reads on the native backend.
+- Witnesses: `swarm_ad_alloc_rc_run.g` (now passes on the LLVM backend too),
+  `lang_generic_layout_intrinsics.g`, `std_cell_new_value.g`, `std_rc_deref.g`.
 
 ### 1.2 `Box<T>` is modelled by value — FIXED (2026-12-24)
 - `Box<T>`'s field is now a real `*mut T` (layout pointer-sized).
@@ -36,42 +34,49 @@
   recursive type) and `box_heap_slot.g`; layout unit test in `glyim-layout`.
 
 ### 1.3 `str::from_utf8` LLVM lowering
-- `X0000 unsupported intrinsic from_utf8 receiver/destination shape
-  (recv={ptr,i64}, dst={})`.
-- The builtin returns `Result<&str, E>` with `E` unconstrained; it zonks to an
-  error type. The intrinsic gate (`crates/glyim-codegen-llvm/src/lower.rs:7843`)
-  keys only on `(String AdtId, "from_utf8")` and reads a Vec header.
-- Done so far: typeck freshens output-only params; interpreter models the call
-  (`(1061, "from_utf8")`), witness `run-pass/behavior/swarm_ad_str_from_utf8.g`.
-- Remaining: give the builtin a concrete error type and implement slice-shaped
-  lowering (or decline cleanly and give the stub a real body).
+- Fixed (2026-12-24). The builtin's error parameter is now concrete (`Result<&str, ()>`),
+  so the destination no longer zonks to `Result<&str, UNKNOWN>` (the `dst={}` shape).
+  The LLVM intrinsic table gained a slice-shaped `(str AdtId, "from_utf8")` arm:
+  it extracts the `{ptr, len}` fat pointer, validates via `glyim_str_is_utf8`, and
+  builds `Result::Ok(&str)` / `Result::Err(())`. Witness
+  `run-pass/behavior/swarm_ad_str_from_utf8.g` now exits 42 on GAM and LLVM.
 
 ### 1.4 Overloaded `Deref` as a place
-- `place_deref` now evaluates non-Box/non-Vec ADTs into a temporary
-  (`crates/glyim-lower/src/lower_rvalue.rs`), removing the malformed
-  `Place{ADT,[Deref]}` that made `Place::ty` log and the LLVM backend ICE.
-- Still wrong semantically: the temporary holds the raw pointer field, not the
-  pointee (`*rc` on `Rc<i32>` yields the pointer, not the value). Needs
-  lowering of the real `Deref::deref` call (the deref registry stores only the
-  target type, not the impl method `DefId`).
-- Same for `DerefMut`: writes land in the temporary.
+- Fixed (2026-12-24) for reads and writes. `place_deref` now lowers the real
+  `Deref::deref(&base)` call — resolved structurally via
+  `TyCtx::deref_method_for` (the dispatch table is keyed by the impl's
+  `Rc<Param(0)>` template) — and reads through the returned reference. The
+  unary `*base` rvalue path goes through it too. Witness `std_rc_deref.g`
+  (`*rc + 23` = 42 on GAM and LLVM).
+- Writes (`*base = v`, `*base += 1`) lower their LHS with a write flag; when
+  the type has an overloaded `DerefMut`, `place_deref` calls
+  `DerefMut::deref_mut(&mut base)` (resolved via
+  `TyCtx::deref_mut_method_for`) and writes through the returned `&mut`
+  place. The interpreter's `write_place_frame` now appends the reference's
+  own projection when writing through a `Ref`, so `*r = v` on a field
+  reference (`&mut self.value`) lands in the field. Witness
+  `std_core_derefmut_write.g` (`*w = 40; *w += 1` = 42 on GAM and LLVM).
 
-### 1.5 HRTB is unwired
-- `for<'a>` is rejected by the parser (P0001).
-- `check_hrtb` is referenced only from `glyim-solve` tests, never from
-  typeck/lower/hir.
-- Lifetime mismatches are broadly accepted (see `swarm_t_solve_hrtb_negative.g`).
+### 1.5 HRTB syntax is wired; region variance is still erased
+- `for<'a>` now parses in type and bound positions, lowers to
+  `TypeRef::For`/`TraitBound::lifetimes`, resolves to the inner `FnPtr`, and
+  the higher-ranked `Fn` bound is registered for call typing.
+- Typeck validates HRTB lifetime scopes (`T0001` for an out-of-scope lifetime,
+  e.g. `for<'a> Fn(&'a i32) -> &'b i32`) and checks concrete
+  `fn(..) : for<'a> Fn(..)` signature shapes. Positive witness:
+  `compile-pass/compiler_solve_hrtb_for_binder.g`; negative witness:
+  `compile-fail/swarm_t_solve_hrtb_negative.g` (now a real `T0001`).
+- Remaining: regions are erased in HIR `Ty`, so a true higher-ranked lifetime
+  *variance* mismatch (a signature that mentions only in-scope lifetimes but
+  cannot satisfy the bound for all instantiations) is still not diagnosed;
+  `glyim-solve::hrtb::check_hrtb` remains unit-test-only.
 
 ### 1.6 `&F` call-through-reference at runtime
-- Typeck now peels `Ref` before classifying the callee, but the interpreter
-  aborts when executing a call through a `Ref` receiver.
-
-### 1.7 Extern-call argument checking holes
-- Wrong pointer *types* are accepted (only ground scalar-vs-pointer and arity
-  are diagnosed).
-- `String` ADT spelling passed to a pointer parameter is accepted.
-- `FnPtr` callee path checks arity only, never argument types.
-- Unsuffixed integer literals are accepted for any integer parameter.
+- Fixed (2026-12-24). The interpreter derefs a `Ref` callee before unpacking
+  the closure; LLVM codegen peels the reference with a `Deref` projection; and
+  the call site now records `F := closure` for a `&F` formal (previously the
+  generic substitution was dropped, leaving `Param(0)` in the monomorphized
+  body). Witness `lang_closure_ref_call.g` (GAM and LLVM exit 3).
 
 ## 2. Blocked stdlib modules
 - `net`, `thread`, `sync`, `task` are excluded from the minimal stdlib
@@ -80,22 +85,34 @@
 - `thread`/`task` also depend on each other, so restoring them needs the
   `from_utf8` work above.
 
-## 3. Native vs interpreter divergences (fixtures are GAM-only)
-- Runtime FFI fixtures assert interpreter zero-substitution; native returns
-  real handles/values (condvar, env, fs, net, reactor, sync, thread, time).
-  Backend-agnostic replacements exist for condvar/env/fs/sync/thread/time.
-- `STD-STD-PROCESS`: `Output::stdout().len()` differs natively (exit 4 vs 42).
-- `STD-STD-FS`: native exit 1 vs 42.
+## 3. Native vs interpreter divergences
+- Runtime FFI fixtures still pin interpreter zero-substitution; native
+  returns real handles/values (condvar, env, fs, net, reactor, sync, thread,
+  time). Backend-agnostic replacements exist for condvar/env/fs/sync/thread/time.
+- `STD-STD-PROCESS` (fixed): LLVM now builds the `{ptr, len}` fat pointer when
+  `Rvalue::Ref` coerces `&Vec<T>`/`&String` to `&[T]`/`&str`, so
+  `Output::stdout().len()` agrees. `swarm_y_std_process_run.g` is `gam, llvm`.
+- `STD-STD-FS` (fixed): `fs::OpenOptions::to_flags` now matches the runtime's
+  `FS_O_*` bits (RDONLY=0, WRONLY=1, RDWR=2, APPEND=4, CREAT=8, TRUNC=16,
+  EXCL=32), and the same slice/str coercion fix covers `Error::message()`.
+  New backend-agnostic `swarm_af_std_fs_run.g` is `gam, llvm`.
+- Remaining GAM-only fixtures: `swarm_ac_std_fs_run.g` keeps the
+  metadata and zero-substitution assertions (metadata values genuinely differ
+  natively); net/reactor runtime fixtures still need LLVM forms.
 
 ## 4. Test infrastructure
-- The `no-ice` corpus has no evidence records at all (31 fixtures).
-- The 60 s default fixture timeout flakes under full-suite load; consider a
-  higher default or per-fixture `//@ timeout:` on heavy `--with-stdlib` cases.
+- The `no-ice` corpus (31 fixtures) carries `//@ feature:`/`//@ backends:` tags
+  and its runner emits one `glyim.evidence/1` record per fixture when
+  `GLYIM_TEST_EVIDENCE` is set (`compile-fail`, backend `gam`).
+- The default fixture timeout is 180 s (was 60 s, which flaked on heavy
+  `--with-stdlib` cases under full-suite load); `//@ timeout:` still overrides.
+- LSP L3: `tests::end_to_end_tests` drives initialize/didOpen/request dispatch
+  through the built router with a live analysis driver; the ledger scenario
+  `lsp-end-to-end` records it as `run-pass` for the exercised features. The
+  `tests::conformance` group is mapped through the `lsp-conformance` scenario.
 - `--with-stdlib` diagnostics are now rebased onto fixture lines by the harness
   (line-based, since expansion re-serializes the token stream); the CLI itself
   still compiles stdlib+fixture as one shifted file.
-- LSP L3 needs end-to-end request-execution tests; the `tests::conformance`
-  group is not yet mapped to features.
 
 ## 5. Readiness gates (plan §3.10)
 - Passing: RG-10 (gap closure).

@@ -1,3 +1,4 @@
+use glyim_core::interner::Name;
 use glyim_span::Span;
 
 use crate::{Path, TypeRef};
@@ -18,6 +19,9 @@ pub struct WhereClause {
 pub struct TraitBound {
     /// `Struct`.
     pub trait_path: Path,
+    /// Lifetime parameters of a higher-ranked binder (`for<'a> ...`); empty
+    /// for an ordinary bound.
+    pub lifetimes: Vec<Name>,
     /// `Struct`.
     pub span: Span,
     /// For a parenthesized `Fn`-family bound (`F: FnOnce() -> R`) the

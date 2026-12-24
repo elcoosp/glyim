@@ -33,6 +33,18 @@ fn test_config_timeout() {
 }
 
 #[test]
+fn default_timeout_allows_heavy_stdlib_fixtures() {
+    // The 60 s default flaked on `--with-stdlib` fixtures under full-suite
+    // load; the default is 180 s.
+    let default_timeout = harness::config::TestConfig::default().timeout_secs;
+    assert_eq!(default_timeout, harness::config::DEFAULT_TIMEOUT_SECS);
+    assert!(
+        default_timeout >= 180,
+        "default fixture timeout must leave headroom for --with-stdlib cases"
+    );
+}
+
+#[test]
 fn test_config_compile_flags() {
     let source = "// compile-flags: --emit=mir -Zdump-mir=all\nfn main() {}";
     let result = harness::config::parse_test_config(source).unwrap();

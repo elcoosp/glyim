@@ -5039,7 +5039,11 @@ impl<'tcx> Interpreter<'tcx> {
                 // resolve dynamic `Index` projections.
                 let frame_snapshot: Vec<Option<InterpValue>> = frame_locals.clone();
                 let target = match base_val {
-                    InterpValue::Ref { frame, local, .. } => (frame, local),
+                    InterpValue::Ref {
+                        frame,
+                        local,
+                        projection,
+                    } => (frame, local, projection),
                     InterpValue::StaticPtr { def_id } => {
                         // Write to a `static mut` field through a deeper
                         // projection (`STATIC.field = v` /
@@ -5067,9 +5071,15 @@ impl<'tcx> Interpreter<'tcx> {
                         ));
                     }
                 };
+                // A `Ref` value may itself carry a projection (`&mut self.value`
+                // is `Ref { frame, local, projection: [Field(0)] }`). Writing
+                // through the deref must land at that projected place, not at
+                // the ref's base local.
+                let mut target_proj: Vec<ProjectionElem> = target.2.to_vec();
+                target_proj.extend_from_slice(&place.projection[1..]);
                 let target_place = Place {
                     local: LocalIdx::from_usize(target.1),
-                    projection: place.projection[1..].to_vec().into_boxed_slice(),
+                    projection: target_proj.into_boxed_slice(),
                 };
                 return self.write_place_frame(target.0, &target_place, val);
             }
@@ -5079,7 +5089,11 @@ impl<'tcx> Interpreter<'tcx> {
                 .cloned()
                 .ok_or_else(|| InterpError::Panic(format!("write to uninitialized local {idx}")))?;
             let target = match base_val {
-                InterpValue::Ref { frame, local, .. } => (frame, local),
+                InterpValue::Ref {
+                    frame,
+                    local,
+                    projection,
+                } => (frame, local, projection),
                 InterpValue::StaticPtr { def_id } => {
                     // Write to the whole `static mut` global.
                     self.globals.borrow_mut().insert(def_id, val);
@@ -5091,17 +5105,11 @@ impl<'tcx> Interpreter<'tcx> {
                     ));
                 }
             };
-            let target_frame_locals = self.write_target_locals_mut(target.0).ok_or_else(|| {
-                InterpError::Panic(format!("write through ref to dead frame {}", target.0))
-            })?;
-            if target.1 >= target_frame_locals.len() {
-                return Err(InterpError::Panic(format!(
-                    "write through ref to invalid local {}",
-                    target.1
-                )));
-            }
-            target_frame_locals[target.1] = Some(val);
-            return Ok(());
+            let target_place = Place {
+                local: LocalIdx::from_usize(target.1),
+                projection: target.2,
+            };
+            return self.write_place_frame(target.0, &target_place, val);
         }
 
         let base_val = frame_locals
@@ -5376,22 +5384,31 @@ impl<'tcx> Interpreter<'tcx> {
             // Plan §12.1: a closure value is an aggregate
             // `[Fn(def_id), captures...]`; unpack it so the captured values can
             // be passed as leading arguments to the closure body.
-            Operand::Copy(place) | Operand::Move(place) => match self.read_place(place)? {
-                InterpValue::Fn(def_id) => Ok((def_id, Vec::new())),
-                InterpValue::Aggregate(fields) => {
-                    if let Some(InterpValue::Fn(def_id)) = fields.first() {
-                        let captured = fields[1..].to_vec();
-                        Ok((*def_id, captured))
-                    } else {
-                        Err(InterpError::Panic(format!(
-                            "indirect call through non-function value: {fields:?}"
-                        )))
-                    }
+            Operand::Copy(place) | Operand::Move(place) => {
+                let mut value = self.read_place(place)?;
+                // A call through a reference to a callable (`f()` where
+                // `f: &F` with `F: Fn`): peel the reference(s) before
+                // looking for the closure aggregate / function value.
+                while matches!(value, InterpValue::Ref { .. }) {
+                    value = self.builtin_deref(&value)?;
                 }
-                other => Err(InterpError::Panic(format!(
-                    "indirect call through non-function value: {other:?}"
-                ))),
-            },
+                match value {
+                    InterpValue::Fn(def_id) => Ok((def_id, Vec::new())),
+                    InterpValue::Aggregate(fields) => {
+                        if let Some(InterpValue::Fn(def_id)) = fields.first() {
+                            let captured = fields[1..].to_vec();
+                            Ok((*def_id, captured))
+                        } else {
+                            Err(InterpError::Panic(format!(
+                                "indirect call through non-function value: {fields:?}"
+                            )))
+                        }
+                    }
+                    other => Err(InterpError::Panic(format!(
+                        "indirect call through non-function value: {other:?}"
+                    ))),
+                }
+            }
         }
     }
 
