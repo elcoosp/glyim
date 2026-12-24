@@ -24,41 +24,82 @@
     "identical": true,
     "digest": "d510bb91f797cbd8022da0bff65b0fb0033f050766f436ad46f73a4ab428f974"
   },
+  "compile_time": {
+    "source": "wall",
+    "entries": [
+      {
+        "program": "./glyim-wide-0-32"
+      },
+      {
+        "program": "./glyim-wide-1-32"
+      },
+      {
+        "program": "./glyim-deep-0-32"
+      },
+      {
+        "program": "./glyim-deep-1-32"
+      },
+      {
+        "program": "./glyim-generic-0-32"
+      },
+      {
+        "program": "./glyim-generic-1-32"
+      },
+      {
+        "program": "./glyim-trait-0-32"
+      },
+      {
+        "program": "./glyim-trait-1-32"
+      },
+      {
+        "program": "./glyim-match-0-32"
+      },
+      {
+        "program": "./glyim-match-1-32"
+      },
+      {
+        "program": "./glyim-closure-0-32"
+      },
+      {
+        "program": "./glyim-closure-1-32"
+      }
+    ]
+  },
   "scaling": {
     "entries": [
       {
         "generator": "wide",
-        "exponent": -0.2265252431875774,
+        "exponent": -0.06484656735232135,
         "points": 4
       },
       {
         "generator": "deep",
-        "exponent": 0.1918106218326106,
+        "exponent": -0.12061613925005281,
         "points": 4
       },
       {
         "generator": "generic",
-        "exponent": 0.12722555102853358,
+        "exponent": 0.35847150386649457,
         "points": 4
       },
       {
         "generator": "trait",
-        "exponent": 0.4250542928747624,
+        "exponent": -0.099002316386656,
         "points": 4
       },
       {
         "generator": "match",
-        "exponent": 0.23255219043232755,
+        "exponent": -0.022068761233517656,
         "points": 4
       },
       {
         "generator": "macro",
-        "exponent": -0.16006210696355339,
+        "exponent": 0.06486695544548692,
         "points": 4
       },
       {
         "generator": "closure",
-        "exponent": 0.29855137465865267,
+        "exponent": 0.32786594080068165,
         "points": 4
       }
     ]
@@ -67,58 +108,126 @@
     "entries": [
       {
         "program": "wide-0-32",
-        "peak_rss_kb": 27296
+        "peak_rss_kb": 27312,
+        "budget_rss_kb": 55296
       },
       {
         "program": "wide-1-32",
-        "peak_rss_kb": 27328
+        "peak_rss_kb": 27392,
+        "budget_rss_kb": 55296
       },
       {
         "program": "deep-0-32",
-        "peak_rss_kb": 27360
+        "peak_rss_kb": 27376,
+        "budget_rss_kb": 55296
       },
       {
         "program": "deep-1-32",
-        "peak_rss_kb": 27408
+        "peak_rss_kb": 27408,
+        "budget_rss_kb": 55296
       },
       {
         "program": "generic-0-32",
-        "peak_rss_kb": 27424
+        "peak_rss_kb": 27392,
+        "budget_rss_kb": 55296
       },
       {
         "program": "generic-1-32",
-        "peak_rss_kb": 27328
+        "peak_rss_kb": 27408,
+        "budget_rss_kb": 55296
       },
       {
         "program": "trait-0-32",
-        "peak_rss_kb": 27760
+        "peak_rss_kb": 27760,
+        "budget_rss_kb": 56320
       },
       {
         "program": "trait-1-32",
-        "peak_rss_kb": 27648
+        "peak_rss_kb": 27712,
+        "budget_rss_kb": 55296
       },
       {
         "program": "match-0-32",
-        "peak_rss_kb": 27280
+        "peak_rss_kb": 27408,
+        "budget_rss_kb": 55296
       },
       {
         "program": "match-1-32",
-        "peak_rss_kb": 27328
+        "peak_rss_kb": 27344,
+        "budget_rss_kb": 55296
       },
       {
         "program": "closure-0-32",
-        "peak_rss_kb": 27536
+        "peak_rss_kb": 27584,
+        "budget_rss_kb": 55296
       },
       {
         "program": "closure-1-32",
-        "peak_rss_kb": 27616
+        "peak_rss_kb": 27616,
+        "budget_rss_kb": 55296
+      }
+    ]
+  },
+  "runtime": {
+    "reference": "cc -O2",
+    "max_geo_mean_ratio": 3.4,
+    "entries": [
+      {
+        "program": "closure-call",
+        "mean_ns": 28276625,
+        "reference_mean_ns": 18800375
+      },
+      {
+        "program": "collatz",
+        "mean_ns": 5015416,
+        "reference_mean_ns": 22343041
+      },
+      {
+        "program": "fib-iter",
+        "mean_ns": 22274041,
+        "reference_mean_ns": 14775541
+      },
+      {
+        "program": "fib-rec",
+        "mean_ns": 47531625,
+        "reference_mean_ns": 17460209
+      },
+      {
+        "program": "gcd",
+        "mean_ns": 38067000,
+        "reference_mean_ns": 22575334
+      },
+      {
+        "program": "match-dispatch",
+        "mean_ns": 24347208,
+        "reference_mean_ns": 21673167
+      },
+      {
+        "program": "prime-count",
+        "mean_ns": 9342500,
+        "reference_mean_ns": 2783125
+      },
+      {
+        "program": "sum-mod",
+        "mean_ns": 30428833,
+        "reference_mean_ns": 20954292
+      },
+      {
+        "program": "trait-dispatch",
+        "mean_ns": 27121000,
+        "reference_mean_ns": 15917750
+      },
+      {
+        "program": "tree-walk",
+        "mean_ns": 18551000,
+        "reference_mean_ns": 2619375
       }
     ]
   },
   "ide_latency": {
     "samples": 25,
-    "diagnostics_p95_ms": 2.064,
-    "completion_p95_ms": 0.092792
+    "diagnostics_p95_ms": 2.2155,
+    "completion_p95_ms": 0.07625
   },
   "reproducibility": {
     "builds": 2,

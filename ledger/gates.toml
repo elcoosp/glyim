@@ -122,7 +122,7 @@ evidence = "none"
 id = "RG-15"
 title = "Generated-code performance"
 criterion = "Geo-mean runtime within cal. of reference implementations on the runtime benchmark set"
-evidence = "none"
+evidence = "runtime"
 
 [[gate]]
 id = "RG-16"

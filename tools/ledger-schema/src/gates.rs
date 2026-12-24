@@ -24,7 +24,8 @@
 //!   `fuzz` (the append-only fuzz campaign records in
 //!   `ledger/evidence/fuzz.jsonl`),
 //!   or one of the performance measurement sections `determinism` /
-//!   `budgets` / `scaling` / `memory` / `ide-latency` / `reproducible`
+//!   `budgets` / `scaling` / `memory` / `runtime` / `ide-latency` /
+//!   `reproducible`
 //!   (the committed `perf/measurements.json` document, schema
 //!   `glyim.bench-measurements/1`). The enum is deliberately closed:
 //!   wiring a new source is a code change that lands with the source, so
@@ -103,6 +104,10 @@ pub enum GateEvidence {
     /// The memory measurement (`perf/measurements.json` `memory`
     /// section) — used by the memory gate (plan RG-13).
     Memory,
+    /// The generated-code runtime measurement (`perf/measurements.json`
+    /// `runtime` section) — used by the generated-code performance gate
+    /// (plan RG-15).
+    Runtime,
     /// The LSP latency measurement (`perf/measurements.json`
     /// `ide_latency` section) — used by the IDE latency gate (plan RG-16).
     #[serde(rename = "ide-latency")]
@@ -150,6 +155,7 @@ impl GateEvidence {
             Self::Budgets => "budgets",
             Self::Scaling => "scaling",
             Self::Memory => "memory",
+            Self::Runtime => "runtime",
             Self::IdeLatency => "ide-latency",
             Self::Reproducible => "reproducible",
             Self::Diagnostics => "diagnostics",

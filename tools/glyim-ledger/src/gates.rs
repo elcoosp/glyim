@@ -58,7 +58,7 @@ use std::path::{Path, PathBuf};
 
 use glyim_bench::measure::{
     CompileTimeEvidence, DeterminismEvidence, IdeLatencyEvidence, Measurements, MemoryEvidence,
-    ReproducibilityEvidence, ScalingEvidence,
+    ReproducibilityEvidence, RuntimeEvidence, ScalingEvidence,
 };
 use ledger_schema::{
     Diagnostic, GapClass, GapEntry, GapStatus, GateEntry, GateEvidence, GateRegistry, Level,
@@ -259,6 +259,9 @@ fn evaluate_gate(gate: &GateEntry, inputs: &GateInputs<'_>) -> GateVerdictRow {
         }
         GateEvidence::Memory => {
             memory_gate_verdict(inputs.measurements.and_then(|m| m.memory.as_ref()))
+        }
+        GateEvidence::Runtime => {
+            runtime_gate_verdict(inputs.measurements.and_then(|m| m.runtime.as_ref()))
         }
         GateEvidence::IdeLatency => {
             ide_latency_gate_verdict(inputs.measurements.and_then(|m| m.ide_latency.as_ref()))
@@ -639,6 +642,72 @@ fn memory_gate_verdict(evidence: Option<&MemoryEvidence>) -> (GateVerdict, Strin
                 over.iter().take(3).copied().collect::<Vec<_>>().join(", ")
             ),
         )
+    }
+}
+
+/// Rule arm for the `runtime` evidence source (plan RG-15: "geo-mean
+/// runtime within cal. of reference implementations on the runtime
+/// benchmark set").
+///
+/// The calibrated quantity is the geometric mean of the per-benchmark
+/// `generated / reference` runtime ratios, compared with the committed
+/// `max_geo_mean_ratio` calibration. An absent calibration, an empty set,
+/// or a zero reference mean renders `unmeasured` (never a silent pass).
+fn runtime_gate_verdict(evidence: Option<&RuntimeEvidence>) -> (GateVerdict, String) {
+    let Some(evidence) = evidence else {
+        return (
+            GateVerdict::Unmeasured,
+            "no generated-code runtime measurement recorded".to_string(),
+        );
+    };
+    if evidence.entries.is_empty() {
+        return (
+            GateVerdict::Unmeasured,
+            format!(
+                "no runtime benchmark measured against {}",
+                evidence.reference
+            ),
+        );
+    }
+    let Some(budget) = evidence.max_geo_mean_ratio else {
+        return (
+            GateVerdict::Unmeasured,
+            format!(
+                "{} runtime benchmark(s) measured against {}; no calibrated \
+                 geo-mean ratio budget",
+                evidence.entries.len(),
+                evidence.reference
+            ),
+        );
+    };
+    if let Some(entry) = evidence
+        .entries
+        .iter()
+        .find(|entry| entry.reference_mean_ns == 0)
+    {
+        return (
+            GateVerdict::Unmeasured,
+            format!(
+                "benchmark `{}` recorded a zero reference mean; ratio undefined",
+                entry.program
+            ),
+        );
+    }
+    let log_sum: f64 = evidence
+        .entries
+        .iter()
+        .map(|entry| (entry.mean_ns as f64 / entry.reference_mean_ns as f64).ln())
+        .sum();
+    let geo_mean = (log_sum / evidence.entries.len() as f64).exp();
+    let detail = format!(
+        "{} runtime benchmark(s) vs {}: geo-mean ratio {geo_mean:.3} (budget {budget:.3})",
+        evidence.entries.len(),
+        evidence.reference
+    );
+    if geo_mean <= budget {
+        (GateVerdict::Pass, detail)
+    } else {
+        (GateVerdict::Fail, detail)
     }
 }
 
@@ -1700,7 +1769,8 @@ pub fn format_gates_text(outcome: &GatesOutcome) -> String {
 mod tests {
     use super::*;
     use glyim_bench::measure::{
-        CompileTimeEntry, MEASUREMENTS_SCHEMA, MemoryEntry, ReproducibilityArtifact, ScalingEntry,
+        CompileTimeEntry, MEASUREMENTS_SCHEMA, MemoryEntry, ReproducibilityArtifact, RuntimeEntry,
+        ScalingEntry,
     };
     use ledger_schema::GapExpectation;
 
@@ -2659,6 +2729,85 @@ mod tests {
             eval_measurements(GateEvidence::Memory, &doc).verdict,
             GateVerdict::Fail
         );
+    }
+
+    #[test]
+    fn rg15_is_unmeasured_without_runtime_evidence() {
+        let doc = measurements_with(None);
+        let row = eval_measurements(GateEvidence::Runtime, &doc);
+        assert_eq!(row.verdict, GateVerdict::Unmeasured);
+    }
+
+    #[test]
+    fn rg15_is_unmeasured_without_a_calibrated_ratio_budget() {
+        let mut doc = measurements_with(None);
+        doc.runtime = Some(RuntimeEvidence {
+            reference: "cc -O2".to_string(),
+            max_geo_mean_ratio: None,
+            entries: vec![RuntimeEntry {
+                program: "sum-mod".to_string(),
+                mean_ns: 10,
+                reference_mean_ns: 5,
+            }],
+        });
+        let row = eval_measurements(GateEvidence::Runtime, &doc);
+        assert_eq!(row.verdict, GateVerdict::Unmeasured);
+        assert!(row.detail.contains("no calibrated"), "{}", row.detail);
+    }
+
+    #[test]
+    fn rg15_computes_the_geo_mean_ratio_against_the_budget() {
+        let mut doc = measurements_with(None);
+        // ratios 2.0 and 0.5: geometric mean = 1.0.
+        doc.runtime = Some(RuntimeEvidence {
+            reference: "cc -O2".to_string(),
+            max_geo_mean_ratio: Some(1.0),
+            entries: vec![
+                RuntimeEntry {
+                    program: "a".to_string(),
+                    mean_ns: 20,
+                    reference_mean_ns: 10,
+                },
+                RuntimeEntry {
+                    program: "b".to_string(),
+                    mean_ns: 10,
+                    reference_mean_ns: 20,
+                },
+            ],
+        });
+        let row = eval_measurements(GateEvidence::Runtime, &doc);
+        assert_eq!(row.verdict, GateVerdict::Pass, "{}", row.detail);
+        assert!(row.detail.contains("1.000"), "{}", row.detail);
+
+        doc.runtime = Some(RuntimeEvidence {
+            reference: "cc -O2".to_string(),
+            max_geo_mean_ratio: Some(0.9),
+            entries: vec![RuntimeEntry {
+                program: "a".to_string(),
+                mean_ns: 20,
+                reference_mean_ns: 10,
+            }],
+        });
+        let row = eval_measurements(GateEvidence::Runtime, &doc);
+        assert_eq!(row.verdict, GateVerdict::Fail, "{}", row.detail);
+        assert!(row.detail.contains("2.000"), "{}", row.detail);
+    }
+
+    #[test]
+    fn rg15_is_unmeasured_with_a_zero_reference_mean() {
+        let mut doc = measurements_with(None);
+        doc.runtime = Some(RuntimeEvidence {
+            reference: "cc -O2".to_string(),
+            max_geo_mean_ratio: Some(2.0),
+            entries: vec![RuntimeEntry {
+                program: "a".to_string(),
+                mean_ns: 20,
+                reference_mean_ns: 0,
+            }],
+        });
+        let row = eval_measurements(GateEvidence::Runtime, &doc);
+        assert_eq!(row.verdict, GateVerdict::Unmeasured);
+        assert!(row.detail.contains("zero reference"), "{}", row.detail);
     }
 
     #[test]

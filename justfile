@@ -274,13 +274,16 @@ bench-ci:
             "$report"
     done
 
-# RG-04/12/13/16/17 measurement evidence (plan §3.7 readiness gates): runs the
-# determinism matrix (threads × chaos seeds × path prefixes), the two-build
-# reproducibility check, the per-program compiler RSS sweep and the scaling
-# fits, embeds the LSP latency p95 probe, and rewrites
-# `perf/measurements.json` (`glyim.bench-measurements/1`) — the document
-# `ledger gates` reads for the measurement-backed gates. Run on a quiet host:
-# the scaling and LSP numbers are wall-clock measurements.
+# RG-04/11/12/13/15/16/17 measurement evidence (plan §3.7 readiness gates):
+# runs the determinism matrix (threads × chaos seeds × path prefixes), the
+# two-build reproducibility check, the compile-time instruction probe (or a
+# wall-only row on hosts without `perf`), the per-program compiler RSS sweep
+# against `max_rss_kb`, the scaling fits, and the generated-code runtime
+# benchmark set against the `cc -O2` references, embeds the LSP latency p95
+# probe, and rewrites `perf/measurements.json` (`glyim.bench-measurements/1`)
+# — the document `ledger gates` reads for the measurement-backed gates. Run
+# on a quiet host: the scaling and runtime numbers are wall-clock
+# measurements.
 measure-gates:
     #!/usr/bin/env bash
     set -euo pipefail
