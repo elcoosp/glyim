@@ -305,7 +305,7 @@ jobs:
         run: bash .github/scripts/check-warn-fallbacks.sh
 
   supply-chain:
-    name: cargo-deny (advisories + licenses)
+    name: supply-chain (deny + audit + SBOM, RG-18)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -315,8 +315,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install cargo-deny
         uses: taiki-e/install-action@cargo-deny
-      - name: cargo deny check
-        run: cargo deny check
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@cargo-audit
+      - name: Supply-chain evidence (RG-18)
+        run: |
+          python3 scripts/supply-chain-evidence.py
+          git diff --exit-code -- supply-chain/
 
   # M0.6 metrics ratchet: `tools/glyim-metrics` measures cheap lexical
   # properties of the tree (code lines, test count, doc coverage, and the

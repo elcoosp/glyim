@@ -42,7 +42,9 @@
 //! `glyim.bench-measurements/1`, loaded through
 //! `glyim_bench::measure::load_measurements`) for the
 //! `determinism` / `budgets` / `scaling` / `memory` / `ide-latency` /
-//! `reproducible` sources. The measurement rules compare the recorded
+//! `reproducible` sources, plus the committed supply-chain evidence
+//! document (`supply-chain/evidence.json`, schema `glyim.supply-chain/1`)
+//! for the `supply-chain` source. The measurement rules compare the recorded
 //! numbers against the plan's thresholds and render `unmeasured` when a
 //! section, a coverage dimension, or a budget is absent — an unmeasured
 //! dimension is never a silent pass. New evidence sources plug in as new
@@ -62,7 +64,8 @@ use ledger_schema::{
     Diagnostic, GapClass, GapEntry, GapStatus, GateEntry, GateEvidence, GateRegistry, Level,
     Severity, Sourced, Tier, load_gates, load_project_registry,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::compute::{ComputeOutcome, FeatureLevel, run_compute};
 use crate::{GapOutcome, run_gaps};
@@ -80,6 +83,15 @@ pub const MAX_SCALING_EXPONENT: f64 = 1.2;
 pub const IDE_DIAGNOSTICS_P95_BUDGET_MS: f64 = 100.0;
 /// The plan's RG-16 completion p95 budget, in milliseconds.
 pub const IDE_COMPLETION_P95_BUDGET_MS: f64 = 50.0;
+
+/// Path of the committed supply-chain evidence document (RG-18).
+pub const SUPPLY_CHAIN_EVIDENCE_PATH: &str = "supply-chain/evidence.json";
+/// Path of the committed signed-artifact record (RG-18).
+pub const SUPPLY_CHAIN_SIGNED_PATH: &str = "supply-chain/signed-artifacts.json";
+/// Schema tag of the supply-chain evidence document.
+pub const SUPPLY_CHAIN_SCHEMA: &str = "glyim.supply-chain/1";
+/// Schema tag of the signed-artifact record.
+pub const SIGNED_ARTIFACTS_SCHEMA: &str = "glyim.signed-artifacts/1";
 
 /// The thread counts the plan's RG-04 determinism matrix requires.
 pub const DETERMINISM_THREADS: [u64; 5] = [1, 2, 4, 8, 16];
@@ -219,6 +231,7 @@ fn evaluate_gate(gate: &GateEntry, inputs: &GateInputs<'_>) -> GateVerdictRow {
         GateEvidence::Stdlib => stdlib_gate_verdict(inputs.root),
         GateEvidence::Tooling => tooling_gate_verdict(inputs.levels),
         GateEvidence::Stability => stability_gate_verdict(inputs.root),
+        GateEvidence::SupplyChain => supply_chain_gate_verdict(inputs.root),
         GateEvidence::Determinism => {
             determinism_gate_verdict(inputs.measurements.and_then(|m| m.determinism.as_ref()))
         }
@@ -1155,6 +1168,222 @@ fn stability_gate_verdict(root: &Path) -> (GateVerdict, String) {
     } else {
         (GateVerdict::Fail, detail)
     }
+}
+
+/// Committed supply-chain evidence document (RG-18).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SupplyChainDocument {
+    schema: String,
+    deny: SupplyChainDeny,
+    audit: SupplyChainAudit,
+    sbom: SupplyChainSbom,
+}
+
+/// `cargo deny check` result recorded by the evidence producer.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SupplyChainDeny {
+    clean: bool,
+    summary: String,
+}
+
+/// `cargo audit` result recorded by the evidence producer.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SupplyChainAudit {
+    clean: bool,
+    vulnerabilities: u64,
+    warnings: u64,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+/// SBOM record; the gate re-hashes the referenced file with the ledger's
+/// own SHA-256 so a hand-edited digest can never pass.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SupplyChainSbom {
+    path: String,
+    #[serde(default)]
+    format: String,
+    #[serde(default)]
+    spec_version: String,
+    #[serde(default)]
+    components: u64,
+    #[serde(default)]
+    sha256: String,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+/// Release-pipeline record of signed artifacts.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SignedArtifactsDocument {
+    schema: String,
+    artifacts: Vec<SignedArtifact>,
+}
+
+/// One signed release artifact.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SignedArtifact {
+    name: String,
+    sha256: String,
+    signature: String,
+    scheme: String,
+    verified: bool,
+}
+
+fn load_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
+    let text = fs::read_to_string(path).map_err(|err| format!("{}: {err}", path.display()))?;
+    serde_json::from_str(&text).map_err(|err| format!("{}: {err}", path.display()))
+}
+
+/// Rule arm for the `supply-chain` evidence source (plan RG-18: "cargo deny
+/// + cargo vet/audit clean; SBOM produced; signed artifacts").
+///
+/// The verdict is computed from the committed evidence document and the
+/// artifacts it names — the SBOM bytes are re-hashed and the signed-artifact
+/// record must list verified signatures. A missing document is `unmeasured`;
+/// a document with a failed check is `fail` with the missing clauses named.
+fn supply_chain_gate_verdict(root: &Path) -> (GateVerdict, String) {
+    let evidence_path = root.join(SUPPLY_CHAIN_EVIDENCE_PATH);
+    let text = match fs::read_to_string(&evidence_path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("no supply-chain evidence at {SUPPLY_CHAIN_EVIDENCE_PATH}"),
+            );
+        }
+        Err(err) => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("unreadable supply-chain evidence: {err}"),
+            );
+        }
+    };
+    let document: SupplyChainDocument = match serde_json::from_str(&text) {
+        Ok(document) => document,
+        Err(err) => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("malformed supply-chain evidence: {err}"),
+            );
+        }
+    };
+    if document.schema != SUPPLY_CHAIN_SCHEMA {
+        return (
+            GateVerdict::Unmeasured,
+            format!(
+                "{}: unexpected schema `{}`",
+                SUPPLY_CHAIN_EVIDENCE_PATH, document.schema
+            ),
+        );
+    }
+
+    let mut failures: Vec<String> = Vec::new();
+    if !document.deny.clean {
+        failures.push(format!("cargo deny not clean ({})", document.deny.summary));
+    }
+    if !document.audit.clean {
+        let reason = document
+            .audit
+            .error
+            .clone()
+            .unwrap_or_else(|| format!("{} vulnerabilities", document.audit.vulnerabilities));
+        failures.push(format!("cargo audit not clean ({reason})"));
+    }
+
+    let sbom_path = root.join(&document.sbom.path);
+    let sbom_bytes = fs::read(&sbom_path).ok();
+    let actual_digest = sbom_bytes.as_deref().map(sha256_hex);
+    let mut sbom_state = "SBOM missing";
+    if let Some(err) = &document.sbom.error {
+        failures.push(format!("SBOM generation failed ({err})"));
+    } else if document.sbom.format != "CycloneDX" || !document.sbom.spec_version.starts_with("1.") {
+        failures.push(format!(
+            "SBOM is not CycloneDX 1.x (format `{}`, spec `{}`)",
+            document.sbom.format, document.sbom.spec_version
+        ));
+    } else if document.sbom.components == 0 {
+        failures.push("SBOM declares 0 components".to_string());
+    } else if actual_digest.as_deref() != Some(document.sbom.sha256.as_str()) {
+        failures.push(format!("SBOM digest mismatch at {}", document.sbom.path));
+    } else {
+        sbom_state = "SBOM digest verified";
+    }
+
+    let signed_path = root.join(SUPPLY_CHAIN_SIGNED_PATH);
+    let signed: Option<SignedArtifactsDocument> =
+        match load_json::<SignedArtifactsDocument>(&signed_path) {
+            Ok(document) if document.schema == SIGNED_ARTIFACTS_SCHEMA => Some(document),
+            _ => None,
+        };
+    let verified_artifacts: Vec<&SignedArtifact> = signed
+        .as_ref()
+        .map(|document| {
+            document
+                .artifacts
+                .iter()
+                .filter(|artifact| {
+                    artifact.verified
+                        && !artifact.name.is_empty()
+                        && !artifact.sha256.is_empty()
+                        && !artifact.signature.is_empty()
+                        && !artifact.scheme.is_empty()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let signed_total = signed
+        .as_ref()
+        .map_or(0, |document| document.artifacts.len());
+    if signed_total == 0 {
+        failures.push("no signed artifacts recorded".to_string());
+    } else if verified_artifacts.len() != signed_total {
+        failures.push(format!(
+            "{}/{} signed artifact(s) verified",
+            verified_artifacts.len(),
+            signed_total
+        ));
+    }
+
+    if failures.is_empty() {
+        (
+            GateVerdict::Pass,
+            format!(
+                "cargo deny clean ({}); cargo audit clean ({} vulnerabilities, {} warnings); \
+                 {sbom_state} ({} components, sha256 {}); {} signed artifact(s)",
+                document.deny.summary,
+                document.audit.vulnerabilities,
+                document.audit.warnings,
+                document.sbom.components,
+                document.sbom.sha256,
+                verified_artifacts.len()
+            ),
+        )
+    } else {
+        (
+            GateVerdict::Fail,
+            format!(
+                "{} supply-chain clause(s) unmet: {}",
+                failures.len(),
+                failures.join("; ")
+            ),
+        )
+    }
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
 }
 
 // -- executor ---------------------------------------------------------------
@@ -2203,5 +2432,103 @@ mod tests {
             "{}",
             row.detail
         );
+    }
+
+    // -- RG-18 supply chain ---------------------------------------------------
+
+    const TEST_SBOM: &str =
+        r#"{"bomFormat":"CycloneDX","specVersion":"1.5","components":[{"name":"serde"}]}"#;
+
+    fn seed_supply_chain(root: &Path, deny_clean: bool, audit_clean: bool, signed: bool) -> String {
+        let dir = root.join("supply-chain");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("sbom.cdx.json"), TEST_SBOM).unwrap();
+        let digest = sha256_hex(TEST_SBOM.as_bytes());
+        let evidence = format!(
+            r#"{{
+  "schema": "{SUPPLY_CHAIN_SCHEMA}",
+  "deny": {{"clean": {deny_clean}, "summary": "advisories ok, bans ok, licenses ok, sources ok"}},
+  "audit": {{"clean": {audit_clean}, "vulnerabilities": 0, "warnings": 5}},
+  "sbom": {{"path": "supply-chain/sbom.cdx.json", "format": "CycloneDX", "spec_version": "1.5", "components": 1, "sha256": "{digest}"}}
+}}"#
+        );
+        std::fs::write(dir.join("evidence.json"), evidence).unwrap();
+        if signed {
+            std::fs::write(
+                dir.join("signed-artifacts.json"),
+                format!(
+                    r#"{{"schema": "{SIGNED_ARTIFACTS_SCHEMA}", "artifacts": [{{"name": "glyip.tar.gz", "sha256": "aa", "signature": "sig", "scheme": "minisign", "verified": true}}]}}"#
+                ),
+            )
+            .unwrap();
+        }
+        digest
+    }
+
+    #[test]
+    fn rg18_is_unmeasured_without_supply_chain_evidence() {
+        let dir = tempfile::tempdir().unwrap();
+        let (verdict, detail) = supply_chain_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured);
+        assert!(detail.contains("no supply-chain evidence"), "{detail}");
+    }
+
+    #[test]
+    fn rg18_passes_only_with_clean_checks_verified_sbom_and_signed_artifacts() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_supply_chain(dir.path(), true, true, true);
+        let (verdict, detail) = supply_chain_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+        assert!(detail.contains("SBOM digest verified"), "{detail}");
+        assert!(detail.contains("1 signed artifact(s)"), "{detail}");
+    }
+
+    #[test]
+    fn rg18_fails_when_signed_artifacts_are_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_supply_chain(dir.path(), true, true, false);
+        let (verdict, detail) = supply_chain_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("no signed artifacts recorded"), "{detail}");
+    }
+
+    #[test]
+    fn rg18_fails_when_a_check_or_the_sbom_digest_is_not_clean() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_supply_chain(dir.path(), false, true, true);
+        let (verdict, detail) = supply_chain_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("cargo deny not clean"), "{detail}");
+
+        let dir = tempfile::tempdir().unwrap();
+        seed_supply_chain(dir.path(), true, false, true);
+        let (verdict, detail) = supply_chain_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("cargo audit not clean"), "{detail}");
+
+        let dir = tempfile::tempdir().unwrap();
+        seed_supply_chain(dir.path(), true, true, true);
+        std::fs::write(dir.path().join("supply-chain/sbom.cdx.json"), "{}").unwrap();
+        let (verdict, detail) = supply_chain_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("SBOM digest mismatch"), "{detail}");
+    }
+
+    #[test]
+    fn rg18_gate_arm_is_wired_and_reports_pass_through_evaluate_gates() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_supply_chain(dir.path(), true, true, true);
+        let reg = registry(&[gate("RG-18", GateEvidence::SupplyChain)]);
+        let rows = evaluate_gates(
+            &reg,
+            &GateInputs {
+                root: dir.path(),
+                levels: &[],
+                gaps: &[],
+                measurements: None,
+            },
+        );
+        assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);
+        assert_eq!(rows[0].evidence.as_str(), "supply-chain");
     }
 }

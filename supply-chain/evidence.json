@@ -1,0 +1,19 @@
+{
+  "audit": {
+    "clean": true,
+    "vulnerabilities": 0,
+    "warnings": 5
+  },
+  "deny": {
+    "clean": true,
+    "summary": "advisories ok, bans ok, licenses ok, sources ok"
+  },
+  "sbom": {
+    "components": 393,
+    "format": "CycloneDX",
+    "path": "supply-chain/sbom.cdx.json",
+    "sha256": "e8283e8d0848df22642853df0398226234712a878e271d0aa9359d15fc7e8300",
+    "spec_version": "1.5"
+  },
+  "schema": "glyim.supply-chain/1"
+}
