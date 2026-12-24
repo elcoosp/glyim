@@ -33,7 +33,7 @@ const DEPENDENT_SOURCE: &str = "fn main() -> i32 {
 }
 ";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: one document whose recorded set carries `UNITS`
     // diagnostics, stored exactly like the analysis driver stores them.
     let db = glyim_lsp::AnalysisDatabase::new();
@@ -113,7 +113,7 @@ fn main() {
             uri: Url::from_file_path(&path)
                 .ok()
                 .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-                .expect("bench fixture path converts to a URI"),
+                .ok_or("bench fixture path converts to a URI")?,
         },
         identifier: None,
         previous_result_id: None,
@@ -123,7 +123,7 @@ fn main() {
     let t1 = Instant::now();
     let mut wire_hits = 0usize;
     for _ in 0..1_000 {
-        let response = pull_diagnostics(&db, &file_map, &params).expect("request hits the file");
+        let response = pull_diagnostics(&db, &file_map, &params).ok_or("request hits the file")?;
         wire_hits += 1;
         black_box(&response);
     }
@@ -140,7 +140,7 @@ fn main() {
     let t2 = Instant::now();
     let mut fanout_hits = 0usize;
     for _ in 0..1_000 {
-        let response = pull_diagnostics(&db, &file_map, &params).expect("request hits the file");
+        let response = pull_diagnostics(&db, &file_map, &params).ok_or("request hits the file")?;
         if let lsp_types::DocumentDiagnosticReportResult::Report(
             lsp_types::DocumentDiagnosticReport::Full(full),
         ) = &response
@@ -157,4 +157,5 @@ fn main() {
 
     black_box(wire_hits);
     black_box(fanout_hits);
+    Ok(())
 }

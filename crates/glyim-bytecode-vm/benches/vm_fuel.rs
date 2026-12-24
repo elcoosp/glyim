@@ -54,14 +54,14 @@ fn countdown_loop() -> Module {
     Module::new(vec![Function::with_blocks(code, 1, 1, vec![head])], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const ROUNDS: u32 = 20;
     let module = countdown_loop();
 
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let mut vm = Vm::new();
-        let _ = black_box(vm.run_module(&module).expect("unattached run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let unattached = start.elapsed();
 
@@ -69,8 +69,8 @@ fn main() {
     let mut ticks = 0u64;
     for _ in 0..ROUNDS {
         let mut vm = Vm::new().with_fuel_sink(Box::new(FuelCollector::bounded(1 << 17)));
-        let _ = black_box(vm.run_module(&module).expect("captured run"));
-        let mut boxed = vm.take_fuel_sink().expect("attached");
+        let _ = black_box(vm.run_module(&module)?);
+        let mut boxed = vm.take_fuel_sink().ok_or("attached")?;
         ticks += boxed
             .as_any()
             .downcast_ref::<FuelCollector>()
@@ -87,12 +87,12 @@ fn main() {
     let collector = {
         let collector = FuelCollector::new();
         let mut vm = Vm::new().with_fuel_sink(Box::new(collector));
-        let _ = vm.run_module(&module).expect("captured run");
-        let mut boxed = vm.take_fuel_sink().expect("attached");
+        let _ = vm.run_module(&module)?;
+        let mut boxed = vm.take_fuel_sink().ok_or("attached")?;
         boxed
             .as_any()
             .downcast_ref::<FuelCollector>()
-            .expect("the collector came back")
+            .ok_or("the collector came back")?
             .clone()
     };
     let start = Instant::now();
@@ -102,4 +102,5 @@ fn main() {
     }
     let render = start.elapsed();
     println!("render (1000 x {bytes}-byte total): {render:?}");
+    Ok(())
 }

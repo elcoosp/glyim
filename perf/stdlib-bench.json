@@ -1,0 +1,29 @@
+{
+  "schema": "glyim.stdlib-bench/1",
+  "entries": [
+    {
+      "benchmark": "assemble",
+      "source": "crates/glyim-lang-std/benches/stdlib.rs",
+      "wall_mean_ns": 508306,
+      "budget_wall_mean_ns": 1016612
+    },
+    {
+      "benchmark": "lex_assembled",
+      "source": "crates/glyim-lang-std/benches/stdlib.rs",
+      "wall_mean_ns": 1528731,
+      "budget_wall_mean_ns": 3057462
+    },
+    {
+      "benchmark": "parse_assembled",
+      "source": "crates/glyim-lang-std/benches/stdlib.rs",
+      "wall_mean_ns": 12851237,
+      "budget_wall_mean_ns": 25702474
+    },
+    {
+      "benchmark": "parse_modules",
+      "source": "crates/glyim-lang-std/benches/stdlib.rs",
+      "wall_mean_ns": 12855431,
+      "budget_wall_mean_ns": 25710862
+    }
+  ]
+}

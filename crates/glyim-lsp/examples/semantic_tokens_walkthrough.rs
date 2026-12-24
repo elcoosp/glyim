@@ -43,7 +43,7 @@ const DOC: &str = "// one frame\n\
                    }\n";
 
 /// Byte offset of the first `needle` in DOC.
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = glyim_lsp::AnalysisDatabase::new();
     let mut file_map = FileMap::new();
     let path = PathBuf::from("/walkthrough/semantic_tokens.g");
@@ -70,7 +70,7 @@ fn main() {
             uri: Url::from_file_path(&path)
                 .ok()
                 .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-                .expect("walkthrough path converts to a URI"),
+                .ok_or("walkthrough path converts to a URI")?,
         },
         work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
         partial_result_params: lsp_types::PartialResultParams::default(),
@@ -89,7 +89,7 @@ fn main() {
     let Some(SemanticTokensResult::Tokens(tokens)) = semantic_tokens_full(&db, &file_map, &params)
     else {
         println!("semanticTokens → null (unexpected for an open document)");
-        return;
+        return Ok(());
     };
     println!(
         "semanticTokens → {} tokens, flat wire array of {} u32 slots",
@@ -128,7 +128,7 @@ fn main() {
             uri: Url::from_file_path(&path)
                 .ok()
                 .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-                .expect("walkthrough path converts to a URI"),
+                .ok_or("walkthrough path converts to a URI")?,
         },
         // Lines 3..5: the `fn render` signature and the first `let`.
         range: lsp_types::Range {
@@ -170,7 +170,7 @@ fn main() {
             uri: Url::from_file_path(&closed)
                 .ok()
                 .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-                .expect("walkthrough path converts to a URI"),
+                .ok_or("walkthrough path converts to a URI")?,
         },
         work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
         partial_result_params: lsp_types::PartialResultParams::default(),
@@ -183,4 +183,5 @@ fn main() {
             "non-null (unexpected)"
         }
     );
+    Ok(())
 }

@@ -27,7 +27,7 @@ fn unit_path(id: usize) -> String {
 }
 const UNITS: usize = 256;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the session: `units` editor-owned documents plus a handful
     // of watched loads — the two roles the ownership policy splits.
     let db = AnalysisDatabase::new();
@@ -46,21 +46,25 @@ fn main() {
     // the same paths — the declared shapes' realistic load.
     let creates = CreateFilesParams {
         files: (0..16)
-            .map(|id| FileCreate {
-                uri: Url::from_file_path(format!("/bench/file_ops/generated_{id}.g"))
-                    .unwrap()
-                    .to_string(),
+            .map(|id| -> Result<FileCreate, Box<dyn std::error::Error>> {
+                Ok(FileCreate {
+                    uri: Url::from_file_path(format!("/bench/file_ops/generated_{id}.g"))
+                        .map_err(|()| "path converts to a URI")?
+                        .to_string(),
+                })
             })
-            .collect(),
+            .collect::<Result<Vec<_>, _>>()?,
     };
     let deletes = DeleteFilesParams {
         files: (0..16)
-            .map(|id| FileDelete {
-                uri: Url::from_file_path(format!("/bench/file_ops/generated_{id}.g"))
-                    .unwrap()
-                    .to_string(),
+            .map(|id| -> Result<FileDelete, Box<dyn std::error::Error>> {
+                Ok(FileDelete {
+                    uri: Url::from_file_path(format!("/bench/file_ops/generated_{id}.g"))
+                        .map_err(|()| "path converts to a URI")?
+                        .to_string(),
+                })
             })
-            .collect(),
+            .collect::<Result<Vec<_>, _>>()?,
     };
 
     // Warm the policies once outside the measured loop.
@@ -92,4 +96,5 @@ fn main() {
         "  {bursts} delete bursts of 16 files  {deleted_elapsed:>10.1?} total, {:>8.1?}/burst",
         deleted_elapsed / bursts
     );
+    Ok(())
 }

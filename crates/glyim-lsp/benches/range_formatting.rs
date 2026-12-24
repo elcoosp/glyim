@@ -38,7 +38,7 @@ const fn unit_source() -> &'static str {
 }
 const UNITS: usize = 64;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `units` function blocks stored exactly like the
     // driver stores them (file map + source map — the range-formatting
     // engine reads the document text only).
@@ -59,7 +59,11 @@ fn main() {
         .write()
         .insert(file_id, SourceMap::new(file_id, source.clone()));
 
-    let uri = Uri::from_str(Url::from_file_path(&path).unwrap().as_ref()).unwrap();
+    let uri = Uri::from_str(
+        Url::from_file_path(&path)
+            .map_err(|()| "path converts to a URI")?
+            .as_ref(),
+    )?;
 
     // Warm the stored facts once outside the measured loop: the bench
     // measures the request path, not the analysis driver.
@@ -80,7 +84,7 @@ fn main() {
     };
     let lines = source.lines().count() as u32;
     range_formatting(&db, &file_map, &params_at(0, lines))
-        .expect("the corpus has compressed lines to reformat");
+        .ok_or("the corpus has compressed lines to reformat")?;
 
     // The measured section: per-request cost over the stored text.
     let requests = 200;
@@ -102,4 +106,5 @@ fn main() {
             elapsed / requests
         );
     }
+    Ok(())
 }

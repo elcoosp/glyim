@@ -34,7 +34,7 @@ use url::Url;
 const UNIT_SOURCE: &str = "fn unit() -> i32 {\n    if cond {\n        0\n            }\n}\n";
 const UNITS: usize = 64;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `units` nested blocks, parsed once, the database
     // populated exactly like the analysis driver does (the on-type
     // engine reads recorded parse trees only, so no lowering or typeck
@@ -62,12 +62,12 @@ fn main() {
     // spaces then the brace), reported *after* the character, `ch` = `}`.
     let typed_char = source
         .rfind("            }")
-        .expect("corpus carries misindented closers")
+        .ok_or("corpus carries misindented closers")?
         + 12;
     let sm = SourceMap::new(file_id, source.clone());
     let ((line, col), _) = sm
         .span_to_position(typed_char, typed_char)
-        .expect("fixture offset is char-boundary safe");
+        .ok_or("fixture offset is char-boundary safe")?;
 
     // Policy bench: bracket walk + stack pairing + indent computation
     // over the stored parse tree through the seam, no database locks —
@@ -78,7 +78,7 @@ fn main() {
         let syntaxes = db.syntaxes.read();
         let green = syntaxes
             .get(&file_id)
-            .expect("bench fixture stores its tree");
+            .ok_or("bench fixture stores its tree")?;
         let source_link = ParseTreeOnTypeSource::new(green);
         let text = source.clone();
         let t0 = Instant::now();
@@ -104,7 +104,7 @@ fn main() {
     let uri = Url::from_file_path(&path)
         .ok()
         .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-        .expect("bench fixture path converts to a URI");
+        .ok_or("bench fixture path converts to a URI")?;
     let params = DocumentOnTypeFormattingParams {
         text_document_position: TextDocumentPositionParams {
             text_document: TextDocumentIdentifier { uri },
@@ -119,7 +119,7 @@ fn main() {
     let t1 = Instant::now();
     let mut wire_hits = 0usize;
     for _ in 0..1_000 {
-        let response = on_type_formatting(&db, &file_map, &params).expect("request finds a fix");
+        let response = on_type_formatting(&db, &file_map, &params).ok_or("request finds a fix")?;
         wire_hits += response.len();
         black_box(&response);
     }
@@ -130,4 +130,5 @@ fn main() {
     );
 
     black_box(wire_hits);
+    Ok(())
 }

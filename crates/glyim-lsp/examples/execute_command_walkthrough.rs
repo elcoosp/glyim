@@ -49,7 +49,7 @@ const DOC: &str = "fn main() -> i32 {\n\
                    0\n\
                    }\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Populate the database exactly like the analysis driver does: file
     // map, source map, reference graph.
     let db = glyim_lsp::AnalysisDatabase::new();
@@ -70,13 +70,17 @@ fn main() {
         .write()
         .build_from_hir(file_id, &hir, &interner);
 
-    let uri = lsp_types::Uri::from_str(Url::from_file_path(&doc_path).unwrap().as_ref()).unwrap();
+    let uri = lsp_types::Uri::from_str(
+        Url::from_file_path(&doc_path)
+            .map_err(|()| "path converts to a URI")?
+            .as_ref(),
+    )?;
     let lens_params = CodeLensParams {
         text_document: TextDocumentIdentifier { uri },
         work_done_progress_params: WorkDoneProgressParams::default(),
         partial_result_params: PartialResultParams::default(),
     };
-    let lenses = code_lenses(&db, &file_map, &lens_params).expect("the doc carries items");
+    let lenses = code_lenses(&db, &file_map, &lens_params).ok_or("the doc carries items")?;
 
     println!("document: {}", doc_path.display());
     for lens in &lenses {
@@ -84,11 +88,11 @@ fn main() {
         // to render; the server re-derives the count from the graph and
         // attaches the command.
         let resolved = resolve_code_lens(&db, &file_map, lens)
-            .expect("every echoed lens re-joins against the graph");
+            .ok_or("every echoed lens re-joins against the graph")?;
         let command = resolved
             .command
             .as_ref()
-            .expect("the resolve attaches a command");
+            .ok_or("the resolve attaches a command")?;
         assert_eq!(command.command, SHOW_REFERENCES_COMMAND);
         println!(
             "  lens at {}:{}",
@@ -104,11 +108,10 @@ fn main() {
             arguments: command
                 .arguments
                 .clone()
-                .expect("the command carries arguments"),
+                .ok_or("the command carries arguments")?,
             work_done_progress_params: WorkDoneProgressParams::default(),
         };
-        let locations =
-            execute_command(&db, &file_map, &params).expect("the advertised command executes");
+        let locations = execute_command(&db, &file_map, &params).map_err(|e| format!("{e}"))?;
         println!(
             "    {title:?} -> {n} location(s)",
             title = command.title,
@@ -133,7 +136,7 @@ fn main() {
             .split(' ')
             .next()
             .and_then(|word| word.parse::<usize>().ok())
-            .expect("the title spells the grammar");
+            .ok_or("the title spells the grammar")?;
         assert_eq!(
             locations.len(),
             count,
@@ -145,4 +148,5 @@ fn main() {
     // helper (called once) -> "1 reference" -> one location on the call
     // site's line; orphan (uncalled) -> "0 references" -> empty list.
     println!("\nwalkthrough complete: the advertised command executes what the resolve emits.");
+    Ok(())
 }

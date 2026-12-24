@@ -62,24 +62,24 @@ fn loop_module(n: i64) -> Module {
 
 /// Run a module with a branch collector attached and return the typed
 /// collector (the result value is proven read-only by the caller).
-fn branch_history(module: &Module) -> BranchCollector {
+fn branch_history(module: &Module) -> Result<BranchCollector, Box<dyn std::error::Error>> {
     let collector = BranchCollector::new();
     let mut vm = Vm::new().with_trace(Box::new(collector));
     let _ = vm.run_module(module);
-    let mut boxed = vm.take_trace().expect("sink still attached");
-    boxed
+    let mut boxed = vm.take_trace().ok_or("sink still attached")?;
+    Ok(boxed
         .as_any()
         .downcast_ref::<BranchCollector>()
-        .expect("the collector came back")
-        .clone()
+        .ok_or("the collector came back")?
+        .clone())
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. The directional read: a 3-iteration loop takes its back edge 3
     //    times and falls through once — the split the coverage map cannot
     //    express (the site is "covered" either way).
     let module = loop_module(3);
-    let history = branch_history(&module);
+    let history = branch_history(&module)?;
     println!("a 3-iteration loop (back edge taken, exit fallen through):");
     println!("{}", render_branches(history.sites(), history.decisions()));
 
@@ -89,12 +89,12 @@ fn main() {
     //    without re-executing it.
     let trace = TraceCollector::new();
     let mut vm = Vm::new().with_trace(Box::new(trace));
-    let value = vm.run_module(&module).expect("transcript run");
-    let mut boxed = vm.take_trace().expect("sink still attached");
+    let value = vm.run_module(&module)?;
+    let mut boxed = vm.take_trace().ok_or("sink still attached")?;
     let steps = boxed
         .as_any()
         .downcast_ref::<TraceCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .steps()
         .to_vec();
     let re_folded = BranchCollector::from_steps(&steps);
@@ -113,21 +113,22 @@ fn main() {
     faulting.push(Opcode::JumpIf as u8); // pc 9 — pops a Float: faults
     faulting.extend_from_slice(&20u32.to_le_bytes());
     let fault_module = Module::new(vec![Function::new(faulting, 1, 0)], 0);
-    let faulted = branch_history(&fault_module);
+    let faulted = branch_history(&fault_module)?;
     println!("a JumpIf that faults on its float condition:");
     println!("{}", render_branches(faulted.sites(), faulted.decisions()));
 
     // 4. The read-only proof: the traced run's result equals the untraced
     //    one exactly (the seam observes — it never changes execution).
-    let untraced = Vm::new().run_module(&module).expect("untraced run");
+    let untraced = Vm::new().run_module(&module)?;
     let traced = {
         let collector = BranchCollector::new();
         let mut vm = Vm::new().with_trace(Box::new(collector));
-        let value = vm.run_module(&module).expect("traced run");
-        let _ = vm.take_trace().expect("sink still attached");
+        let value = vm.run_module(&module)?;
+        let _ = vm.take_trace().ok_or("sink still attached")?;
         value
     };
     println!(
         "read-only: traced {traced:?} == untraced {untraced:?} — the seam observes, execution unchanged"
     );
+    Ok(())
 }

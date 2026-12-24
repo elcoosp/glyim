@@ -103,7 +103,7 @@ fn measured_string_module(count: usize, strings: usize) -> Module {
     module
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let module = measured_module(32);
     let image = encode_module(&module);
 
@@ -120,7 +120,7 @@ fn main() {
 
         let start = Instant::now();
         for _ in 0..ITERATIONS {
-            black_box(decode_module(black_box(&image)).expect("corpus image must decode"));
+            black_box(decode_module(black_box(&image))?);
         }
         best_decode = best_decode.min(start.elapsed().as_nanos() as u64 / u64::from(ITERATIONS));
     }
@@ -150,7 +150,7 @@ fn main() {
 
         let start = Instant::now();
         for _ in 0..ITERATIONS {
-            black_box(decode_module(black_box(&stringy_image)).expect("corpus image must decode"));
+            black_box(decode_module(black_box(&stringy_image))?);
         }
         best_string_decode =
             best_string_decode.min(start.elapsed().as_nanos() as u64 / u64::from(ITERATIONS));
@@ -163,4 +163,5 @@ fn main() {
     );
     println!("best encode (with pool): {best_string_encode} ns/op");
     println!("best decode (with pool): {best_string_decode} ns/op");
+    Ok(())
 }
