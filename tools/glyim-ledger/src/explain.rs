@@ -264,6 +264,7 @@ mod tests {
                 errors: Vec::new(),
                 inventory: Vec::new(),
                 owner_lane: lane,
+                stability: None,
             },
         }
     }

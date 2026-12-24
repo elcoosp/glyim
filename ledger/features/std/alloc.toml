@@ -13,6 +13,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "B"
 inventory    = [
     "stdlib.alloc.alloc.GLOBAL",
@@ -31,6 +32,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "B"
 inventory    = [
     "stdlib.alloc.boxed.Box",
@@ -44,6 +46,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "B"
 inventory    = [
     "stdlib.alloc.raw_vec.RawVec",
@@ -57,6 +60,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "B"
 inventory    = [
     "stdlib.alloc.vec.Vec",
@@ -71,6 +75,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "B"
 inventory    = [
     "stdlib.alloc.string.String",
@@ -84,6 +89,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "B"
 inventory    = [
     "stdlib.alloc.rc.Rc",

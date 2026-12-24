@@ -96,6 +96,38 @@ impl fmt::Display for Tier {
     }
 }
 
+/// Stability promise attached to a public-surface feature (RG-23).
+///
+/// `stable` features are covered by the edition compatibility guarantee in
+/// `docs/edition-policy.md`; `unstable` features may change or disappear
+/// without an edition bump.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Stability {
+    /// Part of the promise-protected surface of the current edition.
+    #[serde(rename = "stable")]
+    Stable,
+    /// May change without an edition bump.
+    #[serde(rename = "unstable")]
+    Unstable,
+}
+
+impl Stability {
+    /// Canonical registry spelling of this stability tag.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Stability::Stable => "stable",
+            Stability::Unstable => "unstable",
+        }
+    }
+}
+
+impl fmt::Display for Stability {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// Maturity level L0–L5 (plan §3.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Level {
@@ -533,6 +565,10 @@ pub struct FeatureEntry {
     pub inventory: Vec<String>,
     /// Owning workstream lane.
     pub owner_lane: Lane,
+    /// Stability promise for this feature (RG-23); required on `core`/`std`
+    /// features, optional elsewhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stability: Option<Stability>,
 }
 
 /// One `[[gap]]` registry entry (plan §3.3).
@@ -1606,6 +1642,27 @@ mod tests {
         );
         let bad_lane = feature_toml("LANG-X").replace("owner_lane = \"M\"", "owner_lane = \"Z\"");
         assert!(toml::from_str::<FeatureFile>(&bad_lane).is_err(), "lane");
+        let bad_stability = feature_toml("LANG-X").replace(
+            "owner_lane = \"M\"",
+            "owner_lane = \"M\"\nstability = \"beta\"",
+        );
+        assert!(
+            toml::from_str::<FeatureFile>(&bad_stability).is_err(),
+            "stability"
+        );
+    }
+
+    #[test]
+    fn parses_stability_tag() {
+        let raw = feature_toml("LANG-X").replace(
+            "owner_lane = \"M\"",
+            "owner_lane = \"M\"\nstability = \"unstable\"",
+        );
+        let file: FeatureFile = toml::from_str(&raw).expect("parse");
+        assert_eq!(file.feature[0].stability, Some(Stability::Unstable));
+        let without = feature_toml("LANG-X");
+        let file: FeatureFile = toml::from_str(&without).expect("parse");
+        assert_eq!(file.feature[0].stability, None);
     }
 
     #[test]

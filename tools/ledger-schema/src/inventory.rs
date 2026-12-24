@@ -1123,6 +1123,7 @@ mod tests {
                 errors: Vec::new(),
                 inventory: claims.iter().map(|c| (*c).to_string()).collect(),
                 owner_lane: crate::Lane::B,
+                stability: None,
             },
         }
     }
