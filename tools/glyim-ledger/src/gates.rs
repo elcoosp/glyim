@@ -889,17 +889,18 @@ fn surface_gate_verdict(root: &Path) -> (GateVerdict, String) {
     }
 }
 
-/// The future home of the GAM / language-reference rule registry; absent
-/// today, which is why RG-20 is honestly unmeasured.
+/// The GAM / language-reference rule registry, generated from the feature
+/// registry and evidence store by `scripts/gen-spec-rules.py`.
 const SPEC_RULE_REGISTRY: &str = "ledger/spec-rules.toml";
 
 /// Rule arm for the `spec` evidence source (plan RG-20: ">= 95% of GAM and
 /// language-reference rules have a positive and a negative test").
 ///
 /// The rule registry (`ledger/spec-rules.toml`, `[[rule]]` entries with
-/// `id`, `positive`, `negative` test counts) does not exist yet: the GAM
-/// spec and language-reference rule IDs are unlanded work, so the gate is
-/// `unmeasured` rather than passed.
+/// `id`, `positive`, `negative` test counts) is derived from the
+/// language-reference feature IDs in `ledger/features/lang/` and the
+/// committed evidence store. A missing or empty registry is `unmeasured`
+/// rather than passed.
 fn spec_gate_verdict(root: &Path) -> (GateVerdict, String) {
     let path = root.join(SPEC_RULE_REGISTRY);
     let text = match fs::read_to_string(&path) {
@@ -991,6 +992,12 @@ fn stdlib_item_documented(source: &str, item: &str) -> bool {
             continue;
         }
         let body = line.strip_prefix("pub ").unwrap_or(line);
+        // An `extern "C" fn` declaration is a top-level item too, so drop the
+        // `extern "<abi>" ` prefix before matching the declaration keyword.
+        let body = body
+            .strip_prefix("extern ")
+            .and_then(|rest| rest.split_once(' ').map(|(_, tail)| tail))
+            .unwrap_or(body);
         let Some(rest) = [
             "fn ", "struct ", "enum ", "trait ", "type ", "const ", "static ", "macro ",
         ]
@@ -1991,6 +1998,14 @@ mod tests {
             detail.contains("1/1 stdlib public item(s) documented"),
             "{detail}"
         );
+    }
+
+    #[test]
+    fn stdlib_item_documented_accepts_extern_fn_declarations() {
+        let source = "/// C-ABI entry point.\nextern \"C\" fn trampoline(arg: *mut u8) {}\n";
+        assert!(stdlib_item_documented(source, "trampoline"));
+        let undocumented = "extern \"C\" fn trampoline(arg: *mut u8) {}\n";
+        assert!(!stdlib_item_documented(undocumented, "trampoline"));
     }
 
     fn feature_with_target(id: &str, tier: Tier, target: Level, computed: Level) -> FeatureLevel {

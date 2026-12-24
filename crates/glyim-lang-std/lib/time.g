@@ -270,6 +270,8 @@ impl Instant {
     }
 }
 
+/// The Unix epoch: `SystemTime` at zero seconds and nanoseconds since
+/// 1970-01-01T00:00:00Z.
 const UNIX_EPOCH: SystemTime = SystemTime { secs: 0, nanos: 0 };
 
 /// Returns the current time as a Duration since the UNIX epoch.

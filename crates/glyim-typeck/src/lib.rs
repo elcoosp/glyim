@@ -2829,7 +2829,7 @@ fn check_hrtb_where_clauses(
         check_type_ref_lifetimes(ctx, &wc.ty, &mut s, wc.span, diagnostics);
         for bound in &wc.bounds {
             let mut bs = s.clone();
-            bs.extend(bound.lifetimes.iter().copied());
+            bs.extend(bound.lifetimes().iter().copied());
             if let Some(shape) = &bound.fn_shape {
                 check_type_ref_lifetimes(ctx, shape, &mut bs, bound.span, diagnostics);
             }
@@ -3011,7 +3011,7 @@ fn process_where_clauses(
                     if let glyim_type::TyKind::FnPtr(exp_sig) = ctx.ty_kind(expected).clone()
                         && (got_sig.inputs != exp_sig.inputs || got_sig.output != exp_sig.output)
                     {
-                        let quantifier = if bound.lifetimes.is_empty() {
+                        let quantifier = if bound.lifetimes().is_empty() {
                             "bound".to_string()
                         } else {
                             "higher-ranked bound".to_string()

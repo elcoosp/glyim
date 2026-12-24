@@ -14,9 +14,9 @@ impl Parser<'_> {
         }
         self.recursion_depth += 1;
         self.start_node(SyntaxKind::Block);
-        self.expect(SyntaxKind::LBrace);
+        self.eat(SyntaxKind::LBrace);
         self.parse_block_inner();
-        self.expect(SyntaxKind::RBrace);
+        self.eat(SyntaxKind::RBrace);
         self.finish_node();
         self.recursion_depth -= 1;
     }
@@ -398,7 +398,7 @@ impl Parser<'_> {
                                 self.parse_expr();
                             }
                         }
-                        self.expect(SyntaxKind::RParen);
+                        self.eat(SyntaxKind::RParen);
                         self.finish_node();
                     } else {
                         self.start_node_at(cp, SyntaxKind::FieldExpr);
@@ -418,14 +418,14 @@ impl Parser<'_> {
                             self.parse_expr();
                         }
                     }
-                    self.expect(SyntaxKind::RParen);
+                    self.eat(SyntaxKind::RParen);
                     self.finish_node();
                 }
                 SyntaxKind::LBracket => {
                     self.start_node_at(cp, SyntaxKind::IndexExpr);
                     self.bump();
                     self.parse_expr();
-                    self.expect(SyntaxKind::RBracket);
+                    self.eat(SyntaxKind::RBracket);
                     self.finish_node();
                 }
                 SyntaxKind::Question => {
@@ -509,7 +509,7 @@ impl Parser<'_> {
                             self.bump();
                         }
                     }
-                    self.expect(SyntaxKind::RBrace);
+                    self.eat(SyntaxKind::RBrace);
                     self.finish_node(); // StructExpr
                 }
                 _ => break,
@@ -613,7 +613,7 @@ impl Parser<'_> {
         if self.current_kind() == SyntaxKind::KwLet {
             self.bump(); // let
             self.parse_pat();
-            self.expect(SyntaxKind::Eq);
+            self.eat(SyntaxKind::Eq);
             self.parse_expr();
         } else {
             self.parse_expr();
@@ -665,7 +665,7 @@ impl Parser<'_> {
         if self.current_kind() == SyntaxKind::KwLet {
             self.bump(); // let
             self.parse_pat();
-            self.expect(SyntaxKind::Eq);
+            self.eat(SyntaxKind::Eq);
             self.parse_expr();
         } else {
             self.parse_expr();
@@ -681,7 +681,7 @@ impl Parser<'_> {
         self.bump(); // for
         self.suppress_struct_lit = true;
         self.parse_pat();
-        self.expect(SyntaxKind::KwIn);
+        self.eat(SyntaxKind::KwIn);
         self.parse_expr();
         self.suppress_struct_lit = false;
         // GSX keyed iteration (GSX-in-Glyim §3.2): `for x in xs by <key>`.
@@ -768,7 +768,7 @@ impl Parser<'_> {
             self.bump(); // if
             self.parse_expr(); // guard expression
         }
-        self.expect(SyntaxKind::FatArrow);
+        self.eat(SyntaxKind::FatArrow);
         if self.current_kind() == SyntaxKind::LBrace {
             self.parse_block();
             if self.current_kind() == SyntaxKind::Comma {
@@ -865,11 +865,11 @@ impl Parser<'_> {
                             }
                             self.parse_expr();
                         }
-                        self.expect(SyntaxKind::RParen);
+                        self.eat(SyntaxKind::RParen);
                         self.finish_node(); // TupleExpr
                     } else {
                         // Single expression: just parenthesized, not a tuple
-                        self.expect(SyntaxKind::RParen);
+                        self.eat(SyntaxKind::RParen);
                     }
                 }
             }
@@ -957,7 +957,7 @@ impl Parser<'_> {
                         }
                     }
                 }
-                self.expect(SyntaxKind::RBracket);
+                self.eat(SyntaxKind::RBracket);
                 self.finish_node();
             }
             SyntaxKind::KwMatch => {
@@ -966,13 +966,13 @@ impl Parser<'_> {
                 self.suppress_struct_lit = true;
                 self.parse_expr();
                 self.suppress_struct_lit = false;
-                self.expect(SyntaxKind::LBrace);
+                self.eat(SyntaxKind::LBrace);
                 self.start_node(SyntaxKind::MatchArmList);
                 while self.current_kind() != SyntaxKind::RBrace && self.current().is_some() {
                     self.parse_match_arm();
                 }
                 self.finish_node(); // MatchArmList
-                self.expect(SyntaxKind::RBrace);
+                self.eat(SyntaxKind::RBrace);
                 self.finish_node(); // MatchExpr
             }
             _ => {

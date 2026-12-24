@@ -13,6 +13,7 @@ tier          = "core"
 spec          = "README.md"
 target_level  = "L5"
 backends      = ["llvm"]
+stability     = "unstable"
 owner_lane    = "B"
 
 [[feature]]
@@ -24,6 +25,7 @@ spec          = "README.md"
 target_level  = "L5"
 backends      = ["llvm"]
 requires      = ["CODEGEN-LLVM-OBJ"]
+stability     = "unstable"
 owner_lane    = "B"
 
 [[feature]]
@@ -34,6 +36,7 @@ tier          = "core"
 spec          = "README.md"
 target_level  = "L5"
 backends      = ["llvm"]
+stability     = "unstable"
 owner_lane    = "B"
 
 [[feature]]
@@ -44,6 +47,7 @@ tier          = "core"
 spec          = "README.md"
 target_level  = "L5"
 backends      = ["llvm"]
+stability     = "unstable"
 owner_lane    = "B"
 
 [[feature]]
@@ -55,6 +59,7 @@ spec          = "README.md"
 target_level  = "L5"
 backends      = ["llvm"]
 requires      = ["CODEGEN-LLVM-OBJ"]
+stability     = "unstable"
 owner_lane    = "B"
 
 [[feature]]
@@ -65,6 +70,7 @@ tier          = "core"
 spec          = "README.md"
 target_level  = "L5"
 backends      = ["llvm"]
+stability     = "unstable"
 owner_lane    = "B"
 
 [[feature]]
@@ -75,6 +81,7 @@ tier          = "core"
 spec          = "README.md"
 target_level  = "L5"
 backends      = ["llvm"]
+stability     = "unstable"
 owner_lane    = "B"
 
 [[feature]]
@@ -85,6 +92,7 @@ tier          = "core"
 spec          = "README.md"
 target_level  = "L5"
 backends      = ["llvm"]
+stability     = "unstable"
 owner_lane    = "B"
 
 [[feature]]
@@ -95,4 +103,5 @@ tier          = "core"
 spec          = "README.md"
 target_level  = "L5"
 backends      = ["llvm"]
+stability     = "unstable"
 owner_lane    = "B"

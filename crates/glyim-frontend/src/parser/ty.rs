@@ -84,7 +84,7 @@ impl Parser<'_> {
                 // (`where F: for<'a> Fn(&'a i32) -> i32`).
                 self.start_node(SyntaxKind::ForType);
                 self.bump(); // for
-                self.expect(SyntaxKind::Lt);
+                self.eat(SyntaxKind::Lt);
                 while self.current_kind() != SyntaxKind::Gt
                     && self.current_kind() != SyntaxKind::Shr
                     && self.current().is_some()
@@ -131,12 +131,12 @@ impl Parser<'_> {
                     self.start_node_at(cp, SyntaxKind::ArrayType);
                     self.bump(); // ;
                     self.parse_expr(); // length
-                    self.expect(SyntaxKind::RBracket);
+                    self.eat(SyntaxKind::RBracket);
                     self.finish_node();
                 } else {
                     // Slice type: [T]
                     self.start_node_at(cp, SyntaxKind::SliceType);
-                    self.expect(SyntaxKind::RBracket);
+                    self.eat(SyntaxKind::RBracket);
                     self.finish_node();
                 }
             }
@@ -158,7 +158,7 @@ impl Parser<'_> {
                 if self.current_kind() == SyntaxKind::RParen {
                     // Unit tuple `()` — TupleType with no element children.
                     self.start_node_at(cp, SyntaxKind::TupleType);
-                    self.expect(SyntaxKind::RParen);
+                    self.eat(SyntaxKind::RParen);
                     self.finish_node();
                     return;
                 }
@@ -174,12 +174,12 @@ impl Parser<'_> {
                         }
                         self.parse_type();
                     }
-                    self.expect(SyntaxKind::RParen);
+                    self.eat(SyntaxKind::RParen);
                     self.finish_node();
                 } else {
                     // Parenthesized type: `(` and `)` stay as loose tokens
                     // inside the parent; the inner type node is the type.
-                    self.expect(SyntaxKind::RParen);
+                    self.eat(SyntaxKind::RParen);
                 }
             }
             SyntaxKind::Bang => {
@@ -226,15 +226,15 @@ impl Parser<'_> {
                 if self.current_kind() == SyntaxKind::StringLit {
                     self.bump(); // ABI string ("C")
                 }
-                self.expect(SyntaxKind::KwFn);
-                self.expect(SyntaxKind::LParen);
+                self.eat(SyntaxKind::KwFn);
+                self.eat(SyntaxKind::LParen);
                 while self.current_kind() != SyntaxKind::RParen && self.current().is_some() {
                     self.parse_type();
                     if self.current_kind() == SyntaxKind::Comma {
                         self.bump();
                     }
                 }
-                self.expect(SyntaxKind::RParen);
+                self.eat(SyntaxKind::RParen);
                 if self.current_kind() == SyntaxKind::Arrow {
                     self.bump();
                     self.parse_type();
@@ -244,14 +244,14 @@ impl Parser<'_> {
             SyntaxKind::KwFn => {
                 self.start_node(SyntaxKind::FnType);
                 self.bump(); // fn
-                self.expect(SyntaxKind::LParen);
+                self.eat(SyntaxKind::LParen);
                 while self.current_kind() != SyntaxKind::RParen && self.current().is_some() {
                     self.parse_type();
                     if self.current_kind() == SyntaxKind::Comma {
                         self.bump();
                     }
                 }
-                self.expect(SyntaxKind::RParen);
+                self.eat(SyntaxKind::RParen);
                 if self.current_kind() == SyntaxKind::Arrow {
                     self.bump();
                     self.parse_type();
@@ -274,7 +274,7 @@ impl Parser<'_> {
                             self.bump();
                         }
                     }
-                    self.expect(SyntaxKind::RParen);
+                    self.eat(SyntaxKind::RParen);
                     self.finish_node(); // GenericArgList
                 }
                 if self.current_kind() == SyntaxKind::Arrow {
