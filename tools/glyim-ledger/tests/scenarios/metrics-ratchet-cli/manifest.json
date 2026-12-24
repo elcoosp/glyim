@@ -1,0 +1,9 @@
+{
+  "name": "metrics-ratchet-cli",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-METRICS-RATCHET"
+  ],
+  "fixture": "tools/glyim-metrics/tests/ratchet_cli.rs"
+}

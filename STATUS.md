@@ -2,14 +2,14 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1713** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1719** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 2 |
+| L0 | 0 |
 | L1 | 8 |
 | L2 | 58 |
-| L3 | 11 |
+| L3 | 13 |
 | L4 | 174 |
 | L5 | 0 |
 
@@ -257,11 +257,11 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-LSP-WILL-SAVE` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-WORKSPACE-DIAG` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-WORKSPACE-FOLDERS` | tooling | L4 | L2 | - | - |
-| `TOOL-METRICS-RATCHET` | tooling | L3 | L0 | - | - |
+| `TOOL-METRICS-RATCHET` | tooling | L3 | L3 | - | - |
 | `TOOL-TEST-COMPILE-FAIL` | tooling | L4 | L2 | - | - |
 | `TOOL-TEST-COMPILE-PASS` | tooling | L4 | L1 | - | - |
 | `TOOL-TEST-DIFFERENTIAL` | tooling | L4 | L4 | - | - |
-| `TOOL-TEST-MOCKS` | tooling | L4 | L0 | - | - |
+| `TOOL-TEST-MOCKS` | tooling | L4 | L3 | - | - |
 | `TOOL-TEST-NO-ICE` | tooling | L4 | L2 | - | - |
 | `TOOL-TEST-PROP` | tooling | L4 | L1 | - | - |
 | `TOOL-TEST-RUN-FAIL` | tooling | L4 | L2 | - | - |

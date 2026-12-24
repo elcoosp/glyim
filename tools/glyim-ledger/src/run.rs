@@ -1333,6 +1333,76 @@ const TEST_RUN_FAIL_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 1,
 }];
 
+// TOOL-TEST-MOCKS: the phase doubles live in `glyim-test`'s library tests.
+// compile-pass runs the phase/mock doubles over valid inputs; compile-fail
+// runs the panic-contract tests that prove a double never fabricates an
+// unregistered answer; run-pass compiles a program through `MockCodegen`
+// and executes the produced MIR in the interpreter (gam).
+const TEST_MOCKS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: None,
+    filters: &[
+        "tests::mock_tests::",
+        "tests::phase_tests::",
+        "mock::lower_ctx::tests::",
+        "mock::solver::tests::",
+    ],
+    min_passed: 25,
+}];
+
+const TEST_MOCKS_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: None,
+    filters: &[
+        "panics_when_unregistered",
+        "test_mock_solver_default_ambiguous",
+    ],
+    min_passed: 3,
+}];
+
+const TEST_MOCKS_RUN_PASS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: None,
+    filters: &["test_mock_codegen_pipeline_runs_program_via_interpreter"],
+    min_passed: 1,
+}];
+
+// TOOL-METRICS-RATCHET: the M0.6 lexical metrics ratchet in
+// `tools/glyim-metrics`. compile-pass runs the acceptance half of the
+// `Ratchet` contract plus the scan gold tests; compile-fail runs the
+// regression-detection half; run-pass drives the real binary end to end
+// through `tests/ratchet_cli.rs`.
+const METRICS_RATCHET_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-metrics",
+    test_target: None,
+    filters: &[
+        "ratchet_accepts_improvements_and_equal_values",
+        "ratchet_allows_workspace_members_to_grow_or_shrink",
+        "scan_tree_measures_a_synthetic_workspace",
+        "metrics_json_round_trips",
+    ],
+    min_passed: 4,
+}];
+
+const METRICS_RATCHET_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-metrics",
+    test_target: None,
+    filters: &[
+        "ratchet_flags_lower_is_better_regression",
+        "ratchet_flags_higher_is_better_regression",
+        "ratchet_flags_every_new_lower_is_better_metric",
+        "from_json_rejects_the_old_seven_key_shape",
+    ],
+    min_passed: 4,
+}];
+
+const METRICS_RATCHET_CLI_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-metrics",
+    test_target: Some("ratchet_cli"),
+    filters: &["cli_"],
+    min_passed: 5,
+}];
+
 // -- L1/L2 companions for features stuck at L0 on a single rung --------------
 //
 // The ladder is prefix-strict (`ledger/policy.toml`: L1 = compile-pass,
@@ -1591,7 +1661,7 @@ const PROC_MACRO_LLVM_RUN_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 }];
 
 /// The committed scenario catalogue (descriptor order = record order).
-static SCENARIOS: [Scenario; 164] = [
+static SCENARIOS: [Scenario; 170] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -3161,6 +3231,66 @@ static SCENARIOS: [Scenario; 164] = [
         cargo: Some(PROC_MACRO_ABI_INVOCATIONS),
     },
     Scenario {
+        name: "test-mocks",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-TEST-MOCKS"],
+        primary: "crates/glyim-test/src/tests/mock_tests.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_MOCKS_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-mocks-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-TEST-MOCKS"],
+        primary: "crates/glyim-test/src/mock/lower_ctx.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_MOCKS_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-mocks-run-pass",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["TOOL-TEST-MOCKS"],
+        primary: "crates/glyim-test/src/tests/harness_tests.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_MOCKS_RUN_PASS_INVOCATIONS),
+    },
+    Scenario {
+        name: "metrics-ratchet",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-METRICS-RATCHET"],
+        primary: "tools/glyim-metrics/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(METRICS_RATCHET_INVOCATIONS),
+    },
+    Scenario {
+        name: "metrics-ratchet-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-METRICS-RATCHET"],
+        primary: "tools/glyim-metrics/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(METRICS_RATCHET_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "metrics-ratchet-cli",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["TOOL-METRICS-RATCHET"],
+        primary: "tools/glyim-metrics/tests/ratchet_cli.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(METRICS_RATCHET_CLI_INVOCATIONS),
+    },
+    Scenario {
         name: "lsp-code-actions-negative",
         kind: ScenarioKind::CargoTest,
         mode: "compile-fail",
@@ -3980,6 +4110,12 @@ mod tests {
             "compile-pass",
             "compile-pass",
             "compile-pass",
+            "compile-pass",
+            "compile-fail",
+            "run-pass",
+            "compile-pass",
+            "compile-fail",
+            "run-pass",
             "compile-fail",
             "compile-fail",
             "compile-fail",
