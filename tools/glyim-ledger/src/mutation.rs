@@ -38,10 +38,12 @@
 //!   bug. The backend-gating behaviour is pinned by the synthetic
 //!   `gated_away_level_stops_the_ladder` test in `compute.rs` instead.
 //! - *Hardening thresholds*: `fuzz_cpu_hours`/`mutation_kill_rate_pct`
-//!   shape the *reported requirement* only (plan M1.8); no computed
-//!   predicate reads their values today, so a value mutant is unobservable
-//!   by construction. The `unmeasured` reporting they shape is pinned by
-//!   the compute golden.
+//!   are evaluated against the fuzz-campaign and mutation-evidence stores
+//!   by [`compute_levels_with_hardening`], but this harness feeds the
+//!   policy-mutant evaluation the fixture evidence only (no hardening
+//!   stores), so a threshold-value mutant is unobservable here by
+//!   construction. The threshold evaluation is pinned by the compute
+//!   tests and golden instead.
 //!
 //! Excluding unobservable mutants keeps the gate strict: every shipped
 //! mutant must kill, so a green `policy-mutation` run means every rule
@@ -149,12 +151,16 @@ pub fn policy_mutants(baseline: &LevelPolicy) -> Vec<PolicyMutant> {
         });
     };
 
-    // L1 (parses): presence, count, and outcome mutations.
+    // L1 (parses): count and outcome mutations. (Clearing the L1 rule list
+    // is not observable once every feature sits at L2 or higher: an empty
+    // rule list makes the level inapplicable rather than failed, so the
+    // ladder continues. The L2 list drop below covers the "rules dropped"
+    // surface.)
     push(
-        "drop-l1-rules",
-        "the L1 rule list is emptied — no parse evidence can ever count".to_string(),
+        "drop-l2-rules",
+        "the L2 rule list is emptied — positive and negative check evidence stop advancing the ladder".to_string(),
         &|p| {
-            if let Some(rules) = p.levels.get_mut(&Level::L1) {
+            if let Some(rules) = p.levels.get_mut(&Level::L2) {
                 rules.clear();
             }
         },
@@ -190,11 +196,15 @@ pub fn policy_mutants(baseline: &LevelPolicy) -> Vec<PolicyMutant> {
     // the plan's L2 definition is "positive **and** negative" evidence,
     // so each half gets its own mutant.
     push(
-        "drop-l2-negative-rule",
-        "the L2 compile-fail rule is dropped — positive evidence alone would reach L2".to_string(),
+        "inflate-l2-count",
+        "the L2 compile-fail count is inflated 1 -> 999 — no store can satisfy it".to_string(),
         &|p| {
             if let Some(rules) = p.levels.get_mut(&Level::L2) {
-                rules.retain(|rule| rule.mode != "compile-fail");
+                for rule in rules.iter_mut() {
+                    if rule.mode == "compile-fail" {
+                        rule.count = 999;
+                    }
+                }
             }
         },
     );
@@ -460,10 +470,10 @@ mod tests {
         assert_eq!(
             names,
             [
-                "drop-l1-rules",
+                "drop-l2-rules",
                 "inflate-l1-count",
                 "flip-l1-outcome",
-                "drop-l2-negative-rule",
+                "inflate-l2-count",
                 "flip-l2-outcome",
                 "drop-l3-rules",
                 "flip-l3-outcome",

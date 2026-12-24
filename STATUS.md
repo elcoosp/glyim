@@ -17,117 +17,117 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 |---|---|---|---|---|---|
 | `CODEGEN-BC-EMIT` | tooling | L3 | L2 | - | - |
 | `CODEGEN-BC-VM` | tooling | L3 | L2 | - | - |
-| `CODEGEN-LLVM-ASM` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-CDYLIB` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-CROSS-AARCH64` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-DEBUGINFO` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-EXEC` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-IR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-LTO` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-OBJ` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-VTABLES` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-BCK-DROP-FLAGS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-BCK-LIVENESS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-BCK-MOVE-ANALYSIS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-BCK-NLL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-BCK-TWO-PHASE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-FRONT-CST-ROUNDTRIP` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-FRONT-DEFTABLE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-FRONT-HIR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-FRONT-LEX` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-FRONT-PARSE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-INCR-FINGERPRINT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-INTERP-CONST-EVAL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-INTERP-TEST-EXEC` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-LAYOUT-ABI-PASSING` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-LAYOUT-SIZE-ALIGN` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-MONO-CGU` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-MONO-MONOMORPHIZE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-MONO-POLYMORPHIZE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-OPT-CFG-SIMPLIFY` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-OPT-CONST-PROP` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-OPT-DCE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-OPT-DROP-ELAB` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-OPT-SLICE-DEGUGAR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-OPT-UNREACHABLE-ELIM` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-PROC-MACRO-ABI` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-PROC-MACRO-EXPANSION` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-PROC-MACRO-LOADER` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-SOLVE-AUTO-TRAITS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-SOLVE-FULFILLMENT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-SOLVE-HRTB` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-TI-BIDI` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-TI-OCCURS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-TI-UNIFICATION` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-ASYNC-AWAIT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-BOX` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-OPTION` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-PHANTOMDATA` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-RESULT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-STRING` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-UNSAFECELL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-VEC` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-CLOSURE-CAPTURE-BYREF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-CLOSURE-CAPTURE-BYVALUE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-CLOSURE-EXPR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-CLOSURE-FN-TRAITS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-CLOSURE-MOVE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-ERR-TRY-OPTION` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-ERR-TRY-RESULT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-FOR-SLICE-ITER` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-GENERIC-WHERE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `CODEGEN-LLVM-ASM` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `CODEGEN-LLVM-CDYLIB` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `CODEGEN-LLVM-CROSS-AARCH64` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `CODEGEN-LLVM-DEBUGINFO` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `CODEGEN-LLVM-EXEC` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `CODEGEN-LLVM-IR` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `CODEGEN-LLVM-LTO` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `CODEGEN-LLVM-OBJ` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `CODEGEN-LLVM-VTABLES` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-BCK-DROP-FLAGS` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-BCK-LIVENESS` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-BCK-MOVE-ANALYSIS` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-BCK-NLL` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-BCK-TWO-PHASE` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-FRONT-CST-ROUNDTRIP` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-FRONT-DEFTABLE` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-FRONT-HIR` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-FRONT-LEX` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-FRONT-PARSE` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-INCR-FINGERPRINT` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-INTERP-CONST-EVAL` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-INTERP-TEST-EXEC` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-LAYOUT-ABI-PASSING` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-LAYOUT-SIZE-ALIGN` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-MONO-CGU` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-MONO-MONOMORPHIZE` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-MONO-POLYMORPHIZE` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-OPT-CFG-SIMPLIFY` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-OPT-CONST-PROP` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-OPT-DCE` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-OPT-DROP-ELAB` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-OPT-SLICE-DEGUGAR` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-OPT-UNREACHABLE-ELIM` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-PROC-MACRO-ABI` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-PROC-MACRO-EXPANSION` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-PROC-MACRO-LOADER` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-SOLVE-AUTO-TRAITS` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-SOLVE-FULFILLMENT` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-SOLVE-HRTB` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-TI-BIDI` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-TI-OCCURS` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `COMPILER-TI-UNIFICATION` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-ASYNC-AWAIT` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-BUILTIN-BOX` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-BUILTIN-OPTION` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-BUILTIN-PHANTOMDATA` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-BUILTIN-RESULT` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-BUILTIN-STRING` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-BUILTIN-UNSAFECELL` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-BUILTIN-VEC` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-CLOSURE-CAPTURE-BYREF` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-CLOSURE-CAPTURE-BYVALUE` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-CLOSURE-EXPR` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-CLOSURE-FN-TRAITS` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-CLOSURE-MOVE` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-ERR-TRY-OPTION` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-ERR-TRY-RESULT` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-FOR-SLICE-ITER` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-GENERIC-WHERE` | core | L5 | L4 | - | mutation_kill_rate_pct |
 | `LANG-GSX-VIEWS` | experimental | L4 | L4 | - | - |
-| `LANG-MACRO-BUILTIN-ENV` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-MACRO-BUILTIN-INCLUDE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-MACRO-BUILTIN-SRC` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-MACRO-BUILTIN-STR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-MACRO-PROC-DECL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-MACRO-RULES` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-MATCH-GUARDS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SCOPE-ATTR-ALLOW` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SCOPE-MOD-DECL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SCOPE-SHADOWING` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SCOPE-STATIC-ITEM` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SCOPE-VIS-PUB` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-ARRAY-LITERAL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-COMPOUND-ASSIGN` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-CONST-ITEM` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-ENUM` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-EXTERN-BLOCK` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-FIELD-ACCESS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-FN-DEF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-IF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-IF-LET` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-IMPL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-INDEX` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-LET` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-LOOP-BREAK` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-MUT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-NESTED-FN` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-OPERATORS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-RETURN` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-SELF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-STRUCT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-STRUCT-UPDATE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-TUPLE-EXPR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-TUPLE-STRUCT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-UNSAFE-BLOCK` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-WHILE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TRAIT-ASSOC-TYPES` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TRAIT-DEF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TRAIT-DEFAULT-METHODS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TRAIT-DYN-OBJ` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TRAIT-IMPL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TRAIT-STATIC-DISP` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-ARRAY` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-FN-PTR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-PRIMITIVES` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-RAW-PTR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-REF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-REF-MUT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-SLICE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-STR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-TUPLE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-MACRO-BUILTIN-ENV` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-MACRO-BUILTIN-INCLUDE` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-MACRO-BUILTIN-SRC` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-MACRO-BUILTIN-STR` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-MACRO-PROC-DECL` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-MACRO-RULES` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-MATCH-GUARDS` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SCOPE-ATTR-ALLOW` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SCOPE-MOD-DECL` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SCOPE-SHADOWING` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SCOPE-STATIC-ITEM` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SCOPE-VIS-PUB` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-ARRAY-LITERAL` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-COMPOUND-ASSIGN` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-CONST-ITEM` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-ENUM` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-EXTERN-BLOCK` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-FIELD-ACCESS` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-FN-DEF` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-IF` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-IF-LET` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-IMPL` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-INDEX` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-LET` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-LOOP-BREAK` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-MUT` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-NESTED-FN` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-OPERATORS` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-RETURN` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-SELF` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-STRUCT` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-STRUCT-UPDATE` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-TUPLE-EXPR` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-TUPLE-STRUCT` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-UNSAFE-BLOCK` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-SYN-WHILE` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-TRAIT-ASSOC-TYPES` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-TRAIT-DEF` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-TRAIT-DEFAULT-METHODS` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-TRAIT-DYN-OBJ` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-TRAIT-IMPL` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-TRAIT-STATIC-DISP` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-TY-ARRAY` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-TY-FN-PTR` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-TY-PRIMITIVES` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-TY-RAW-PTR` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-TY-REF` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-TY-REF-MUT` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-TY-SLICE` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-TY-STR` | core | L5 | L4 | - | mutation_kill_rate_pct |
+| `LANG-TY-TUPLE` | core | L5 | L4 | - | mutation_kill_rate_pct |
 | `LANG-VIEW-BLUEPRINTS` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-DIRECTIVES` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-ELEMENTS` | experimental | L3 | L4 | - | - |

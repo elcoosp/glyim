@@ -4,13 +4,13 @@
   "checks": [
     {
       "name": "compute-text",
-      "bytes": 22138,
-      "sha256": "afde14ebc8380821fe30345c5080329df530ce6bc041b73863a901b74a7fc1c7"
+      "bytes": 46448,
+      "sha256": "362d2119a8d928870c238cf9c147d2a4bed229aeb9f31c70ed23537ec2e7886e"
     },
     {
       "name": "compute-json",
-      "bytes": 62326,
-      "sha256": "7bdd74fca9b1e54d339b3ddc698295beb5aae0bac5e47aacfb0c49f7842f27e0"
+      "bytes": 85316,
+      "sha256": "1f8aae33ab57515a84788b0e112d2baea17e0dfcd1c6115738a1cbf4bd73c6bd"
     },
     {
       "name": "compute-snapshot",
@@ -19,18 +19,18 @@
     },
     {
       "name": "status-markdown",
-      "bytes": 17531,
-      "sha256": "366dcd53ff59a2c32a216c84b507aea0a9afb87f66bdb8e9ae720366d8648d7c"
+      "bytes": 15771,
+      "sha256": "d33b2c44ebfffb44ae65935712d1778f52df3e464354ed7746e5df4e1572532d"
     },
     {
       "name": "gates-text",
-      "bytes": 6162,
-      "sha256": "ea4a118dea1c44e4782e2149ae316c337b950ece5838aa924045bf0c8f27a62b"
+      "bytes": 6270,
+      "sha256": "6926597e6d54474a4112806e3acdb17a5c91ddfeaa4641ed55da24f3d89d5e15"
     },
     {
       "name": "gates-json",
-      "bytes": 8182,
-      "sha256": "06c69c65370ccc522a752e6c7d5c73708ac5bc0cacbd1cd0154cbc59030bec47"
+      "bytes": 8290,
+      "sha256": "fa72ef711b49f87204a37fb22893482bb07004619a2396734318f2b7d6166307"
     }
   ]
 }

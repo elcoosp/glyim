@@ -340,10 +340,16 @@ fn levels_gate_verdict(levels: &[FeatureLevel]) -> (GateVerdict, String) {
         })
         .collect();
     if !core_below_l5.is_empty() {
+        let hardening_note = core_below_l5
+            .iter()
+            .flat_map(|entry| entry.missing.iter())
+            .find(|reason| reason.starts_with("L5:"))
+            .map_or_else(String::new, |reason| format!(" — {reason}"));
         return (
             GateVerdict::Fail,
             format!(
-                "{} core feature(s) below L5 — L5 hardening axes are unmeasured (e.g. {})",
+                "{} core feature(s) below L5 — L5 hardening axes are unmet or unmeasured \
+                 (e.g. {}){hardening_note}",
                 core_below_l5.len(),
                 core_below_l5
                     .iter()
