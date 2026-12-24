@@ -375,6 +375,23 @@ pub(crate) fn lower_fn_def(
             .children()
             .filter(|c| c.kind() == SyntaxKind::TypeParam)
         {
+            let lifetime_tok = tp.children_with_tokens().find_map(|el| match el {
+                glyim_syntax::SyntaxElement::Token(t) if t.kind() == SyntaxKind::Lifetime => {
+                    Some(t)
+                }
+                glyim_syntax::SyntaxElement::Node(n) if n.kind() == SyntaxKind::Lifetime => {
+                    n.first_token()
+                }
+                _ => None,
+            });
+            if let Some(lt) = lifetime_tok {
+                generic_params.push(crate::GenericParam {
+                    name: interner.intern(lt.text()),
+                    kind: crate::GenericParamKind::Lifetime,
+                    span: node_span(&tp),
+                });
+                continue;
+            }
             if let Some(name_str) = first_ident_text(&tp) {
                 let name = interner.intern(&name_str);
                 let bounds: Vec<TypeRef> = tp

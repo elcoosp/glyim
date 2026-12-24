@@ -130,6 +130,7 @@ struct RwLock<T> {
     value: UnsafeCell<T>,
 }
 
+/// Unsampled lock state for an `RwLock<T>`: reader count and writer flag.
 struct RwLockInner {
     read_count: AtomicUsize,
     write_locked: AtomicBool,
@@ -554,6 +555,8 @@ struct Arc<T> {
     ptr: *const ArcInner<T>,
 }
 
+/// Heap allocation backing an `Arc<T>`: strong and weak reference counts
+/// plus the shared value they guard.
 struct ArcInner<T> {
     strong: AtomicUsize,
     weak: AtomicUsize,
