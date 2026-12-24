@@ -1,0 +1,9 @@
+{
+  "name": "cli-debug-info-compile-fail",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-CLI-DEBUG-INFO"
+  ],
+  "fixture": "crates/glyim-cli/tests/cli_flag_companions.rs"
+}
