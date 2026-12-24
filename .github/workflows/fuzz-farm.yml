@@ -1,0 +1,66 @@
+# Continuous fuzz farm (plan RG-24 "Fuzz farm running on main; findings
+# triaged < 7 days"). The PR tier keeps a 2-minute `fuzz-smoke`; this
+# scheduled tier runs the same structured targets on `main` every day and
+# appends real `glyim.fuzz-campaign/1` records to
+# `ledger/evidence/fuzz.jsonl` (plan §3.4). The campaign records are the
+# honest input of the RG-24 gate; the uploaded artifact is the review trail
+# for committing them.
+name: fuzz-farm
+
+on:
+  schedule:
+    # 02:41 UTC daily — after the nightly tier, off the hour so runners are
+    # not stampeded by every cron job in the world firing at midnight.
+    - cron: '41 2 * * *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: fuzz-farm-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  fuzz-farm:
+    name: Fuzz farm — daily campaign on main
+    # Only the default branch is the farm (a dispatched run on a branch
+    # must not be mistaken for a campaign on main).
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the runtime staticlib
+        run: cargo build -p glyim-runtime
+      - name: Install LLVM 23
+        run: |
+          wget -q https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+          sudo apt-get install -y llvm-23-dev libpolly-23-dev
+          echo "LLVM_SYS_231_PREFIX=/usr/lib/llvm-23" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: Run the daily fuzz campaign
+        env:
+          FUZZ_CAMPAIGN_ID: ${{ github.run_id }}-main
+          # Wider than the PR smoke tier: the farm exists to cover
+          # continuous CPU time on main.
+          FUZZ_CAMPAIGN_RUNS: fuzz_parse_tokens:20000:4096 fuzz_mir_passes:8000:64 fuzz_compile_smith:2000:64
+        run: bash scripts/fuzz-campaign.sh
+      - name: Ledger gate report (RG-24 reads the campaign records)
+        run: cargo run -q -p glyim-ledger -- gates .
+      - name: Upload the campaign records
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-campaign-${{ github.run_id }}
+          path: ledger/evidence/fuzz.jsonl
+          retention-days: 90
+          if-no-files-found: error

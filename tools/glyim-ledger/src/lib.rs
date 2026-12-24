@@ -177,6 +177,7 @@ pub mod diff;
 pub mod error_codes;
 pub mod evidence;
 pub mod explain;
+pub mod fuzz_campaign;
 pub mod gaps;
 pub mod gates;
 pub mod handoff;
@@ -233,6 +234,11 @@ pub use evidence::{
     run_evidence_check, run_evidence_record, run_evidence_retract,
 };
 pub use explain::{ExplainEntry, ExplainOutcome, format_explain_report, run_explain};
+pub use fuzz_campaign::{
+    FUZZ_CAMPAIGN_FILE_NAME, FUZZ_CAMPAIGN_REL_PATH, FUZZ_CAMPAIGN_SCHEMA, FuzzCampaignLoad,
+    FuzzCampaignRecord, MAX_FUZZ_CAMPAIGN_AGE_DAYS, campaign_path, is_fuzz_campaign_file,
+    load_fuzz_campaigns, parse_campaign_line, validate_campaign,
+};
 pub use gaps::{
     FileGapOpener, FileGapRetirer, FileGapWitnessDetacher, FileGapWitnessRewriter,
     GAPS_AUDIT_SCHEMA, GAPS_OPEN_SCHEMA, GAPS_RETIRE_SCHEMA, GAPS_UNWITNESS_SCHEMA,
@@ -247,8 +253,9 @@ pub use gaps::{
     run_gaps_retire, run_gaps_unwitness, run_gaps_witness,
 };
 pub use gates::{
-    GATES_REPORT_SCHEMA, GateInputs, GateVerdict, GateVerdictRow, GatesOutcome, evaluate_gates,
-    format_gates_json, format_gates_text, run_gates,
+    CODE_FUZZ_CAMPAIGN_INVALID, GATES_REPORT_SCHEMA, GateInputs, GateVerdict, GateVerdictRow,
+    GatesOutcome, evaluate_gates, format_gates_json, format_gates_text, run_gates, run_gates_at,
+    today_date,
 };
 pub use handoff::{
     FileHandoffSource, HANDOFF_DEFAULT_ITEMS, HANDOFF_JSON_TARGET, HANDOFF_MAX_ITEMS,

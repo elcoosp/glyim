@@ -23,6 +23,8 @@
 # - `stdlib` — stdlib public-surface docs (RG-21);
 # - `tooling` — tooling feature levels (RG-22);
 # - `stability` — edition policy + stability tags (RG-23);
+# - `fuzz`   — append-only fuzz campaign records in
+#   `ledger/evidence/fuzz.jsonl` (RG-24).
 # - `supply-chain` — committed supply-chain evidence: cargo-deny + cargo-audit
 #   results, SBOM digest, signed-artifact record (RG-18).
 #
@@ -174,4 +176,4 @@ evidence = "stability"
 id = "RG-24"
 title = "Continuous fuzzing"
 criterion = "Fuzz farm running on main; findings triaged < 7 days"
-evidence = "none"
+evidence = "fuzz"

@@ -68,6 +68,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::compute::{ComputeOutcome, FeatureLevel, run_compute};
+use crate::diff::NaiveDate;
+use crate::fuzz_campaign::{
+    FUZZ_CAMPAIGN_REL_PATH, FuzzCampaignRecord, MAX_FUZZ_CAMPAIGN_AGE_DAYS,
+};
 use crate::{GapOutcome, run_gaps};
 
 /// Schema tag of the gates output JSON contract.
@@ -75,6 +79,9 @@ pub const GATES_REPORT_SCHEMA: &str = "glyim.ledger-gates/1";
 
 /// Diagnostic code for an unreadable or malformed `perf/measurements.json`.
 pub const CODE_MEASUREMENTS_INVALID: &str = "LEDGER-MEASUREMENTS-INVALID";
+
+/// Diagnostic code for a malformed `ledger/evidence/fuzz.jsonl` record.
+pub const CODE_FUZZ_CAMPAIGN_INVALID: &str = "LEDGER-FUZZ-CAMPAIGN-INVALID";
 
 /// The plan's RG-12 scaling budget (fitted exponent `<= 1.2`).
 pub const MAX_SCALING_EXPONENT: f64 = 1.2;
@@ -198,6 +205,12 @@ pub struct GateInputs<'a> {
     pub gaps: &'a [Sourced<GapEntry>],
     /// The committed performance measurement document (`perf/measurements.json`).
     pub measurements: Option<&'a Measurements>,
+    /// Valid fuzz campaign records read from `ledger/evidence/fuzz.jsonl`.
+    pub fuzz_campaigns: &'a [FuzzCampaignRecord],
+    /// Malformed campaign-record errors (each one already a diagnostic).
+    pub fuzz_errors: &'a [String],
+    /// Reference date the recency windows are evaluated against.
+    pub as_of: NaiveDate,
 }
 
 /// Computes one [`GateVerdictRow`] per declared gate.
@@ -231,6 +244,9 @@ fn evaluate_gate(gate: &GateEntry, inputs: &GateInputs<'_>) -> GateVerdictRow {
         GateEvidence::Stdlib => stdlib_gate_verdict(inputs.root),
         GateEvidence::Tooling => tooling_gate_verdict(inputs.levels),
         GateEvidence::Stability => stability_gate_verdict(inputs.root),
+        GateEvidence::Fuzz => {
+            fuzz_gate_verdict(inputs.fuzz_campaigns, inputs.fuzz_errors, inputs.as_of)
+        }
         GateEvidence::SupplyChain => supply_chain_gate_verdict(inputs.root),
         GateEvidence::Determinism => {
             determinism_gate_verdict(inputs.measurements.and_then(|m| m.determinism.as_ref()))
@@ -1183,6 +1199,108 @@ fn stability_gate_verdict(root: &Path) -> (GateVerdict, String) {
     }
 }
 
+/// Rule arm for the `fuzz` evidence source (plan RG-24: "Fuzz farm running
+/// on main; findings triaged < 7 days").
+///
+/// Pass only when the newest campaign (the campaign of the newest record)
+/// finished within [`MAX_FUZZ_CAMPAIGN_AGE_DAYS`] of `as_of` and recorded
+/// zero findings across all its target records. An absent store is
+/// `unmeasured` (no campaign has ever run); a malformed record fails the
+/// gate with the first parse error named.
+fn fuzz_gate_verdict(
+    campaigns: &[FuzzCampaignRecord],
+    errors: &[String],
+    as_of: NaiveDate,
+) -> (GateVerdict, String) {
+    if !errors.is_empty() {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{} invalid campaign record(s) in {FUZZ_CAMPAIGN_REL_PATH} (first: {})",
+                errors.len(),
+                errors[0]
+            ),
+        );
+    }
+    if campaigns.is_empty() {
+        return (
+            GateVerdict::Unmeasured,
+            format!("no fuzz campaign records in {FUZZ_CAMPAIGN_REL_PATH}"),
+        );
+    }
+    // Deterministic newest record: by finish date, then campaign id, then
+    // target so ties never depend on file order.
+    let key = |record: &FuzzCampaignRecord| {
+        (
+            record
+                .finished_date()
+                .map(NaiveDate::to_days)
+                .unwrap_or(i64::MIN),
+            record.campaign.clone(),
+            record.target.clone(),
+        )
+    };
+    let newest = campaigns
+        .iter()
+        .max_by(|a, b| key(a).cmp(&key(b)))
+        .expect("non-empty campaign slice");
+    let campaign = &newest.campaign;
+    let mut finished = newest
+        .finished_date()
+        .unwrap_or_else(|| NaiveDate::new_unchecked(1970, 1, 1));
+    let mut targets = 0usize;
+    let mut findings = 0u64;
+    for record in campaigns.iter().filter(|r| &r.campaign == campaign) {
+        targets += 1;
+        findings += u64::from(record.findings);
+        if let Some(date) = record.finished_date() {
+            if date > finished {
+                finished = date;
+            }
+        }
+    }
+    let age_days = as_of.to_days() - finished.to_days();
+    if age_days < 0 {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "newest campaign {campaign} finished {} is in the future (as of {})",
+                finished.to_iso(),
+                as_of.to_iso()
+            ),
+        );
+    }
+    if findings > 0 {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "newest campaign {campaign} finished {} ({age_days} day(s) ago) recorded \
+                 {findings} finding(s) across {targets} target record(s) — findings must be \
+                 triaged within {MAX_FUZZ_CAMPAIGN_AGE_DAYS} days",
+                finished.to_iso()
+            ),
+        );
+    }
+    if age_days > MAX_FUZZ_CAMPAIGN_AGE_DAYS {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "newest campaign {campaign} finished {} ({age_days} day(s) ago) is stale — \
+                 older than the {MAX_FUZZ_CAMPAIGN_AGE_DAYS}-day triage window",
+                finished.to_iso()
+            ),
+        );
+    }
+    (
+        GateVerdict::Pass,
+        format!(
+            "newest campaign {campaign} finished {} ({age_days} day(s) ago) is clean across \
+             {targets} target record(s), within the {MAX_FUZZ_CAMPAIGN_AGE_DAYS}-day window",
+            finished.to_iso()
+        ),
+    )
+}
+
 /// Committed supply-chain evidence document (RG-18).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1401,12 +1519,29 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 // -- executor ---------------------------------------------------------------
 
+/// Today's UTC date, parsed from [`crate::today_iso`]. The single place a
+/// gate run consults the wall clock; the pure rule arms take the date as a
+/// value so two runs on the same day — and a golden replay pinned to its
+/// recorded `as_of` — are byte-identical.
+#[must_use]
+pub fn today_date() -> NaiveDate {
+    NaiveDate::parse_iso(&crate::today_iso()).expect("today_iso round-trips through parse_iso")
+}
+
 /// Runs a full `ledger gates` pass over `root`: loads the gate
 /// declaration (`ledger/gates.toml`), recomputes the readiness levels
 /// (same evidence contract as [`crate::run_compute`]) and the gap
 /// registry, and evaluates every declared gate.
 #[must_use]
 pub fn run_gates(root: &Path, evidence: Option<&Path>) -> GatesOutcome {
+    run_gates_at(root, evidence, today_date())
+}
+
+/// Runs a full `ledger gates` pass evaluated as of `as_of` (the pure
+/// reference date seam behind [`run_gates`]; golden replays pin the date
+/// they were recorded with).
+#[must_use]
+pub fn run_gates_at(root: &Path, evidence: Option<&Path>, as_of: NaiveDate) -> GatesOutcome {
     let span = tracing::info_span!("gates", root = %root.display());
     let _enter = span.enter();
 
@@ -1419,6 +1554,15 @@ pub fn run_gates(root: &Path, evidence: Option<&Path>) -> GatesOutcome {
 
     let gaps: GapOutcome = run_gaps(root);
     diagnostics.extend(gaps.diagnostics.iter().cloned());
+
+    let fuzz = crate::fuzz_campaign::load_fuzz_campaigns(root);
+    for error in &fuzz.errors {
+        diagnostics.push(Diagnostic {
+            code: CODE_FUZZ_CAMPAIGN_INVALID,
+            message: error.clone(),
+            severity: Severity::Error,
+        });
+    }
 
     let measurements = match glyim_bench::measure::load_measurements(root) {
         Ok(measurements) => measurements,
@@ -1452,6 +1596,9 @@ pub fn run_gates(root: &Path, evidence: Option<&Path>) -> GatesOutcome {
             levels: &compute.entries,
             gaps: &gaps.gaps,
             measurements: measurements.as_ref(),
+            fuzz_campaigns: &fuzz.records,
+            fuzz_errors: &fuzz.errors,
+            as_of,
         },
     );
     let failing = rows
@@ -1584,6 +1731,9 @@ mod tests {
                 levels,
                 gaps,
                 measurements: None,
+                fuzz_campaigns: &[],
+                fuzz_errors: &[],
+                as_of: NaiveDate::new_unchecked(2026, 12, 24),
             },
         )
     }
@@ -1879,6 +2029,9 @@ mod tests {
                 levels: &[],
                 gaps: &[],
                 measurements: None,
+                fuzz_campaigns: &[],
+                fuzz_errors: &[],
+                as_of: NaiveDate::new_unchecked(2026, 12, 24),
             },
         );
         assert_eq!(rows[0].verdict, GateVerdict::Pass);
@@ -2083,6 +2236,131 @@ mod tests {
         );
     }
 
+    // -- RG-24 fuzz campaigns ---------------------------------------------
+
+    fn campaign(
+        target: &str,
+        campaign: &str,
+        findings: u32,
+        finished_at: &str,
+    ) -> FuzzCampaignRecord {
+        FuzzCampaignRecord {
+            schema: crate::fuzz_campaign::FUZZ_CAMPAIGN_SCHEMA.to_string(),
+            campaign: campaign.to_string(),
+            target: target.to_string(),
+            corpus_sha256: "0".repeat(64),
+            cpu_seconds: 2.0,
+            findings,
+            finished_at: finished_at.to_string(),
+        }
+    }
+
+    fn as_of(year: i32, month: u8, day: u8) -> NaiveDate {
+        NaiveDate::new_unchecked(year, month, day)
+    }
+
+    #[test]
+    fn rg24_is_unmeasured_without_campaign_records() {
+        let (verdict, detail) = fuzz_gate_verdict(&[], &[], as_of(2026, 12, 24));
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(detail.contains("no fuzz campaign records"), "{detail}");
+    }
+
+    #[test]
+    fn rg24_passes_with_a_recent_clean_campaign() {
+        let records = [
+            campaign("fuzz_parse_tokens", "c1", 0, "2026-12-22"),
+            campaign("fuzz_mir_passes", "c1", 0, "2026-12-22"),
+        ];
+        let (verdict, detail) = fuzz_gate_verdict(&records, &[], as_of(2026, 12, 24));
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+        assert!(detail.contains("newest campaign c1"), "{detail}");
+        assert!(detail.contains("2 day(s) ago"), "{detail}");
+        assert!(detail.contains("2 target record(s)"), "{detail}");
+    }
+
+    #[test]
+    fn rg24_accepts_the_seven_day_boundary_and_fails_at_eight() {
+        let at_boundary = [campaign("t", "c1", 0, "2026-12-17")];
+        let (verdict, detail) = fuzz_gate_verdict(&at_boundary, &[], as_of(2026, 12, 24));
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+
+        let stale = [campaign("t", "c1", 0, "2026-12-16")];
+        let (verdict, detail) = fuzz_gate_verdict(&stale, &[], as_of(2026, 12, 24));
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("is stale"), "{detail}");
+        assert!(detail.contains("8 day(s) ago"), "{detail}");
+    }
+
+    #[test]
+    fn rg24_fails_when_the_newest_campaign_recorded_findings() {
+        let records = [
+            campaign("fuzz_parse_tokens", "c1", 0, "2026-12-24"),
+            campaign("fuzz_mir_passes", "c1", 2, "2026-12-24"),
+        ];
+        let (verdict, detail) = fuzz_gate_verdict(&records, &[], as_of(2026, 12, 24));
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("2 finding(s)"), "{detail}");
+    }
+
+    #[test]
+    fn rg24_judges_the_newest_campaign_not_an_older_clean_one() {
+        let records = [
+            campaign("fuzz_parse_tokens", "old", 0, "2026-12-01"),
+            campaign("fuzz_parse_tokens", "new", 1, "2026-12-24"),
+        ];
+        let (verdict, detail) = fuzz_gate_verdict(&records, &[], as_of(2026, 12, 24));
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("newest campaign new"), "{detail}");
+    }
+
+    #[test]
+    fn rg24_fails_on_invalid_records_and_future_dates() {
+        let (verdict, detail) = fuzz_gate_verdict(
+            &[campaign("t", "c1", 0, "2026-12-24")],
+            &["ledger/evidence/fuzz.jsonl:1: bad".to_string()],
+            as_of(2026, 12, 24),
+        );
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("1 invalid campaign record(s)"), "{detail}");
+
+        let future = [campaign("t", "c1", 0, "2026-12-30")];
+        let (verdict, detail) = fuzz_gate_verdict(&future, &[], as_of(2026, 12, 24));
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("in the future"), "{detail}");
+    }
+
+    #[test]
+    fn rg24_arm_reads_campaigns_at_the_input_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let evidence = dir.path().join("ledger/evidence");
+        std::fs::create_dir_all(&evidence).unwrap();
+        let record = campaign("fuzz_parse_tokens", "c1", 0, "2026-12-24");
+        std::fs::write(
+            evidence.join("fuzz.jsonl"),
+            format!(
+                "{}\n",
+                serde_json::to_string(&record).expect("serialize campaign")
+            ),
+        )
+        .unwrap();
+        let loaded = crate::fuzz_campaign::load_fuzz_campaigns(dir.path());
+        assert!(loaded.errors.is_empty(), "{:?}", loaded.errors);
+        let rows = evaluate_gates(
+            &registry(&[gate("RG-24", GateEvidence::Fuzz)]),
+            &GateInputs {
+                root: dir.path(),
+                levels: &[],
+                gaps: &[],
+                measurements: None,
+                fuzz_campaigns: &loaded.records,
+                fuzz_errors: &loaded.errors,
+                as_of: as_of(2026, 12, 24),
+            },
+        );
+        assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);
+    }
+
     // -- outcome ---------------------------------------------------------
 
     #[test]
@@ -2207,6 +2485,9 @@ mod tests {
                 levels: &[],
                 gaps: &[],
                 measurements: Some(measurements),
+                fuzz_campaigns: &[],
+                fuzz_errors: &[],
+                as_of: NaiveDate::new_unchecked(2026, 12, 24),
             },
         );
         rows.remove(0)
@@ -2540,6 +2821,9 @@ mod tests {
                 levels: &[],
                 gaps: &[],
                 measurements: None,
+                fuzz_campaigns: &[],
+                fuzz_errors: &[],
+                as_of: NaiveDate::new_unchecked(2026, 12, 24),
             },
         );
         assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);

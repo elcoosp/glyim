@@ -41,8 +41,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::compute::{ComputeOutcome, format_compute_json, format_compute_report, run_compute};
-use crate::diff::ComputeSnapshot;
-use crate::gates::{format_gates_json, format_gates_text, run_gates};
+use crate::diff::{ComputeSnapshot, NaiveDate};
+use crate::gates::{format_gates_json, format_gates_text, run_gates_at, today_date};
 use crate::status::{format_status_markdown, run_status};
 
 /// Schema tag of the verify output JSON contract.
@@ -125,10 +125,10 @@ type RenderedCheck = (&'static str, String);
 /// golden faces ([`write_verify_golden`]/[`verify_against_golden_path`]):
 /// the same renderer feeds both, so the golden can never pin bytes the
 /// self-check would not compare.
-fn render_pass(root: &Path, evidence: Option<&Path>) -> Vec<RenderedCheck> {
+fn render_pass(root: &Path, evidence: Option<&Path>, as_of: NaiveDate) -> Vec<RenderedCheck> {
     let compute = run_compute(root, evidence);
     let status = run_status(root, evidence);
-    let gates = run_gates(root, evidence);
+    let gates = run_gates_at(root, evidence, as_of);
     vec![
         (CHECK_NAMES[0], format_compute_report(&compute)),
         (CHECK_NAMES[1], format_compute_json(&compute)),
@@ -151,13 +151,14 @@ pub fn verify_determinism(root: &Path, evidence: Option<&Path>) -> VerifyOutcome
     let span = tracing::info_span!("verify", root = %root.display());
     let _enter = span.enter();
 
-    let pass_a = render_pass(root, evidence);
-    let pass_b = render_pass(root, evidence);
+    let as_of = today_date();
+    let pass_a = render_pass(root, evidence, as_of);
+    let pass_b = render_pass(root, evidence, as_of);
 
     // Diagnostics come from the second pass (the executors reload
     // everything; a second pass reports the same stream as the first).
     let compute_b = run_compute(root, evidence);
-    let gates_b = run_gates(root, evidence);
+    let gates_b = run_gates_at(root, evidence, as_of);
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
     diagnostics.extend(compute_b.diagnostics.iter().cloned());
     diagnostics.extend(gates_b.diagnostics.iter().cloned());
@@ -264,7 +265,7 @@ pub fn format_verify_text(outcome: &VerifyOutcome) -> String {
 // -- reproducibility golden (M1.13 two-machine half) -------------------------
 
 /// Schema tag of the committed golden artifact (`ledger/verify-golden.json`).
-pub const VERIFY_GOLDEN_SCHEMA: &str = "glyim.ledger-verify-golden/1";
+pub const VERIFY_GOLDEN_SCHEMA: &str = "glyim.ledger-verify-golden/2";
 
 /// Digest record for one rendered check inside a [`VerifyGolden`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -289,6 +290,11 @@ pub struct GoldenCheck {
 pub struct VerifyGolden {
     /// Schema tag; must equal [`VERIFY_GOLDEN_SCHEMA`].
     pub schema: String,
+    /// The ISO date the gates report was evaluated as of. Date-relative
+    /// verdicts (RG-24's campaign recency window) are replayed against
+    /// this pinned date so the committed digests stay reproducible on any
+    /// later day.
+    pub as_of: String,
     /// One digest per rendered check, in [`CHECK_NAMES`] order.
     pub checks: Vec<GoldenCheck>,
 }
@@ -348,7 +354,13 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// PATH` commits.
 #[must_use]
 pub fn render_verify_golden(root: &Path, evidence: Option<&Path>) -> VerifyGolden {
-    let checks = render_pass(root, evidence)
+    render_verify_golden_at(root, evidence, today_date())
+}
+
+/// Renders the golden as of an explicit reference date.
+#[must_use]
+fn render_verify_golden_at(root: &Path, evidence: Option<&Path>, as_of: NaiveDate) -> VerifyGolden {
+    let checks = render_pass(root, evidence, as_of)
         .into_iter()
         .map(|(name, bytes)| GoldenCheck {
             name: name.to_string(),
@@ -358,6 +370,7 @@ pub fn render_verify_golden(root: &Path, evidence: Option<&Path>) -> VerifyGolde
         .collect();
     VerifyGolden {
         schema: VERIFY_GOLDEN_SCHEMA.to_string(),
+        as_of: as_of.to_iso(),
         checks,
     }
 }
@@ -467,8 +480,24 @@ pub fn verify_against_golden_path(
         }
     };
 
+    let Some(as_of) = NaiveDate::parse_iso(&golden.as_of) else {
+        diagnostics.push(Diagnostic {
+            code: "E-LEDGER-GOLDEN-SCHEMA",
+            message: format!(
+                "verify golden {path_string} carries as_of {:?}, expected an ISO YYYY-MM-DD date",
+                golden.as_of
+            ),
+            severity: Severity::Error,
+        });
+        return GoldenOutcome {
+            path: path_string,
+            drifts: Vec::new(),
+            diagnostics,
+        };
+    };
+
     let mut drifts = Vec::new();
-    for (name, bytes) in render_pass(root, evidence) {
+    for (name, bytes) in render_pass(root, evidence, as_of) {
         let actual_sha = sha256_hex(bytes.as_bytes());
         match golden.checks.iter().find(|check| check.name == name) {
             Some(check) => {
