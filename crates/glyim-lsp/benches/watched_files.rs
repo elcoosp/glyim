@@ -27,7 +27,7 @@ use url::Url;
 const OPEN_FILES: usize = 64;
 const EVENTS: usize = 32;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the session: 64 editor-open files, a few watched-only paths,
     // and dep edges so the ownership lookups hit real state.
     let db = AnalysisDatabase::new();
@@ -55,8 +55,12 @@ fn main() {
         } else {
             format!("/bench/open_{}.g", i % OPEN_FILES)
         };
-        let uri =
-            Uri::from_str(Url::from_file_path(PathBuf::from(&path)).unwrap().as_ref()).unwrap();
+        let uri = Uri::from_str(
+            Url::from_file_path(PathBuf::from(&path))
+                .map_err(|()| "path converts to a URI")?
+                .as_ref(),
+        )
+        .map_err(|e| format!("URI parses: {e}"))?;
         let typ = if i == EVENTS - 1 {
             FileChangeType::DELETED
         } else {
@@ -87,4 +91,5 @@ fn main() {
         elapsed,
         elapsed / requests
     );
+    Ok(())
 }

@@ -61,10 +61,12 @@ are the queued CI follow-up.
 
 ## Absolute budgets (`perf/budgets.toml`)
 
-`max_wall_mean_ns` = measured mean × 2. The budgets file uses the committed
-`glyim.bench-budgets/1` schema (`[[budget]] program / max_wall_mean_ns /
-max_instructions_mean`); its `program` key is the measured command's
-argv[0] (`./glyim-<family>-<seed>-32` under `target/bench-bin/`).
+`max_wall_mean_ns` = measured mean × 2 and `max_rss_kb` = the RG-13 peak
+compiler RSS × 2 (rounded up to a KiB page). The budgets file uses the
+committed `glyim.bench-budgets/1` schema (`[[budget]] program /
+max_wall_mean_ns / max_instructions_mean / max_rss_kb`, plus the `[runtime]`
+RG-15 geo-mean ratio calibration); its `program` key is the measured
+command's argv[0] (`./glyim-<family>-<seed>-32` under `target/bench-bin/`).
 
 | Program | wall mean (ns) | budget (ns) | RSS max (KB) | CoV % |
 |---|---:|---:|---:|---:|
@@ -114,9 +116,10 @@ ledger gate engine (`ledger gates`):
 | Gate | Evidence section | What is measured | Current state |
 |---|---|---|---|
 | RG-04 | `determinism` | object bytes across `--codegen-units {1,2,4,8,16}` × `GLYIM_CHAOS` seeds × two source path prefixes | matrix identical on one host; still `unmeasured` until a second machine's label is recorded |
-| RG-11 | `compile_time` | instruction counts against `perf/budgets.toml` instruction rows | absent on hosts with no `perf`/`callgrind` (honest `unmeasured`) |
+| RG-11 | `compile_time` | instruction counts against `perf/budgets.toml` instruction rows | rows recorded per budgeted program; on hosts with no `perf`/`callgrind` the source is `wall` and the gate stays `unmeasured` naming the missing counts |
 | RG-12 | `scaling` | log-log wall-time fit at sizes 16/32/64/128 for each generator | all seven generators fitted (`<= 1.2`) |
-| RG-13 | `memory` | compiler child peak RSS (`getrusage(RUSAGE_CHILDREN)`) compiling each budgeted corpus program | RSS recorded; `unmeasured` until an RSS budget is calibrated |
+| RG-13 | `memory` | compiler child peak RSS (`getrusage(RUSAGE_CHILDREN)`) compiling each budgeted corpus program | RSS recorded against the calibrated `max_rss_kb` budgets (measured × 2) |
+| RG-15 | `runtime` | generated native binary (`glyim --emit=exec -O2`) mean runtime over the 10-program `tools/glyim-bench/runtime-bench` set against the committed `cc -O2` C reference implementations, geo-mean of the ratios | geo-mean ratio 1.66 against the calibrated `max_geo_mean_ratio = 3.4` (first measured 1.697 × 2) |
 | RG-16 | `ide_latency` | LSP p95 for a single-body edit (diagnostics) and completion, from `crates/glyim-lsp/examples/lsp_latency.rs` | measured against the plan's 100 ms / 50 ms budgets |
 | RG-17 | `reproducibility` | object SHA-256 from two independent builds from separate roots | bit-identical artifacts recorded |
 

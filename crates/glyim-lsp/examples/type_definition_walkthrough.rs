@@ -62,7 +62,7 @@ fn line_col_of(offset: usize) -> (u32, u32) {
     (line, character as u32)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = glyim_lsp::AnalysisDatabase::new();
     let mut file_map = FileMap::new();
     let path = PathBuf::from("/walkthrough/type_def.g");
@@ -100,26 +100,29 @@ fn main() {
     // Cursor on the field read (`p.y`) and on the integer literal.
     let field_read_offset = find("p.y");
     let literal_offset = find("x: 1") + 3;
-    let params_for = |offsets: &[usize]| GotoDefinitionParams {
-        text_document_position_params: TextDocumentPositionParams {
-            text_document: TextDocumentIdentifier {
-                uri: Url::from_file_path(&path)
-                    .ok()
-                    .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-                    .expect("walkthrough path converts to a URI"),
-            },
-            position: {
-                let (line, character) = line_col_of(offsets[0]);
-                Position { line, character }
-            },
-        },
-        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
-        partial_result_params: lsp_types::PartialResultParams::default(),
-    };
+    let params_for =
+        |offsets: &[usize]| -> Result<GotoDefinitionParams, Box<dyn std::error::Error>> {
+            Ok(GotoDefinitionParams {
+                text_document_position_params: TextDocumentPositionParams {
+                    text_document: TextDocumentIdentifier {
+                        uri: Url::from_file_path(&path)
+                            .ok()
+                            .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
+                            .ok_or("value present")?,
+                    },
+                    position: {
+                        let (line, character) = line_col_of(offsets[0]);
+                        Position { line, character }
+                    },
+                },
+                work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+                partial_result_params: lsp_types::PartialResultParams::default(),
+            })
+        };
 
     println!("document: {DOC:?}\n");
 
-    let params = params_for(&[field_read_offset]);
+    let params = params_for(&[field_read_offset])?;
     match type_definition(&db, &file_map, &params) {
         Some(lsp_types::GotoDefinitionResponse::Scalar(location)) => {
             let r = &location.range;
@@ -132,7 +135,7 @@ fn main() {
         None => println!("typeDefinition on `p.y` → null (unexpected)\n"),
     }
 
-    let params = params_for(&[literal_offset]);
+    let params = params_for(&[literal_offset])?;
     match type_definition(&db, &file_map, &params) {
         Some(_) => println!("typeDefinition on the literal → unexpected non-null"),
         None => println!(
@@ -140,4 +143,5 @@ fn main() {
              (primitives have no user-defined site)"
         ),
     }
+    Ok(())
 }

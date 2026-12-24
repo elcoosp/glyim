@@ -22,9 +22,11 @@
 //!   `stdlib` (the stdlib public-surface docs), `tooling` (the tooling
 //!   feature levels), `stability` (the edition policy + stability tags),
 //!   `fuzz` (the append-only fuzz campaign records in
-//!   `ledger/evidence/fuzz.jsonl`),
+//!   `ledger/evidence/fuzz.jsonl`), `platform-matrix` (the committed
+//!   per-target CI platform record, `platform-matrix/evidence.json`),
 //!   or one of the performance measurement sections `determinism` /
-//!   `budgets` / `scaling` / `memory` / `ide-latency` / `reproducible`
+//!   `budgets` / `scaling` / `memory` / `runtime` / `ide-latency` /
+//!   `reproducible`
 //!   (the committed `perf/measurements.json` document, schema
 //!   `glyim.bench-measurements/1`). The enum is deliberately closed:
 //!   wiring a new source is a code change that lands with the source, so
@@ -103,6 +105,10 @@ pub enum GateEvidence {
     /// The memory measurement (`perf/measurements.json` `memory`
     /// section) — used by the memory gate (plan RG-13).
     Memory,
+    /// The generated-code runtime measurement (`perf/measurements.json`
+    /// `runtime` section) — used by the generated-code performance gate
+    /// (plan RG-15).
+    Runtime,
     /// The LSP latency measurement (`perf/measurements.json`
     /// `ide_latency` section) — used by the IDE latency gate (plan RG-16).
     #[serde(rename = "ide-latency")]
@@ -120,7 +126,8 @@ pub enum GateEvidence {
     /// The GAM / language-reference rule registry — used by the spec
     /// coverage gate (plan RG-20).
     Spec,
-    /// The stdlib public-surface docs — used by the stdlib gate (plan
+    /// The stdlib public-surface docs, item-level fixture coverage, and the
+    /// committed stdlib benchmark budgets — used by the stdlib gate (plan
     /// RG-21).
     Stdlib,
     /// The tooling feature levels — used by the tooling gate (plan RG-22).
@@ -136,6 +143,14 @@ pub enum GateEvidence {
     /// used by the supply-chain gate (plan RG-18).
     #[serde(rename = "supply-chain")]
     SupplyChain,
+    /// The append-only mutation-run records (`ledger/evidence/mutation.jsonl`)
+    /// — used by the test-strength gate (plan RG-08).
+    Mutation,
+    /// The committed platform-matrix record (`platform-matrix/evidence.json`,
+    /// one entry per target with the last CI run and the target's minimum
+    /// core feature level) — used by the platform-matrix gate (plan RG-19).
+    #[serde(rename = "platform-matrix")]
+    PlatformMatrix,
 }
 
 impl GateEvidence {
@@ -150,6 +165,7 @@ impl GateEvidence {
             Self::Budgets => "budgets",
             Self::Scaling => "scaling",
             Self::Memory => "memory",
+            Self::Runtime => "runtime",
             Self::IdeLatency => "ide-latency",
             Self::Reproducible => "reproducible",
             Self::Diagnostics => "diagnostics",
@@ -160,6 +176,8 @@ impl GateEvidence {
             Self::Stability => "stability",
             Self::Fuzz => "fuzz",
             Self::SupplyChain => "supply-chain",
+            Self::Mutation => "mutation",
+            Self::PlatformMatrix => "platform-matrix",
         }
     }
 }
@@ -378,6 +396,8 @@ evidence = "none"
             (GateEvidence::IdeLatency, "ide-latency"),
             (GateEvidence::Reproducible, "reproducible"),
             (GateEvidence::Fuzz, "fuzz"),
+            (GateEvidence::Mutation, "mutation"),
+            (GateEvidence::PlatformMatrix, "platform-matrix"),
         ] {
             assert_eq!(evidence.as_str(), spelling);
         }
@@ -467,6 +487,7 @@ evidence = "none"
             GateEvidence::Stability,
             GateEvidence::Fuzz,
             GateEvidence::SupplyChain,
+            GateEvidence::Mutation,
         ] {
             let text = format!(
                 "schema = \"glyim.ledger-gates-registry/1\"\n\n[[gate]]\nid = \"RG-06\"\ntitle = \"t\"\ncriterion = \"c\"\nevidence = \"{}\"\n",
@@ -525,7 +546,7 @@ evidence = "none"
 
     #[test]
     fn unknown_evidence_spelling_is_a_schema_error() {
-        let text = seed().replacen("evidence = \"levels\"", "evidence = \"mutation\"", 1);
+        let text = seed().replacen("evidence = \"levels\"", "evidence = \"telepathy\"", 1);
         let (registry, diagnostics) = loaded(&text);
         assert!(registry.is_none());
         assert!(matches!(

@@ -35,20 +35,20 @@ use url::Url;
 const DOC: &str = "fn a() {\n  let count = 1;\n  log(count);\n}\n\
                    fn b() {\n  let count = 2;\n  log(count);\n}\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Every offset comes from token search over `DOC`, so the fixture
     // cannot silently drift from the document.
-    let a_binding = DOC.find("let count").expect("walkthrough fixture drift") + "let ".len();
-    let a_read = DOC.find("log(count)").expect("walkthrough fixture drift") + "log(".len();
+    let a_binding = DOC.find("let count").ok_or("walkthrough fixture drift")? + "let ".len();
+    let a_read = DOC.find("log(count)").ok_or("walkthrough fixture drift")? + "log(".len();
     let b_binding = DOC[a_read + 1..]
         .find("let count")
-        .expect("walkthrough fixture drift")
+        .ok_or("walkthrough fixture drift")?
         + a_read
         + 1
         + "let ".len();
     let b_read = DOC[a_read + 1..]
         .find("log(count)")
-        .expect("walkthrough fixture drift")
+        .ok_or("walkthrough fixture drift")?
         + a_read
         + 1
         + "log(".len();
@@ -107,7 +107,7 @@ fn main() {
     let ((line, col), _) = sm
         .get(&file_id)
         .and_then(|sm| sm.span_to_position(cursor_offset, cursor_offset + 1))
-        .expect("cursor offset maps");
+        .ok_or("cursor offset maps")?;
     drop(sm);
 
     let params = LinkedEditingRangeParams {
@@ -116,7 +116,7 @@ fn main() {
                 uri: Url::from_file_path(&path)
                     .ok()
                     .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-                    .expect("walkthrough path converts to a URI"),
+                    .ok_or("walkthrough path converts to a URI")?,
             },
             position: Position {
                 line: line as u32,
@@ -127,7 +127,7 @@ fn main() {
     };
 
     let group =
-        linked_editing_ranges(&db, &file_map, &params).expect("cursor sits on a scoped local");
+        linked_editing_ranges(&db, &file_map, &params).ok_or("cursor sits on a scoped local")?;
 
     println!("document: {}", path.display());
     println!(
@@ -151,4 +151,5 @@ fn main() {
     );
     assert!(group.word_pattern.is_none());
     println!("\nwalkthrough complete: scoped occurrences link, the neighbour scope stays out.");
+    Ok(())
 }

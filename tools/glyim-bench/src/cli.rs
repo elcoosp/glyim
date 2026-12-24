@@ -193,7 +193,8 @@ pub enum Command {
         action: CorpusAction,
     },
     /// Measure the performance readiness-gate evidence (RG-04 determinism,
-    /// RG-12 scaling, RG-13 memory, RG-17 reproducibility) and write
+    /// RG-11 compile-time budgets, RG-12 scaling, RG-13 memory, RG-15
+    /// generated-code performance, RG-17 reproducibility) and write
     /// `perf/measurements.json` (`glyim.bench-measurements/1`).
     Measure {
         /// Compiler binary to measure.
@@ -208,7 +209,13 @@ pub enum Command {
         /// Optional LSP latency JSON (`ide_latency` section) to embed.
         #[arg(long)]
         ide_latency: Option<PathBuf>,
-        /// Iterations per scaling point.
+        /// Committed budgets file (`glyim.bench-budgets/1`).
+        #[arg(long, default_value = "perf/budgets.toml")]
+        budgets: PathBuf,
+        /// Committed runtime benchmark directory (`.g` + C reference `.c`).
+        #[arg(long, default_value = "tools/glyim-bench/runtime-bench")]
+        runtime_bench: PathBuf,
+        /// Iterations per scaling point and runtime benchmark.
         #[arg(long, default_value_t = 1)]
         iterations: usize,
         /// Output path (`glyim.bench-measurements/1` JSON).
@@ -348,6 +355,8 @@ pub fn execute_measure(
     corpus: &Path,
     machine: &str,
     ide_latency: Option<&Path>,
+    budgets: &Path,
+    runtime_bench: &Path,
     iterations: usize,
     out: &Path,
 ) -> Result<crate::measure::Measurements, BenchError> {
@@ -371,6 +380,8 @@ pub fn execute_measure(
         corpus: corpus.to_path_buf(),
         machine: machine.to_string(),
         ide_latency,
+        budgets: budgets.to_path_buf(),
+        runtime_bench: runtime_bench.to_path_buf(),
         iterations,
     };
     let document = measure_all(&options)?;

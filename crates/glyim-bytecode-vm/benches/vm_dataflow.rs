@@ -54,24 +54,24 @@ fn countdown_loop(iterations: i64) -> Module {
     Module::new(vec![Function::with_blocks(code, 1, 1, vec![head])], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let module = countdown_loop(2_000);
 
     // Correctness + determinism pins before the timing (plan C6 style):
     // the paired result equals the unpaired result, and the fold's totals
     // match the program's static read/write counts.
-    let unpaired = Vm::new().run_module(&module).expect("unpaired runs");
+    let unpaired = Vm::new().run_module(&module)?;
     let collector = DataFlowCollector::new();
     let mut paired_vm = Vm::new()
         .with_watch(Box::new(collector.clone()))
         .with_reads(Box::new(collector));
-    let paired = paired_vm.run_module(&module).expect("paired runs");
+    let paired = paired_vm.run_module(&module)?;
     assert_eq!(paired, unpaired);
-    let mut boxed = paired_vm.take_reads().expect("attached");
+    let mut boxed = paired_vm.take_reads().ok_or("attached")?;
     let collector = boxed
         .as_any()
         .downcast_ref::<DataFlowCollector>()
-        .expect("collector")
+        .ok_or("collector")?
         .clone();
     assert_eq!(collector.total_writes(), 2_001, "seed + one per iteration");
     assert_eq!(
@@ -87,7 +87,7 @@ fn main() {
     // bare machine (the delta is the seam's per-dispatch cost on a
     // read-heavy program).
     let started = Instant::now();
-    let bare_value = Vm::new().run_module(black_box(&module)).expect("bare runs");
+    let bare_value = Vm::new().run_module(black_box(&module))?;
     let bare_elapsed = started.elapsed();
 
     let collector = DataFlowCollector::new();
@@ -95,7 +95,7 @@ fn main() {
     let mut vm = Vm::new()
         .with_watch(Box::new(collector.clone()))
         .with_reads(Box::new(collector.clone()));
-    let watched_value = vm.run_module(black_box(&module)).expect("paired runs");
+    let watched_value = vm.run_module(black_box(&module))?;
     let paired_elapsed = started.elapsed();
     assert_eq!(bare_value, watched_value);
 
@@ -105,7 +105,7 @@ fn main() {
     let mut vm = Vm::new()
         .with_watch(Box::new(recorder.clone()))
         .with_reads(Box::new(recorder));
-    vm.run_module(black_box(&module)).expect("recorded runs");
+    vm.run_module(black_box(&module))?;
     let record_elapsed = started.elapsed();
 
     // Render cost: the deterministic listing over the fold.
@@ -119,4 +119,5 @@ fn main() {
         "data-flow bench: 2,000-iteration countdown (5,001 writes+reads)\n  bare run  : {bare_elapsed:?}\n  paired run: {paired_elapsed:?} (delta = the seam's per-dispatch cost)\n  record    : {record_elapsed:?} (interleaved transcript)\n  render    : {render_elapsed:?} (1,000 renders, {} bytes each)",
         report.len(),
     );
+    Ok(())
 }

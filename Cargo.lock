@@ -1135,7 +1135,10 @@ version = "0.10.0"
 dependencies = [
  "glyim-bench",
  "glyim-diag",
+ "glyim-frontend",
  "glyim-metrics",
+ "glyim-span",
+ "glyim-syntax",
  "ledger-schema",
  "miette",
  "serde",

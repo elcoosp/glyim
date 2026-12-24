@@ -327,10 +327,34 @@ fn budget_entries_construct_directly_for_fixtures() {
         program: "prog".to_string(),
         max_wall_mean_ns: Some(1_500),
         max_instructions_mean: None,
+        max_rss_kb: None,
     };
     let file = BudgetFile {
         schema: BENCH_BUDGETS_SCHEMA.to_string(),
         entries: vec![budget_entry],
+        runtime: None,
     };
     assert!(check_budgets(&[entry("prog", 1_000, None)], &file).is_ok());
+}
+
+#[test]
+fn rss_only_budget_entry_is_valid() {
+    let text = "schema = \"glyim.bench-budgets/1\"\n\n[[budget]]\nprogram = \"./glyim-wide-0-32\"\nmax_rss_kb = 55296\n";
+    let file = BudgetFile::from_toml_str(text).expect("valid rss-only budget");
+    assert_eq!(file.entries[0].max_rss_kb, Some(55296));
+    assert!(file.runtime.is_none());
+}
+
+#[test]
+fn runtime_calibration_parses_and_rejects_nonpositive() {
+    let text = "schema = \"glyim.bench-budgets/1\"\n\n[runtime]\nmax_geo_mean_ratio = 3.4\n";
+    let file = BudgetFile::from_toml_str(text).expect("valid runtime calibration");
+    assert_eq!(
+        file.runtime.map(|runtime| runtime.max_geo_mean_ratio),
+        Some(3.4)
+    );
+    let bad = BudgetFile::from_toml_str(
+        "schema = \"glyim.bench-budgets/1\"\n\n[runtime]\nmax_geo_mean_ratio = 0.0\n",
+    );
+    assert!(matches!(bad, Err(BenchError::BudgetsParse { .. })));
 }

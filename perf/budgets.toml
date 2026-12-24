@@ -18,47 +18,65 @@ schema = "glyim.bench-budgets/1"
 [[budget]]
 program = "./glyim-closure-0-32"
 max_wall_mean_ns = 33392537
+max_rss_kb = 55296
 
 [[budget]]
 program = "./glyim-closure-1-32"
 max_wall_mean_ns = 33607982
+max_rss_kb = 55296
 
 [[budget]]
 program = "./glyim-deep-0-32"
 max_wall_mean_ns = 28551864
+max_rss_kb = 55296
 
 [[budget]]
 program = "./glyim-deep-1-32"
 max_wall_mean_ns = 28095431
+max_rss_kb = 55296
 
 [[budget]]
 program = "./glyim-generic-0-32"
 max_wall_mean_ns = 28150917
+max_rss_kb = 55296
 
 [[budget]]
 program = "./glyim-generic-1-32"
 max_wall_mean_ns = 27261668
+max_rss_kb = 55296
 
 [[budget]]
 program = "./glyim-match-0-32"
 max_wall_mean_ns = 27684519
+max_rss_kb = 55296
 
 [[budget]]
 program = "./glyim-match-1-32"
 max_wall_mean_ns = 27455675
+max_rss_kb = 55296
 
 [[budget]]
 program = "./glyim-trait-0-32"
 max_wall_mean_ns = 39756208
+max_rss_kb = 56320
 
 [[budget]]
 program = "./glyim-trait-1-32"
 max_wall_mean_ns = 38097851
+max_rss_kb = 55296
 
 [[budget]]
 program = "./glyim-wide-0-32"
 max_wall_mean_ns = 26251429
+max_rss_kb = 55296
 
 [[budget]]
 program = "./glyim-wide-1-32"
 max_wall_mean_ns = 26962570
+max_rss_kb = 55296
+
+# RG-15 generated-code performance: geo-mean of generated/reference runtime
+# over tools/glyim-bench/runtime-bench. Calibrated from the committed
+# perf/measurements.json run (geo-mean 1.697) × 2 headroom.
+[runtime]
+max_geo_mean_ratio = 3.4

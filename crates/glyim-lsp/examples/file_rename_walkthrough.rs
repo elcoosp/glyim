@@ -26,7 +26,7 @@ use lsp_types::{FileRename, RenameFilesParams};
 use std::path::PathBuf;
 use url::Url;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Populate the session exactly like the driver keeps it: the editor
     // owns `main.g` (file map + recorded facts, no watched record), the
     // server loaded `generated.g` through watching (file map + watched
@@ -50,20 +50,24 @@ fn main() {
     // One burst of client-reported renames: the editor-owned document
     // moves, the watched file moves with it, and a stranger the session
     // never knew is reported too (clients report workspace-wide).
-    let uri = |p: &str| Url::from_file_path(p).unwrap().to_string();
+    let uri = |p: &str| -> Result<String, Box<dyn std::error::Error>> {
+        Ok(Url::from_file_path(p)
+            .map_err(|()| "path converts to a URI")?
+            .to_string())
+    };
     let params = RenameFilesParams {
         files: vec![
             FileRename {
-                old_uri: uri("/walkthrough/main.g"),
-                new_uri: uri("/walkthrough/lib.g"),
+                old_uri: uri("/walkthrough/main.g")?,
+                new_uri: uri("/walkthrough/lib.g")?,
             },
             FileRename {
-                old_uri: uri("/walkthrough/generated.g"),
-                new_uri: uri("/walkthrough/generated_v2.g"),
+                old_uri: uri("/walkthrough/generated.g")?,
+                new_uri: uri("/walkthrough/generated_v2.g")?,
             },
             FileRename {
-                old_uri: uri("/walkthrough/stranger.g"),
-                new_uri: uri("/walkthrough/stranger_v2.g"),
+                old_uri: uri("/walkthrough/stranger.g")?,
+                new_uri: uri("/walkthrough/stranger_v2.g")?,
             },
         ],
     };
@@ -111,4 +115,5 @@ fn main() {
         "  the stranger is skipped — the session has no facts to move \
          for a path it does not know"
     );
+    Ok(())
 }

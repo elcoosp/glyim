@@ -20,13 +20,19 @@
 # - `diagnostics` — error-code registry + negative fixtures (RG-06);
 # - `surface` — panic/unsafe surface ratchets + allow-lists (RG-07);
 # - `spec` — GAM/language-reference rule registry (RG-20);
-# - `stdlib` — stdlib public-surface docs (RG-21);
+# - `stdlib` — stdlib public-surface docs, item-level fixture coverage, and
+#   the committed stdlib benchmark budgets (`perf/stdlib-bench.json`, RG-21);
 # - `tooling` — tooling feature levels (RG-22);
 # - `stability` — edition policy + stability tags (RG-23);
 # - `fuzz`   — append-only fuzz campaign records in
 #   `ledger/evidence/fuzz.jsonl` (RG-24).
 # - `supply-chain` — committed supply-chain evidence: cargo-deny + cargo-audit
 #   results, SBOM digest, signed-artifact record (RG-18).
+# - `platform-matrix` — committed per-target platform record
+#   (`platform-matrix/evidence.json`, schema `glyim.platform-matrix/1`):
+#   the last CI run (conclusion, head, date) and the minimum computed core
+#   feature level per target, produced by `scripts/platform-matrix-evidence.py`
+#   (RG-19). A required target with no record renders `unmeasured`.
 #
 # The criteria lines are copied from the master plan's RG-01…RG-24 table
 # (docs/roadmaps/glyim-master-plan.md §3.7); `*cal.*` marks thresholds the
@@ -80,7 +86,7 @@ evidence = "surface"
 id = "RG-08"
 title = "Test strength"
 criterion = "Mutation score >= cal. (start 60%, ratchet to >= 80%) on core crates"
-evidence = "none"
+evidence = "mutation"
 
 [[gate]]
 id = "RG-09"
@@ -122,7 +128,7 @@ evidence = "none"
 id = "RG-15"
 title = "Generated-code performance"
 criterion = "Geo-mean runtime within cal. of reference implementations on the runtime benchmark set"
-evidence = "none"
+evidence = "runtime"
 
 [[gate]]
 id = "RG-16"
@@ -146,7 +152,7 @@ evidence = "supply-chain"
 id = "RG-19"
 title = "Platform matrix"
 criterion = "Core features >= L4 on Tier-1 targets (linux-x86_64, linux-aarch64, macos-aarch64); Tier-2 (windows-x86_64) >= L3"
-evidence = "none"
+evidence = "platform-matrix"
 
 [[gate]]
 id = "RG-20"

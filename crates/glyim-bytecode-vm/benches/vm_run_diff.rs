@@ -48,25 +48,27 @@ fn countdown_loop(delta: i64) -> Module {
     Module::new(vec![Function::with_blocks(code, 1, 1, vec![head])], 0)
 }
 
-fn transcript(module: &Module) -> Vec<glyim_bytecode_vm::VmStep> {
+fn transcript(
+    module: &Module,
+) -> Result<Vec<glyim_bytecode_vm::VmStep>, Box<dyn std::error::Error>> {
     let collector = TraceCollector::new();
     let mut vm = Vm::new().with_trace(Box::new(collector));
     let _ = vm.run_module(module);
-    let mut boxed = vm.take_trace().expect("attached");
-    boxed
+    let mut boxed = vm.take_trace().ok_or("sink still attached")?;
+    Ok(boxed
         .as_any()
         .downcast_ref::<TraceCollector>()
         .map(|t| t.steps().to_vec())
-        .unwrap_or_default()
+        .ok_or("the trace collector came back")?)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const ROUNDS: u32 = 50;
     // Two runs of the same module: the identical pair (every dispatch is
     // scanned — the no-op gate's full cost).
     let base = countdown_loop(1);
-    let a = transcript(&base);
-    let b = transcript(&base);
+    let a = transcript(&base)?;
+    let b = transcript(&base)?;
     assert_eq!(a, b, "the machine is deterministic over the same module");
 
     let start = Instant::now();
@@ -80,7 +82,7 @@ fn main() {
     // handful of dispatches in (the preamble runs identically first), so
     // the scan short-circuits almost immediately.
     let tweaked = countdown_loop(2);
-    let c = transcript(&tweaked);
+    let c = transcript(&tweaked)?;
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let rendered = glyim_bytecode_vm::render_run_diff(black_box(&a), black_box(&c));
@@ -100,4 +102,5 @@ fn main() {
         "run-diff (50 rounds over {}-dispatch transcripts): identical full scan {identical:?} | early-divergence short circuit {early:?} | render {render:?}",
         a.len(),
     );
+    Ok(())
 }

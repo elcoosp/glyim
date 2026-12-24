@@ -56,6 +56,20 @@ pub struct BudgetEntry {
     /// Maximum accepted instruction-count mean.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_instructions_mean: Option<u64>,
+    /// Maximum accepted compiler peak RSS, in KiB (RG-13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_rss_kb: Option<u64>,
+}
+
+/// The RG-15 generated-code runtime calibration: the geo-mean of the
+/// per-benchmark `generated / reference` runtime ratios must not exceed
+/// `max_geo_mean_ratio`.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeBudget {
+    /// Maximum accepted geo-mean runtime ratio against the reference
+    /// implementations.
+    pub max_geo_mean_ratio: f64,
 }
 
 /// The committed budgets document (`glyim.bench-budgets/1`, TOML on disk).
@@ -67,6 +81,9 @@ pub struct BudgetFile {
     /// One row per budgeted program; programs are unique.
     #[serde(rename = "budget", default)]
     pub entries: Vec<BudgetEntry>,
+    /// Generated-code runtime calibration (RG-15), when calibrated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<RuntimeBudget>,
 }
 
 impl BudgetFile {
@@ -108,15 +125,29 @@ impl BudgetFile {
                     ),
                 });
             }
-            if entry.max_wall_mean_ns.is_none() && entry.max_instructions_mean.is_none() {
+            if entry.max_wall_mean_ns.is_none()
+                && entry.max_instructions_mean.is_none()
+                && entry.max_rss_kb.is_none()
+            {
                 return Err(BenchError::BudgetsParse {
                     detail: format!(
-                        "budget for program `{}` sets neither `max_wall_mean_ns` nor \
-                         `max_instructions_mean`; a row that bounds nothing cannot fail",
+                        "budget for program `{}` sets neither `max_wall_mean_ns`, \
+                         `max_instructions_mean`, nor `max_rss_kb`; a row that bounds \
+                         nothing cannot fail",
                         entry.program
                     ),
                 });
             }
+        }
+        if let Some(runtime) = &self.runtime
+            && (!runtime.max_geo_mean_ratio.is_finite() || runtime.max_geo_mean_ratio <= 0.0)
+        {
+            return Err(BenchError::BudgetsParse {
+                detail: format!(
+                    "runtime budget `max_geo_mean_ratio` must be finite and positive, got {}",
+                    runtime.max_geo_mean_ratio
+                ),
+            });
         }
         Ok(self)
     }

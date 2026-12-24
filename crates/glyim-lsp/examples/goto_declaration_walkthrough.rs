@@ -60,7 +60,7 @@ fn position_at(offset: usize) -> Position {
     }
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = glyim_lsp::AnalysisDatabase::new();
     let mut file_map = FileMap::new();
     let path = PathBuf::from("/walkthrough/goto_declaration.g");
@@ -95,12 +95,16 @@ fn main() {
         .write()
         .insert(file_id, (Arc::new(ty_ctx), typeck_result));
 
-    let request = |label: &str, at: Position| {
+    let request = |label: &str, at: Position| -> Result<(), Box<dyn std::error::Error>> {
         let params = GotoDefinitionParams {
             text_document_position_params: TextDocumentPositionParams {
                 text_document: TextDocumentIdentifier {
-                    uri: lsp_types::Uri::from_str(Url::from_file_path(&path).unwrap().as_str())
-                        .unwrap(),
+                    uri: lsp_types::Uri::from_str(
+                        Url::from_file_path(&path)
+                            .map_err(|()| "path converts to a URI")?
+                            .as_str(),
+                    )
+                    .map_err(|e| format!("URI parses: {e}"))?,
                 },
                 position: at,
             },
@@ -119,6 +123,7 @@ fn main() {
             Some(other) => println!("  -> unexpected response shape: {other:?}"),
             None => println!("  -> null (no local declaration to jump to)"),
         }
+        Ok(())
     };
 
     // 1. Cursor on a use of the imported alias in a body: the
@@ -126,17 +131,18 @@ fn main() {
     request(
         "1. cursor on the alias use (`let p = Pt`) — the import declares it:",
         position_at(offset_into("let p = Pt", "let p = ".len())),
-    );
+    )?;
     // 2. Cursor inside the `use` statement itself: it is its own
     //    declaration.
     request(
         "2. cursor on the alias in the import (`as Pt`) — the import declares itself:",
         position_at(offset_into("as Pt", "as ".len())),
-    );
+    )?;
     // 3. Cursor on a locally-declared function: the item is its own
     //    declaration (the spec's same-file case).
     request(
         "3. cursor on the local `fn area` — the item declares itself:",
         position_at(offset_into("fn area", "fn ".len())),
-    );
+    )?;
+    Ok(())
 }

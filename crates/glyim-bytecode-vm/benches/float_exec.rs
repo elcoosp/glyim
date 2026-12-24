@@ -79,13 +79,13 @@ fn float_kernel_module(iterations: i64) -> Module {
     Module::new(vec![Function::with_blocks(code, 2, 0, blocks)], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let iterations = 512;
     let module = float_kernel_module(iterations);
 
     // Correctness anchor: 512 * (1.5 * 2.25) == 1728.0, cast to 1728.
     assert_eq!(
-        module.run().expect("float kernel must run"),
+        module.run()?,
         Value::Int(1728),
         "float kernel result drifted"
     );
@@ -94,11 +94,11 @@ fn main() {
     let mut best_ns_per_float_op = u64::MAX;
     for _ in 0..RUNS {
         let start = Instant::now();
-        black_box(module.run().expect("float kernel must run"));
+        black_box(module.run()?);
         let elapsed_ns = start.elapsed().as_nanos() as u64;
         // Two float ops (one Mul + one Add) per iteration, plus the final
         // cast; the per-iteration cost is what the seam charges.
-        let ns_per_iteration = elapsed_ns / u64::try_from(iterations).expect("positive count");
+        let ns_per_iteration = elapsed_ns / u64::try_from(iterations)?;
         best_ns_per_float_op = best_ns_per_float_op.min(ns_per_iteration / 2);
     }
 
@@ -106,4 +106,5 @@ fn main() {
         "kernel: {iterations} iterations (LoadConstF64 + Mul + Add per iteration, FloatToInt exit)"
     );
     println!("best: {best_ns_per_float_op} ns/float-op");
+    Ok(())
 }

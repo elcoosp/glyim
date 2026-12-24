@@ -36,7 +36,7 @@ use url::Url;
 /// hands the server.
 const DOC: &str = "fn main() -> i32 {\n    let fill = \"#ff00aa\";\n    let name = \"not-a-color\";\n    let theme = \"#f0a\";\n    0\n}\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Populate the database exactly like the analysis driver does: file
     // map, source map, parse tree.
     let db = glyim_lsp::AnalysisDatabase::new();
@@ -50,7 +50,11 @@ fn main() {
     let green = parse_to_syntax(DOC, file_id).green_node;
     db.syntaxes.write().insert(file_id, green);
 
-    let uri = Uri::from_str(Url::from_file_path(&doc_path).unwrap().as_ref()).unwrap();
+    let uri = Uri::from_str(
+        Url::from_file_path(&doc_path)
+            .map_err(|()| "path converts to a URI")?
+            .as_ref(),
+    )?;
 
     // The listing path: the swatch sites the editor renders inline. The
     // range is the payload extent (quotes excluded) — the swatch sits on
@@ -64,7 +68,7 @@ fn main() {
             partial_result_params: PartialResultParams::default(),
         },
     )
-    .expect("the document carries color sites");
+    .ok_or("the document carries color sites")?;
     println!("document_color_walkthrough: {DOC:?}");
     for color in &colors {
         println!(
@@ -97,7 +101,7 @@ fn main() {
             partial_result_params: PartialResultParams::default(),
         },
     )
-    .expect("the range maps onto a recorded site");
+    .ok_or("the range maps onto a recorded site")?;
     let presentation = &presentations[0];
     println!(
         "  picker echo: label {} replaces {}..{}",
@@ -105,7 +109,7 @@ fn main() {
     );
 
     // The splice: applying the answered edit re-spells the site in place.
-    let edit = presentation.text_edit.as_ref().expect("the splice edit");
+    let edit = presentation.text_edit.as_ref().ok_or("the splice edit")?;
     let mut recolored = DOC.to_string();
     let sm = SourceMap::new(FileId::from_usize(0), DOC.to_string());
     let start = sm
@@ -113,13 +117,13 @@ fn main() {
             edit.range.start.line as usize,
             edit.range.start.character as usize,
         )
-        .expect("the edit start maps");
+        .ok_or("the edit start maps")?;
     let end = sm
         .line_col_to_offset(
             edit.range.end.line as usize,
             edit.range.end.character as usize,
         )
-        .expect("the edit end maps");
+        .ok_or("the edit end maps")?;
     recolored.replace_range(start..end, &edit.new_text);
     println!("  recolored: {recolored:?}");
     assert!(
@@ -127,4 +131,5 @@ fn main() {
         "the site re-spelled canonically"
     );
     println!("  one notation, one presentation: the hex literal is the whole story");
+    Ok(())
 }
