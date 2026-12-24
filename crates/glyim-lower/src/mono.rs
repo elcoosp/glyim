@@ -822,7 +822,7 @@ impl<'a> MonoCtx<'a> {
                     if let Some(drop_fn) = ty_ctx.drop_method_for(ty) {
                         self.enqueue(MonoItem::Fn {
                             def_id: drop_fn,
-                            substs: Substitution::empty(),
+                            substs: ty_ctx.drop_method_substs(ty),
                         });
                     }
                 }
