@@ -547,7 +547,9 @@ pub fn render_type_ref(ty: &glyim_hir::TypeRef, interner: &glyim_core::Interner)
             || "unknown".to_string(),
             |s| interner.resolve(s.name).to_string(),
         ),
-        glyim_hir::TypeRef::Ref { inner, mutability } => {
+        glyim_hir::TypeRef::Ref {
+            inner, mutability, ..
+        } => {
             let prefix = if matches!(mutability, glyim_core::primitives::Mutability::Mut) {
                 "&mut "
             } else {
@@ -586,6 +588,17 @@ pub fn render_type_ref(ty: &glyim_hir::TypeRef, interner: &glyim_core::Interner)
         glyim_hir::TypeRef::Infer => "_".to_string(),
         glyim_hir::TypeRef::Dyn(inner) => {
             format!("dyn {}", render_type_ref(inner, interner))
+        }
+        glyim_hir::TypeRef::For { lifetimes, inner } => {
+            let lts: Vec<String> = lifetimes
+                .iter()
+                .map(|l| interner.resolve(*l).to_string())
+                .collect();
+            format!(
+                "for<{}> {}",
+                lts.join(", "),
+                render_type_ref(inner, interner)
+            )
         }
         glyim_hir::TypeRef::Error => "error".to_string(),
     }

@@ -195,6 +195,7 @@ fn t01_fn_where_clone_satisfied() {
         ty: t_ty.clone(),
         bounds: vec![TraitBound {
             trait_path: Path::from_single(name_clone),
+            lifetimes: vec![],
             span: dummy_span(),
             fn_shape: None,
         }],
@@ -241,11 +242,13 @@ fn t02_supertrait_impl_satisfies_both() {
         bounds: vec![
             TraitBound {
                 trait_path: Path::from_single(name_copy),
+                lifetimes: vec![],
                 span: dummy_span(),
                 fn_shape: None,
             },
             TraitBound {
                 trait_path: Path::from_single(name_clone),
+                lifetimes: vec![],
                 span: dummy_span(),
                 fn_shape: None,
             },
@@ -294,11 +297,13 @@ fn t04_multiple_where_bounds() {
         bounds: vec![
             TraitBound {
                 trait_path: Path::from_single(name_clone),
+                lifetimes: vec![],
                 span: dummy_span(),
                 fn_shape: None,
             },
             TraitBound {
                 trait_path: Path::from_single(name_debug),
+                lifetimes: vec![],
                 span: dummy_span(),
                 fn_shape: None,
             },
@@ -352,6 +357,7 @@ fn t06_missing_supertrait_error() {
         ty: TypeRef::Path(Path::from_single(inter.intern("i32"))),
         bounds: vec![TraitBound {
             trait_path: Path::from_single(name_clone),
+            lifetimes: vec![],
             span: dummy_span(),
             fn_shape: None,
         }],
@@ -399,6 +405,7 @@ fn t07_where_bound_not_satisfied_error() {
         ty: TypeRef::Path(Path::from_single(inter.intern("i32"))),
         bounds: vec![TraitBound {
             trait_path: Path::from_single(name_copy),
+            lifetimes: vec![],
             span: dummy_span(),
             fn_shape: None,
         }],
@@ -516,6 +523,7 @@ fn t08_where_clause_multi_segment_path_resolves() {
         ty: t_ty.clone(),
         bounds: vec![TraitBound {
             trait_path,
+            lifetimes: vec![],
             span: dummy_span(),
             fn_shape: None,
         }],
@@ -571,6 +579,7 @@ fn t09_param_where_bound_is_assumption_not_obligation() {
         ty: t_ty.clone(),
         bounds: vec![TraitBound {
             trait_path: Path::from_single(name_clone),
+            lifetimes: vec![],
             span: dummy_span(),
             fn_shape: None,
         }],

@@ -1,14 +1,14 @@
-// HRTB binder syntax (`for<'a>`) is not accepted by the front end: the
-// trait-solver HRTB machinery (COMPILER-SOLVE-HRTB) has no surface syntax,
-// so a `for<'a>` type is rejected at parse time.
+// HRTB negative witness: `for<'a>` accepts the binder, so the bound's
+// body is type-checked. The lifetime `'b` in the return type is not bound
+// by the `for<'a>` binder (nor by any enclosing lifetime parameter), so
+// the higher-ranked bound is ill-formed and rejected with a real T0001
+// diagnostic instead of the old parse error.
 //@ mode: compile-fail
-//@ expect-error-code: P0001
+//@ expect-error-code: T0001
+//@ expect-error: is not bound by any enclosing `for<...>` binder
 //@ feature: COMPILER-SOLVE-HRTB, TOOL-TEST-COMPILE-FAIL
 //@ backends: gam
-type T = for<'a>; //~ ERROR expected type, found KwFor
-//~| ERROR expected Semicolon, found Lt
-//~| ERROR expected item, found Lt
-//~| ERROR expected type, found KwFor
-//~| ERROR expected Semicolon, found Lt
-//~| ERROR expected item, found Lt
+fn bad<F>(f: F) where F: for<'a> Fn(&'a i32) -> &'b i32 {
+    let _ = f;
+}
 fn main() {}
