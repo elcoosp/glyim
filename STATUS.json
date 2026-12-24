@@ -1,12 +1,12 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1674,
+  "records": 1680,
   "summary": {
-    "L0": 6,
+    "L0": 4,
     "L1": 16,
     "L2": 62,
-    "L3": 9,
+    "L3": 11,
     "L4": 160,
     "L5": 0
   },
@@ -2281,7 +2281,7 @@
       "id": "TOOL-METRICS-RATCHET",
       "tier": "tooling",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2313,7 +2313,7 @@
       "id": "TOOL-TEST-MOCKS",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },

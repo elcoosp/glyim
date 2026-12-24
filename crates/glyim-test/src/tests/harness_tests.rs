@@ -1163,3 +1163,45 @@ fn test_config_conflict_error_is_typed_with_help() {
         "miette report renders: {rendered}"
     );
 }
+
+/// Mock-seam end-to-end: the pipeline compiles a program through the mock
+/// codegen backend (`MockCodegen`) and the interpreter executes the MIR the
+/// same compile produced. This is the portable run-pass proof that the
+/// codegen-phase double drives a real execution path without an LLVM
+/// toolchain.
+#[test]
+fn test_mock_codegen_pipeline_runs_program_via_interpreter() {
+    use crate::harness::compiler::TestCompiler;
+    use crate::harness::interpreter_runner::InterpRunner;
+    use crate::mock::MockCodegen;
+    use std::path::Path;
+    use std::time::Duration;
+
+    let mock = std::sync::Arc::new(MockCodegen::new());
+    let backend: std::sync::Arc<dyn glyim_codegen::CodegenBackend + Send + Sync> = mock.clone();
+    let compiler = harness::compiler::PipelineCompiler::new(backend);
+    let output = compiler.compile(
+        "fn main() -> i32 { 42 }",
+        Path::new("mock_run.g"),
+        glyim_span::FileId::from_usize(4242),
+        &[],
+    );
+    assert!(
+        output.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        output.diagnostics
+    );
+    assert_eq!(
+        mock.calls().len(),
+        1,
+        "the mock codegen backend must receive the generate call"
+    );
+    let ty_ctx = output.ty_ctx.clone().expect("typeck ty ctx");
+    let runner = InterpRunner::new(output.mir_bodies.clone(), ty_ctx, output.entry_main);
+    let result = runner.run(Duration::from_secs(30));
+    assert_eq!(
+        result.exit_code,
+        Some(42),
+        "the compiled program must exit with main's return value"
+    );
+}
