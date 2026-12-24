@@ -5,12 +5,16 @@ pub use miette::{Diagnostic as MietteDiagnostic, Report, Severity, SourceSpan};
 
 pub mod error_registry;
 pub mod ice;
+pub mod quality;
 pub mod renderer;
 
 pub use self::error_registry::{ErrorCodeEntry, explain_code, registry_entries};
 pub use self::ice::{
     REPO_URL, ReproBundle, format_ice_report, install_ice_handler, install_ice_handler_with,
     set_last_repro_bundle,
+};
+pub use self::quality::{
+    DiagnosticsQualityReport, run_diagnostics_quality_probe, validate_diagnostic_spans,
 };
 pub use self::renderer::{DiagnosticRenderer, HumanDiagnosticRenderer, JsonDiagnosticRenderer};
 
