@@ -3002,6 +3002,57 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             })
     }
 
+    /// Elementwise structural equality for fixed-size array values: `==`
+    /// accumulates the conjunction of per-element comparisons; `!=` is its
+    /// negation. Recurses through nested arrays via [`Self::lower_binop`].
+    fn lower_array_eq(
+        &self,
+        l: BasicValueEnum<'ctx>,
+        r: BasicValueEnum<'ctx>,
+        elem_ty: Ty,
+        len: u32,
+        negate: bool,
+    ) -> CompResult<BasicValueEnum<'ctx>> {
+        let la = inkwell::values::AggregateValueEnum::ArrayValue(l.into_array_value());
+        let ra = inkwell::values::AggregateValueEnum::ArrayValue(r.into_array_value());
+        let mut acc = self.context.bool_type().const_int(1, false);
+        for i in 0..len {
+            let le = self
+                .builder
+                .build_extract_value(la, i, "eq_l_elem")
+                .map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "array eq extract l failed: {e:?}"
+                    ))]
+                })?;
+            let re = self
+                .builder
+                .build_extract_value(ra, i, "eq_r_elem")
+                .map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "array eq extract r failed: {e:?}"
+                    ))]
+                })?;
+            let elem_eq = self.lower_binop(BinOp::Eq, le, re, elem_ty, elem_ty)?;
+            acc = self
+                .builder
+                .build_and(acc, elem_eq.into_int_value(), "eq_and")
+                .map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "array eq and failed: {e:?}"
+                    ))]
+                })?;
+        }
+        if negate {
+            acc = self.builder.build_not(acc, "ne_not").map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "array ne not failed: {e:?}"
+                ))]
+            })?;
+        }
+        Ok(acc.as_basic_value_enum())
+    }
+
     fn lower_binop(
         &self,
         op: BinOp,
@@ -3298,6 +3349,13 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         .map_err(|e| {
                             vec![GlyimDiagnostic::internal_error(format!("eq failed: {e:?}"))]
                         })
+                } else if let TyKind::Array(elem, const_len) = self.ty_ctx.ty_kind(operand_ty) {
+                    let n = match &const_len.kind {
+                        ConstKind::Uint(n) => *n as u32,
+                        ConstKind::Int(n) => *n as u32,
+                        _ => 0,
+                    };
+                    self.lower_array_eq(l, r, *elem, n, false)
                 } else if self.is_string_shaped(l, r, operand_ty, r_ty) {
                     self.lower_string_eq(l, r, operand_ty, r_ty, false)
                 } else if l.is_pointer_value() && r.is_pointer_value() {
@@ -3363,6 +3421,13 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         .map_err(|e| {
                             vec![GlyimDiagnostic::internal_error(format!("ne failed: {e:?}"))]
                         })
+                } else if let TyKind::Array(elem, const_len) = self.ty_ctx.ty_kind(operand_ty) {
+                    let n = match &const_len.kind {
+                        ConstKind::Uint(n) => *n as u32,
+                        ConstKind::Int(n) => *n as u32,
+                        _ => 0,
+                    };
+                    self.lower_array_eq(l, r, *elem, n, true)
                 } else if self.is_string_shaped(l, r, operand_ty, r_ty) {
                     self.lower_string_eq(l, r, operand_ty, r_ty, true)
                 } else if l.is_pointer_value() && r.is_pointer_value() {
@@ -4407,7 +4472,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         Some(fn_def_id) => {
                             let sym = glyim_type::Symbol::fn_symbol(
                                 fn_def_id,
-                                glyim_type::Substitution::empty(),
+                                self.ty_ctx.drop_method_substs(ty),
                             );
                             let callee = self.module.get_function(sym.as_str()).or_else(|| {
                                 self.ty_ctx.fn_sig(fn_def_id).cloned().and_then(|sig| {

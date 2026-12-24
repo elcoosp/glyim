@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1685,
+  "records": 1705,
   "summary": {
-    "L0": 6,
+    "L0": 2,
     "L1": 15,
     "L2": 59,
-    "L3": 5,
-    "L4": 168,
+    "L3": 3,
+    "L4": 174,
     "L5": 0
   },
   "entries": [
@@ -1385,7 +1385,7 @@
       "id": "RUNTIME-FFI-NET",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1409,7 +1409,7 @@
       "id": "RUNTIME-FFI-REACTOR",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1665,7 +1665,7 @@
       "id": "STD-STD-NET",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1681,7 +1681,7 @@
       "id": "STD-STD-SYNC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1689,7 +1689,7 @@
       "id": "STD-STD-TASK",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1697,7 +1697,7 @@
       "id": "STD-STD-THREAD",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },

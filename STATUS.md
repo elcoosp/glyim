@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1685** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1705** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 6 |
+| L0 | 2 |
 | L1 | 15 |
 | L2 | 59 |
-| L3 | 5 |
-| L4 | 168 |
+| L3 | 3 |
+| L4 | 174 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -145,10 +145,10 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `RUNTIME-FFI-ERRNO` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-FS` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-IO` | std | L4 | L4 | - | - |
-| `RUNTIME-FFI-NET` | std | L4 | L3 | - | - |
+| `RUNTIME-FFI-NET` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-PANIC` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-PROCESS` | std | L4 | L4 | - | - |
-| `RUNTIME-FFI-REACTOR` | std | L4 | L3 | - | - |
+| `RUNTIME-FFI-REACTOR` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-SYNC` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-THREAD` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-TIME` | std | L4 | L4 | - | - |
@@ -180,11 +180,11 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `STD-STD-FS` | std | L4 | L4 | - | - |
 | `STD-STD-INT-STR` | std | L4 | L4 | - | - |
 | `STD-STD-IO` | std | L4 | L4 | - | - |
-| `STD-STD-NET` | std | L4 | L0 | - | - |
+| `STD-STD-NET` | std | L4 | L4 | - | - |
 | `STD-STD-PROCESS` | std | L4 | L4 | - | - |
-| `STD-STD-SYNC` | std | L4 | L0 | - | - |
-| `STD-STD-TASK` | std | L4 | L0 | - | - |
-| `STD-STD-THREAD` | std | L4 | L0 | - | - |
+| `STD-STD-SYNC` | std | L4 | L4 | - | - |
+| `STD-STD-TASK` | std | L4 | L4 | - | - |
+| `STD-STD-THREAD` | std | L4 | L4 | - | - |
 | `STD-STD-TIME` | std | L4 | L4 | - | - |
 | `TOOL-BENCH-CORPUS-GEN` | tooling | L4 | L2 | - | - |
 | `TOOL-BENCH-COUNTING-ALLOC` | tooling | L4 | L1 | - | - |
