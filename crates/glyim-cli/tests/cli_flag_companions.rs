@@ -192,3 +192,118 @@ fn opt_bisect_malformed_program_compile_fail() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A valid program compiled with `--opt-level=2 --emit=obj` exits 0 and
+/// writes a non-empty object (compile-only companion for the opt-level
+/// flag; the MIR pass-plan end-to-end proof lives in
+/// `crates/glyim-pipeline/tests/opt_level_plans.rs`).
+#[test]
+fn opt_level_obj_compile_pass() {
+    let dir = tempdir();
+    let src = write_src(&dir, "hello.g", "fn main() {}");
+    let out = dir.join("hello.o");
+    let output = run_cli(&[
+        "--emit=obj",
+        "--backend=llvm",
+        "--opt-level=2",
+        "-o",
+        out.to_str().unwrap(),
+        src.to_str().unwrap(),
+    ]);
+    assert!(
+        output.status.success(),
+        "--opt-level=2 --emit=obj must compile a valid program; exit={:?}\nstdout: {}\nstderr: {}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(
+        out.exists(),
+        "--opt-level=2 --emit=obj must write the object"
+    );
+    assert!(
+        std::fs::metadata(&out).unwrap().len() > 0,
+        "--opt-level=2 --emit=obj produced an empty object"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A malformed program under `--opt-level=2` must be rejected (non-zero
+/// exit): the honest compile-fail companion for the opt-level flag.
+#[test]
+fn opt_level_malformed_program_compile_fail() {
+    let dir = tempdir();
+    let src = write_src(&dir, "bad.g", "fn main() {");
+    let out = dir.join("bad.o");
+    let output = run_cli(&[
+        "--emit=obj",
+        "--backend=llvm",
+        "--opt-level=2",
+        "-o",
+        out.to_str().unwrap(),
+        src.to_str().unwrap(),
+    ]);
+    assert!(
+        !output.status.success(),
+        "malformed program under --opt-level=2 must be rejected; stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `--opt-level` is a `u8`: a non-numeric value must be rejected by the
+/// argument parser (exit 2), never silently defaulted.
+#[test]
+fn opt_level_invalid_value_rejected() {
+    let output = run_cli(&["--opt-level=notanumber", "input.g"]);
+    assert!(
+        !output.status.success(),
+        "a non-numeric --opt-level must be rejected"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("--opt-level"),
+        "the rejection must name the flag; stderr: {stderr}"
+    );
+}
+
+/// A malformed program under `--debug-info` must be rejected (non-zero
+/// exit): the honest compile-fail companion for the debug-info flag.
+#[test]
+fn debug_info_malformed_program_compile_fail() {
+    let dir = tempdir();
+    let src = write_src(&dir, "bad.g", "fn main() {");
+    let out = dir.join("bad.o");
+    let output = run_cli(&[
+        "--emit=obj",
+        "--backend=llvm",
+        "--debug-info",
+        "-o",
+        out.to_str().unwrap(),
+        src.to_str().unwrap(),
+    ]);
+    assert!(
+        !output.status.success(),
+        "malformed program under --debug-info must be rejected; stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `--debug-info` is a boolean flag: an explicit value must be rejected by
+/// the argument parser (exit 2), never silently ignored.
+#[test]
+fn debug_info_flag_rejects_value() {
+    let output = run_cli(&["--debug-info=true", "input.g"]);
+    assert!(
+        !output.status.success(),
+        "--debug-info must not accept a value"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("--debug-info"),
+        "the rejection must name the flag; stderr: {stderr}"
+    );
+}

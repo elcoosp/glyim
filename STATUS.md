@@ -2,13 +2,13 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1719** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1729** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
 | L0 | 0 |
-| L1 | 8 |
-| L2 | 58 |
+| L1 | 0 |
+| L2 | 66 |
 | L3 | 13 |
 | L4 | 174 |
 | L5 | 0 |
@@ -187,18 +187,18 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `STD-STD-THREAD` | std | L4 | L4 | - | - |
 | `STD-STD-TIME` | std | L4 | L4 | - | - |
 | `TOOL-BENCH-CORPUS-GEN` | tooling | L4 | L2 | - | - |
-| `TOOL-BENCH-COUNTING-ALLOC` | tooling | L4 | L1 | - | - |
+| `TOOL-BENCH-COUNTING-ALLOC` | tooling | L4 | L2 | - | - |
 | `TOOL-BENCH-HARNESS` | tooling | L3 | L2 | - | - |
 | `TOOL-BENCH-RUN` | tooling | L4 | L2 | - | - |
 | `TOOL-BENCH-STABILITY-GATE` | tooling | L4 | L2 | - | - |
 | `TOOL-CLI-BACKEND-FLAG` | tooling | L4 | L2 | - | - |
 | `TOOL-CLI-CGU` | tooling | L4 | L4 | - | - |
-| `TOOL-CLI-DEBUG-INFO` | tooling | L4 | L1 | - | - |
+| `TOOL-CLI-DEBUG-INFO` | tooling | L4 | L2 | - | - |
 | `TOOL-CLI-DIAG-JSON` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-EMIT-FLAGS` | tooling | L4 | L2 | - | - |
 | `TOOL-CLI-LTO` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-OPT-BISECT` | tooling | L4 | L4 | - | - |
-| `TOOL-CLI-OPT-LEVEL` | tooling | L4 | L1 | - | - |
+| `TOOL-CLI-OPT-LEVEL` | tooling | L4 | L2 | - | - |
 | `TOOL-CLI-TARGET` | tooling | L4 | L2 | - | - |
 | `TOOL-GLYIP-BUILD` | tooling | L4 | L2 | - | - |
 | `TOOL-GLYIP-DEP-GIT` | tooling | L4 | L2 | - | - |
@@ -208,8 +208,8 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-GLYIP-MANIFEST` | tooling | L4 | L2 | - | - |
 | `TOOL-GLYIP-NEW` | tooling | L4 | L2 | - | - |
 | `TOOL-GLYIP-REGISTRY` | tooling | L4 | L2 | - | - |
-| `TOOL-GLYIP-RUN` | tooling | L4 | L1 | - | - |
-| `TOOL-GLYIP-TEST` | tooling | L4 | L1 | - | - |
+| `TOOL-GLYIP-RUN` | tooling | L4 | L2 | - | - |
+| `TOOL-GLYIP-TEST` | tooling | L4 | L2 | - | - |
 | `TOOL-LEDGER-CHECK` | tooling | L3 | L2 | - | - |
 | `TOOL-LEDGER-COMPUTE` | tooling | L3 | L2 | - | - |
 | `TOOL-LEDGER-EXPLAIN` | tooling | L3 | L2 | - | - |
@@ -259,14 +259,14 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-LSP-WORKSPACE-FOLDERS` | tooling | L4 | L2 | - | - |
 | `TOOL-METRICS-RATCHET` | tooling | L3 | L3 | - | - |
 | `TOOL-TEST-COMPILE-FAIL` | tooling | L4 | L2 | - | - |
-| `TOOL-TEST-COMPILE-PASS` | tooling | L4 | L1 | - | - |
+| `TOOL-TEST-COMPILE-PASS` | tooling | L4 | L2 | - | - |
 | `TOOL-TEST-DIFFERENTIAL` | tooling | L4 | L4 | - | - |
 | `TOOL-TEST-MOCKS` | tooling | L4 | L3 | - | - |
 | `TOOL-TEST-NO-ICE` | tooling | L4 | L2 | - | - |
-| `TOOL-TEST-PROP` | tooling | L4 | L1 | - | - |
+| `TOOL-TEST-PROP` | tooling | L4 | L2 | - | - |
 | `TOOL-TEST-RUN-FAIL` | tooling | L4 | L2 | - | - |
 | `TOOL-TEST-RUN-PASS` | tooling | L4 | L4 | - | - |
-| `TOOL-TEST-SNAPSHOT` | tooling | L4 | L1 | - | - |
+| `TOOL-TEST-SNAPSHOT` | tooling | L4 | L2 | - | - |
 | `TOOL-TEST-UI` | tooling | L4 | L2 | - | - |
 
 <!-- ledger:status:end -->

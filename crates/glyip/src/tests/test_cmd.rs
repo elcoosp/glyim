@@ -154,3 +154,15 @@ fn test_cmd_test_runs_ignored_when_requested() {
     assert_eq!(result.ignored, 0, "no test should be ignored");
     assert_eq!(result.total, 2);
 }
+
+/// `glyip test` requires a `Glyip.toml` project manifest: a directory
+/// without one must be rejected, not silently reported as zero tests.
+#[test]
+fn test_requires_project() {
+    let dir = TempDir::new().expect("temp dir");
+    let result = cmd_test(dir.path(), &TestOptions::default());
+    assert!(
+        result.is_err(),
+        "glyip test without a project manifest must fail"
+    );
+}
