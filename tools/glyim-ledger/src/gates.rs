@@ -978,6 +978,12 @@ fn stdlib_item_documented(source: &str, item: &str) -> bool {
             continue;
         }
         let body = line.strip_prefix("pub ").unwrap_or(line);
+        // An `extern "C" fn` declaration is a top-level item too, so drop the
+        // `extern "<abi>" ` prefix before matching the declaration keyword.
+        let body = body
+            .strip_prefix("extern ")
+            .and_then(|rest| rest.split_once(' ').map(|(_, tail)| tail))
+            .unwrap_or(body);
         let Some(rest) = [
             "fn ", "struct ", "enum ", "trait ", "type ", "const ", "static ", "macro ",
         ]
@@ -1762,6 +1768,14 @@ mod tests {
             detail.contains("1/1 stdlib public item(s) documented"),
             "{detail}"
         );
+    }
+
+    #[test]
+    fn stdlib_item_documented_accepts_extern_fn_declarations() {
+        let source = "/// C-ABI entry point.\nextern \"C\" fn trampoline(arg: *mut u8) {}\n";
+        assert!(stdlib_item_documented(source, "trampoline"));
+        let undocumented = "extern \"C\" fn trampoline(arg: *mut u8) {}\n";
+        assert!(!stdlib_item_documented(undocumented, "trampoline"));
     }
 
     fn feature_with_target(id: &str, tier: Tier, target: Level, computed: Level) -> FeatureLevel {
