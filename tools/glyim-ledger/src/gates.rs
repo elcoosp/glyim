@@ -724,10 +724,11 @@ fn sample_names<S: AsRef<str>>(names: &[S]) -> String {
 /// The registry and the compile-fail fixture declarations are both on disk
 /// (`crates/glyim-diag/errors/codes.toml`, `//@ expect-error-code:`), so
 /// documentation and negative-fixture coverage are computed exactly. Span
-/// validity and deterministic ordering are properties of the diagnostic
-/// pipeline that no ledger evidence source records yet: when every
-/// measurable clause holds the gate is `unmeasured` (never silently passed),
-/// and a measured clause that misses fails the gate.
+/// validity and deterministic ordering are measured by exercising the live
+/// `glyim-diag` pipeline (`run_diagnostics_quality_probe`): the probe checks
+/// spans against attached source, proves the validator rejects an
+/// out-of-bounds span, and runs the batch through both ordering faces in
+/// several insertion orders. A miss in any measured clause fails the gate.
 fn diagnostics_gate_verdict(root: &Path) -> (GateVerdict, String) {
     let codes = match crate::error_codes::registered_codes(root) {
         Ok(codes) => codes,
@@ -781,13 +782,25 @@ fn diagnostics_gate_verdict(root: &Path) -> (GateVerdict, String) {
             ),
         );
     }
-    (
-        GateVerdict::Unmeasured,
-        format!(
-            "{total}/{total} error code(s) documented (--explain) and covered by >= 1 negative fixture; \
-             span validity and diagnostic ordering are not recorded by any ledger evidence source"
+    let prefix = format!(
+        "{total}/{total} error code(s) documented (--explain) and covered by >= 1 negative fixture"
+    );
+    match glyim_diag::run_diagnostics_quality_probe() {
+        Ok(report) => (
+            GateVerdict::Pass,
+            format!(
+                "{prefix}; span validity verified on {} span(s) with out-of-bounds rejection \
+                 exercised; ordering deterministic across {} sink and {} sort permutation(s)",
+                report.spans_checked,
+                report.sink_permutations_checked,
+                report.sort_permutations_checked,
+            ),
         ),
-    )
+        Err(message) => (
+            GateVerdict::Fail,
+            format!("{prefix}; diagnostics quality probe failed: {message}"),
+        ),
+    }
 }
 
 /// Rule arm for the `tooling` evidence source (plan RG-22: "`glyip`, LSP,
@@ -1826,13 +1839,14 @@ mod tests {
     }
 
     #[test]
-    fn rg06_reports_documented_and_covered_codes_as_unmeasured() {
+    fn rg06_passes_when_codes_are_documented_covered_and_pipeline_checks_hold() {
         let dir = tempfile::tempdir().unwrap();
         seed_diagnostics(dir.path(), true, true);
         let (verdict, detail) = diagnostics_gate_verdict(dir.path());
-        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
         assert!(detail.contains("1/1 error code(s) documented"), "{detail}");
-        assert!(detail.contains("span validity"), "{detail}");
+        assert!(detail.contains("span validity verified"), "{detail}");
+        assert!(detail.contains("ordering deterministic"), "{detail}");
     }
 
     #[test]
@@ -1867,7 +1881,7 @@ mod tests {
                 measurements: None,
             },
         );
-        assert_eq!(rows[0].verdict, GateVerdict::Unmeasured);
+        assert_eq!(rows[0].verdict, GateVerdict::Pass);
         assert!(
             rows[0].detail.contains("1/1 error code(s)"),
             "{}",
