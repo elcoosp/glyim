@@ -41,14 +41,20 @@
   `run-pass/behavior/swarm_ad_str_from_utf8.g` now exits 42 on GAM and LLVM.
 
 ### 1.4 Overloaded `Deref` as a place
-- Fixed (2026-12-24) for reads. `place_deref` now lowers the real
+- Fixed (2026-12-24) for reads and writes. `place_deref` now lowers the real
   `Deref::deref(&base)` call — resolved structurally via
   `TyCtx::deref_method_for` (the dispatch table is keyed by the impl's
   `Rc<Param(0)>` template) — and reads through the returned reference. The
   unary `*base` rvalue path goes through it too. Witness `std_rc_deref.g`
   (`*rc + 23` = 42 on GAM and LLVM).
-- Still open: writes through an overloaded `DerefMut` are not routed through
-  `deref_mut` yet.
+- Writes (`*base = v`, `*base += 1`) lower their LHS with a write flag; when
+  the type has an overloaded `DerefMut`, `place_deref` calls
+  `DerefMut::deref_mut(&mut base)` (resolved via
+  `TyCtx::deref_mut_method_for`) and writes through the returned `&mut`
+  place. The interpreter's `write_place_frame` now appends the reference's
+  own projection when writing through a `Ref`, so `*r = v` on a field
+  reference (`&mut self.value`) lands in the field. Witness
+  `std_core_derefmut_write.g` (`*w = 40; *w += 1` = 42 on GAM and LLVM).
 
 ### 1.5 HRTB is unwired
 - `for<'a>` is rejected by the parser (P0001).

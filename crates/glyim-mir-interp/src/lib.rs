@@ -5019,7 +5019,11 @@ impl<'tcx> Interpreter<'tcx> {
                 // resolve dynamic `Index` projections.
                 let frame_snapshot: Vec<Option<InterpValue>> = frame_locals.clone();
                 let target = match base_val {
-                    InterpValue::Ref { frame, local, .. } => (frame, local),
+                    InterpValue::Ref {
+                        frame,
+                        local,
+                        projection,
+                    } => (frame, local, projection),
                     InterpValue::StaticPtr { def_id } => {
                         // Write to a `static mut` field through a deeper
                         // projection (`STATIC.field = v` /
@@ -5047,9 +5051,15 @@ impl<'tcx> Interpreter<'tcx> {
                         ));
                     }
                 };
+                // A `Ref` value may itself carry a projection (`&mut self.value`
+                // is `Ref { frame, local, projection: [Field(0)] }`). Writing
+                // through the deref must land at that projected place, not at
+                // the ref's base local.
+                let mut target_proj: Vec<ProjectionElem> = target.2.to_vec();
+                target_proj.extend_from_slice(&place.projection[1..]);
                 let target_place = Place {
                     local: LocalIdx::from_usize(target.1),
-                    projection: place.projection[1..].to_vec().into_boxed_slice(),
+                    projection: target_proj.into_boxed_slice(),
                 };
                 return self.write_place_frame(target.0, &target_place, val);
             }
@@ -5059,7 +5069,11 @@ impl<'tcx> Interpreter<'tcx> {
                 .cloned()
                 .ok_or_else(|| InterpError::Panic(format!("write to uninitialized local {idx}")))?;
             let target = match base_val {
-                InterpValue::Ref { frame, local, .. } => (frame, local),
+                InterpValue::Ref {
+                    frame,
+                    local,
+                    projection,
+                } => (frame, local, projection),
                 InterpValue::StaticPtr { def_id } => {
                     // Write to the whole `static mut` global.
                     self.globals.borrow_mut().insert(def_id, val);
@@ -5071,17 +5085,11 @@ impl<'tcx> Interpreter<'tcx> {
                     ));
                 }
             };
-            let target_frame_locals = self.write_target_locals_mut(target.0).ok_or_else(|| {
-                InterpError::Panic(format!("write through ref to dead frame {}", target.0))
-            })?;
-            if target.1 >= target_frame_locals.len() {
-                return Err(InterpError::Panic(format!(
-                    "write through ref to invalid local {}",
-                    target.1
-                )));
-            }
-            target_frame_locals[target.1] = Some(val);
-            return Ok(());
+            let target_place = Place {
+                local: LocalIdx::from_usize(target.1),
+                projection: target.2,
+            };
+            return self.write_place_frame(target.0, &target_place, val);
         }
 
         let base_val = frame_locals

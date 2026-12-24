@@ -803,14 +803,30 @@ impl TyCtx {
     /// synthetic id), so the scan keys on the method name instead.
     #[must_use]
     pub fn deref_method_for(&self, ty: Ty) -> Option<FnDefId> {
-        let deref_name = self.resolver().intern("deref");
+        self.impl_method_by_name_for_self_ty(ty, "deref")
+    }
+
+    /// Resolve the `deref_mut` method of the overloaded `DerefMut` impl that
+    /// applies to `ty`. Mirrors [`Self::deref_method_for`]; writes through
+    /// `*base` must go through this method so they land in the pointee rather
+    /// than a temporary copy.
+    #[must_use]
+    pub fn deref_mut_method_for(&self, ty: Ty) -> Option<FnDefId> {
+        self.impl_method_by_name_for_self_ty(ty, "deref_mut")
+    }
+
+    /// Scan the impl dispatch table for any trait providing `method` for `ty`,
+    /// matching the impl's template self type structurally. Shared by the
+    /// overloaded `Deref`/`DerefMut` method lookups.
+    fn impl_method_by_name_for_self_ty(&self, ty: Ty, method: &str) -> Option<FnDefId> {
+        let method_name = self.resolver().intern(method);
         let mut base = ty;
         while let TyKind::Ref(_, inner, _) = self.ty_kind(base) {
             base = *inner;
         }
         let mut found: Option<FnDefId> = None;
         for ((_, self_ty), methods) in &self.impl_method_fns {
-            if let Some(&fn_id) = methods.get(&deref_name)
+            if let Some(&fn_id) = methods.get(&method_name)
                 && self.template_self_matches(*self_ty, base)
             {
                 found = Some(fn_id);
