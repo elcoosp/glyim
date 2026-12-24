@@ -78,12 +78,20 @@
   generic substitution was dropped, leaving `Param(0)` in the monomorphized
   body). Witness `lang_closure_ref_call.g` (GAM and LLVM exit 3).
 
-## 2. Blocked stdlib modules
-- `net`, `thread`, `sync`, `task` are excluded from the minimal stdlib
-  (`MINIMAL_PUBS`), and `--with-full-stdlib` is only a doc-comment mention.
-  Their ledger features are stuck at L0/L1.
-- `thread`/`task` also depend on each other, so restoring them needs the
-  `from_utf8` work above.
+## 2. Blocked stdlib modules (restored)
+- `net`, `thread`, `sync`, and `task` are back in both assembled standard
+  libraries (`MINIMAL_PUBS` / `FULL_PUBS`); `task` gained a `std_source` arm.
+  Run-pass fixtures: `std_net_addr_run.g`, `std_thread_ids_run.g`,
+  `std_sync_mutex_run.g`, `std_task_block_on_run.g`.
+- Compiler fixes made along the way: generic-receiver trait method signatures
+  resolve `Self::Assoc` through the receiver type parameter's bounds, and
+  lowering peels references by the current place type for field/index chains
+  (`self.field[0]`, `self.a.b`).
+- Remaining: `task::block_on`'s generic parameter is named `Fut` to avoid the
+  crate-wide name-keyed `param_bounds` collision with `thread`'s
+  `F: FnOnce` bounds; an item-scoped bound map is still future work. Live
+  FFI calls in `net`/`thread` still diverge between interpreter and native
+  (see §3).
 
 ## 3. Native vs interpreter divergences
 - Runtime FFI fixtures still pin interpreter zero-substitution; native

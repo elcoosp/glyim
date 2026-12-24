@@ -1858,23 +1858,22 @@ impl MirBuilder<'_> {
                 // `(&mut Counter).field` needs a `Deref` projection before the
                 // `Field` projection can be applied to the pointee.
                 //
-                // Decision is based on the *MIR base-local's declared type*
-                // (`locals[base.local].ty`), NOT the THIR `receiver.ty`. THIR
+                // Decision is based on the *current place type* after the
+                // receiver's own projections, NOT the THIR `receiver.ty`. THIR
                 // typeck has already stripped the `&mut` from a method `self`,
-                // so `receiver.ty` would report `Counter` and skip the Deref —
-                // but the MIR local still holds `&mut Counter`, and the
-                // interpreter requires a `Deref` step to reach the pointee.
-                let base_ty = self.locals[base_place.local].ty;
-                // Only peel a reference at the *root* of the place. A by-ref
-                // capture (`VarRef` to a `&T` local) already produced a `Deref`
-                // projection; adding another would double-deref.
-                let base_place = if base_place.projection.is_empty()
-                    && matches!(self.ctx.ty_ctx().ty_kind(base_ty), TyKind::Ref(..))
-                {
-                    self.place_with_projection(base_place, ProjectionElem::Deref)
-                } else {
-                    base_place
-                };
+                // but the MIR local still holds `&mut Counter`. Likewise a
+                // field chain through a reference (`self.mutex.value`) only
+                // reaches `&Mutex<T>` after `Field(mutex)` and needs another
+                // `Deref` before `Field(value)`.
+                let mut base_place = base_place;
+                while matches!(
+                    self.ctx
+                        .ty_ctx()
+                        .ty_kind(base_place.ty(self.ctx.ty_ctx(), &self.locals)),
+                    TyKind::Ref(..)
+                ) {
+                    base_place = self.place_with_projection(base_place, ProjectionElem::Deref);
+                }
                 let field_idx = self.resolve_field_index(receiver.ty, *field, expr.span);
                 let field_idx = match field_idx {
                     Some(idx) => idx,
@@ -3034,23 +3033,22 @@ impl MirBuilder<'_> {
                 // `(&mut Counter).field` needs a `Deref` projection before the
                 // `Field` projection can be applied to the pointee.
                 //
-                // Decision is based on the *MIR base-local's declared type*
-                // (`locals[base.local].ty`), NOT the THIR `receiver.ty`. THIR
+                // Decision is based on the *current place type* after the
+                // receiver's own projections, NOT the THIR `receiver.ty`. THIR
                 // typeck has already stripped the `&mut` from a method `self`,
-                // so `receiver.ty` would report `Counter` and skip the Deref —
-                // but the MIR local still holds `&mut Counter`, and the
-                // interpreter requires a `Deref` step to reach the pointee.
-                let base_ty = self.locals[base_place.local].ty;
-                // Only peel a reference at the *root* of the place. A by-ref
-                // capture (`VarRef` to a `&T` local) already produced a `Deref`
-                // projection; adding another would double-deref.
-                let base_place = if base_place.projection.is_empty()
-                    && matches!(self.ctx.ty_ctx().ty_kind(base_ty), TyKind::Ref(..))
-                {
-                    self.place_with_projection(base_place, ProjectionElem::Deref)
-                } else {
-                    base_place
-                };
+                // but the MIR local still holds `&mut Counter`. Likewise a
+                // field chain through a reference (`self.mutex.value`) only
+                // reaches `&Mutex<T>` after `Field(mutex)` and needs another
+                // `Deref` before `Field(value)`.
+                let mut base_place = base_place;
+                while matches!(
+                    self.ctx
+                        .ty_ctx()
+                        .ty_kind(base_place.ty(self.ctx.ty_ctx(), &self.locals)),
+                    TyKind::Ref(..)
+                ) {
+                    base_place = self.place_with_projection(base_place, ProjectionElem::Deref);
+                }
                 let field_idx = self.resolve_field_index(receiver.ty, *field, expr.span);
                 let field_idx = match field_idx {
                     Some(idx) => idx,
@@ -3062,14 +3060,19 @@ impl MirBuilder<'_> {
                 let base_place = self.lower_expr_to_place_inner(base, mutating);
                 // Auto-deref a `&[T]`/`&mut [T]`/`&Vec<T>` receiver before
                 // applying the `Index` projection (mirrors Rust indexing,
-                // which peels the reference first).
-                let base_decl_ty = self.locals[base_place.local].ty;
-                let base_place =
-                    if matches!(self.ctx.ty_ctx().ty_kind(base_decl_ty), TyKind::Ref(..)) {
-                        self.place_with_projection(base_place, ProjectionElem::Deref)
-                    } else {
-                        base_place
-                    };
+                // which peels the reference first). Use the type *after* the
+                // base place's projections: `self.field[0]` where `self` is
+                // `&S` already projected through `Field`, so the field itself
+                // is the array/slice value, not another reference.
+                let mut base_place = base_place;
+                while matches!(
+                    self.ctx
+                        .ty_ctx()
+                        .ty_kind(base_place.ty(self.ctx.ty_ctx(), &self.locals)),
+                    TyKind::Ref(..)
+                ) {
+                    base_place = self.place_with_projection(base_place, ProjectionElem::Deref);
+                }
                 let index_local = self.alloc_local(
                     index.ty,
                     glyim_core::primitives::Mutability::Not,

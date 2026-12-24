@@ -25,6 +25,7 @@ pub fn std_source(name: &str) -> Option<&'static str> {
         "net" => Some(include_str!("../lib/net.g")),
         "thread" => Some(include_str!("../lib/thread.g")),
         "sync" => Some(include_str!("../lib/sync.g")),
+        "task" => Some(include_str!("../lib/task.g")),
         "env" => Some(include_str!("../lib/env.g")),
         "time" => Some(include_str!("../lib/time.g")),
         "process" => Some(include_str!("../lib/process.g")),
@@ -305,6 +306,7 @@ static FULL_PUBS: &[(&str, &[&str])] = &[
             "u128_to_string",
         ],
     ),
+    ("task", &["Reactor", "Sleep", "block_on"]),
 ];
 
 /// Module→item map for the minimal assembler — see
@@ -431,6 +433,51 @@ static MINIMAL_PUBS: &[(&str, &[&str])] = &[
         ],
     ),
     ("future", &["Poll", "Waker", "Context", "Future"]),
+    (
+        "thread",
+        &[
+            "Thread",
+            "ThreadId",
+            "spawn",
+            "sleep",
+            "JoinHandle",
+            "yield_now",
+        ],
+    ),
+    (
+        "sync",
+        &[
+            "Mutex",
+            "RwLock",
+            "Arc",
+            "AtomicBool",
+            "AtomicI32",
+            "AtomicU32",
+            "AtomicUsize",
+            "Condvar",
+            "Barrier",
+            "OnceLock",
+        ],
+    ),
+    (
+        "net",
+        &[
+            "TcpStream",
+            "TcpListener",
+            "UdpSocket",
+            "IpAddr",
+            "Ipv4Addr",
+            "Ipv6Addr",
+            "SocketAddr",
+            "SocketAddrV4",
+            "SocketAddrV6",
+            "ToSocketAddrs",
+            "resolve",
+            "connect",
+            "bind",
+        ],
+    ),
+    ("task", &["Reactor", "Sleep", "block_on"]),
     (
         "env",
         &[
@@ -565,13 +612,10 @@ pub fn std_source_assembled() -> String {
     )
 }
 
-/// Assemble a **minimal** standard library crate containing only the modules
-/// required for a "hello world" program (and basic collections + I/O). This
-/// excludes `net`, `thread`, `sync`, which currently have compiler-feature
-/// gaps that block the full assembled stdlib from compiling cleanly.
-/// `--with-stdlib` uses this variant by default so a user's first program
-/// type-checks and runs; the full stdlib is opt-in via `--with-full-stdlib`
-/// until those remaining gaps are closed.
+/// Assemble a **minimal** standard library crate containing the modules
+/// required for a "hello world" program plus basic collections, I/O, and the
+/// `net`, `thread`, `sync`, and `task` modules. `--with-stdlib` uses this
+/// variant by default so a user's first program type-checks and runs.
 #[must_use]
 pub fn std_source_assembled_minimal() -> String {
     assemble(
