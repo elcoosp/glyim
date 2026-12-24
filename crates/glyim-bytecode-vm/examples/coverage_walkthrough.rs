@@ -81,49 +81,52 @@ fn countdown() -> Module {
 }
 
 /// Run `module` with a coverage collector attached and print the render.
-fn cover_and_render(module: &Module, label: &str) -> BTreeMap<(usize, usize), u64> {
+fn cover_and_render(
+    module: &Module,
+    label: &str,
+) -> Result<BTreeMap<(usize, usize), u64>, Box<dyn std::error::Error>> {
     let collector = CoverageCollector::new();
     let mut vm = Vm::new().with_trace(Box::new(collector));
-    let value = vm.run_module(module).expect("the module runs");
+    let value = vm.run_module(module)?;
     println!("--- {label} (result {value:?}) ---");
-    let mut boxed = vm.take_trace().expect("the sink is still attached");
+    let mut boxed = vm.take_trace().ok_or("the sink is still attached")?;
     let sink = boxed.as_any();
     let collector = sink
         .downcast_ref::<CoverageCollector>()
-        .expect("the collector came back");
+        .ok_or("the collector came back")?;
     let hits = collector.hits().clone();
     println!("{}", render_coverage(&hits, module));
-    hits
+    Ok(hits)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The image round trip composes with the seam: ship the bytes, decode
     // them back, then cover the loaded module. The `5` input misses the
     // `>= 10` arm — the coverage map names the dead sites.
     let classify_fn = classify();
     let classify_module = Module::new(vec![classify_fn.clone()], 0);
     let bytes = encode_module(&classify_module);
-    let loaded = decode_module(&bytes).expect("the image decodes");
-    let _ = cover_and_render(&loaded, "a branchy module with a dead arm");
+    let loaded = decode_module(&bytes)?;
+    let _ = cover_and_render(&loaded, "a branchy module with a dead arm")?;
 
     // Loop hits accumulate: the loop head dispatches once per iteration.
-    let _ = cover_and_render(&countdown(), "a countdown loop (10 iterations)");
+    let _ = cover_and_render(&countdown(), "a countdown loop (10 iterations)")?;
 
     // `from_steps` re-folds a captured transcript into the identical map —
     // a consumer that keeps a trace *and* wants the hit map pays the fold
     // once, off the hot path.
     let trace = TraceCollector::new();
     let mut vm = Vm::new().with_trace(Box::new(trace));
-    let _ = vm.run_module(&classify_module).expect("the module runs");
-    let mut boxed = vm.take_trace().expect("the sink is still attached");
+    let _ = vm.run_module(&classify_module)?;
+    let mut boxed = vm.take_trace().ok_or("the sink is still attached")?;
     let steps: Vec<_> = boxed
         .as_any()
         .downcast_ref::<TraceCollector>()
-        .expect("the trace collector came back")
+        .ok_or("the trace collector came back")?
         .steps()
         .to_vec();
     let refolded = CoverageCollector::from_steps(&steps);
-    let live = cover_and_render(&classify_module, "the live fold (for comparison)");
+    let live = cover_and_render(&classify_module, "the live fold (for comparison)")?;
     println!("--- from_steps re-fold of the captured transcript ---");
     println!("identical to the live fold: {}", refolded.hits() == &live);
     println!();
@@ -136,11 +139,11 @@ fn main() {
     let err = vm
         .run_module(&module)
         .expect_err("the loop burns the budget");
-    let mut boxed = vm.take_trace().expect("the sink is still attached");
+    let mut boxed = vm.take_trace().ok_or("the sink is still attached")?;
     let sink = boxed.as_any();
     let collector = sink
         .downcast_ref::<CoverageCollector>()
-        .expect("the collector came back");
+        .ok_or("the collector came back")?;
     println!("--- the fuel gate stops an infinite-ish loop ---");
     let VmError::FuelExhausted { executed } = err else {
         panic!("expected FuelExhausted");
@@ -149,4 +152,5 @@ fn main() {
         "executed={executed}, folded={}: the refused dispatch is not a hit",
         collector.steps()
     );
+    Ok(())
 }

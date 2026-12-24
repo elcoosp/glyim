@@ -25,14 +25,14 @@ use lsp_types::{Uri, WorkspaceFolder, WorkspaceFoldersChangeEvent};
 /// size a multi-root workspace realistically carries.
 const UNITS: usize = 64;
 
-fn wire_folder(spelled: &str, name: &str) -> WorkspaceFolder {
-    WorkspaceFolder {
-        uri: Uri::from_str(spelled).unwrap(),
+fn wire_folder(spelled: &str, name: &str) -> Result<WorkspaceFolder, Box<dyn std::error::Error>> {
+    Ok(WorkspaceFolder {
+        uri: Uri::from_str(spelled)?,
         name: name.to_string(),
-    }
+    })
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = glyim_lsp::AnalysisDatabase::new();
     // Seed the store directly (the initialize shape), the way the driver
     // leaves it after a multi-root client connects.
@@ -58,12 +58,12 @@ fn main() {
             black_box(&lsp_types::DidChangeWorkspaceFoldersParams {
                 event: WorkspaceFoldersChangeEvent {
                     added: vec![
-                        wire_folder(&format!("file:///bench/incoming-{i}"), "incoming"),
-                        wire_folder(&format!("file:///bench/incoming-b-{i}"), "incoming-b"),
+                        wire_folder(&format!("file:///bench/incoming-{i}"), "incoming")?,
+                        wire_folder(&format!("file:///bench/incoming-b-{i}"), "incoming-b")?,
                     ],
                     removed: vec![
-                        wire_folder(&format!("file:///bench/folder-{i}"), "folder"),
-                        wire_folder(&format!("file:///bench/folder-{}", UNITS - 1 - i), "folder"),
+                        wire_folder(&format!("file:///bench/folder-{i}"), "folder")?,
+                        wire_folder(&format!("file:///bench/folder-{}", UNITS - 1 - i), "folder")?,
                     ],
                 },
             }),
@@ -75,8 +75,8 @@ fn main() {
             &db,
             black_box(&lsp_types::DidChangeWorkspaceFoldersParams {
                 event: WorkspaceFoldersChangeEvent {
-                    added: vec![wire_folder("file:///bench/ping", "ping")],
-                    removed: vec![wire_folder("file:///bench/ping", "ping")],
+                    added: vec![wire_folder("file:///bench/ping", "ping")?],
+                    removed: vec![wire_folder("file:///bench/ping", "ping")?],
                 },
             }),
         );
@@ -105,4 +105,5 @@ fn main() {
         reads,
         reads / events
     );
+    Ok(())
 }

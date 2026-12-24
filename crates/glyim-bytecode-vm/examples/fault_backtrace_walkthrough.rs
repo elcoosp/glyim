@@ -69,18 +69,18 @@ fn self_recursion() -> Function {
 /// Run `module` with a backtrace collector attached and print the render +
 /// the report's structured facts (the seam is read-only: the error the host
 /// receives is the machine's own).
-fn fault_and_report(module: &Module, label: &str) {
+fn fault_and_report(module: &Module, label: &str) -> Result<(), Box<dyn std::error::Error>> {
     let collector = BacktraceCollector::new();
     let mut vm = Vm::new().with_backtrace(Box::new(collector));
     let err = vm.run_module(module).expect_err(label);
     println!("--- {label} ---");
     println!("the caller received: {err}");
-    let mut boxed = vm.take_backtrace().expect("the sink is still attached");
+    let mut boxed = vm.take_backtrace().ok_or("the sink is still attached")?;
     let sink = boxed.as_any();
     let collector = sink
         .downcast_ref::<BacktraceCollector>()
-        .expect("the collector came back");
-    let report = collector.report().expect("the fault was captured");
+        .ok_or("the collector came back")?;
+    let report = collector.report().ok_or("the fault was captured")?;
     println!("{}", render_backtrace(report, module));
     println!(
         "structured: site = fn {} pc {} ({:?}), {} caller(s), {} dispatch(es), fuel {:?}",
@@ -92,20 +92,21 @@ fn fault_and_report(module: &Module, label: &str) {
         report.fuel_left,
     );
     println!();
+    Ok(())
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The image round trip composes with the seam: ship the bytes, decode
     // them back, then fault the loaded module.
     let module = Module::with_strings(vec![helper(), main_fn()], vec!["abc".to_string()], 1);
     let bytes = encode_module(&module);
-    let loaded = decode_module(&bytes).expect("the image decodes");
-    fault_and_report(&loaded, "a trapped callee under a suspended caller");
+    let loaded = decode_module(&bytes)?;
+    fault_and_report(&loaded, "a trapped callee under a suspended caller")?;
 
     // A pre-execution fault: the entry index is out of range, so nothing
     // dispatched — the report says so instead of inventing an instruction.
     let bad_entry = Module::new(vec![helper(), main_fn()], 7);
-    fault_and_report(&bad_entry, "a pre-execution fault (bad entry index)");
+    fault_and_report(&bad_entry, "a pre-execution fault (bad entry index)")?;
 
     // The fuel gate's refused dispatch is the reported site, and the header
     // shows the spent budget.
@@ -120,14 +121,14 @@ fn main() {
         .expect_err("the loop burns the budget");
     println!("--- the fuel gate stops an infinite loop ---");
     println!("the caller received: {err}");
-    let mut boxed = vm.take_backtrace().expect("the sink is still attached");
+    let mut boxed = vm.take_backtrace().ok_or("the sink is still attached")?;
     let sink = boxed.as_any();
     let collector = sink
         .downcast_ref::<BacktraceCollector>()
-        .expect("the collector came back");
+        .ok_or("the collector came back")?;
     println!(
         "{}",
-        render_backtrace(collector.report().expect("captured"), &looping)
+        render_backtrace(collector.report().ok_or("captured")?, &looping)
     );
     println!();
 
@@ -139,12 +140,12 @@ fn main() {
     let err = vm
         .run_module(&recursion)
         .expect_err("the recursion overflows the call-depth guard");
-    let mut boxed = vm.take_backtrace().expect("the sink is still attached");
+    let mut boxed = vm.take_backtrace().ok_or("the sink is still attached")?;
     let sink = boxed.as_any();
     let collector = sink
         .downcast_ref::<BacktraceCollector>()
-        .expect("the collector came back");
-    let report = collector.report().expect("the fault was captured");
+        .ok_or("the collector came back")?;
+    let report = collector.report().ok_or("the fault was captured")?;
     println!(
         "--- the deep chain ({} suspended callers) ---",
         report.callers.len()
@@ -167,31 +168,31 @@ fn main() {
         .with_trace(Box::new(trace))
         .with_backtrace(Box::new(backtrace));
     let _ = vm.run_module(&loaded).unwrap_err();
-    let mut boxed = vm.take_trace().expect("the trace sink is still attached");
+    let mut boxed = vm.take_trace().ok_or("the trace sink is still attached")?;
     let last = boxed
         .as_any()
         .downcast_ref::<TraceCollector>()
-        .expect("the trace collector came back")
+        .ok_or("the trace collector came back")?
         .steps()
         .last()
-        .expect("the faulting dispatch is traced")
+        .ok_or("the faulting dispatch is traced")?
         .clone();
     let transcript = render_trace(
         boxed
             .as_any()
             .downcast_ref::<TraceCollector>()
-            .expect("the trace collector came back")
+            .ok_or("the trace collector came back")?
             .steps(),
         &loaded,
     );
     let mut boxed = vm
         .take_backtrace()
-        .expect("the backtrace sink is still attached");
+        .ok_or("the backtrace sink is still attached")?;
     let sink = boxed.as_any();
     let backtrace = sink
         .downcast_ref::<BacktraceCollector>()
-        .expect("the collector came back");
-    let report = backtrace.report().expect("the fault was captured");
+        .ok_or("the collector came back")?;
+    let report = backtrace.report().ok_or("the fault was captured")?;
     println!("--- one run, two seams ---");
     println!(
         "trace's last step: fn {} pc {} | backtrace site: fn {} pc {} (same dispatch)",
@@ -206,4 +207,5 @@ fn main() {
             .nth(1)
             .unwrap_or("")
     );
+    Ok(())
 }

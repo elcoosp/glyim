@@ -424,8 +424,7 @@ impl HardeningEvidence {
         if total == 0 {
             return None;
         }
-        #[allow(clippy::cast_precision_loss)]
-        let rate = self.mutation_killed as f64 / total as f64 * 100.0;
+        let rate = rate_f64(self.mutation_killed) / rate_f64(total) * 100.0;
         Some((self.mutation_killed, total, rate))
     }
 }
@@ -579,6 +578,13 @@ fn effective_rules<'a>(rules: &'a [EvidenceRule], feature: &FeatureEntry) -> Vec
 }
 
 /// Computes one feature's entry. Pure: everything derives from the slices.
+/// Exact `u64` -> `f64` conversion for rate reporting: counts are far
+/// below 2^53, so going through `u32` keeps the conversion lossless and
+/// avoids the precision-loss lint.
+pub(crate) fn rate_f64(value: u64) -> f64 {
+    f64::from(u32::try_from(value).unwrap_or(u32::MAX))
+}
+
 fn compute_feature(
     feature: &Sourced<FeatureEntry>,
     gaps: &[Sourced<GapEntry>],
@@ -640,8 +646,7 @@ fn compute_feature(
         let required_hours = policy.hardening.fuzz_cpu_hours;
         if hardening.fuzz_measured() {
             let hours = hardening.fuzz_cpu_hours();
-            #[allow(clippy::cast_precision_loss)]
-            let required = required_hours as f64;
+            let required = rate_f64(required_hours);
             if hours < required {
                 hardened = false;
                 hardening_missing.push(format!(

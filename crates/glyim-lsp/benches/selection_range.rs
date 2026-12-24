@@ -33,13 +33,13 @@ const X_LINE: u32 = 1;
 const X_COLUMN: u32 = 8;
 const SCOPES: usize = 64;
 
-fn bench_params(path: &PathBuf) -> SelectionRangeParams {
-    SelectionRangeParams {
+fn bench_params(path: &PathBuf) -> Result<SelectionRangeParams, Box<dyn std::error::Error>> {
+    Ok(SelectionRangeParams {
         text_document: TextDocumentIdentifier {
             uri: Url::from_file_path(path)
                 .ok()
                 .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-                .expect("bench fixture path converts to a URI"),
+                .ok_or("value present")?,
         },
         positions: vec![Position {
             line: X_LINE,
@@ -47,10 +47,10 @@ fn bench_params(path: &PathBuf) -> SelectionRangeParams {
         }],
         work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
         partial_result_params: lsp_types::PartialResultParams::default(),
-    }
+    })
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `scopes` copies of SCOPE_SOURCE, parsed once, the
     // tree stored in the database exactly like the analysis driver does.
     let mut source = String::with_capacity(SCOPES * SCOPE_SOURCE.len());
@@ -103,11 +103,11 @@ fn main() {
     // Wire bench: the full request path through a real database, exactly
     // as the router handler drives it (read guards over file_map /
     // source_maps / syntaxes included).
-    let params = bench_params(&path);
+    let params = bench_params(&path)?;
     let t1 = Instant::now();
     let mut wire_len = 0usize;
     for _ in 0..1_000 {
-        let ranges = selection_ranges(&db, &file_map, &params).expect("request hits the tree");
+        let ranges = selection_ranges(&db, &file_map, &params).ok_or("request hits the tree")?;
         wire_len += ranges.len();
         black_box(&ranges);
     }
@@ -118,4 +118,5 @@ fn main() {
     );
 
     black_box((spans, wire_len));
+    Ok(())
 }

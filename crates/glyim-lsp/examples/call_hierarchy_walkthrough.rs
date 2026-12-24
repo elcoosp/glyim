@@ -66,7 +66,7 @@ fn line_col_of(offset: usize) -> (u32, u32) {
     (line, character as u32)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = glyim_lsp::AnalysisDatabase::new();
     let mut file_map = FileMap::new();
     let path = PathBuf::from("/walkthrough/call_hierarchy.g");
@@ -97,7 +97,7 @@ fn main() {
     let uri = Url::from_file_path(&path)
         .ok()
         .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-        .expect("walkthrough path converts to a URI");
+        .ok_or("walkthrough path converts to a URI")?;
 
     let prepare_at = |name_offset: usize| {
         let (line, character) = line_col_of(name_offset);
@@ -115,8 +115,8 @@ fn main() {
     //    will render.
     let leaf_offset = find("fn leaf") + 3; // the `leaf` token
     let items = prepare_call_hierarchy(&db, &file_map, &prepare_at(leaf_offset))
-        .expect("leaf is a function item");
-    let leaf_item = items.into_iter().next().expect("one hierarchy item");
+        .ok_or("leaf is a function item")?;
+    let leaf_item = items.into_iter().next().ok_or("one hierarchy item")?;
     println!(
         "prepare @ {:<16} -> {} (kind {:?}, range line {})",
         "`fn leaf`", leaf_item.name, leaf_item.kind, leaf_item.range.start.line
@@ -127,8 +127,8 @@ fn main() {
     //    continues from wrap.
     let call_offset = find("wrap(three)") + 1;
     let items = prepare_call_hierarchy(&db, &file_map, &prepare_at(call_offset))
-        .expect("the cursor sits on a recorded call");
-    let wrap_item = items.into_iter().next().expect("one hierarchy item");
+        .ok_or("the cursor sits on a recorded call")?;
+    let wrap_item = items.into_iter().next().ok_or("one hierarchy item")?;
     println!(
         "prepare @ {:<16} -> {} (the callee, not the caller)",
         "`wrap(three)`", wrap_item.name
@@ -145,7 +145,7 @@ fn main() {
             partial_result_params: PartialResultParams::default(),
         },
     )
-    .expect("the prepared item resolves");
+    .ok_or("the prepared item resolves")?;
     for call in &incoming {
         println!(
             "incoming  <- {:<6} from_ranges: {} site(s), first at line {}",
@@ -159,8 +159,8 @@ fn main() {
     //    and sorted by name.
     let entry_offset = find("fn entry") + 3;
     let items = prepare_call_hierarchy(&db, &file_map, &prepare_at(entry_offset))
-        .expect("entry is a function item");
-    let entry_item = items.into_iter().next().expect("one hierarchy item");
+        .ok_or("entry is a function item")?;
+    let entry_item = items.into_iter().next().ok_or("one hierarchy item")?;
     let outgoing = outgoing_calls(
         &db,
         &file_map,
@@ -170,7 +170,7 @@ fn main() {
             partial_result_params: PartialResultParams::default(),
         },
     )
-    .expect("the prepared item resolves");
+    .ok_or("the prepared item resolves")?;
     for call in &outgoing {
         println!(
             "outgoing  -> {:<6} from_ranges: {} site(s), first at line {}",
@@ -195,4 +195,5 @@ fn main() {
         "prepare @ {:<16} -> null (call hierarchies are function-shaped)",
         "struct / local"
     );
+    Ok(())
 }

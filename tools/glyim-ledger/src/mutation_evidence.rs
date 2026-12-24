@@ -181,8 +181,7 @@ pub fn aggregate_kill_rate(records: &[MutationEvidenceRecord]) -> Option<(u64, u
     if total == 0 {
         return None;
     }
-    #[allow(clippy::cast_precision_loss)]
-    let rate = killed as f64 / total as f64 * 100.0;
+    let rate = crate::compute::rate_f64(killed) / crate::compute::rate_f64(total) * 100.0;
     Some((killed, total, rate))
 }
 

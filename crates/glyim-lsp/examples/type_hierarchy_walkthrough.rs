@@ -57,7 +57,7 @@ const DOC: &str = "trait Meter {\n\
                    }\n\
                    struct Solo { z: i32 }\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Populate the database exactly like the analysis driver does: file
     // map, source map, stored HIRs.
     let db = glyim_lsp::AnalysisDatabase::new();
@@ -76,11 +76,16 @@ fn main() {
     let (hir, _hir_diags) = lower_crate_for_pipeline(&parse_result.root, &mut interner);
     db.hirs.write().insert(file_id, hir);
 
-    let uri = Uri::from_str(Url::from_file_path(&doc_path).unwrap().as_ref()).unwrap();
+    let uri = Uri::from_str(
+        Url::from_file_path(&doc_path)
+            .map_err(|()| "path converts to a URI")?
+            .as_ref(),
+    )?;
 
     // A cursor on the trait name: exactly the params the router
     // registers for `TypeHierarchyPrepare`.
-    let (line, character) = offset_to_line_col(DOC, DOC.find("trait Meter").unwrap() + 6);
+    let (line, character) =
+        offset_to_line_col(DOC, DOC.find("trait Meter").ok_or("value present")? + 6);
     let trait_params = TypeHierarchyPrepareParams {
         text_document_position_params: TextDocumentPositionParams {
             text_document: TextDocumentIdentifier { uri: uri.clone() },
@@ -89,10 +94,10 @@ fn main() {
         work_done_progress_params: WorkDoneProgressParams::default(),
     };
     let trait_item = prepare_type_hierarchy(&db, &file_map, &trait_params)
-        .expect("the trait item prepares")
+        .ok_or("the trait item prepares")?
         .into_iter()
         .next()
-        .unwrap();
+        .ok_or("value present")?;
     println!("prepareTypeHierarchy on `Meter`:");
     println!(
         "  {} item at {}:{}..{}:{}",
@@ -134,17 +139,17 @@ fn main() {
         work_done_progress_params: WorkDoneProgressParams::default(),
     };
     let gauge_item = prepare_type_hierarchy(&db, &file_map, &struct_params)
-        .expect("the struct item prepares")
+        .ok_or("the struct item prepares")?
         .into_iter()
         .next()
-        .unwrap();
+        .ok_or("value present")?;
     let supertypes_params = TypeHierarchySupertypesParams {
         item: gauge_item.clone(),
         work_done_progress_params: WorkDoneProgressParams::default(),
         partial_result_params: lsp_types::PartialResultParams::default(),
     };
     let supers =
-        type_supertypes(&db, &file_map, &supertypes_params).expect("Gauge has a trait impl");
+        type_supertypes(&db, &file_map, &supertypes_params).ok_or("Gauge has a trait impl")?;
     println!("typeHierarchy/supertypes on the echoed `Gauge` item:");
     for item in &supers {
         println!(
@@ -191,6 +196,7 @@ fn main() {
         "a struct has no recorded sub-hierarchy, so its subtypes answer null"
     );
     println!("\nwalkthrough complete: recorded items prepare, impl facts answer the walks.");
+    Ok(())
 }
 
 /// Byte offset → the `(line, utf16_col)` wire position (the same mapping

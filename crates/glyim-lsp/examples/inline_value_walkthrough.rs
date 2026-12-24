@@ -42,7 +42,7 @@ const DOC: &str = "fn main() -> i32 {\n\
                    \x20   outer\n\
                    }\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Populate the database exactly like the analysis driver does: file
     // map, source map, stored HIRs.
     let db = glyim_lsp::AnalysisDatabase::new();
@@ -61,7 +61,11 @@ fn main() {
     let (hir, _hir_diags) = lower_crate_for_pipeline(&parse_result.root, &mut interner);
     db.hirs.write().insert(file_id, hir);
 
-    let uri = Uri::from_str(Url::from_file_path(&doc_path).unwrap().as_ref()).unwrap();
+    let uri = Uri::from_str(
+        Url::from_file_path(&doc_path)
+            .map_err(|()| "path converts to a URI")?
+            .as_ref(),
+    )?;
     let params_at = |start_line: u32, end_line: u32| InlineValueParams {
         text_document: TextDocumentIdentifier { uri: uri.clone() },
         range: Range {
@@ -93,7 +97,7 @@ fn main() {
 
     // The whole-frame request: every recorded binding in span order.
     let frame =
-        inline_values(&db, &file_map, &params_at(0, lines)).expect("the frame has bindings");
+        inline_values(&db, &file_map, &params_at(0, lines)).ok_or("the frame has bindings")?;
     println!("textDocument/inlineValue over the whole frame:");
     for value in &frame {
         if let lsp_types::InlineValue::VariableLookup(lookup) = value {
@@ -109,7 +113,7 @@ fn main() {
 
     // The nested block's line: the per-line request a debug adapter
     // sends for a stopped frame.
-    let inner = inline_values(&db, &file_map, &params_at(3, 4)).expect("line 3 binds `inner`");
+    let inner = inline_values(&db, &file_map, &params_at(3, 4)).ok_or("line 3 binds `inner`")?;
     println!("textDocument/inlineValue over the stopped line:");
     for value in &inner {
         if let lsp_types::InlineValue::VariableLookup(lookup) = value {
@@ -153,4 +157,5 @@ fn main() {
         "a range over pure expression lines answers null"
     );
     println!("\nwalkthrough complete: recorded bindings answer the lookups, never a guess.");
+    Ok(())
 }

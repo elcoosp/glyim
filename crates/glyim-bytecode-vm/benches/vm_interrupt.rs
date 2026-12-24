@@ -56,21 +56,21 @@ fn countdown_loop() -> Module {
     Module::new(vec![Function::with_blocks(code, 1, 1, vec![head])], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const ROUNDS: u32 = 20;
     let module = countdown_loop();
 
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let mut vm = Vm::new();
-        let _ = black_box(vm.run_module(&module).expect("unattached run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let unattached = start.elapsed();
 
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let mut vm = Vm::new().with_interrupt(Box::new(InterruptFn::new(|_| None)));
-        let _ = black_box(vm.run_module(&module).expect("closure-armed run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let closure_armed = start.elapsed();
 
@@ -78,7 +78,7 @@ fn main() {
     for _ in 0..ROUNDS {
         let mut vm =
             Vm::new().with_interrupt(Box::new(Deadline::from_now(Duration::from_secs(3600))));
-        let _ = black_box(vm.run_module(&module).expect("deadline-armed run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let deadline_armed = start.elapsed();
 
@@ -94,4 +94,5 @@ fn main() {
             .expect_err("the deadline already passed"),
     );
     println!("already-expired deadline: {err:?}");
+    Ok(())
 }

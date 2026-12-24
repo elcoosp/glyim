@@ -49,14 +49,14 @@ fn countdown_loop() -> Module {
     Module::new(vec![Function::new(main, 1, 0)], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const ROUNDS: u32 = 20;
     let module = countdown_loop();
 
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let mut vm = Vm::new();
-        let _ = black_box(vm.run_module(&module).expect("untraced run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let untraced = start.elapsed();
 
@@ -64,8 +64,8 @@ fn main() {
     let mut dropped = 0u64;
     for _ in 0..ROUNDS {
         let mut vm = Vm::new().with_trace(Box::new(WindowCollector::tail(64)));
-        let _ = black_box(vm.run_module(&module).expect("windowed run"));
-        let mut boxed = vm.take_trace().expect("attached");
+        let _ = black_box(vm.run_module(&module)?);
+        let mut boxed = vm.take_trace().ok_or("attached")?;
         dropped += boxed
             .as_any()
             .downcast_ref::<WindowCollector>()
@@ -76,8 +76,8 @@ fn main() {
 
     let transcript = TraceCollector::new();
     let mut vm = Vm::new().with_trace(Box::new(transcript));
-    let _ = vm.run_module(&module).expect("transcript run");
-    let mut boxed = vm.take_trace().expect("attached");
+    let _ = vm.run_module(&module)?;
+    let mut boxed = vm.take_trace().ok_or("attached")?;
     let steps = boxed
         .as_any()
         .downcast_ref::<TraceCollector>()
@@ -100,6 +100,7 @@ fn main() {
         "countdown runs (20 x ~100k dispatches): untraced {untraced:?} | window-fold {windowed:?} ({dropped} dispatches evicted) | from_tail {refold:?} ({} steps) | render {render:?} ({rendered} bytes)",
         steps.len(),
     );
+    Ok(())
 }
 
 fn render_len(window: &WindowCollector, module: &Module) -> usize {

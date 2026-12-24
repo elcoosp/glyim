@@ -35,7 +35,7 @@ use std::path::PathBuf;
 const BROKEN_DOC: &str = "fn broken( {\n}\n";
 const CLEAN_DOC: &str = "fn main() -> i32 {\n    42\n}\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // An empty session: the workspace pull is answerable even with
     // nothing analysed.
     let db = glyim_lsp::AnalysisDatabase::new();
@@ -72,7 +72,12 @@ fn main() {
             .insert(file_id, SourceMap::new(file_id, source.to_string()));
         db.versions.write().insert(file_id, version);
         let parse_result = glyim_frontend::parse_to_syntax(source, file_id);
-        let sm = db.source_maps.read().get(&file_id).unwrap().clone();
+        let sm = db
+            .source_maps
+            .read()
+            .get(&file_id)
+            .ok_or("value present")?
+            .clone();
         let diags = convert_diagnostics(file_id, &sm, &parse_result.diagnostics);
         if diags.is_empty() {
             db.diagnostics.write().remove(&file_id);
@@ -119,4 +124,5 @@ fn main() {
         }
         other => println!("populated session → unexpected response {other:?}"),
     }
+    Ok(())
 }

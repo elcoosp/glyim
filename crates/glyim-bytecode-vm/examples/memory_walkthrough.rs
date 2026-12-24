@@ -92,29 +92,29 @@ fn store_loop_module(count: i64) -> Module {
 
 /// Run a module with a fresh memory collector attached and return the
 /// typed collector.
-fn memory_run(module: &Module) -> MemCollector {
+fn memory_run(module: &Module) -> Result<MemCollector, Box<dyn std::error::Error>> {
     let mut vm = Vm::new().with_memory(Box::new(MemCollector::new()));
     let _ = vm.run_module(module);
-    let mut boxed = vm.take_memory().expect("sink still attached");
-    boxed
+    let mut boxed = vm.take_memory().ok_or("sink still attached")?;
+    Ok(boxed
         .as_any()
         .downcast_ref::<MemCollector>()
-        .expect("the collector came back")
-        .clone()
+        .ok_or("the collector came back")?
+        .clone())
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. The memory-shaped read: one store, its paired read back, and one
     //    unwritten-address read — the zero-initialised slot displayed.
     let module = mixed_memory_module();
-    let memory = memory_run(&module);
+    let memory = memory_run(&module)?;
     println!("one store, one paired read, one unwritten read:");
     println!("{}", render_memory(&memory));
 
     // 2. The memory-heavy shape: a countdown loop stores and reads back
     //    every iteration — the stream counts both faces.
     let loop_module = store_loop_module(3);
-    let memory = memory_run(&loop_module);
+    let memory = memory_run(&loop_module)?;
     println!(
         "a 3-iteration memory-heavy loop: {} writes, {} reads, {} unwritten reads\n",
         memory.writes().len(),
@@ -125,12 +125,12 @@ fn main() {
     // 3. The bounded capture: a capped collector keeps the first events
     //    and flags the overflow — displayed, never a silent drop.
     let mut vm = Vm::new().with_memory(Box::new(MemCollector::bounded(4)));
-    let _ = vm.run_module(&loop_module).expect("module runs");
-    let mut boxed = vm.take_memory().expect("sink still attached");
+    let _ = vm.run_module(&loop_module)?;
+    let mut boxed = vm.take_memory().ok_or("sink still attached")?;
     let bounded = boxed
         .as_any()
         .downcast_ref::<MemCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .clone();
     println!(
         "bounded(4) over six accesses: {} events kept, overflowed = {}\n",
@@ -140,14 +140,15 @@ fn main() {
 
     // 4. The read-only proof: the traced run's result equals the untraced
     //    one exactly (the seam observes — it never changes execution).
-    let untraced = Vm::new().run_module(&module).expect("untraced run");
+    let untraced = Vm::new().run_module(&module)?;
     let traced = {
         let mut vm = Vm::new().with_memory(Box::new(MemCollector::new()));
-        let value = vm.run_module(&module).expect("traced run");
-        let _ = vm.take_memory().expect("sink still attached");
+        let value = vm.run_module(&module)?;
+        let _ = vm.take_memory().ok_or("sink still attached")?;
         value
     };
     println!(
         "read-only: traced {traced:?} == untraced {untraced:?} — the seam observes, execution unchanged"
     );
+    Ok(())
 }

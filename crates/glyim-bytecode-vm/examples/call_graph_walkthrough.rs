@@ -99,19 +99,17 @@ fn unresolved_call_module() -> Module {
     Module::new(vec![Function::new(main, 1, 0)], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. The recursive run: attach the collector through the trace hook
     //    exactly like any other sink, recover it typed afterwards.
     let module = recursion_module();
     let mut vm = Vm::new().with_trace(Box::new(CallGraphCollector::new()));
-    let value = vm
-        .run_module(&module)
-        .expect("the module runs (the seam is read-only)");
-    let mut boxed = vm.take_trace().expect("sink still attached");
+    let value = vm.run_module(&module)?;
+    let mut boxed = vm.take_trace().ok_or("sink still attached")?;
     let graph = boxed
         .as_any()
         .downcast_ref::<CallGraphCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .clone();
     println!("rec(3) returned {value:?} (unwatched result, seam is read-only)");
     println!(
@@ -127,12 +125,12 @@ fn main() {
     //    map (a shared transcript feeds every aggregate seam).
     let transcript = TraceCollector::new();
     let mut vm = Vm::new().with_trace(Box::new(transcript));
-    let _ = vm.run_module(&module).expect("transcript run");
-    let mut boxed = vm.take_trace().expect("sink still attached");
+    let _ = vm.run_module(&module)?;
+    let mut boxed = vm.take_trace().ok_or("sink still attached")?;
     let steps = boxed
         .as_any()
         .downcast_ref::<TraceCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .steps()
         .to_vec();
     let refolded = CallGraphCollector::from_steps(&steps);
@@ -155,12 +153,13 @@ fn main() {
     let faulting = unresolved_call_module();
     let mut vm = Vm::new().with_trace(Box::new(CallGraphCollector::new()));
     let outcome = vm.run_module(&faulting);
-    let mut boxed = vm.take_trace().expect("sink still attached");
+    let mut boxed = vm.take_trace().ok_or("sink still attached")?;
     let graph = boxed
         .as_any()
         .downcast_ref::<CallGraphCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .clone();
     println!("\nmodule calling fn 5 (out of range): {outcome:?}");
     println!("{}", render_call_graph(graph.edges(), graph.calls()));
+    Ok(())
 }

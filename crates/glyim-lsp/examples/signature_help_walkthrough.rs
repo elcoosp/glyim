@@ -64,7 +64,7 @@ fn line_col_of(offset: usize) -> (u32, u32) {
     (line, character as u32)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = glyim_lsp::AnalysisDatabase::new();
     let mut file_map = FileMap::new();
     let path = PathBuf::from("/walkthrough/signature_help.g");
@@ -97,7 +97,7 @@ fn main() {
     let uri = Url::from_file_path(&path)
         .ok()
         .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-        .expect("walkthrough path converts to a URI");
+        .ok_or("walkthrough path converts to a URI")?;
 
     let help_at = |name_offset: usize| {
         let (line, character) = line_col_of(name_offset);
@@ -114,7 +114,7 @@ fn main() {
     // 1. The cursor on the FIRST argument of `add(1, 2)`: parameter 0.
     let first_arg = find("add(1") + 4; // the `1`
     let help = signature_help(&db, &file_map, &help_at(first_arg))
-        .expect("the cursor sits inside add(1, 2)");
+        .ok_or("the cursor sits inside add(1, 2)")?;
     println!(
         "cursor on `1`  -> {} (active parameter {:?})",
         help.signatures[0].label, help.active_parameter
@@ -123,7 +123,7 @@ fn main() {
     // 2. The cursor on the SECOND argument: parameter 1.
     let second_arg = find("2);"); // the `2` of add(1, 2)
     let help = signature_help(&db, &file_map, &help_at(second_arg))
-        .expect("the cursor sits inside add(1, 2)");
+        .ok_or("the cursor sits inside add(1, 2)")?;
     println!(
         "cursor on `2`  -> active parameter {:?}",
         help.active_parameter
@@ -134,7 +134,7 @@ fn main() {
     //    argument belongs to wins.
     let inner_y = find("one));"); // the second `one` inside inner(...)
     let help = signature_help(&db, &file_map, &help_at(inner_y))
-        .expect("the cursor sits inside inner(...)");
+        .ok_or("the cursor sits inside inner(...)")?;
     println!(
         "cursor on inner's 2nd arg -> {} (active parameter {:?})",
         help.signatures[0].label, help.active_parameter
@@ -148,4 +148,5 @@ fn main() {
         "an unrecorded callee has no signature to show"
     );
     println!("cursor on `ghost(` -> null (no recorded signature)");
+    Ok(())
 }

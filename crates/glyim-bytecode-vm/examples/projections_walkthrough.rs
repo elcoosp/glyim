@@ -132,22 +132,21 @@ fn len_loop_module(count: i64) -> Module {
 
 /// Run a module with a fresh projection collector attached and return
 /// the typed collector.
-fn projections_run(module: &Module) -> ProjectionCollector {
+fn projections_run(module: &Module) -> Result<ProjectionCollector, Box<dyn std::error::Error>> {
     let mut vm = Vm::new().with_projections(Box::new(ProjectionCollector::new()));
     let _ = vm.run_module(module);
-    let mut boxed = vm.take_projections().expect("sink still attached");
-    boxed
+    let mut boxed = vm.take_projections().ok_or("sink still attached")?;
+    Ok(boxed
         .as_any()
         .downcast_ref::<ProjectionCollector>()
-        .expect("the collector came back")
-        .clone()
+        .ok_or("the collector came back")?
+        .clone())
 }
-
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. The one-read shape: the length read names its site, its
     //    local, its projected operand, and the machine's answer.
     let module = len_module();
-    let projections = projections_run(&module);
+    let projections = projections_run(&module)?;
     println!("one length read, one event:");
     println!("{}", render_projections(&projections));
 
@@ -155,21 +154,21 @@ fn main() {
     //    pushed — the aggregate seam built the tuple, this read says
     //    what the run then asked about it.
     let discr = discr_module();
-    let projections = projections_run(&discr);
+    let projections = projections_run(&discr)?;
     println!("the discriminant read:");
     println!("{}", render_projections(&projections));
 
     // 3. The scalar-convention shape: a projection over a non-aggregate
     //    answers `0`, and the scalar fold keeps the path visible.
     let scalar = scalar_len_module();
-    let projections = projections_run(&scalar);
+    let projections = projections_run(&scalar)?;
     println!("the scalar convention (answered 0):");
     println!("{}", render_projections(&projections));
 
     // 4. The projection-heavy shape: a countdown loop reads one length
     //    per iteration — the tallies count them all.
     let loop_module = len_loop_module(3);
-    let projections = projections_run(&loop_module);
+    let projections = projections_run(&loop_module)?;
     println!(
         "a 3-iteration projection-heavy loop: {} reads, {} scalar reads\n",
         projections.events().len(),
@@ -179,12 +178,12 @@ fn main() {
     // 5. The bounded capture: a capped collector keeps the first events
     //    and flags the overflow — displayed, never a silent drop.
     let mut vm = Vm::new().with_projections(Box::new(ProjectionCollector::bounded(2)));
-    let _ = vm.run_module(&loop_module).expect("module runs");
-    let mut boxed = vm.take_projections().expect("sink still attached");
+    let _ = vm.run_module(&loop_module)?;
+    let mut boxed = vm.take_projections().ok_or("sink still attached")?;
     let bounded = boxed
         .as_any()
         .downcast_ref::<ProjectionCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .clone();
     println!(
         "bounded(2) over three reads: {} events kept, overflowed = {}\n",
@@ -195,14 +194,15 @@ fn main() {
     // 6. The read-only proof: the traced run's result equals the
     //    untraced one exactly (the seam observes — it never changes
     //    execution).
-    let untraced = Vm::new().run_module(&module).expect("untraced run");
+    let untraced = Vm::new().run_module(&module)?;
     let traced = {
         let mut vm = Vm::new().with_projections(Box::new(ProjectionCollector::new()));
-        let value = vm.run_module(&module).expect("traced run");
-        let _ = vm.take_projections().expect("sink still attached");
+        let value = vm.run_module(&module)?;
+        let _ = vm.take_projections().ok_or("sink still attached")?;
         value
     };
     println!(
         "read-only: traced {traced:?} == untraced {untraced:?} — the seam observes, execution unchanged"
     );
+    Ok(())
 }

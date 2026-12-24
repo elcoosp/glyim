@@ -25,7 +25,7 @@ use lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
 const FILES: usize = 32;
 const DIAGS_PER_BROKEN_FILE: usize = 4;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `FILES` analysed documents, every second one with
     // `DIAGS_PER_BROKEN_FILE` recorded diagnostics, stored exactly like the
     // analysis driver stores them (broken sets inserted, clean sets removed
@@ -116,4 +116,5 @@ fn main() {
     );
 
     black_box(wire_files);
+    Ok(())
 }

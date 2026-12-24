@@ -27,7 +27,7 @@ use url::Url;
 
 const UNITS: usize = 64;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `UNITS` styled lines (one color literal each),
     // interleaved with unstyled lines (string literals that spell no
     // color) — a realistic "GSX attribute values over a component file"
@@ -58,7 +58,11 @@ fn main() {
     let green = parse_to_syntax(&source, file_id).green_node;
     db.syntaxes.write().insert(file_id, green);
 
-    let uri = Uri::from_str(Url::from_file_path(&path).unwrap().as_ref()).unwrap();
+    let uri = Uri::from_str(
+        Url::from_file_path(&path)
+            .map_err(|()| "path converts to a URI")?
+            .as_ref(),
+    )?;
     let color_params = DocumentColorParams {
         text_document: TextDocumentIdentifier { uri: uri.clone() },
         work_done_progress_params: WorkDoneProgressParams::default(),
@@ -68,7 +72,7 @@ fn main() {
     // Warm the stored facts once outside the measured loop: the bench
     // measures the color-request path, not the analysis driver.
     let colors =
-        document_colors(&db, &file_map, &color_params).expect("the corpus has color sites");
+        document_colors(&db, &file_map, &color_params).ok_or("the corpus has color sites")?;
     assert_eq!(colors.len(), UNITS, "one swatch per styled line");
 
     // The measured section, path 1: the full swatch listing per request.
@@ -119,4 +123,5 @@ fn main() {
         echo,
         echo / requests
     );
+    Ok(())
 }

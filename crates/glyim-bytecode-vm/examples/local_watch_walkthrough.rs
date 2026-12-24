@@ -53,21 +53,21 @@ fn main_fn() -> Function {
     Function::new(code, 1, 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The image round trip composes with the watch: ship the bytes, decode
     // them back, then watch the loaded module.
     let module = Module::with_strings(vec![helper(), main_fn()], vec!["abc".to_string()], 1);
     let bytes = encode_module(&module);
-    let loaded = decode_module(&bytes).expect("the artifact we just encoded decodes");
+    let loaded = decode_module(&bytes)?;
 
     let collector = WatchCollector::new();
     let mut vm = Vm::new().with_watch(Box::new(collector));
-    let value = vm.run_module(&loaded).expect("the watched run succeeds");
-    let mut boxed = vm.take_watch().expect("the sink is still attached");
+    let value = vm.run_module(&loaded)?;
+    let mut boxed = vm.take_watch().ok_or("the sink is still attached")?;
     let events: Vec<_> = boxed
         .as_any()
         .downcast_ref::<WatchCollector>()
-        .expect("the collector came back through as_any")
+        .ok_or("the collector came back through as_any")?
         .clone()
         .into_events();
 
@@ -120,12 +120,12 @@ fn main() {
     let countdown = Module::new(vec![Function::with_blocks(code, 1, 1, vec![head])], 0);
     let collector = WatchCollector::new();
     let mut vm = Vm::new().with_watch(Box::new(collector));
-    let value = vm.run_module(&countdown).expect("the countdown runs");
-    let mut boxed = vm.take_watch().expect("attached");
+    let value = vm.run_module(&countdown)?;
+    let mut boxed = vm.take_watch().ok_or("attached")?;
     let c = boxed
         .as_any()
         .downcast_ref::<WatchCollector>()
-        .expect("collector");
+        .ok_or("collector")?;
     println!();
     println!(
         "countdown result {value:?}; local 0's history: {:?} ({} writes)",
@@ -144,12 +144,12 @@ fn main() {
     // embedding host. The flag is a displayed fact, never a silent drop.
     let bounded = WatchCollector::bounded(2);
     let mut vm = Vm::new().with_watch(Box::new(bounded));
-    let _ = vm.run_module(&countdown).expect("runs");
-    let mut boxed = vm.take_watch().expect("attached");
+    let _ = vm.run_module(&countdown)?;
+    let mut boxed = vm.take_watch().ok_or("attached")?;
     let c = boxed
         .as_any()
         .downcast_ref::<WatchCollector>()
-        .expect("collector");
+        .ok_or("collector")?;
     println!(
         "bounded(2): captured {} of 4 writes, overflowed={}",
         c.len(),
@@ -168,11 +168,11 @@ fn main() {
     let err = vm
         .run_module(&module)
         .expect_err("local 99 is out of bounds");
-    let mut boxed = vm.take_watch().expect("attached");
+    let mut boxed = vm.take_watch().ok_or("attached")?;
     let c = boxed
         .as_any()
         .downcast_ref::<WatchCollector>()
-        .expect("collector");
+        .ok_or("collector")?;
     println!(
         "out-of-bounds store: {err:?}, captured {} writes (the failed write is silent)",
         c.len()
@@ -182,10 +182,11 @@ fn main() {
     // `debug!` event per local write, visible to any subscriber that
     // enables it. The run itself is unchanged.
     let mut vm = Vm::new().with_watch(Box::new(TracingWatchSink));
-    let value = vm.run_module(&loaded).expect("runs");
+    let value = vm.run_module(&loaded)?;
     assert_eq!(value, Value::Int(42));
     println!(
         "TracingWatchSink run: {value:?} (via {} writes)",
         WatchVia::CalleeReturn.name()
     );
+    Ok(())
 }

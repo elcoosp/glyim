@@ -68,26 +68,26 @@ fn uninitialized_program() -> Module {
 /// Run a module with one paired collector on both hooks; returns the fold
 /// and the run's value (which must equal the unpaired run's — the seam is
 /// read-only).
-fn paired_run(module: &Module) -> (DataFlowCollector, Value) {
+fn paired_run(module: &Module) -> Result<(DataFlowCollector, Value), Box<dyn std::error::Error>> {
     let collector = DataFlowCollector::new();
     let mut vm = Vm::new()
         .with_watch(Box::new(collector.clone()))
         .with_reads(Box::new(collector));
-    let value = vm.run_module(module).expect("module runs");
-    let mut boxed = vm.take_reads().expect("read sink still attached");
+    let value = vm.run_module(module)?;
+    let mut boxed = vm.take_reads().ok_or("read sink still attached")?;
     let sink: &mut dyn Any = boxed.as_any();
     let collector = sink
         .downcast_mut::<DataFlowCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .clone();
-    (collector, value)
+    Ok((collector, value))
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. Pairing: every read resolves to the dispatch that last defined
     //    its slot; the fold is one shared state across the two hooks.
     let module = pairing_program();
-    let (collector, value) = paired_run(&module);
+    let (collector, value) = paired_run(&module)?;
     assert_eq!(value, Value::Int(14), "7 * 2");
     println!("paired run value: {value:?}");
     print!("{}", render_data_flow(&collector));
@@ -98,12 +98,12 @@ fn main() {
     let mut vm = Vm::new()
         .with_watch(Box::new(recorder.clone()))
         .with_reads(Box::new(recorder));
-    vm.run_module(&module).expect("recorded run");
-    let mut boxed = vm.take_reads().expect("recorder attached");
+    vm.run_module(&module)?;
+    let mut boxed = vm.take_reads().ok_or("recorder attached")?;
     let transcript = boxed
         .as_any()
         .downcast_ref::<FlowRecorder>()
-        .expect("the recorder came back")
+        .ok_or("the recorder came back")?
         .transcript();
     let replay = DataFlowCollector::from_transcript(transcript.iter().cloned());
     assert_eq!(replay, collector, "the re-fold reproduces the fold");
@@ -123,9 +123,10 @@ fn main() {
     // 3. Uninitialized reads: a slot read before any write is displayed,
     //    never silently consumed from the frame's zero-init.
     let module = uninitialized_program();
-    let (collector, value) = paired_run(&module);
+    let (collector, value) = paired_run(&module)?;
     assert_eq!(value, Value::Int(0), "the zero-init value");
     println!("uninitialized-read run value: {value:?}");
     print!("{}", render_data_flow(&collector));
     assert_eq!(collector.uninitialized_read_total(), 2);
+    Ok(())
 }

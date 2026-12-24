@@ -46,7 +46,7 @@ fn offset_of(src: &str, needle: &str) -> usize {
         .unwrap_or_else(|| panic!("fixture drifted: `{needle}` not in DOC"))
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Populate the database exactly like the analysis driver does: file
     // map, source map, and the parse tree (green node).
     let db = glyim_lsp::AnalysisDatabase::new();
@@ -65,13 +65,16 @@ fn main() {
     let uri = Url::from_file_path(&doc_path)
         .ok()
         .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-        .expect("walkthrough path converts to a URI");
+        .ok_or("walkthrough path converts to a URI")?;
     let sm = SourceMap::new(file_id, DOC.to_string());
-    let params_after = |typed_char: usize| {
+    let params_after = |typed_char: usize| -> Result<
+        lsp_types::DocumentOnTypeFormattingParams,
+        Box<dyn std::error::Error>,
+    > {
         let ((line, col), _) = sm
             .span_to_position(typed_char, typed_char)
-            .expect("fixture offset is char-boundary safe");
-        lsp_types::DocumentOnTypeFormattingParams {
+            .ok_or("fixture offset is char-boundary safe")?;
+        Ok(lsp_types::DocumentOnTypeFormattingParams {
             text_document_position: TextDocumentPositionParams {
                 text_document: TextDocumentIdentifier { uri: uri.clone() },
                 position: lsp_types::Position {
@@ -81,7 +84,7 @@ fn main() {
             },
             ch: "}".to_string(),
             options: FormattingOptions::default(),
-        }
+        })
     };
 
     println!("document: {}", doc_path.display());
@@ -89,8 +92,8 @@ fn main() {
     // Keystroke 1: the inner `}` (12-space run). The matching opener is
     // the `if` line ("    "), so the edit dedents 12 → 4 spaces.
     let inner = offset_of(DOC, "            }") + 12;
-    let edits =
-        on_type_formatting(&db, &file_map, &params_after(inner)).expect("the inner closer dedents");
+    let edits = on_type_formatting(&db, &file_map, &params_after(inner)?)
+        .ok_or("the inner closer dedents")?;
     println!(
         "inner `}}` keystroke: replace ({}:{})..({}:{}) with {:?}",
         edits[0].range.start.line,
@@ -103,8 +106,8 @@ fn main() {
     // Keystroke 2: the outer `}` (4-space run). The matching opener is
     // the `fn` line (""), so the edit dedents 4 → 0.
     let outer = offset_of(DOC, "\n    }") + 5;
-    let edits =
-        on_type_formatting(&db, &file_map, &params_after(outer)).expect("the outer closer dedents");
+    let edits = on_type_formatting(&db, &file_map, &params_after(outer)?)
+        .ok_or("the outer closer dedents")?;
     println!(
         "outer `}}` keystroke: replace ({}:{})..({}:{}) with {:?}",
         edits[0].range.start.line,
@@ -137,4 +140,5 @@ fn main() {
         "openers carry no on-type edit"
     );
     println!("\nwalkthrough complete: closers align to their openers, openers stay inert.");
+    Ok(())
 }

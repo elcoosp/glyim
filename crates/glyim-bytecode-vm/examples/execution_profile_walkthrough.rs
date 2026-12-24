@@ -53,21 +53,21 @@ fn main_fn() -> Function {
     Function::new(code, 1, 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The image round trip composes with the profile: ship the bytes,
     // decode them back, then profile the loaded module.
     let module = Module::with_strings(vec![helper(), main_fn()], vec!["abc".to_string()], 1);
     let bytes = encode_module(&module);
-    let loaded = decode_module(&bytes).expect("the artifact we just encoded decodes");
+    let loaded = decode_module(&bytes)?;
 
     let collector = ProfileCollector::new();
     let mut vm = Vm::new().with_trace(Box::new(collector));
-    let value = vm.run_module(&loaded).expect("the profiled run succeeds");
-    let mut boxed = vm.take_trace().expect("the sink is still attached");
+    let value = vm.run_module(&loaded)?;
+    let mut boxed = vm.take_trace().ok_or("the sink is still attached")?;
     let profile = boxed
         .as_any()
         .downcast_ref::<ProfileCollector>()
-        .expect("the collector came back through as_any")
+        .ok_or("the collector came back through as_any")?
         .clone();
 
     println!("result: {value:?} (helper(21) — the profile is read-only)");
@@ -88,12 +88,12 @@ fn main() {
     // them after the fact.
     let capture = TraceCollector::new();
     let mut vm = Vm::new().with_trace(Box::new(capture));
-    let _ = vm.run_module(&loaded).expect("the captured run succeeds");
-    let mut boxed = vm.take_trace().expect("attached");
+    let _ = vm.run_module(&loaded)?;
+    let mut boxed = vm.take_trace().ok_or("attached")?;
     let steps = boxed
         .as_any()
         .downcast_ref::<TraceCollector>()
-        .expect("collector")
+        .ok_or("collector")?
         .steps()
         .to_vec();
     let refolded = ProfileCollector::from_steps(&steps);
@@ -121,11 +121,11 @@ fn main() {
     let mut vm = Vm::new().with_trace(Box::new(ProfileCollector::new()));
     let err = vm.run_module(&corrupt).expect_err("0x42 is not an opcode");
     assert_eq!(err, VmError::UnknownOpcode(0x42));
-    let mut boxed = vm.take_trace().expect("attached");
+    let mut boxed = vm.take_trace().ok_or("attached")?;
     let p = boxed
         .as_any()
         .downcast_ref::<ProfileCollector>()
-        .expect("collector");
+        .ok_or("collector")?;
     println!();
     print!("{}", render_profile(p, &corrupt));
 
@@ -140,11 +140,11 @@ fn main() {
         .with_trace(Box::new(ProfileCollector::new()));
     match vm.run_module(&spinner) {
         Err(VmError::FuelExhausted { executed }) => {
-            let mut boxed = vm.take_trace().expect("attached");
+            let mut boxed = vm.take_trace().ok_or("attached")?;
             let p = boxed
                 .as_any()
                 .downcast_ref::<ProfileCollector>()
-                .expect("collector");
+                .ok_or("collector")?;
             println!();
             println!(
                 "infinite loop stopped by fuel: executed={executed}, profiled={} (the refused dispatch never reaches the hook)",
@@ -154,4 +154,5 @@ fn main() {
         }
         _ => unreachable!("a self-jump loop cannot halt"),
     }
+    Ok(())
 }
