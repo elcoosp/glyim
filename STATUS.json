@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1694,
+  "records": 1705,
   "summary": {
     "L0": 2,
-    "L1": 16,
-    "L2": 62,
-    "L3": 7,
-    "L4": 166,
+    "L1": 15,
+    "L2": 59,
+    "L3": 3,
+    "L4": 174,
     "L5": 0
   },
   "entries": [
@@ -394,7 +394,7 @@
       "id": "COMPILER-PROC-MACRO-ABI",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -416,7 +416,7 @@
       "id": "COMPILER-PROC-MACRO-LOADER",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -471,7 +471,7 @@
       "id": "COMPILER-TI-OCCURS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -732,7 +732,7 @@
       "id": "LANG-MACRO-PROC-DECL",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1457,7 +1457,7 @@
       "id": "STD-ALLOC-GLOBALALLOC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1473,7 +1473,7 @@
       "id": "STD-ALLOC-RC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1641,7 +1641,7 @@
       "id": "STD-STD-FS",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1673,7 +1673,7 @@
       "id": "STD-STD-PROCESS",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },

@@ -247,7 +247,7 @@ pub use gaps::{
     run_gaps_retire, run_gaps_unwitness, run_gaps_witness,
 };
 pub use gates::{
-    GATES_REPORT_SCHEMA, GateVerdict, GateVerdictRow, GatesOutcome, evaluate_gates,
+    GATES_REPORT_SCHEMA, GateInputs, GateVerdict, GateVerdictRow, GatesOutcome, evaluate_gates,
     format_gates_json, format_gates_text, run_gates,
 };
 pub use handoff::{

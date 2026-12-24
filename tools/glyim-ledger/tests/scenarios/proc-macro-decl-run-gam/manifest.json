@@ -1,0 +1,9 @@
+{
+  "name": "proc-macro-decl-run-gam",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "LANG-MACRO-PROC-DECL"
+  ],
+  "fixture": "crates/glyim-test/src/tests/phase_tests.rs"
+}
