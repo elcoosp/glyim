@@ -411,6 +411,23 @@ const LSP_INLINE_VALUE_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 3,
 }];
 
+/// End-to-end LSP request execution through the built router (LSP L3):
+/// initialize, didOpen, and real request dispatches against a live driver.
+const LSP_END_TO_END_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["end_to_end_tests"],
+    min_passed: 3,
+}];
+
+/// Capability ↔ handler conformance pins across the LSP feature set.
+const LSP_CONFORMANCE_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["conformance"],
+    min_passed: 35,
+}];
+
 const LSP_CALL_HIERARCHY_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-lsp",
     test_target: None,
@@ -527,6 +544,466 @@ const LSP_INLINE_VALUE_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-lsp",
     test_target: None,
     filters: &["answers_null"],
+    min_passed: 2,
+}];
+
+const LSP_COMPLETION_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "test_provide_completions",
+        "completion_provides_struct_fields",
+        "completion_generic_function_emits_snippet_with_type_params",
+        "test_auto_import_offers_symbol_from_other_file",
+    ],
+    min_passed: 4,
+}];
+
+const LSP_COMPLETION_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["s12_dot_completion_filters_by_receiver_type"],
+    min_passed: 1,
+}];
+
+const LSP_DECLARATION_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "imported_name_declares_the_use_statement",
+        "local_item_declares_itself",
+        "aliased_import_declares_the_alias",
+    ],
+    min_passed: 3,
+}];
+
+const LSP_DECLARATION_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "unknown_name_answers_null",
+        "unopened_document_answers_null",
+        "glob_import_and_spanless_locals_answer_null",
+    ],
+    min_passed: 10,
+}];
+
+const LSP_DIAG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "test_convert_diagnostics",
+        "diagnostics_are_emitted_on_change",
+        "converts_glyim_diagnostics_with_mapped_positions",
+    ],
+    min_passed: 3,
+}];
+
+const LSP_EXEC_CMD_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "executing_the_resolved_lens_answers_the_promised_references",
+        "the_resolve_argument_shape_parses",
+    ],
+    min_passed: 2,
+}];
+
+const LSP_EXEC_CMD_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "unknown_commands_are_rejected",
+        "malformed_arguments_and_unjoinable_echoes_are_rejected",
+    ],
+    min_passed: 2,
+}];
+
+const LSP_FILE_CREATE_DELETE_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "the_created_files_map_to_facts",
+        "the_deleted_files_map_to_facts",
+        "a_client_created_unknown_file_reanalyses",
+    ],
+    min_passed: 3,
+}];
+
+const LSP_FILE_CREATE_DELETE_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["the_editor_owned_documents_are_skipped"],
+    min_passed: 1,
+}];
+
+const LSP_FOLDING_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["test_folding_ranges_for_braces"],
+    min_passed: 2,
+}];
+
+const LSP_FORMAT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["test_format_document"],
+    min_passed: 2,
+}];
+
+const LSP_GOTO_DEF_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "goto_definition_returns_location",
+        "test_goto_definition_on_method_jumps_to_impl",
+        "goto_definition_reports_exact_token_extents",
+    ],
+    min_passed: 3,
+}];
+
+const LSP_GOTO_TYPE_DEF_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "type_definition_jumps_from_a_value_to_its_struct",
+        "type_definition_works_from_the_constructor_too",
+    ],
+    min_passed: 2,
+}];
+
+const LSP_GOTO_TYPE_DEF_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "type_definition_none_for_primitives",
+        "type_definition_none_for_unknown_document",
+    ],
+    min_passed: 2,
+}];
+
+const LSP_HOVER_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "test_provide_hover",
+        "hover_shows_type_signature_and_doc",
+        "hover_includes_definition_preview",
+    ],
+    min_passed: 3,
+}];
+
+const LSP_INLAY_HINT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "unannotated_bindings_get_type_hints",
+        "requested_range_restricts_hints",
+    ],
+    min_passed: 2,
+}];
+
+const LSP_INLAY_HINT_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "unopened_document_answers_null",
+        "file_without_bindings_answers_null",
+        "annotated_bindings_get_no_hint_on_their_line",
+    ],
+    min_passed: 9,
+}];
+
+const LSP_LINKED_EDIT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["item_level_symbol_links_definition_and_call"],
+    min_passed: 1,
+}];
+
+const LSP_LINKED_EDIT_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["none_off_symbol", "none_for_unknown_document"],
+    min_passed: 7,
+}];
+
+const LSP_LOG_FILE_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "file_log_writes_bytes_through_the_make_writer_seam",
+        "install_global_emits_parseable_json_lines",
+    ],
+    min_passed: 2,
+}];
+
+const LSP_LOG_FILE_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["unopenable_log_file_is_a_named_error"],
+    min_passed: 1,
+}];
+
+const LSP_REFERENCES_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["find_references_returns_locations"],
+    min_passed: 1,
+}];
+
+const LSP_RELATED_DIAG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "pull_diagnostics_fans_out_related_documents_over_the_dependency_graph",
+        "pull_diagnostics_related_documents_are_transitive_over_dependents",
+    ],
+    min_passed: 2,
+}];
+
+const LSP_RELATED_DIAG_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "pull_diagnostics_omits_related_documents_without_dependents",
+        "related_reports_answer_empty_without_dependents",
+    ],
+    min_passed: 2,
+}];
+
+const LSP_RENAME_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "test_rename_symbol",
+        "test_rename_let_binding_edits_only_the_identifier",
+    ],
+    min_passed: 3,
+}];
+
+const LSP_RENAME_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "unknown_identifier_is_not_renameable",
+        "prepare_rename_none_for_ungraphed_identifier",
+        "test_rename_text_fallback_target_only_in_string_is_none",
+    ],
+    min_passed: 3,
+}];
+
+const LSP_SELECTION_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "selection_ranges_starts_at_the_token_extent",
+        "selection_ranges_chain_walks_ancestors_to_the_file_root",
+    ],
+    min_passed: 2,
+}];
+
+const LSP_SELECTION_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "selection_ranges_none_for_unknown_document",
+        "selection_ranges_none_for_empty_position_list",
+    ],
+    min_passed: 2,
+}];
+
+const LSP_SYMBOLS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "document_symbols_returns_hierarchy",
+        "workspace_symbols_fuzzy_search",
+    ],
+    min_passed: 2,
+}];
+
+const LSP_SYMBOLS_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["test_workspace_symbols_empty_query_returns_none_or_all"],
+    min_passed: 1,
+}];
+
+const LSP_WORKSPACE_DIAG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["workspace_diagnostics_answers_one_report_per_analysed_file"],
+    min_passed: 1,
+}];
+
+const LSP_WORKSPACE_DIAG_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["workspace_diagnostics_reports_none_for_a_never_versioned_file"],
+    min_passed: 1,
+}];
+
+const LSP_WORKSPACE_FOLDERS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "the_seed_records_the_client_folder_set_in_order",
+        "a_change_event_re_derives_the_recorded_set",
+    ],
+    min_passed: 2,
+}];
+
+const LSP_WORKSPACE_FOLDERS_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["a_non_file_uri_folder_converts_to_none"],
+    min_passed: 1,
+}];
+
+const LEDGER_CHECK_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-ledger",
+    test_target: None,
+    filters: &[
+        "check_passes_on_a_valid_registry_with_witness_debt",
+        "check_passes_with_registered_mir_variants",
+    ],
+    min_passed: 2,
+}];
+
+const LEDGER_CHECK_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-ledger",
+    test_target: None,
+    filters: &[
+        "check_fails_on_duplicate_feature_ids",
+        "check_fails_loudly_without_a_ledger_directory",
+    ],
+    min_passed: 2,
+}];
+
+const LEDGER_SCHEMA_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-ledger",
+    test_target: None,
+    filters: &[
+        "write_schema_pretty_prints_to_a_file",
+        "schema_defaults_to_stdout",
+        "schema_takes_optional_output_path",
+    ],
+    min_passed: 3,
+}];
+
+const LEDGER_SCHEMA_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-ledger",
+    test_target: None,
+    filters: &["write_schema_reports_write_failures"],
+    min_passed: 1,
+}];
+
+const LEDGER_TAXONOMY_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-ledger",
+    test_target: None,
+    filters: &["check_passes_on_a_valid_registry_with_witness_debt"],
+    min_passed: 1,
+}];
+
+const LEDGER_TAXONOMY_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-ledger",
+    test_target: None,
+    filters: &["check_reports_unknown_taxonomy_areas"],
+    min_passed: 1,
+}];
+
+const LEDGER_NEXT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-ledger",
+    test_target: None,
+    filters: &[
+        "queue_is_deterministic_byte_for_byte",
+        "lane_filter_keeps_rank_and_reports_the_total",
+    ],
+    min_passed: 2,
+}];
+
+const LEDGER_NEXT_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-ledger",
+    test_target: None,
+    filters: &[
+        "next_rejects_an_unknown_lane_with_help",
+        "next_rejects_a_non_numeric_limit_with_help",
+    ],
+    min_passed: 2,
+}];
+
+const LEDGER_EXPLAIN_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-ledger",
+    test_target: None,
+    filters: &[
+        "explain_finds_a_feature_with_requires_and_dependants",
+        "explain_why_matches_the_next_queue_word_for_word",
+    ],
+    min_passed: 2,
+}];
+
+const LEDGER_EXPLAIN_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-ledger",
+    test_target: None,
+    filters: &[
+        "explain_requires_an_id",
+        "unknown_ids_yield_a_not_found_outcome_with_diagnostics_ok",
+    ],
+    min_passed: 2,
+}];
+
+const LEDGER_COMPUTE_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-ledger",
+    test_target: None,
+    filters: &["run_compute_end_to_end_green"],
+    min_passed: 1,
+}];
+
+const LEDGER_COMPUTE_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-ledger",
+    test_target: None,
+    filters: &[
+        "run_compute_rejects_foreign_schema_tag",
+        "run_compute_reports_unknown_feature_and_invalid_records",
+    ],
+    min_passed: 2,
+}];
+
+const LEDGER_STATUS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-ledger",
+    test_target: None,
+    filters: &["status_check_passes_when_the_committed_document_matches"],
+    min_passed: 1,
+}];
+
+const LEDGER_STATUS_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-ledger",
+    test_target: None,
+    filters: &[
+        "status_check_fails_on_drift_and_reports_the_remedy",
+        "status_check_fails_on_a_missing_committed_document",
+    ],
+    min_passed: 2,
+}];
+
+const CLI_TARGET_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: None,
+    filters: &[
+        "test_linker_flags_clang_driver_emits_target",
+        "test_linker_flags_for_target_smoke",
+    ],
+    min_passed: 2,
+}];
+
+const CLI_TARGET_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: None,
+    filters: &[
+        "test_linker_flags_for_unknown_target_errors",
+        "test_linker_flags_raw_ld_rejects_macho",
+    ],
     min_passed: 2,
 }];
 
@@ -666,14 +1143,20 @@ const BENCH_MATRIX_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 const GLYIP_DEP_PATH_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyip",
     test_target: None,
-    filters: &["detect_dependency_cycle", "download_crate_without_registry_fails"],
+    filters: &[
+        "detect_dependency_cycle",
+        "download_crate_without_registry_fails",
+    ],
     min_passed: 2,
 }];
 
 const GLYIP_DEP_GIT_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyip",
     test_target: None,
-    filters: &["conflict_error_names_both_requesters", "semver_conflict_between_dependents_is_detected"],
+    filters: &[
+        "conflict_error_names_both_requesters",
+        "semver_conflict_between_dependents_is_detected",
+    ],
     min_passed: 2,
 }];
 
@@ -687,14 +1170,21 @@ const GLYIP_DEP_SEMVER_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 const GLYIP_LOCKFILE_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyip",
     test_target: None,
-    filters: &["validate_lockfile_detects_missing_and_mismatched", "lockfile_conflict_display"],
+    filters: &[
+        "validate_lockfile_detects_missing_and_mismatched",
+        "lockfile_conflict_display",
+    ],
     min_passed: 2,
 }];
 
 const GLYIP_MANIFEST_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyip",
     test_target: None,
-    filters: &["parse_invalid_toml", "config_parse_error_display", "config_validation_error_display"],
+    filters: &[
+        "parse_invalid_toml",
+        "config_parse_error_display",
+        "config_validation_error_display",
+    ],
     min_passed: 2,
 }];
 
@@ -991,7 +1481,7 @@ const PROC_MACRO_ABI_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 }];
 
 /// The committed scenario catalogue (descriptor order = record order).
-const SCENARIOS: [Scenario; 101] = [
+static SCENARIOS: [Scenario; 153] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -1293,6 +1783,61 @@ const SCENARIOS: [Scenario; 101] = [
         cargo: Some(LSP_INLINE_VALUE_INVOCATIONS),
     },
     Scenario {
+        name: "lsp-conformance",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &[
+            "TOOL-LSP-CALL-HIERARCHY",
+            "TOOL-LSP-CODE-LENS",
+            "TOOL-LSP-COLOR",
+            "TOOL-LSP-DECLARATION",
+            "TOOL-LSP-DOC-LINK",
+            "TOOL-LSP-EXEC-CMD",
+            "TOOL-LSP-FILE-CREATE-DELETE",
+            "TOOL-LSP-FILE-RENAME",
+            "TOOL-LSP-HIGHLIGHT",
+            "TOOL-LSP-IMPLEMENTATION",
+            "TOOL-LSP-INLAY-HINT",
+            "TOOL-LSP-INLINE-VALUE",
+            "TOOL-LSP-LINKED-EDIT",
+            "TOOL-LSP-MONIKER",
+            "TOOL-LSP-ON-TYPE-FORMAT",
+            "TOOL-LSP-RENAME",
+            "TOOL-LSP-PULL-DIAG",
+            "TOOL-LSP-RANGE-FORMAT",
+            "TOOL-LSP-SELECTION",
+            "TOOL-LSP-SEMANTIC-TOKENS",
+            "TOOL-LSP-SIGNATURE-HELP",
+            "TOOL-LSP-GOTO-TYPE-DEF",
+            "TOOL-LSP-TYPE-HIERARCHY",
+            "TOOL-LSP-WATCHED-FILES",
+            "TOOL-LSP-WILL-SAVE",
+            "TOOL-LSP-WORKSPACE-DIAG",
+            "TOOL-LSP-WORKSPACE-FOLDERS",
+            "TOOL-LSP-SYMBOLS",
+        ],
+        primary: "crates/glyim-lsp/src/tests/conformance.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_CONFORMANCE_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-end-to-end",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &[
+            "TOOL-LSP-HOVER",
+            "TOOL-LSP-GOTO-DEF",
+            "TOOL-LSP-COMPLETION",
+            "TOOL-LSP-SYMBOLS",
+            "TOOL-LSP-FOLDING",
+        ],
+        primary: "crates/glyim-lsp/src/tests/end_to_end_tests.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_END_TO_END_INVOCATIONS),
+    },
+    Scenario {
         name: "lsp-call-hierarchy-negative",
         kind: ScenarioKind::CargoTest,
         mode: "compile-fail",
@@ -1461,6 +2006,506 @@ const SCENARIOS: [Scenario; 101] = [
         backend: Backend::Gam,
         declared_backends: &["gam", "llvm"],
         cargo: Some(LSP_INLINE_VALUE_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-completion",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-COMPLETION"],
+        primary: "crates/glyim-lsp/src/completion.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_COMPLETION_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-completion-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-COMPLETION"],
+        primary: "crates/glyim-lsp/src/completion.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_COMPLETION_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-declaration",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-DECLARATION"],
+        primary: "crates/glyim-lsp/src/goto_declaration.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_DECLARATION_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-declaration-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-DECLARATION"],
+        primary: "crates/glyim-lsp/src/goto_declaration.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_DECLARATION_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-diag",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-DIAG"],
+        primary: "crates/glyim-lsp/src/diagnostics.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_DIAG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-exec-cmd",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-EXEC-CMD"],
+        primary: "crates/glyim-lsp/src/execute_command.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_EXEC_CMD_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-exec-cmd-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-EXEC-CMD"],
+        primary: "crates/glyim-lsp/src/execute_command.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_EXEC_CMD_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-file-create-delete",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-FILE-CREATE-DELETE"],
+        primary: "crates/glyim-lsp/src/file_operations.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_FILE_CREATE_DELETE_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-file-create-delete-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-FILE-CREATE-DELETE"],
+        primary: "crates/glyim-lsp/src/file_operations.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_FILE_CREATE_DELETE_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-folding",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-FOLDING"],
+        primary: "crates/glyim-lsp/src/folding.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_FOLDING_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-format",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-FORMAT"],
+        primary: "crates/glyim-lsp/src/formatting.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_FORMAT_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-goto-def",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-GOTO-DEF"],
+        primary: "crates/glyim-lsp/src/goto_definition.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_GOTO_DEF_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-goto-type-def",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-GOTO-TYPE-DEF"],
+        primary: "crates/glyim-lsp/src/type_definition.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_GOTO_TYPE_DEF_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-goto-type-def-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-GOTO-TYPE-DEF"],
+        primary: "crates/glyim-lsp/src/type_definition.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_GOTO_TYPE_DEF_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-hover",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-HOVER"],
+        primary: "crates/glyim-lsp/src/hover.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_HOVER_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-inlay-hint",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-INLAY-HINT"],
+        primary: "crates/glyim-lsp/src/inlay_hint.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_INLAY_HINT_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-inlay-hint-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-INLAY-HINT"],
+        primary: "crates/glyim-lsp/src/inlay_hint.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_INLAY_HINT_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-linked-edit",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-LINKED-EDIT"],
+        primary: "crates/glyim-lsp/src/linked_editing.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_LINKED_EDIT_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-linked-edit-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-LINKED-EDIT"],
+        primary: "crates/glyim-lsp/src/linked_editing.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_LINKED_EDIT_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-log-file",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-LOG-FILE"],
+        primary: "crates/glyim-lsp/src/server_log.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_LOG_FILE_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-log-file-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-LOG-FILE"],
+        primary: "crates/glyim-lsp/src/server_log.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_LOG_FILE_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-references",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-REFERENCES"],
+        primary: "crates/glyim-lsp/src/reference_graph.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_REFERENCES_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-related-diag",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-RELATED-DIAG"],
+        primary: "crates/glyim-lsp/src/pull_diagnostics.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_RELATED_DIAG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-related-diag-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-RELATED-DIAG"],
+        primary: "crates/glyim-lsp/src/pull_diagnostics.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_RELATED_DIAG_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-rename",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-RENAME"],
+        primary: "crates/glyim-lsp/src/rename.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_RENAME_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-rename-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-RENAME"],
+        primary: "crates/glyim-lsp/src/rename.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_RENAME_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-selection",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-SELECTION"],
+        primary: "crates/glyim-lsp/src/selection_range.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_SELECTION_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-selection-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-SELECTION"],
+        primary: "crates/glyim-lsp/src/selection_range.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_SELECTION_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-symbols",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-SYMBOLS"],
+        primary: "crates/glyim-lsp/src/navigation.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_SYMBOLS_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-symbols-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-SYMBOLS"],
+        primary: "crates/glyim-lsp/src/navigation.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_SYMBOLS_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-workspace-diag",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-WORKSPACE-DIAG"],
+        primary: "crates/glyim-lsp/src/workspace_diagnostics.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_WORKSPACE_DIAG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-workspace-diag-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-WORKSPACE-DIAG"],
+        primary: "crates/glyim-lsp/src/workspace_diagnostics.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_WORKSPACE_DIAG_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-workspace-folders",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LSP-WORKSPACE-FOLDERS"],
+        primary: "crates/glyim-lsp/src/session_folders.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_WORKSPACE_FOLDERS_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-workspace-folders-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-WORKSPACE-FOLDERS"],
+        primary: "crates/glyim-lsp/src/session_folders.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_WORKSPACE_FOLDERS_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "ledger-check",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LEDGER-CHECK"],
+        primary: "tools/glyim-ledger/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LEDGER_CHECK_INVOCATIONS),
+    },
+    Scenario {
+        name: "ledger-check-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LEDGER-CHECK"],
+        primary: "tools/glyim-ledger/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LEDGER_CHECK_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "ledger-schema",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LEDGER-SCHEMA"],
+        primary: "tools/ledger-schema/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LEDGER_SCHEMA_INVOCATIONS),
+    },
+    Scenario {
+        name: "ledger-schema-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LEDGER-SCHEMA"],
+        primary: "tools/ledger-schema/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LEDGER_SCHEMA_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "ledger-taxonomy",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LEDGER-TAXONOMY"],
+        primary: "tools/glyim-ledger/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LEDGER_TAXONOMY_INVOCATIONS),
+    },
+    Scenario {
+        name: "ledger-taxonomy-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LEDGER-TAXONOMY"],
+        primary: "tools/glyim-ledger/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LEDGER_TAXONOMY_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "ledger-next",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LEDGER-NEXT"],
+        primary: "tools/glyim-ledger/src/next.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LEDGER_NEXT_INVOCATIONS),
+    },
+    Scenario {
+        name: "ledger-next-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LEDGER-NEXT"],
+        primary: "tools/glyim-ledger/src/next.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LEDGER_NEXT_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "ledger-explain",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LEDGER-EXPLAIN"],
+        primary: "tools/glyim-ledger/src/explain.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LEDGER_EXPLAIN_INVOCATIONS),
+    },
+    Scenario {
+        name: "ledger-explain-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LEDGER-EXPLAIN"],
+        primary: "tools/glyim-ledger/src/explain.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LEDGER_EXPLAIN_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "ledger-compute",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LEDGER-COMPUTE"],
+        primary: "tools/glyim-ledger/src/compute.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LEDGER_COMPUTE_INVOCATIONS),
+    },
+    Scenario {
+        name: "ledger-compute-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LEDGER-COMPUTE"],
+        primary: "tools/glyim-ledger/src/compute.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LEDGER_COMPUTE_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "ledger-status",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-LEDGER-STATUS"],
+        primary: "tools/glyim-ledger/src/status.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LEDGER_STATUS_INVOCATIONS),
+    },
+    Scenario {
+        name: "ledger-status-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LEDGER-STATUS"],
+        primary: "tools/glyim-ledger/src/status.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LEDGER_STATUS_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "cli-target",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-CLI-TARGET"],
+        primary: "crates/glyim-cli/src/linker.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_TARGET_INVOCATIONS),
+    },
+    Scenario {
+        name: "cli-target-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-CLI-TARGET"],
+        primary: "crates/glyim-cli/src/linker.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_TARGET_NEG_INVOCATIONS),
     },
     Scenario {
         name: "glyip-build",
@@ -2568,6 +3613,119 @@ mod tests {
             "run-pass",
             "compile-fail",
             "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "run-pass",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-pass",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
             "compile-pass",
             "run-pass",
             "compile-pass",

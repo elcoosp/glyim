@@ -2158,16 +2158,18 @@ impl TyCtxMut {
         );
 
         // Register `Box<T>` - ID 1040.
-        // An owning pointer. Only name + arity matter for resolution; no
-        // struct literal is written for `Box` in std.
+        // An owning pointer: the single `ptr` field is a real `*mut T`, so
+        // layout gives `Box<T>` pointer size and a recursive type such as
+        // `struct N { next: Option<Box<N>> }` is finite.
         let box_t_var = self.mk_ty(TyKind::Param(ParamTy {
             index: 0,
             name: self.resolver.intern("T"),
         }));
+        let box_ptr_ty = self.mk_ty(TyKind::RawPtr(box_t_var, Mutability::Mut));
         let mut box_field_defs = IndexVec::new();
         box_field_defs.push(FieldDef {
             name: self.resolver.intern("ptr"),
-            ty: box_t_var,
+            ty: box_ptr_ty,
         });
         let box_def = AdtDef {
             kind: AdtKind::Struct,
@@ -2374,14 +2376,16 @@ impl TyCtxMut {
         let result_subst =
             self.intern_substitution(vec![GenericArg::Ty(t_var), GenericArg::Ty(_e_var)]);
         let result_ty = self.mk_ty(TyKind::Adt(result_id, result_subst));
-        // `str::from_utf8(&[u8]) -> Result<&str, E>`: the `&str` element is
-        // concrete; the error `E` is left as `Param(1)` so the inferred-output
-        // fix in `try_builtin_method` turns it into a fresh inference var
-        // (constrained by the caller's `.map_err(Error::new(...))`).
+        // `str::from_utf8(&[u8]) -> Result<&str, Utf8Error>`: both halves are
+        // concrete. An unconstrained error parameter zonked to `Ty::UNKNOWN`,
+        // whose `Result<&str, UNKNOWN>` has no usable layout on the LLVM
+        // backend (`unsupported intrinsic from_utf8 ... dst={}`). Callers
+        // that want a different error type use `.map_err(...)`, which does
+        // not require the builtin's own error to be a type variable.
         let str_ref_ty = self.mk_ty(TyKind::Ref(Region::Erased, str_ty, Mutability::Not));
         let ref_slice_u8_ty = self.mk_ty(TyKind::Ref(Region::Erased, slice_u8, Mutability::Not));
         let str_from_utf8_subst =
-            self.intern_substitution(vec![GenericArg::Ty(str_ref_ty), GenericArg::Ty(_e_var)]);
+            self.intern_substitution(vec![GenericArg::Ty(str_ref_ty), GenericArg::Ty(Ty::UNIT)]);
         let str_from_utf8_result = self.mk_ty(TyKind::Adt(result_id, str_from_utf8_subst));
         let str_find_subst = self.intern_substitution(vec![GenericArg::Ty(usize_ty)]);
         let str_find_result = self.mk_ty(TyKind::Adt(option_id, str_find_subst));

@@ -1,0 +1,9 @@
+{
+  "name": "lsp-hover",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-LSP-HOVER"
+  ],
+  "fixture": "crates/glyim-lsp/src/hover.rs"
+}

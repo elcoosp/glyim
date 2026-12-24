@@ -1,0 +1,9 @@
+{
+  "name": "lsp-workspace-folders-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-WORKSPACE-FOLDERS"
+  ],
+  "fixture": "crates/glyim-lsp/src/session_folders.rs"
+}

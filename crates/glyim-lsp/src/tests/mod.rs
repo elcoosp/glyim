@@ -47,6 +47,7 @@ mod workspace_symbol_tests;
 // New test modules for M10
 mod common;
 mod driver_tests;
+mod end_to_end_tests;
 mod execute_command;
 mod execute_command_tests;
 mod file_operations_tests;

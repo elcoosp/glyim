@@ -1,0 +1,9 @@
+{
+  "name": "lsp-inlay-hint-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-INLAY-HINT"
+  ],
+  "fixture": "crates/glyim-lsp/src/inlay_hint.rs"
+}

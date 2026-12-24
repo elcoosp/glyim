@@ -1,0 +1,9 @@
+{
+  "name": "lsp-log-file-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-LOG-FILE"
+  ],
+  "fixture": "crates/glyim-lsp/src/server_log.rs"
+}

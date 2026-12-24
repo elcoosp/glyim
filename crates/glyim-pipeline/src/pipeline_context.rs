@@ -306,7 +306,9 @@ impl PipelineLowerCtx<'_> {
                 };
                 Some(self.ty_ctx.mk_ty(TyKind::Adt(adt_id, substs)))
             }
-            TypeRef::Ref { inner, mutability } => {
+            TypeRef::Ref {
+                inner, mutability, ..
+            } => {
                 let inner_ty = self.resolve_type_ref_to_ty(inner)?;
                 Some(self.ty_ctx.mk_ref(Region::Erased, inner_ty, *mutability))
             }

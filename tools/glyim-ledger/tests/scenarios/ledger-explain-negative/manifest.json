@@ -1,0 +1,9 @@
+{
+  "name": "ledger-explain-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LEDGER-EXPLAIN"
+  ],
+  "fixture": "tools/glyim-ledger/src/explain.rs"
+}

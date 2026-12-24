@@ -31,7 +31,9 @@ fn test_type_ref_path() {
 fn test_type_ref_ref() {
     let ty = get_fn_return_type_opt("fn f() -> &bool {}").expect("should have return type");
     match ty {
-        TypeRef::Ref { inner, mutability } => {
+        TypeRef::Ref {
+            inner, mutability, ..
+        } => {
             assert_eq!(mutability, Mutability::Not);
             match *inner {
                 TypeRef::Path(_) => {}

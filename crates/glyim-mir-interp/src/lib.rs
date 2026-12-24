@@ -487,11 +487,21 @@ impl<'tcx> Interpreter<'tcx> {
                 }
             }
             (1040, "new") => {
-                // PR1: `Box::new(v)` — the builtin `Box<T>` ADT carries its
-                // single `ptr` field inline as `T` (field type `Param(0)`
-                // substituted), so model the box as `Aggregate([v])`. This
-                // is also the shape the dyn fattening unpacks (field 0).
-                Ok(Some(InterpValue::Aggregate(vec![receiver])))
+                // `Box::new(v)` owns a heap slot: store `v` in a fresh
+                // synthetic-static global and return the box as a one-field
+                // aggregate holding the pointer to it.
+                let slot = self.next_alloc_index;
+                self.next_alloc_index = self.next_alloc_index.checked_add(1).ok_or_else(|| {
+                    InterpError::Panic("interpreter allocation slots exhausted".into())
+                })?;
+                let def_id = glyim_core::def_id::StaticDefId::synthetic_from_index(slot)
+                    .ok_or_else(|| {
+                        InterpError::Panic("interpreter allocation slots exhausted".into())
+                    })?;
+                self.globals.borrow_mut().insert(def_id, receiver);
+                Ok(Some(InterpValue::Aggregate(vec![InterpValue::StaticPtr {
+                    def_id,
+                }])))
             }
             (1020, "new") => {
                 // Real Vec<T> = { buf: RawVec<T>, len: usize }. Model as
@@ -4324,12 +4334,18 @@ impl<'tcx> Interpreter<'tcx> {
                     InterpError::Panic(format!("deref of uninitialized static {def_id:?}"))
                 })
             }
-            // `Box<T>` (and any one-field ADT wrapper with a `Deref` impl) is
-            // modelled as `Aggregate([T])` (see the `Box::new` arm), so `*box`
-            // unwraps exactly one field. One level only: `**b` is two separate
-            // `Deref` operations, each unwrapping its own wrapper.
+            // `Box<T>` is `Aggregate([StaticPtr])` (see the `Box::new` arm);
+            // a direct value deref still has to follow the pointer to the
+            // heap slot. A non-pointer one-field wrapper unwraps its field.
             (UnOp::Deref, InterpValue::Aggregate(fields)) if fields.len() == 1 => {
-                Ok(fields[0].clone())
+                match &fields[0] {
+                    InterpValue::StaticPtr { def_id } => {
+                        self.globals.borrow().get(def_id).cloned().ok_or_else(|| {
+                            InterpError::Panic(format!("deref of uninitialized static {def_id:?}"))
+                        })
+                    }
+                    _ => Ok(fields[0].clone()),
+                }
             }
             (
                 UnOp::Deref,
@@ -4521,14 +4537,18 @@ impl<'tcx> Interpreter<'tcx> {
                         }
                     }
                     InterpValue::StaticPtr { def_id } => {
-                        // `static mut` / `&STATIC` read: fetch the value
-                        // stored in the interpreter's globals map (lazily
-                        // initialized from the `StaticRef` init on first
-                        // reference).
+                        // `static mut` / `&STATIC` / boxed value read: fetch
+                        // the value stored in the interpreter's globals map
+                        // (lazily initialized from the `StaticRef` init on
+                        // first reference).
                         let v = self.globals.borrow().get(&def_id).cloned().ok_or_else(|| {
                             InterpError::Panic(format!("deref of uninitialized static {def_id:?}"))
                         })?;
                         val = v;
+                        current_ty = match self.tcx.ty_kind(current_ty) {
+                            TyKind::RawPtr(inner, _) | TyKind::Ref(_, inner, _) => *inner,
+                            _ => current_ty,
+                        };
                     }
                     // `Deref` on a `Vec<T>` (AdtId 1020) is a trait deref:
                     // `impl<T> Deref for Vec<T> { type Target = [T]; }`.
@@ -5019,7 +5039,11 @@ impl<'tcx> Interpreter<'tcx> {
                 // resolve dynamic `Index` projections.
                 let frame_snapshot: Vec<Option<InterpValue>> = frame_locals.clone();
                 let target = match base_val {
-                    InterpValue::Ref { frame, local, .. } => (frame, local),
+                    InterpValue::Ref {
+                        frame,
+                        local,
+                        projection,
+                    } => (frame, local, projection),
                     InterpValue::StaticPtr { def_id } => {
                         // Write to a `static mut` field through a deeper
                         // projection (`STATIC.field = v` /
@@ -5047,9 +5071,15 @@ impl<'tcx> Interpreter<'tcx> {
                         ));
                     }
                 };
+                // A `Ref` value may itself carry a projection (`&mut self.value`
+                // is `Ref { frame, local, projection: [Field(0)] }`). Writing
+                // through the deref must land at that projected place, not at
+                // the ref's base local.
+                let mut target_proj: Vec<ProjectionElem> = target.2.to_vec();
+                target_proj.extend_from_slice(&place.projection[1..]);
                 let target_place = Place {
                     local: LocalIdx::from_usize(target.1),
-                    projection: place.projection[1..].to_vec().into_boxed_slice(),
+                    projection: target_proj.into_boxed_slice(),
                 };
                 return self.write_place_frame(target.0, &target_place, val);
             }
@@ -5059,7 +5089,11 @@ impl<'tcx> Interpreter<'tcx> {
                 .cloned()
                 .ok_or_else(|| InterpError::Panic(format!("write to uninitialized local {idx}")))?;
             let target = match base_val {
-                InterpValue::Ref { frame, local, .. } => (frame, local),
+                InterpValue::Ref {
+                    frame,
+                    local,
+                    projection,
+                } => (frame, local, projection),
                 InterpValue::StaticPtr { def_id } => {
                     // Write to the whole `static mut` global.
                     self.globals.borrow_mut().insert(def_id, val);
@@ -5071,17 +5105,11 @@ impl<'tcx> Interpreter<'tcx> {
                     ));
                 }
             };
-            let target_frame_locals = self.write_target_locals_mut(target.0).ok_or_else(|| {
-                InterpError::Panic(format!("write through ref to dead frame {}", target.0))
-            })?;
-            if target.1 >= target_frame_locals.len() {
-                return Err(InterpError::Panic(format!(
-                    "write through ref to invalid local {}",
-                    target.1
-                )));
-            }
-            target_frame_locals[target.1] = Some(val);
-            return Ok(());
+            let target_place = Place {
+                local: LocalIdx::from_usize(target.1),
+                projection: target.2,
+            };
+            return self.write_place_frame(target.0, &target_place, val);
         }
 
         let base_val = frame_locals
@@ -5213,9 +5241,28 @@ impl<'tcx> Interpreter<'tcx> {
                     }
                 }
             }
-            ProjectionElem::Deref => Err(InterpError::Panic(
-                "Deref projection unexpected in write_through_projections".into(),
-            )),
+            ProjectionElem::Deref => {
+                let pointee_ty = match self.tcx.ty_kind(current_ty) {
+                    TyKind::RawPtr(inner, _) | TyKind::Ref(_, inner, _) => *inner,
+                    _ => Ty::UNKNOWN,
+                };
+                match base {
+                    InterpValue::StaticPtr { def_id } => {
+                        let cur = self.globals.borrow().get(&def_id).cloned().ok_or_else(|| {
+                            InterpError::Panic(format!(
+                                "write through uninitialized static {def_id:?}"
+                            ))
+                        })?;
+                        let new_val =
+                            self.write_through_projections_with_locals(cur, rest, val, pointee_ty)?;
+                        self.globals.borrow_mut().insert(def_id, new_val);
+                        Ok(InterpValue::StaticPtr { def_id })
+                    }
+                    _ => Err(InterpError::Panic(
+                        "Deref projection unexpected in write_through_projections".into(),
+                    )),
+                }
+            }
             ProjectionElem::ConstantIndex {
                 offset,
                 min_length,
@@ -5337,22 +5384,31 @@ impl<'tcx> Interpreter<'tcx> {
             // Plan §12.1: a closure value is an aggregate
             // `[Fn(def_id), captures...]`; unpack it so the captured values can
             // be passed as leading arguments to the closure body.
-            Operand::Copy(place) | Operand::Move(place) => match self.read_place(place)? {
-                InterpValue::Fn(def_id) => Ok((def_id, Vec::new())),
-                InterpValue::Aggregate(fields) => {
-                    if let Some(InterpValue::Fn(def_id)) = fields.first() {
-                        let captured = fields[1..].to_vec();
-                        Ok((*def_id, captured))
-                    } else {
-                        Err(InterpError::Panic(format!(
-                            "indirect call through non-function value: {fields:?}"
-                        )))
-                    }
+            Operand::Copy(place) | Operand::Move(place) => {
+                let mut value = self.read_place(place)?;
+                // A call through a reference to a callable (`f()` where
+                // `f: &F` with `F: Fn`): peel the reference(s) before
+                // looking for the closure aggregate / function value.
+                while matches!(value, InterpValue::Ref { .. }) {
+                    value = self.builtin_deref(&value)?;
                 }
-                other => Err(InterpError::Panic(format!(
-                    "indirect call through non-function value: {other:?}"
-                ))),
-            },
+                match value {
+                    InterpValue::Fn(def_id) => Ok((def_id, Vec::new())),
+                    InterpValue::Aggregate(fields) => {
+                        if let Some(InterpValue::Fn(def_id)) = fields.first() {
+                            let captured = fields[1..].to_vec();
+                            Ok((*def_id, captured))
+                        } else {
+                            Err(InterpError::Panic(format!(
+                                "indirect call through non-function value: {fields:?}"
+                            )))
+                        }
+                    }
+                    other => Err(InterpError::Panic(format!(
+                        "indirect call through non-function value: {other:?}"
+                    ))),
+                }
+            }
         }
     }
 
@@ -5649,7 +5705,10 @@ impl<'tcx> Interpreter<'tcx> {
                     Ty::UNKNOWN
                 }
             }
-            glyim_type::TyKind::Adt(adt_id, _) => self.tcx.field_ty(*adt_id, field_idx.index()),
+            glyim_type::TyKind::Adt(adt_id, substs) => {
+                let field_ty = self.tcx.field_ty(*adt_id, field_idx.index());
+                self.tcx.subst_ty_recursive(field_ty, *substs)
+            }
             _ => Ty::UNKNOWN,
         }
     }

@@ -69,6 +69,26 @@ fn s04_t11_layout_raw_ptr() {
 }
 
 #[test]
+fn s04_t12a_layout_box_is_pointer_sized() {
+    // `Box<T>` is an owning pointer: even a payload larger than a pointer
+    // must not make the box itself large.
+    let (ctx, box_ty) = with_fresh_ty_ctx(|c| {
+        let i64_ty = c.mk_ty(TyKind::Int(IntTy::I64));
+        let four = glyim_type::Const {
+            kind: glyim_type::ConstKind::Uint(4),
+            ty: c.mk_ty(TyKind::Uint(UintTy::Usize)),
+        };
+        let payload = c.mk_ty(TyKind::Array(i64_ty, four));
+        let substs = c.intern_substitution(vec![glyim_type::GenericArg::Ty(payload)]);
+        c.mk_ty(TyKind::Adt(
+            glyim_core::def_id::AdtId::from_usize(1040),
+            substs,
+        ))
+    });
+    assert_layout(&ctx, box_ty, 8, 8);
+}
+
+#[test]
 fn s04_t12_layout_slice_is_unsized() {
     let (ctx, ty) = with_fresh_ty_ctx(|c| c.mk_ty(TyKind::Slice(c.bool_ty())));
     let computer = SimpleLayoutComputer::new(&ctx, TargetInfo::x86_64());

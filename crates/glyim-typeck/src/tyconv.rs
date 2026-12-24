@@ -30,7 +30,9 @@ pub fn resolve_type_ref(
             resolve_path_type(ctx, infer, def_map, diagnostics, path, param_map, span)
         }
 
-        glyim_hir::TypeRef::Ref { inner, mutability } => {
+        glyim_hir::TypeRef::Ref {
+            inner, mutability, ..
+        } => {
             let inner_ty =
                 resolve_type_ref(ctx, infer, def_map, diagnostics, inner, param_map, span);
             // CT-2 M3.4: propagate the child's failure type as-is (its
@@ -74,6 +76,14 @@ pub fn resolve_type_ref(
             }
             let substs = ctx.intern_substitution(tys.into_iter().map(GenericArg::Ty).collect());
             ctx.mk_ty(TyKind::Tuple(substs))
+        }
+
+        // A higher-ranked binder is transparent at the type level here:
+        // regions are erased during HIR->Ty conversion, so a `for<'a> fn(..)`
+        // resolves to the same `FnPtr` as the elided form. The binder itself
+        // is validated against the written lifetimes in the HRTB check pass.
+        glyim_hir::TypeRef::For { inner, .. } => {
+            resolve_type_ref(ctx, infer, def_map, diagnostics, inner, param_map, span)
         }
 
         glyim_hir::TypeRef::Never => Ty::NEVER,
@@ -663,9 +673,27 @@ pub fn resolve_path_type(
         // associated type we're projecting. If none does, fall back to
         // the first bound (preserves the previous best-effort behaviour
         // for genuinely unrelated projections).
+        // When a trait method's signature is resolved for a generic receiver,
+        // the caller maps `Self` to the receiver's type parameter (`pm[Self] =
+        // Param(F)`). `param_bounds_for("Self")` is a crate-wide flat list of
+        // every trait's own `Self` bound, so taking its first entry picks an
+        // unrelated trait that happens to declare the same assoc type
+        // (`FnOnce::Output` instead of `Future::Output`). Use the mapped
+        // parameter's own bounds instead.
+        let lookup_name = if qname_str == "Self" {
+            match param_map.get(&qname) {
+                Some(&ty) => match ctx.ty_kind(ty) {
+                    TyKind::Param(p) => p.name,
+                    _ => qname,
+                },
+                None => qname,
+            }
+        } else {
+            qname
+        };
         let bound_tid: Option<glyim_core::def_id::TraitDefId> = {
             let candidates = ctx
-                .param_bounds_for(qname)
+                .param_bounds_for(lookup_name)
                 .map(<[(glyim_core::Name, glyim_core::TraitDefId)]>::to_vec);
             match candidates {
                 Some(list) => {
@@ -755,11 +783,23 @@ pub fn resolve_path_type(
                 }
             }
             if matches!(ctx.ty_kind(qual_ty), TyKind::Param(_)) || qual == "Self" {
-                let trait_def_id = if matches!(ctx.ty_kind(qual_ty), TyKind::Param(_)) {
-                    ctx.param_bounds_for(qname)
-                        .and_then(|traits| traits.first().map(|(_, tid)| *tid))
-                } else {
-                    ctx.find_trait_with_assoc_type(aname)
+                let trait_def_id = match ctx.ty_kind(qual_ty) {
+                    TyKind::Param(p) => {
+                        let pname = p.name;
+                        ctx.param_bounds_for(pname)
+                            .or_else(|| ctx.param_bounds_for(qname))
+                            .and_then(|traits| {
+                                traits
+                                    .iter()
+                                    .find(|(_, tid)| {
+                                        ctx.trait_def(*tid)
+                                            .is_some_and(|d| d.associated_types.contains(&aname))
+                                    })
+                                    .or_else(|| traits.first())
+                                    .map(|(_, tid)| *tid)
+                            })
+                    }
+                    _ => ctx.find_trait_with_assoc_type(aname),
                 };
                 if let Some(tid) = trait_def_id {
                     let substs = ctx.intern_substitution(vec![GenericArg::Ty(qual_ty)]);
@@ -834,11 +874,28 @@ pub fn resolve_path_type(
             // looking up a param bound (there is no bound registered for the
             // bare name `Self`). A generic *receiver* param (`F::Output`) uses
             // its own trait bound instead.
-            let trait_def_id = if ctx.name_str(first.name) == "Self" {
-                ctx.find_trait_with_assoc_type(assoc_name)
-            } else {
-                ctx.param_bounds_for(first.name)
-                    .and_then(|traits| traits.first().map(|(_, tid)| *tid))
+            let trait_def_id = match ctx.ty_kind(self_ty) {
+                TyKind::Param(p) => {
+                    let pname = p.name;
+                    ctx.param_bounds_for(pname)
+                        .or_else(|| ctx.param_bounds_for(first.name))
+                        .and_then(|traits| {
+                            traits
+                                .iter()
+                                .find(|(_, tid)| {
+                                    ctx.trait_def(*tid)
+                                        .is_some_and(|d| d.associated_types.contains(&assoc_name))
+                                })
+                                .or_else(|| traits.first())
+                                .map(|(_, tid)| *tid)
+                        })
+                }
+                _ if ctx.name_str(first.name) == "Self" => {
+                    ctx.find_trait_with_assoc_type(assoc_name)
+                }
+                _ => ctx
+                    .param_bounds_for(first.name)
+                    .and_then(|traits| traits.first().map(|(_, tid)| *tid)),
             };
             if let Some(tid) = trait_def_id {
                 let substs = ctx.intern_substitution(vec![GenericArg::Ty(self_ty)]);

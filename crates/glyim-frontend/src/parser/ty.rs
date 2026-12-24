@@ -78,6 +78,39 @@ impl Parser<'_> {
                 self.bump();
                 self.finish_node();
             }
+            SyntaxKind::KwFor => {
+                // Higher-ranked binder: `for<'a, 'b> T` in type position
+                // (`for<'a> fn(&'a i32) -> &'a i32`) or bound position
+                // (`where F: for<'a> Fn(&'a i32) -> i32`).
+                self.start_node(SyntaxKind::ForType);
+                self.bump(); // for
+                self.expect(SyntaxKind::Lt);
+                while self.current_kind() != SyntaxKind::Gt
+                    && self.current_kind() != SyntaxKind::Shr
+                    && self.current().is_some()
+                {
+                    if self.current_kind() == SyntaxKind::Lifetime {
+                        self.start_node(SyntaxKind::Lifetime);
+                        self.bump();
+                        self.finish_node();
+                    } else {
+                        self.error("expected lifetime in higher-ranked binder");
+                        self.bump();
+                    }
+                    if self.current_kind() == SyntaxKind::Comma {
+                        self.bump();
+                    }
+                }
+                if self.current_kind() == SyntaxKind::Shr {
+                    self.builder
+                        .token(GlyimLang::kind_to_raw(SyntaxKind::Gt), ">");
+                    self.pos += 1;
+                } else if self.current_kind() == SyntaxKind::Gt {
+                    self.bump();
+                }
+                self.parse_type();
+                self.finish_node();
+            }
             SyntaxKind::Star => {
                 self.start_node(SyntaxKind::RawPtrType);
                 self.bump(); // *

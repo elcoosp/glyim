@@ -207,9 +207,10 @@ impl MirBuilder<'_> {
                     init.span,
                 );
                 let mut place = glyim_mir::Place::new(local);
-                place.projection = Box::new([glyim_mir::ProjectionElem::Field(
-                    glyim_type::FieldIdx::from_usize(0),
-                )]);
+                place.projection = Box::new([
+                    glyim_mir::ProjectionElem::Field(glyim_type::FieldIdx::from_usize(0)),
+                    glyim_mir::ProjectionElem::Deref,
+                ]);
                 (concrete, place)
             } else if is_ref_dest {
                 // `&dyn T` from a bare concrete place expression.
@@ -375,7 +376,7 @@ impl MirBuilder<'_> {
                 }
             }
             thir::Stmt::Assign { lhs, rhs, span } => {
-                let place = self.lower_expr_to_place(lhs);
+                let place = self.lower_expr_to_write_place(lhs);
                 // PR1: assigning a concrete box to a `Box<dyn T>` place
                 // re-fattens (runtime re-selection of the vtable).
                 let rvalue = self
@@ -700,6 +701,17 @@ impl MirBuilder<'_> {
                 glyim_mir::Rvalue::BinaryOp(*op, [lhs_op, rhs_op])
             }
             thir::ExprKind::Unary { op, operand } => {
+                if matches!(op, glyim_core::primitives::UnOp::Deref)
+                    && let TyKind::Adt(adt, _) = self.ctx.ty_ctx().ty_kind(operand.ty)
+                    && !matches!(adt.to_raw(), 1020 | 1040)
+                {
+                    // Overloaded `Deref` result is a place in the pointee:
+                    // resolve the trait call through `place_deref` rather
+                    // than reading the ADT's first field as a raw value.
+                    let base = self.lower_expr_to_place(operand);
+                    let place = self.place_deref(base, expr.span, false);
+                    return glyim_mir::Rvalue::Use(glyim_mir::Operand::Copy(place));
+                }
                 let op_val = self.lower_expr_to_operand(operand);
                 glyim_mir::Rvalue::UnaryOp(*op, op_val)
             }
@@ -1846,23 +1858,22 @@ impl MirBuilder<'_> {
                 // `(&mut Counter).field` needs a `Deref` projection before the
                 // `Field` projection can be applied to the pointee.
                 //
-                // Decision is based on the *MIR base-local's declared type*
-                // (`locals[base.local].ty`), NOT the THIR `receiver.ty`. THIR
+                // Decision is based on the *current place type* after the
+                // receiver's own projections, NOT the THIR `receiver.ty`. THIR
                 // typeck has already stripped the `&mut` from a method `self`,
-                // so `receiver.ty` would report `Counter` and skip the Deref —
-                // but the MIR local still holds `&mut Counter`, and the
-                // interpreter requires a `Deref` step to reach the pointee.
-                let base_ty = self.locals[base_place.local].ty;
-                // Only peel a reference at the *root* of the place. A by-ref
-                // capture (`VarRef` to a `&T` local) already produced a `Deref`
-                // projection; adding another would double-deref.
-                let base_place = if base_place.projection.is_empty()
-                    && matches!(self.ctx.ty_ctx().ty_kind(base_ty), TyKind::Ref(..))
-                {
-                    self.place_with_projection(base_place, ProjectionElem::Deref)
-                } else {
-                    base_place
-                };
+                // but the MIR local still holds `&mut Counter`. Likewise a
+                // field chain through a reference (`self.mutex.value`) only
+                // reaches `&Mutex<T>` after `Field(mutex)` and needs another
+                // `Deref` before `Field(value)`.
+                let mut base_place = base_place;
+                while matches!(
+                    self.ctx
+                        .ty_ctx()
+                        .ty_kind(base_place.ty(self.ctx.ty_ctx(), &self.locals)),
+                    TyKind::Ref(..)
+                ) {
+                    base_place = self.place_with_projection(base_place, ProjectionElem::Deref);
+                }
                 let field_idx = self.resolve_field_index(receiver.ty, *field, expr.span);
                 let field_idx = match field_idx {
                     Some(idx) => idx,
@@ -2920,6 +2931,17 @@ impl MirBuilder<'_> {
     // ---- Expression → Place lowering ----
     /// `lower_expr_to_place`.
     pub fn lower_expr_to_place(&mut self, expr: &thir::Expr) -> glyim_mir::Place {
+        self.lower_expr_to_place_inner(expr, false)
+    }
+
+    /// Lower the target of an assignment. Unlike a read, an overloaded deref
+    /// on the path must be routed through `DerefMut::deref_mut` so the store
+    /// lands in the pointee.
+    fn lower_expr_to_write_place(&mut self, expr: &thir::Expr) -> glyim_mir::Place {
+        self.lower_expr_to_place_inner(expr, true)
+    }
+
+    fn lower_expr_to_place_inner(&mut self, expr: &thir::Expr, mutating: bool) -> glyim_mir::Place {
         match &expr.kind {
             thir::ExprKind::VarRef(var_id) => {
                 let local = self.local_for_var(*var_id);
@@ -3006,28 +3028,27 @@ impl MirBuilder<'_> {
                 field,
                 ty: _field_ty,
             } => {
-                let base_place = self.lower_expr_to_place(receiver);
+                let base_place = self.lower_expr_to_place_inner(receiver, mutating);
                 // Auto-deref the receiver for field access (mirrors Rust):
                 // `(&mut Counter).field` needs a `Deref` projection before the
                 // `Field` projection can be applied to the pointee.
                 //
-                // Decision is based on the *MIR base-local's declared type*
-                // (`locals[base.local].ty`), NOT the THIR `receiver.ty`. THIR
+                // Decision is based on the *current place type* after the
+                // receiver's own projections, NOT the THIR `receiver.ty`. THIR
                 // typeck has already stripped the `&mut` from a method `self`,
-                // so `receiver.ty` would report `Counter` and skip the Deref —
-                // but the MIR local still holds `&mut Counter`, and the
-                // interpreter requires a `Deref` step to reach the pointee.
-                let base_ty = self.locals[base_place.local].ty;
-                // Only peel a reference at the *root* of the place. A by-ref
-                // capture (`VarRef` to a `&T` local) already produced a `Deref`
-                // projection; adding another would double-deref.
-                let base_place = if base_place.projection.is_empty()
-                    && matches!(self.ctx.ty_ctx().ty_kind(base_ty), TyKind::Ref(..))
-                {
-                    self.place_with_projection(base_place, ProjectionElem::Deref)
-                } else {
-                    base_place
-                };
+                // but the MIR local still holds `&mut Counter`. Likewise a
+                // field chain through a reference (`self.mutex.value`) only
+                // reaches `&Mutex<T>` after `Field(mutex)` and needs another
+                // `Deref` before `Field(value)`.
+                let mut base_place = base_place;
+                while matches!(
+                    self.ctx
+                        .ty_ctx()
+                        .ty_kind(base_place.ty(self.ctx.ty_ctx(), &self.locals)),
+                    TyKind::Ref(..)
+                ) {
+                    base_place = self.place_with_projection(base_place, ProjectionElem::Deref);
+                }
                 let field_idx = self.resolve_field_index(receiver.ty, *field, expr.span);
                 let field_idx = match field_idx {
                     Some(idx) => idx,
@@ -3036,17 +3057,22 @@ impl MirBuilder<'_> {
                 self.place_with_projection(base_place, ProjectionElem::Field(field_idx))
             }
             thir::ExprKind::Index { base, index } => {
-                let base_place = self.lower_expr_to_place(base);
+                let base_place = self.lower_expr_to_place_inner(base, mutating);
                 // Auto-deref a `&[T]`/`&mut [T]`/`&Vec<T>` receiver before
                 // applying the `Index` projection (mirrors Rust indexing,
-                // which peels the reference first).
-                let base_decl_ty = self.locals[base_place.local].ty;
-                let base_place =
-                    if matches!(self.ctx.ty_ctx().ty_kind(base_decl_ty), TyKind::Ref(..)) {
-                        self.place_with_projection(base_place, ProjectionElem::Deref)
-                    } else {
-                        base_place
-                    };
+                // which peels the reference first). Use the type *after* the
+                // base place's projections: `self.field[0]` where `self` is
+                // `&S` already projected through `Field`, so the field itself
+                // is the array/slice value, not another reference.
+                let mut base_place = base_place;
+                while matches!(
+                    self.ctx
+                        .ty_ctx()
+                        .ty_kind(base_place.ty(self.ctx.ty_ctx(), &self.locals)),
+                    TyKind::Ref(..)
+                ) {
+                    base_place = self.place_with_projection(base_place, ProjectionElem::Deref);
+                }
                 let index_local = self.alloc_local(
                     index.ty,
                     glyim_core::primitives::Mutability::Not,
@@ -3068,7 +3094,7 @@ impl MirBuilder<'_> {
             thir::ExprKind::Ref {
                 operand,
                 mutability: _,
-            } => self.lower_expr_to_place(operand),
+            } => self.lower_expr_to_place_inner(operand, mutating),
             // PTR-DEREF-PLACE: `*p` on the LHS of an assignment (`*d = s`) is
             // a *place* — the store must go THROUGH the pointer, not into a
             // temporary. The previous code had no `Unary(Deref)` arm, so `*d`
@@ -3080,10 +3106,10 @@ impl MirBuilder<'_> {
                 op: glyim_core::primitives::UnOp::Deref,
                 operand,
             } => {
-                let base_place = self.lower_expr_to_place(operand);
+                let base_place = self.lower_expr_to_place_inner(operand, mutating);
                 // `*b` on `Box<T>` is field 0 (inline one-field aggregate);
                 // keep a real `Deref` only for references/pointers.
-                self.place_deref(base_place, expr.span)
+                self.place_deref(base_place, expr.span, mutating)
             }
             _ => {
                 let rvalue = self.lower_expr_to_rvalue(expr);
@@ -4220,16 +4246,14 @@ impl MirBuilder<'_> {
 
     /// Append the projection that denotes `*base`.
     ///
-    /// The builtin `Box<T>` ADT (id 1040) carries its payload *inline* as a
-    /// one-field aggregate, so `*b` is exactly `b.0`. Emitting a literal
-    /// `Deref` there would describe a pointer deref of a non-pointer: it
-    /// makes `Place::ty` log "Deref on non-pointer type" and return
-    /// `unknown_ty`, and both codegen backends reject it (LLVM's
-    /// `place_ptr` bails with "Deref on non-pointer type", the interpreter
-    /// cannot write back through it). Canonicalizing to `Field(0)` at place
-    /// construction keeps `Deref` honest for actual references/pointers
-    /// and reuses the ordinary aggregate-field read/write paths.
-    fn place_deref(&mut self, base: glyim_mir::Place, span: glyim_span::Span) -> glyim_mir::Place {
+    /// `Box<T>` (builtin ADT 1040) holds a real `*mut T` in field 0, so `*b`
+    /// is `b.0` followed by a pointer `Deref`.
+    fn place_deref(
+        &mut self,
+        base: glyim_mir::Place,
+        span: glyim_span::Span,
+        mutating: bool,
+    ) -> glyim_mir::Place {
         let base_ty = base.ty(self.ctx.ty_ctx(), &self.locals);
         // Copy the discriminant out: the borrow of `self.ctx` ends before the
         // temporary is allocated below.
@@ -4238,30 +4262,97 @@ impl MirBuilder<'_> {
             _ => None,
         };
         match base_adt {
-            // Box<T> (1040) carries its payload inline as a one-field
-            // aggregate, so `*b` there is exactly `b.0`.
+            // Box<T> (1040): field 0 is the owning pointer; the pointee lives
+            // behind it.
             Some(1040) => {
-                self.place_with_projection(base, ProjectionElem::Field(FieldIdx::from_usize(0)))
+                let ptr_place = self
+                    .place_with_projection(base, ProjectionElem::Field(FieldIdx::from_usize(0)));
+                self.place_with_projection(ptr_place, ProjectionElem::Deref)
             }
             // Vec<T> (1020) and structural pointers keep a real `Deref`:
             // Place::ty, codegen and the interpreter all understand those.
             Some(1020) | None => self.place_with_projection(base, ProjectionElem::Deref),
             // Any other ADT can only be an overloaded trait `Deref` (typeck
-            // accepted `*base` through the Deref registry). MIR has no
-            // projection for a trait deref: emitting a literal `Deref` on an
-            // ADT base made Place::ty log "Deref on non-pointer type" and
-            // return unknown_ty, and the LLVM backend ICEs on it. Evaluate
-            // the deref into a temporary instead and hand that back as the
-            // place, so borrows/reads get a well-typed place. (Writes through
-            // an overloaded DerefMut are not modelled yet: the write lands
-            // in the temporary; lowering the real trait call is the
-            // follow-up.)
+            // accepted `*base` through the Deref registry). Lower the real
+            // `Deref::deref(&base)` call and read through the reference it
+            // returns — evaluating `*base` as a raw value would just copy the
+            // ADT's first field (e.g. the `Rc` pointer) instead of the
+            // pointee. A write (`*base = v`) must instead go through the
+            // overloaded `DerefMut::deref_mut(&mut base)` so the store lands
+            // in the pointee, not in the shared-reference temporary. When the
+            // method cannot be resolved, fall back to the old best-effort
+            // temporary so no codegen path regresses.
             Some(_) => {
+                let (deref_fn, borrow_mut) = if mutating {
+                    match self.ctx.ty_ctx().deref_mut_method_for(base_ty) {
+                        Some(fn_def_id) => (Some(fn_def_id), true),
+                        None => (self.ctx.ty_ctx().deref_method_for(base_ty), false),
+                    }
+                } else {
+                    (self.ctx.ty_ctx().deref_method_for(base_ty), false)
+                };
                 let target = self
                     .ctx
                     .ty_ctx()
                     .deref_ty(base_ty)
                     .unwrap_or_else(|| self.ctx.ty_ctx().unknown_ty());
+                if let Some(fn_def_id) = deref_fn {
+                    let substs = match self.ctx.ty_ctx().ty_kind(base_ty) {
+                        TyKind::Adt(_, s) => *s,
+                        _ => glyim_type::Substitution::empty(),
+                    };
+                    let mutability = if borrow_mut {
+                        glyim_core::primitives::Mutability::Mut
+                    } else {
+                        glyim_core::primitives::Mutability::Not
+                    };
+                    let ref_ty =
+                        self.ctx
+                            .ty_ctx()
+                            .mk_ref(glyim_type::Region::Erased, base_ty, mutability);
+                    let out_ty =
+                        self.ctx
+                            .ty_ctx()
+                            .mk_ref(glyim_type::Region::Erased, target, mutability);
+                    let borrow_local =
+                        self.alloc_local(ref_ty, glyim_core::primitives::Mutability::Mut, span);
+                    let borrow_place = glyim_mir::Place::new(borrow_local);
+                    let borrow_kind = if borrow_mut {
+                        glyim_mir::BorrowKind::Mut {
+                            allow_two_phase_borrow: false,
+                        }
+                    } else {
+                        glyim_mir::BorrowKind::Shared
+                    };
+                    self.push_stmt(
+                        glyim_mir::StatementKind::Assign(
+                            borrow_place.clone(),
+                            glyim_mir::Rvalue::Ref(base, borrow_kind),
+                        ),
+                        span,
+                    );
+                    let out_local =
+                        self.alloc_local(out_ty, glyim_core::primitives::Mutability::Mut, span);
+                    let out_place = glyim_mir::Place::new(out_local);
+                    let fn_ty = self.ctx.ty_ctx().mk_ty(TyKind::FnDef(fn_def_id, substs));
+                    let func = glyim_mir::Operand::Constant(glyim_mir::MirConst {
+                        kind: glyim_mir::MirConstKind::Fn(fn_def_id, substs),
+                        ty: fn_ty,
+                        span,
+                    });
+                    let next = self.new_block();
+                    self.terminate(
+                        glyim_mir::TerminatorKind::Call {
+                            func,
+                            args: vec![glyim_mir::Operand::Copy(borrow_place)],
+                            destination: out_place.clone(),
+                            target: Some(next),
+                        },
+                        span,
+                    );
+                    self.current_block = Some(next);
+                    return self.place_with_projection(out_place, glyim_mir::ProjectionElem::Deref);
+                }
                 let local = self.alloc_local(target, glyim_core::primitives::Mutability::Mut, span);
                 let place = glyim_mir::Place::new(local);
                 self.push_stmt(

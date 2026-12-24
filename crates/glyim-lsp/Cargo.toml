@@ -212,6 +212,8 @@ lsp-types = "0.97.0"
 serde_json = { workspace = true }
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros"] }
+# End-to-end request tests drive the built `Router` as a `tower_service::Service`.
+tower-service = "0.3.3"
 glyim-test = { workspace = true }
 # LSP-LOG-FILE: the log-file tests write into throwaway directories.
 tempfile = { workspace = true }

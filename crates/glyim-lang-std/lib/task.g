@@ -94,12 +94,12 @@ impl Future for Sleep {
 /// CPU while `Pending` instead of busy-spinning. A `wake` releases the parked
 /// thread immediately; absent a wake, the reactor's next timer deadline (or a
 /// small default slice) bounds how long we park.
-fn block_on<F>(mut fut: F) -> F::Output
+fn block_on<Fut>(mut fut: Fut) -> Fut::Output
 where
-    F: Future,
+    Fut: Future,
 {
     let reactor = Reactor::new();
-    let waker = future::Waker::new(thread::current_id());
+    let waker = future::Waker::new(thread::current_id().to_u64() as usize);
     let mut cx = future::Context::from_waker(waker);
     loop {
         match fut.poll(&mut cx) {

@@ -1,0 +1,9 @@
+{
+  "name": "lsp-folding",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-LSP-FOLDING"
+  ],
+  "fixture": "crates/glyim-lsp/src/folding.rs"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "lsp-symbols",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-LSP-SYMBOLS"
+  ],
+  "fixture": "crates/glyim-lsp/src/navigation.rs"
+}

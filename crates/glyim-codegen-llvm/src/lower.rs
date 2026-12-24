@@ -240,6 +240,12 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
     fn llvm_type_for_ty(&self, ty: Ty) -> CompResult<inkwell::types::BasicTypeEnum<'ctx>> {
         match llvm_type_for_ty(self.ty_ctx, &self.target_info, self.context, ty) {
             Ok(t) => Ok(t),
+            // User-facing type diagnostics (e.g. a by-value infinite-size
+            // type) already carry their own code and must not be re-wrapped
+            // as an internal codegen error.
+            Err(e) if e.len() == 1 && e[0].code.category == glyim_diag::ErrorCategory::Type => {
+                Err(e)
+            }
             Err(e) => Err(vec![GlyimDiagnostic::internal_error(format!(
                 "Codegen error: {e:?}"
             ))]),
@@ -1973,6 +1979,29 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         if let Some(fat) = self.build_fat_slice_ref(ptr, n, expected_ty)? {
                             return Ok(fat);
                         }
+                    }
+                }
+                // `&Vec<T>` / `&String` coerced to `&[T]` / `&str`: the
+                // pointee is the Vec header (`{ptr, cap, len}`), so
+                // `place_ptr` gave only its address — but the destination is
+                // the fat pointer `{ptr, len}`. Build it from the header's
+                // data pointer and length. Without this the length half was
+                // garbage and `out.stdout().len()` read it.
+                if let TyKind::Adt(adt_id, _) = self.ty_ctx.ty_kind(pointee_ty)
+                    && matches!(adt_id.to_raw(), 1020 | 1050)
+                {
+                    let dest_is_fat_slice = matches!(
+                        self.ty_ctx.ty_kind(expected_ty),
+                        TyKind::Ref(_, inner, _)
+                            if matches!(
+                                self.ty_ctx.ty_kind(*inner),
+                                TyKind::Slice(_) | TyKind::String
+                            )
+                    );
+                    if dest_is_fat_slice
+                        && let Some(fat) = self.build_fat_slice_from_vec_header(ptr, expected_ty)?
+                    {
+                        return Ok(fat);
                     }
                 }
                 Ok(ptr.as_basic_value_enum())
@@ -5319,31 +5348,17 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         if method == "new" {
             // P0-1 (production-readiness plan §5): the generic zero-arg `new`
             // arm below stores `const_zero()` and discards any arguments.
-            // Prior to this gate, `Box::new(42)` fell through to this arm
-            // (Box is ADT 1040, no dedicated arm exists) and compiled to a
-            // zeroed box containing 0 instead of 42 — silent miscompile,
-            // exit 1 for `if *b == 42 { 0 } else { 1 }`. Reject loudly here
-            // until the full Box::new arm lands (Phase 1).
-            //
-            // Scoped narrowly to ADT 1040 (Box): the audit's other evidence
-            // in the same class (`UnsafeCell::new`, `AtomicBool::new` — the
-            // latter already has a dedicated arm above) is a Phase 1
-            // concern; leaving the arm reachable for those keeps the
-            // currently-green differential (which exercises
-            // `UnsafeCell::new(0)` and passes only because the arg happens
-            // to equal `const_zero()`) intact. The full fix in Phase 1 will
-            // route by the registry's declared arg count and turn every
-            // silently-zeroing constructor into either a real lowering
-            // or a clean error.
-            if _recv_adt.to_raw() == 1040 && args.len() == 1 {
-                // Box<T>'s builtin representation is the inline `T` (GAM
-                // lowers `Box::new(v)` to `Aggregate([v])`), so the
-                // constructor is a store of the argument value.
+            // A one-argument `new` constructs a wrapper ADT (`Cell<T>`,
+            // `UnsafeCell<T>`, …) whose builtin representation is the
+            // wrapped value, so the constructor is a store of the argument
+            // value — never the zeroing path. `Box<T>` is an owning pointer
+            // and gets its own heap-allocating arm below.
+            if args.len() == 1 && _recv_adt.to_raw() != 1040 {
                 let v = self.lower_operand(&args[0])?;
                 let dp = self.place_ptr(destination)?;
                 self.builder.build_store(dp, v).map_err(|e| {
                     vec![GlyimDiagnostic::internal_error(format!(
-                        "Box::new store: {e:?}"
+                        "builtin `{method}` store: {e:?}"
                     ))]
                 })?;
                 if let Some(target_bb) = target {
@@ -5354,11 +5369,88 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 }
                 return Ok(true);
             }
-            if _recv_adt.to_raw() == 1040 && !args.is_empty() {
+            if _recv_adt.to_raw() == 1040 && args.len() == 1 {
+                // `Box<T>` owns a heap allocation: allocate `T`, store the
+                // argument into it, and store the pointer as the box value.
+                let v = self.lower_operand(&args[0])?;
+                let dest_ty = self
+                    .body
+                    .locals
+                    .get(destination.local)
+                    .map_or(glyim_type::Ty::UNIT, |d| d.ty);
+                let mut inner_ty = match self.ty_ctx.ty_kind(dest_ty) {
+                    TyKind::Adt(id, substs) if id.to_raw() == 1040 => self
+                        .ty_ctx
+                        .substitution_args(*substs)
+                        .first()
+                        .and_then(|a| match a {
+                            glyim_type::GenericArg::Ty(t) => Some(*t),
+                            _ => None,
+                        })
+                        .unwrap_or(glyim_type::Ty::UNIT),
+                    _ => glyim_type::Ty::UNIT,
+                };
+                if self.ty_ctx.is_unresolved(inner_ty) {
+                    inner_ty = self.operand_ty(&args[0]);
+                }
+                let layout = FullLayoutComputer::new(self.ty_ctx, self.target_info.clone())
+                    .layout_of(inner_ty)
+                    .map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!(
+                            "Box::new layout of {inner_ty:?}: {e:?}"
+                        ))]
+                    })?;
+                let ptr_llvm_ty = self.context.ptr_type(AddressSpace::default());
+                let i64_ty = self.llvm_int_type(64);
+                let alloc_fn = self.module.get_function("glyim_alloc").unwrap_or_else(|| {
+                    let fn_type = ptr_llvm_ty.fn_type(&[i64_ty.into(), i64_ty.into()], false);
+                    self.module.add_function("glyim_alloc", fn_type, None)
+                });
+                let alloc_args = [
+                    i64_ty.const_int(layout.size.as_u64(), false).into(),
+                    i64_ty.const_int(layout.align.as_u64(), false).into(),
+                ];
+                let heap_ptr = self
+                    .builder
+                    .build_call(alloc_fn, &alloc_args, "box_alloc")
+                    .map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!(
+                            "Box::new alloc call: {e:?}"
+                        ))]
+                    })?
+                    .try_as_basic_value()
+                    .basic()
+                    .ok_or_else(|| {
+                        vec![GlyimDiagnostic::internal_error(
+                            "Box::new alloc returned no value".to_string(),
+                        )]
+                    })?
+                    .into_pointer_value();
+                self.builder.build_store(heap_ptr, v).map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "Box::new store into heap: {e:?}"
+                    ))]
+                })?;
+                let dp = self.place_ptr(destination)?;
+                self.builder
+                    .build_store(dp, heap_ptr.as_basic_value_enum())
+                    .map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!(
+                            "Box::new store pointer: {e:?}"
+                        ))]
+                    })?;
+                if let Some(target_bb) = target {
+                    let tb = *self.bb_map.get(target_bb).expect("new target");
+                    self.builder.build_unconditional_branch(tb).map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!("branch: {e:?}"))]
+                    })?;
+                }
+                return Ok(true);
+            }
+            if !args.is_empty() {
                 return Err(vec![GlyimDiagnostic::internal_error(format!(
-                    "builtin `Box::{method}` received {} argument(s) — \
-                     pending (production-readiness plan §5 P0-1 Phase 1). \
-                     The generic zero-arg constructor arm cannot lower it.",
+                    "builtin `{method}` received {} argument(s) — \
+                     cannot lower it",
                     args.len()
                 ))]);
             }
@@ -8028,6 +8120,144 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             return Ok(true);
         }
 
+        // BC-STR-FROM-UTF8: `str::from_utf8(&[u8]) -> Result<&str, ()>`.
+        // The argument is the slice's `{ptr, len}` fat pointer; validate the
+        // bytes with the runtime UTF-8 checker and build the Result
+        // aggregate. Gated on the primitive `str` AdtId (1061).
+        if method == "from_utf8" && _recv_adt.to_raw() == 1061 {
+            let Some(slice_recv) = args.first() else {
+                return Ok(false);
+            };
+            let slice_val = self.lower_operand(slice_recv)?;
+            if !slice_val.is_struct_value() {
+                return Ok(false);
+            }
+            let sv = slice_val.into_struct_value();
+            if sv.get_type().count_fields() < 2 {
+                return Ok(false);
+            }
+            let data_ptr = self
+                .builder
+                .build_extract_value(sv, 0, "utf8_ptr")
+                .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("utf8 ptr: {e:?}"))])?
+                .into_pointer_value();
+            let data_len = self
+                .builder
+                .build_extract_value(sv, 1, "utf8_len")
+                .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("utf8 len: {e:?}"))])?;
+            let i8_ptr = self.context.ptr_type(AddressSpace::default());
+            let i64_ty = self.llvm_int_type(64);
+            let check = self
+                .module
+                .get_function("glyim_str_is_utf8")
+                .unwrap_or_else(|| {
+                    let ft = self
+                        .context
+                        .i32_type()
+                        .fn_type(&[i8_ptr.into(), i64_ty.into()], false);
+                    self.module.add_function("glyim_str_is_utf8", ft, None)
+                });
+            let ok_i32 = self
+                .builder
+                .build_call(check, &[data_ptr.into(), data_len.into()], "utf8_chk")
+                .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("utf8 chk: {e:?}"))])?
+                .try_as_basic_value()
+                .basic()
+                .ok_or_else(|| vec![GlyimDiagnostic::internal_error("utf8 check void")])?;
+            let is_ok = self
+                .builder
+                .build_int_compare(
+                    inkwell::IntPredicate::NE,
+                    ok_i32.into_int_value(),
+                    self.context.i32_type().const_zero(),
+                    "utf8_isok",
+                )
+                .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("utf8 cmp: {e:?}"))])?;
+            let Some(current_fn) = self
+                .builder
+                .get_insert_block()
+                .and_then(inkwell::basic_block::BasicBlock::get_parent)
+            else {
+                return Err(vec![GlyimDiagnostic::internal_error("utf8: no fn")]);
+            };
+            let ok_bb = self.context.append_basic_block(current_fn, "utf8_ok");
+            let err_bb = self.context.append_basic_block(current_fn, "utf8_err");
+            let Some(target_idx) = target else {
+                return Ok(false);
+            };
+            let target_bb = *self.bb_map.get(target_idx).expect("utf8 target");
+            self.builder
+                .build_conditional_branch(is_ok, ok_bb, err_bb)
+                .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("utf8 br: {e:?}"))])?;
+
+            // --- Ok branch: `Result::Ok(&str)` reusing the input ptr/len.
+            self.builder.position_at_end(ok_bb);
+            let ok_ty = match self.ty_ctx.ty_kind(dest_ty) {
+                TyKind::Adt(_, s) => {
+                    self.ty_ctx
+                        .substitution_args(*s)
+                        .first()
+                        .and_then(|a| match a {
+                            GenericArg::Ty(t) => Some(*t),
+                            _ => None,
+                        })
+                }
+                _ => None,
+            };
+            let Some(ok_ty) = ok_ty else {
+                return Ok(false);
+            };
+            let ok_llvm = self.llvm_type_for_ty(ok_ty)?;
+            if !ok_llvm.is_struct_type() || ok_llvm.into_struct_type().count_fields() < 2 {
+                return Ok(false);
+            }
+            let st = ok_llvm.into_struct_type();
+            let s0 = self
+                .builder
+                .build_insert_value(st.get_undef(), data_ptr, 0, "utf8_s0")
+                .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("utf8 s0: {e:?}"))])?;
+            let s1 = self
+                .builder
+                .build_insert_value(s0, data_len, 1, "utf8_s1")
+                .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("utf8 s1: {e:?}"))])?
+                .into_struct_value();
+            let ok_agg = self.build_layout_aggregate(
+                dest_ty,
+                Some(VariantIdx::from_usize(0)),
+                &[s1.as_basic_value_enum()],
+            )?;
+            self.builder.build_store(dest_ptr, ok_agg).map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "utf8 ok store: {e:?}"
+                ))]
+            })?;
+            self.builder
+                .build_unconditional_branch(target_bb)
+                .map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "utf8 ok br: {e:?}"
+                    ))]
+                })?;
+
+            // --- Err branch: `Result::Err(())`.
+            self.builder.position_at_end(err_bb);
+            let err_agg =
+                self.build_layout_aggregate(dest_ty, Some(VariantIdx::from_usize(1)), &[])?;
+            self.builder.build_store(dest_ptr, err_agg).map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "utf8 err store: {e:?}"
+                ))]
+            })?;
+            self.builder
+                .build_unconditional_branch(target_bb)
+                .map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "utf8 err br: {e:?}"
+                    ))]
+                })?;
+            return Ok(true);
+        }
+
         // BC-VEC-REMOVE: `Vec::<T>::remove(&mut self, index) -> T`. Gated
         // on Vec's AdtId (1020). The runtime helper shifts the tail down
         // and returns the removed element via an out-pointer.
@@ -9229,7 +9459,44 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         // in the (synthetic ADT) type. For a closure we reconstruct the callee
         // signature as `[captures..., explicit params] -> return_ty` and pull the
         // capture values out of the aggregate.
-        let (fn_sig, direct_fn_val, closure_captures) = match self.operand_ty(func) {
+        // A call through a reference to a callable (`f()` where `f: &F`, with
+        // `F: Fn`): peel the reference(s) off the operand's place before
+        // deciding the callee shape. The closure/fn-pointer value lives behind
+        // the reference, so reading it is a `Deref` projection.
+        let mut peeled_func: Option<Operand> = None;
+        if let Operand::Copy(place) | Operand::Move(place) = func {
+            let mut ty = self.operand_ty(func);
+            let mut proj = place.projection.to_vec();
+            while let TyKind::Ref(_, inner, _) = self.ty_ctx.ty_kind(ty) {
+                let inner = *inner;
+                if !matches!(
+                    self.ty_ctx.ty_kind(inner),
+                    TyKind::Ref(_, _, _) | TyKind::Closure(_, _) | TyKind::FnPtr(_)
+                ) {
+                    break;
+                }
+                proj.push(ProjectionElem::Deref);
+                ty = inner;
+            }
+            if proj.len() > place.projection.len() {
+                let new_place = Place {
+                    local: place.local,
+                    projection: proj.into_boxed_slice(),
+                };
+                peeled_func = Some(match func {
+                    Operand::Copy(_) => Operand::Copy(new_place),
+                    _ => Operand::Move(new_place),
+                });
+            }
+        }
+        let func: &Operand = peeled_func.as_ref().unwrap_or(func);
+        let func_ty = match func {
+            Operand::Copy(place) | Operand::Move(place) if peeled_func.is_some() => {
+                self.place_ty(place)
+            }
+            _ => self.operand_ty(func),
+        };
+        let (fn_sig, direct_fn_val, closure_captures) = match func_ty {
             ty if matches!(self.ty_ctx.ty_kind(ty), TyKind::FnDef(_, _)) => {
                 // A direct call to a named (top-level) function, e.g. `inc(5)`
                 // or `block_on(f)`. The callee is a `MirConstKind::Fn(def_id,
