@@ -56,11 +56,19 @@
   reference (`&mut self.value`) lands in the field. Witness
   `std_core_derefmut_write.g` (`*w = 40; *w += 1` = 42 on GAM and LLVM).
 
-### 1.5 HRTB is unwired
-- `for<'a>` is rejected by the parser (P0001).
-- `check_hrtb` is referenced only from `glyim-solve` tests, never from
-  typeck/lower/hir.
-- Lifetime mismatches are broadly accepted (see `swarm_t_solve_hrtb_negative.g`).
+### 1.5 HRTB syntax is wired; region variance is still erased
+- `for<'a>` now parses in type and bound positions, lowers to
+  `TypeRef::For`/`TraitBound::lifetimes`, resolves to the inner `FnPtr`, and
+  the higher-ranked `Fn` bound is registered for call typing.
+- Typeck validates HRTB lifetime scopes (`T0001` for an out-of-scope lifetime,
+  e.g. `for<'a> Fn(&'a i32) -> &'b i32`) and checks concrete
+  `fn(..) : for<'a> Fn(..)` signature shapes. Positive witness:
+  `compile-pass/compiler_solve_hrtb_for_binder.g`; negative witness:
+  `compile-fail/swarm_t_solve_hrtb_negative.g` (now a real `T0001`).
+- Remaining: regions are erased in HIR `Ty`, so a true higher-ranked lifetime
+  *variance* mismatch (a signature that mentions only in-scope lifetimes but
+  cannot satisfy the bound for all instantiations) is still not diagnosed;
+  `glyim-solve::hrtb::check_hrtb` remains unit-test-only.
 
 ### 1.6 `&F` call-through-reference at runtime
 - Fixed (2026-12-24). The interpreter derefs a `Ref` callee before unpacking
