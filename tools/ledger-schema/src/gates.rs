@@ -121,7 +121,8 @@ pub enum GateEvidence {
     /// The GAM / language-reference rule registry — used by the spec
     /// coverage gate (plan RG-20).
     Spec,
-    /// The stdlib public-surface docs — used by the stdlib gate (plan
+    /// The stdlib public-surface docs, item-level fixture coverage, and the
+    /// committed stdlib benchmark budgets — used by the stdlib gate (plan
     /// RG-21).
     Stdlib,
     /// The tooling feature levels — used by the tooling gate (plan RG-22).
