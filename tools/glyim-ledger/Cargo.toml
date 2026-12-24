@@ -15,6 +15,9 @@ glyim-bench = { path = "../glyim-bench" }
 # RG-07 panic/unsafe surface: reuse the M0.6 metrics scanner and the CT-8
 # unsafe-allowlist ratchet (test-region stripping, allow-list loader).
 glyim-metrics = { path = "../glyim-metrics" }
+# RG-06 diagnostics quality: exercise the live diagnostic pipeline for span
+# validity and deterministic ordering (the gate's other two clauses).
+glyim-diag = { path = "../../crates/glyim-diag" }
 # Fixture-bytes digesting for the `evidence audit` face: the recomputed
 # `fixture_sha256` is what the drift verdict compares against (the same
 # hex spelling the harness evidence emitter records).

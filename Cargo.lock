@@ -1134,6 +1134,7 @@ name = "glyim-ledger"
 version = "0.10.0"
 dependencies = [
  "glyim-bench",
+ "glyim-diag",
  "glyim-metrics",
  "ledger-schema",
  "miette",
