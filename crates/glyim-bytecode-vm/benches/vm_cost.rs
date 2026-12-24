@@ -71,14 +71,14 @@ fn call_loop() -> Module {
     )
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const ROUNDS: u32 = 20;
     let module = call_loop();
 
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let mut vm = Vm::new();
-        let _ = black_box(vm.run_module(&module).expect("untraced run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let untraced = start.elapsed();
 
@@ -86,8 +86,8 @@ fn main() {
     let mut folded_steps = 0u64;
     for _ in 0..ROUNDS {
         let mut vm = Vm::new().with_trace(Box::new(CostCollector::new()));
-        let _ = black_box(vm.run_module(&module).expect("cost run"));
-        let mut boxed = vm.take_trace().expect("attached");
+        let _ = black_box(vm.run_module(&module)?);
+        let mut boxed = vm.take_trace().ok_or("attached")?;
         folded_steps += boxed
             .as_any()
             .downcast_ref::<CostCollector>()
@@ -98,8 +98,8 @@ fn main() {
 
     let transcript = TraceCollector::new();
     let mut vm = Vm::new().with_trace(Box::new(transcript));
-    let _ = vm.run_module(&module).expect("transcript run");
-    let mut boxed = vm.take_trace().expect("attached");
+    let _ = vm.run_module(&module)?;
+    let mut boxed = vm.take_trace().ok_or("attached")?;
     let steps = boxed
         .as_any()
         .downcast_ref::<TraceCollector>()
@@ -122,6 +122,7 @@ fn main() {
         "call-loop runs (20 x ~160k dispatches): untraced {untraced:?} | cost-fold {folded:?} ({folded_steps} dispatches folded) | from_steps {refold:?} ({} steps) | render {render:?} ({rendered} bytes)",
         steps.len(),
     );
+    Ok(())
 }
 
 fn render_len(cost: &CostCollector, module: &Module) -> usize {

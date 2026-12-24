@@ -70,7 +70,7 @@ fn synthetic_graph(file_id: FileId, scopes: usize) -> ReferenceGraph {
     graph
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = glyim_lsp::AnalysisDatabase::new();
     let mut file_map = FileMap::new();
     let path = PathBuf::from("/bench/linked_editing.g");
@@ -97,7 +97,7 @@ fn main() {
                 uri: Url::from_file_path(&path)
                     .ok()
                     .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-                    .expect("bench fixture path converts to a URI"),
+                    .ok_or("bench fixture path converts to a URI")?,
             },
             position: Position {
                 // Line 1 of the last scope spells `x = 1;` — its `x` is
@@ -144,7 +144,7 @@ fn main() {
     let mut wire_ranges = 0usize;
     for _ in 0..1_000 {
         let response =
-            linked_editing_ranges(&db, &file_map, &params).expect("request hits a scoped local");
+            linked_editing_ranges(&db, &file_map, &params).ok_or("request hits a scoped local")?;
         wire_ranges += response.ranges.len();
         black_box(&response);
     }
@@ -155,4 +155,5 @@ fn main() {
     );
 
     black_box(wire_ranges);
+    Ok(())
 }

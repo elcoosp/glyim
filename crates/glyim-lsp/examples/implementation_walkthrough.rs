@@ -76,7 +76,7 @@ fn line_col_of(offset: usize) -> (u32, u32) {
     (line, character as u32)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = glyim_lsp::AnalysisDatabase::new();
     let mut file_map = FileMap::new();
     let path = PathBuf::from("/walkthrough/implementation.g");
@@ -103,26 +103,28 @@ fn main() {
     let trait_offset = find("trait Greet") + "trait ".len();
     let struct_offset = find("struct P") + "struct ".len();
     let method_offset = find("fn name(&self) -> i32 { self.n }") + "fn ".len();
-    let params_for = |offset: usize| GotoDefinitionParams {
-        text_document_position_params: TextDocumentPositionParams {
-            text_document: TextDocumentIdentifier {
-                uri: Url::from_file_path(&path)
-                    .ok()
-                    .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-                    .expect("walkthrough path converts to a URI"),
+    let params_for = |offset: usize| -> Result<GotoDefinitionParams, Box<dyn std::error::Error>> {
+        Ok(GotoDefinitionParams {
+            text_document_position_params: TextDocumentPositionParams {
+                text_document: TextDocumentIdentifier {
+                    uri: Url::from_file_path(&path)
+                        .ok()
+                        .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
+                        .ok_or("value present")?,
+                },
+                position: {
+                    let (line, character) = line_col_of(offset);
+                    Position { line, character }
+                },
             },
-            position: {
-                let (line, character) = line_col_of(offset);
-                Position { line, character }
-            },
-        },
-        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
-        partial_result_params: lsp_types::PartialResultParams::default(),
+            work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+            partial_result_params: lsp_types::PartialResultParams::default(),
+        })
     };
 
     println!("document: {DOC:?}\n");
 
-    let params = params_for(trait_offset);
+    let params = params_for(trait_offset)?;
     match goto_implementation(&db, &file_map, &params) {
         Some(lsp_types::GotoDefinitionResponse::Array(locations)) => {
             println!(
@@ -142,7 +144,7 @@ fn main() {
         None => println!("implementation on `Greet` → null (unexpected)\n"),
     }
 
-    let params = params_for(struct_offset);
+    let params = params_for(struct_offset)?;
     match goto_implementation(&db, &file_map, &params) {
         Some(lsp_types::GotoDefinitionResponse::Array(locations)) => {
             println!(
@@ -162,7 +164,7 @@ fn main() {
         None => println!("implementation on `P` → null (unexpected)\n"),
     }
 
-    let params = params_for(method_offset);
+    let params = params_for(method_offset)?;
     match goto_implementation(&db, &file_map, &params) {
         Some(_) => println!("implementation on a method name → unexpected non-null"),
         None => println!(
@@ -170,4 +172,5 @@ fn main() {
              (methods are not impl sites)"
         ),
     }
+    Ok(())
 }

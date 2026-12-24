@@ -61,7 +61,7 @@ fn line_col_of(offset: usize) -> (u32, u32) {
     (line, character as u32)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = glyim_lsp::AnalysisDatabase::new();
     let mut file_map = FileMap::new();
     let path = PathBuf::from("/walkthrough/selection.gly");
@@ -91,7 +91,7 @@ fn main() {
             uri: Url::from_file_path(&path)
                 .ok()
                 .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-                .expect("walkthrough path converts to a URI"),
+                .ok_or("walkthrough path converts to a URI")?,
         },
         positions: [call_offset, binding_offset]
             .iter()
@@ -105,7 +105,7 @@ fn main() {
     };
 
     let ranges = selection_ranges(&db, &file_map, &params)
-        .expect("both cursors sit on tokens of an open document");
+        .ok_or("both cursors sit on tokens of an open document")?;
 
     println!("document: {DOC:?}");
     println!("cursors : `add` @ byte {call_offset}, `total` @ byte {binding_offset}\n");
@@ -131,4 +131,5 @@ fn main() {
         "Each step is one press of expand-selection: the chain walks the real \
          parse tree (token → statement → block → item → file), never guesses."
     );
+    Ok(())
 }

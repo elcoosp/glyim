@@ -32,7 +32,7 @@ use url::Url;
 const UNIT_SOURCE: &str = "struct Shape { tag: i32 }\nfn use_shape(s: Shape) -> i32 { s.tag }\n";
 const UNITS: usize = 64;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `units` structs/functions, parsed and type-checked
     // once, the database populated exactly like the analysis driver does.
     let mut source = String::with_capacity(UNITS * UNIT_SOURCE.len());
@@ -79,7 +79,7 @@ fn main() {
     let cursor_offset = source[last_unit_start..]
         .find("s.tag")
         .map(|i| last_unit_start + i)
-        .expect("bench fixture carries the `s.tag` read");
+        .ok_or("bench fixture carries the `s.tag` read")?;
 
     // Policy bench: the choice over the shared index through the seam,
     // no database locks — the unit the policy tests pin. The index guard
@@ -111,7 +111,7 @@ fn main() {
                 uri: Url::from_file_path(&path)
                     .ok()
                     .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-                    .expect("bench fixture path converts to a URI"),
+                    .ok_or("bench fixture path converts to a URI")?,
             },
             position: {
                 let mut line = 0u32;
@@ -140,7 +140,7 @@ fn main() {
     let t1 = Instant::now();
     let mut wire_hits = 0usize;
     for _ in 0..1_000 {
-        let response = type_definition(&db, &file_map, &params).expect("request hits the shape");
+        let response = type_definition(&db, &file_map, &params).ok_or("request hits the shape")?;
         wire_hits += 1;
         black_box(&response);
     }
@@ -151,4 +151,5 @@ fn main() {
     );
 
     black_box(wire_hits);
+    Ok(())
 }

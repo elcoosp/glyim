@@ -44,7 +44,10 @@
 //! `determinism` / `budgets` / `scaling` / `memory` / `ide-latency` /
 //! `reproducible` sources, plus the committed supply-chain evidence
 //! document (`supply-chain/evidence.json`, schema `glyim.supply-chain/1`)
-//! for the `supply-chain` source. The measurement rules compare the recorded
+//! for the `supply-chain` source, and the committed platform-matrix record
+//! (`platform-matrix/evidence.json`, schema `glyim.platform-matrix/1`) for
+//! the `platform-matrix` source — a required target with no record renders
+//! `unmeasured` with the missing targets named. The measurement rules compare the recorded
 //! numbers against the plan's thresholds and render `unmeasured` when a
 //! section, a coverage dimension, or a budget is absent — an unmeasured
 //! dimension is never a silent pass. New evidence sources plug in as new
@@ -99,6 +102,19 @@ pub const SUPPLY_CHAIN_SIGNED_PATH: &str = "supply-chain/signed-artifacts.json";
 pub const SUPPLY_CHAIN_SCHEMA: &str = "glyim.supply-chain/1";
 /// Schema tag of the signed-artifact record.
 pub const SIGNED_ARTIFACTS_SCHEMA: &str = "glyim.signed-artifacts/1";
+
+/// Path of the committed platform-matrix record (RG-19).
+pub const PLATFORM_MATRIX_EVIDENCE_PATH: &str = "platform-matrix/evidence.json";
+/// Schema tag of the platform-matrix record.
+pub const PLATFORM_MATRIX_SCHEMA: &str = "glyim.platform-matrix/1";
+/// The required targets and the minimum core-feature level each must reach
+/// (plan RG-19 / ADR-0015): Tier-1 at L4, Tier-2 at L3.
+pub const PLATFORM_MATRIX_REQUIREMENTS: [(&str, &str, Level); 4] = [
+    ("linux-x86_64", "Tier-1", Level::L4),
+    ("linux-aarch64", "Tier-1", Level::L4),
+    ("macos-aarch64", "Tier-1", Level::L4),
+    ("windows-x86_64", "Tier-2", Level::L3),
+];
 
 /// The thread counts the plan's RG-04 determinism matrix requires.
 pub const DETERMINISM_THREADS: [u64; 5] = [1, 2, 4, 8, 16];
@@ -248,6 +264,7 @@ fn evaluate_gate(gate: &GateEntry, inputs: &GateInputs<'_>) -> GateVerdictRow {
             fuzz_gate_verdict(inputs.fuzz_campaigns, inputs.fuzz_errors, inputs.as_of)
         }
         GateEvidence::SupplyChain => supply_chain_gate_verdict(inputs.root),
+        GateEvidence::PlatformMatrix => platform_matrix_gate_verdict(inputs.root),
         GateEvidence::Determinism => {
             determinism_gate_verdict(inputs.measurements.and_then(|m| m.determinism.as_ref()))
         }
@@ -323,10 +340,16 @@ fn levels_gate_verdict(levels: &[FeatureLevel]) -> (GateVerdict, String) {
         })
         .collect();
     if !core_below_l5.is_empty() {
+        let hardening_note = core_below_l5
+            .iter()
+            .flat_map(|entry| entry.missing.iter())
+            .find(|reason| reason.starts_with("L5:"))
+            .map_or_else(String::new, |reason| format!(" — {reason}"));
         return (
             GateVerdict::Fail,
             format!(
-                "{} core feature(s) below L5 — L5 hardening axes are unmeasured (e.g. {})",
+                "{} core feature(s) below L5 — L5 hardening axes are unmet or unmeasured \
+                 (e.g. {}){hardening_note}",
                 core_below_l5.len(),
                 core_below_l5
                     .iter()
@@ -1506,6 +1529,153 @@ fn supply_chain_gate_verdict(root: &Path) -> (GateVerdict, String) {
             ),
         )
     }
+}
+
+/// Committed platform-matrix record (RG-19).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PlatformMatrixDocument {
+    schema: String,
+    #[serde(default)]
+    targets: Vec<PlatformTargetRecord>,
+}
+
+/// One target's last CI run and computed core minimum level.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PlatformTargetRecord {
+    target: String,
+    ci_job: String,
+    run_id: u64,
+    head_sha: String,
+    conclusion: String,
+    completed_at: String,
+    core_features: u64,
+    core_min_level: Level,
+}
+
+/// Rule arm for the `platform-matrix` evidence source (plan RG-19: "Core
+/// features >= L4 on Tier-1 targets (linux-x86_64, linux-aarch64,
+/// macos-aarch64); Tier-2 (windows-x86_64) >= L3").
+///
+/// The committed document records, per target, the last CI run (job name,
+/// run id, head SHA, conclusion, completion date) and the minimum computed
+/// core-feature level on that target. A missing document, a missing required
+/// target, or an empty record renders `unmeasured`; a failed CI run or a
+/// level below the tier floor renders `fail`.
+fn platform_matrix_gate_verdict(root: &Path) -> (GateVerdict, String) {
+    let evidence_path = root.join(PLATFORM_MATRIX_EVIDENCE_PATH);
+    let text = match fs::read_to_string(&evidence_path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("no platform-matrix evidence at {PLATFORM_MATRIX_EVIDENCE_PATH}"),
+            );
+        }
+        Err(err) => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("unreadable platform-matrix evidence: {err}"),
+            );
+        }
+    };
+    let document: PlatformMatrixDocument = match serde_json::from_str(&text) {
+        Ok(document) => document,
+        Err(err) => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("malformed platform-matrix evidence: {err}"),
+            );
+        }
+    };
+    if document.schema != PLATFORM_MATRIX_SCHEMA {
+        return (
+            GateVerdict::Unmeasured,
+            format!(
+                "{PLATFORM_MATRIX_EVIDENCE_PATH}: unexpected schema `{}`",
+                document.schema
+            ),
+        );
+    }
+
+    let mut failures: Vec<String> = Vec::new();
+    let mut missing: Vec<String> = Vec::new();
+    let mut satisfied: Vec<String> = Vec::new();
+    for (target, tier, floor) in PLATFORM_MATRIX_REQUIREMENTS {
+        let Some(record) = document.targets.iter().find(|r| r.target == target) else {
+            missing.push(format!("{target} ({tier} >= {floor})"));
+            continue;
+        };
+        if record.ci_job.trim().is_empty()
+            || record.head_sha.len() != 40
+            || !record
+                .head_sha
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            || record.completed_at.trim().is_empty()
+        {
+            failures.push(format!(
+                "{target} has an incomplete CI record (job `{}`, head `{}`, date `{}`)",
+                record.ci_job, record.head_sha, record.completed_at
+            ));
+            continue;
+        }
+        if record.conclusion != "success" {
+            failures.push(format!(
+                "{target} CI job {} run {} concluded `{}`",
+                record.ci_job, record.run_id, record.conclusion
+            ));
+            continue;
+        }
+        if record.core_features == 0 {
+            failures.push(format!("{target} recorded 0 core feature(s)"));
+            continue;
+        }
+        if record.core_min_level < floor {
+            failures.push(format!(
+                "{target} core minimum {} is below the {tier} floor {floor}",
+                record.core_min_level
+            ));
+            continue;
+        }
+        satisfied.push(format!(
+            "{target} {} ({} core feature(s), run {})",
+            record.core_min_level, record.core_features, record.run_id
+        ));
+    }
+
+    if !failures.is_empty() {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{} platform clause(s) unmet: {}",
+                failures.len(),
+                failures.join("; ")
+            ),
+        );
+    }
+    if !missing.is_empty() {
+        return (
+            GateVerdict::Unmeasured,
+            format!(
+                "{} of {} required target(s) have no CI record ({}) — produce \
+                 {PLATFORM_MATRIX_EVIDENCE_PATH} with scripts/platform-matrix-evidence.py",
+                missing.len(),
+                PLATFORM_MATRIX_REQUIREMENTS.len(),
+                missing.join(", ")
+            ),
+        );
+    }
+    (
+        GateVerdict::Pass,
+        format!(
+            "{} of {} target(s) at floor: {}",
+            satisfied.len(),
+            PLATFORM_MATRIX_REQUIREMENTS.len(),
+            satisfied.join("; ")
+        ),
+    )
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -2828,5 +2998,139 @@ mod tests {
         );
         assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);
         assert_eq!(rows[0].evidence.as_str(), "supply-chain");
+    }
+
+    // -- RG-19 platform matrix ------------------------------------------------
+
+    fn platform_record(
+        target: &str,
+        ci_job: &str,
+        conclusion: &str,
+        core_min_level: &str,
+        core_features: u64,
+    ) -> serde_json::Value {
+        serde_json::json!({
+            "target": target,
+            "ci_job": ci_job,
+            "run_id": 42,
+            "head_sha": "0123456789abcdef0123456789abcdef01234567",
+            "conclusion": conclusion,
+            "completed_at": "2026-12-20",
+            "core_features": core_features,
+            "core_min_level": core_min_level,
+        })
+    }
+
+    fn seed_platform_matrix(root: &Path, targets: Vec<serde_json::Value>) {
+        let dir = root.join("platform-matrix");
+        std::fs::create_dir_all(&dir).unwrap();
+        let document = serde_json::json!({
+            "schema": PLATFORM_MATRIX_SCHEMA,
+            "targets": targets,
+        });
+        std::fs::write(dir.join("evidence.json"), document.to_string()).unwrap();
+    }
+
+    fn all_targets_at_floor() -> Vec<serde_json::Value> {
+        vec![
+            platform_record("linux-x86_64", "test-ubuntu", "success", "L4", 120),
+            platform_record("linux-aarch64", "test-linux-aarch64", "success", "L4", 120),
+            platform_record("macos-aarch64", "test-macos", "success", "L4", 120),
+            platform_record("windows-x86_64", "test-windows", "success", "L3", 80),
+        ]
+    }
+
+    #[test]
+    fn rg19_is_unmeasured_without_platform_matrix_evidence() {
+        let dir = tempfile::tempdir().unwrap();
+        let (verdict, detail) = platform_matrix_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured);
+        assert!(detail.contains("no platform-matrix evidence"), "{detail}");
+    }
+
+    #[test]
+    fn rg19_is_unmeasured_while_required_targets_have_no_record() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_platform_matrix(dir.path(), Vec::new());
+        let (verdict, detail) = platform_matrix_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(detail.contains("4 of 4 required target(s)"), "{detail}");
+        assert!(detail.contains("linux-aarch64 (Tier-1 >= L4)"), "{detail}");
+        assert!(
+            detail.contains("scripts/platform-matrix-evidence.py"),
+            "{detail}"
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        seed_platform_matrix(dir.path(), all_targets_at_floor()[..3].to_vec());
+        let (verdict, detail) = platform_matrix_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(detail.contains("windows-x86_64 (Tier-2 >= L3)"), "{detail}");
+    }
+
+    #[test]
+    fn rg19_passes_when_every_target_meets_its_tier_floor() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_platform_matrix(dir.path(), all_targets_at_floor());
+        let (verdict, detail) = platform_matrix_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+        assert!(detail.contains("4 of 4 target(s) at floor"), "{detail}");
+    }
+
+    #[test]
+    fn rg19_fails_when_a_tier1_core_level_is_below_l4() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut targets = all_targets_at_floor();
+        targets[0] = platform_record("linux-x86_64", "test-ubuntu", "success", "L3", 120);
+        seed_platform_matrix(dir.path(), targets);
+        let (verdict, detail) = platform_matrix_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("linux-x86_64 core minimum L3 is below the Tier-1 floor L4"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg19_fails_when_a_ci_run_did_not_succeed_or_the_record_is_incomplete() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut targets = all_targets_at_floor();
+        targets[3] = platform_record("windows-x86_64", "test-windows", "failure", "L3", 80);
+        seed_platform_matrix(dir.path(), targets);
+        let (verdict, detail) = platform_matrix_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("concluded `failure`"), "{detail}");
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut targets = all_targets_at_floor();
+        targets[1] = platform_record("linux-aarch64", "test-linux-aarch64", "success", "L4", 0);
+        seed_platform_matrix(dir.path(), targets);
+        let (verdict, detail) = platform_matrix_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("linux-aarch64 recorded 0 core feature(s)"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg19_gate_arm_is_wired_and_reports_pass_through_evaluate_gates() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_platform_matrix(dir.path(), all_targets_at_floor());
+        let reg = registry(&[gate("RG-19", GateEvidence::PlatformMatrix)]);
+        let rows = evaluate_gates(
+            &reg,
+            &GateInputs {
+                root: dir.path(),
+                levels: &[],
+                gaps: &[],
+                measurements: None,
+                fuzz_campaigns: &[],
+                fuzz_errors: &[],
+                as_of: NaiveDate::new_unchecked(2026, 12, 24),
+            },
+        );
+        assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);
+        assert_eq!(rows[0].evidence.as_str(), "platform-matrix");
     }
 }

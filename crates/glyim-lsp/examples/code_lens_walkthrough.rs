@@ -53,7 +53,7 @@ const DOC: &str = "fn main() -> i32 {\n\
                    0\n\
                    }\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Populate the database exactly like the analysis driver does: file
     // map, source map, HIR-backed reference graph.
     let db = glyim_lsp::AnalysisDatabase::new();
@@ -79,14 +79,14 @@ fn main() {
     let uri = Url::from_file_path(&doc_path)
         .ok()
         .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-        .expect("walkthrough path converts to a URI");
+        .ok_or("walkthrough path converts to a URI")?;
     let params = CodeLensParams {
         text_document: TextDocumentIdentifier { uri },
         work_done_progress_params: WorkDoneProgressParams::default(),
         partial_result_params: PartialResultParams::default(),
     };
 
-    let lenses = code_lenses(&db, &file_map, &params).expect("walkthrough doc carries items");
+    let lenses = code_lenses(&db, &file_map, &params).ok_or("walkthrough doc carries items")?;
 
     println!("document: {}", doc_path.display());
     println!("resolved {} code lens(es):", lenses.len());
@@ -94,7 +94,7 @@ fn main() {
         // The resolve round-trip: the editor echoes the lens it is about
         // to render; the server re-derives the count from the graph.
         let resolved = resolve_code_lens(&db, &file_map, lens)
-            .expect("every echoed lens re-joins against the graph");
+            .ok_or("every echoed lens re-joins against the graph")?;
         let title = resolved
             .command
             .as_ref()
@@ -137,4 +137,5 @@ fn main() {
         "the use counts are the graph's live name-keyed counts"
     );
     println!("\nwalkthrough complete: item definitions lens, scoped names stay inert.");
+    Ok(())
 }

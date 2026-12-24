@@ -75,19 +75,17 @@ fn recursion_module() -> Module {
     Module::new(vec![Function::new(rec, 3, 1), Function::new(main, 1, 0)], 1)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. The recursive run: attach the collector through the trace hook
     //    exactly like any other sink, recover it typed afterwards.
     let module = recursion_module();
     let mut vm = Vm::new().with_trace(Box::new(CostCollector::new()));
-    let value = vm
-        .run_module(&module)
-        .expect("the module runs (the seam is read-only)");
-    let mut boxed = vm.take_trace().expect("sink still attached");
+    let value = vm.run_module(&module)?;
+    let mut boxed = vm.take_trace().ok_or("sink still attached")?;
     let cost = boxed
         .as_any()
         .downcast_ref::<CostCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .clone();
     println!("rec(2) returned {value:?} (unwatched result, seam is read-only)");
     println!(
@@ -113,12 +111,12 @@ fn main() {
     //    columns (a shared transcript feeds every aggregate seam).
     let transcript = TraceCollector::new();
     let mut vm = Vm::new().with_trace(Box::new(transcript));
-    let _ = vm.run_module(&module).expect("transcript run");
-    let mut boxed = vm.take_trace().expect("sink still attached");
+    let _ = vm.run_module(&module)?;
+    let mut boxed = vm.take_trace().ok_or("sink still attached")?;
     let steps = boxed
         .as_any()
         .downcast_ref::<TraceCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .steps()
         .to_vec();
     let refolded = CostCollector::from_steps(&steps);
@@ -137,11 +135,11 @@ fn main() {
         .with_trace(Box::new(CostCollector::new()))
         .with_fuel(12);
     let outcome = vm.run_module(&module);
-    let mut boxed = vm.take_trace().expect("sink still attached");
+    let mut boxed = vm.take_trace().ok_or("sink still attached")?;
     let cut = boxed
         .as_any()
         .downcast_ref::<CostCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .clone();
     println!("\nfuel-budget cut after 12 dispatches: {outcome:?}");
     println!(
@@ -150,4 +148,5 @@ fn main() {
         cut.inclusive(1),
         cut.exclusive(0),
     );
+    Ok(())
 }

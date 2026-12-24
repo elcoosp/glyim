@@ -48,7 +48,7 @@ fn main_fn() -> Function {
     Function::new(code, 1, 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let module = Module::new(vec![helper(), main_fn()], 1);
 
     // Serialize: the artifact a producer ships.
@@ -62,8 +62,8 @@ fn main() {
     );
 
     // Deserialize and run: the consumer's path over untrusted bytes.
-    let loaded = decode_module(&image).expect("a freshly encoded image must decode");
-    let value = loaded.run().expect("decoded module must execute");
+    let loaded = decode_module(&image)?;
+    let value = loaded.run()?;
     println!("entry returned {value:?} (expected Int(42))");
 
     // The failure contract: structural damage is rejected explicitly, never
@@ -95,13 +95,14 @@ fn main() {
         0,
     );
     let stringy_image = encode_module(&stringy);
-    let loaded_strings = decode_module(&stringy_image).expect("pooled image must decode");
+    let loaded_strings = decode_module(&stringy_image)?;
     println!(
         "pooled image: {} string(s) rode along ({} bytes)",
         loaded_strings.strings.len(),
         stringy_image.len()
     );
-    let eq = loaded_strings.run().expect("pooled module must execute");
+    let eq = loaded_strings.run()?;
     println!("\"abc\" == \"abd\" -> {eq:?} (content equality, not interner-index luck)");
     assert_eq!(eq, Value::Int(0));
+    Ok(())
 }

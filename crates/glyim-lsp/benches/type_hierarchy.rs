@@ -41,7 +41,7 @@ const UNIT_SOURCE: &str = "trait Measure {\n\
                            }\n";
 const UNITS: usize = 64;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `units` trait/impl groups, analysed once through
     // the same pipeline the analysis driver runs (parse → def-map → HIR),
     // the HIRs stored exactly like the driver stores them.
@@ -69,9 +69,13 @@ fn main() {
     let (hir, _hir_diags) = lower_crate_for_pipeline(&parse_result.root, &mut interner);
     db.hirs.write().insert(file_id, hir);
 
-    let uri = Uri::from_str(Url::from_file_path(&path).unwrap().as_ref()).unwrap();
-    let cursor_on_trait = source.find("trait Measure").unwrap() + 6;
-    let cursor_on_struct = source.find("struct Unit").unwrap() + 7;
+    let uri = Uri::from_str(
+        Url::from_file_path(&path)
+            .map_err(|()| "path converts to a URI")?
+            .as_ref(),
+    )?;
+    let cursor_on_trait = source.find("trait Measure").ok_or("value present")? + 6;
+    let cursor_on_struct = source.find("struct Unit").ok_or("value present")? + 7;
 
     // Warm the pipeline facts once outside the measured loop: the bench
     // measures the request paths, not the analysis driver.
@@ -84,10 +88,10 @@ fn main() {
         work_done_progress_params: WorkDoneProgressParams::default(),
     };
     let prepared = prepare_type_hierarchy(&db, &file_map, &prepare_params)
-        .expect("the trait item prepares")
+        .ok_or("the trait item prepares")?
         .into_iter()
         .next()
-        .unwrap();
+        .ok_or("value present")?;
 
     // The measured section: per-request cost over the stored facts.
     let requests = 200;
@@ -138,10 +142,10 @@ fn main() {
         work_done_progress_params: WorkDoneProgressParams::default(),
     };
     let struct_item = prepare_type_hierarchy(&db, &file_map, &struct_params)
-        .expect("the struct item prepares")
+        .ok_or("the struct item prepares")?
         .into_iter()
         .next()
-        .unwrap();
+        .ok_or("value present")?;
     let struct_supertypes_params = TypeHierarchySupertypesParams {
         item: struct_item,
         work_done_progress_params: WorkDoneProgressParams::default(),
@@ -178,6 +182,7 @@ fn main() {
         struct_supertypes_elapsed,
         struct_supertypes_elapsed / requests
     );
+    Ok(())
 }
 
 /// Byte offset → the `(line, utf16_col)` wire position (the same mapping

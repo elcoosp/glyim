@@ -183,28 +183,27 @@ fn call_loop_module(count: i64) -> Module {
 
 /// Run a module with a fresh call collector attached and return the
 /// typed collector.
-fn calls_run(module: &Module) -> CallCollector {
+fn calls_run(module: &Module) -> Result<CallCollector, Box<dyn std::error::Error>> {
     let mut vm = Vm::new().with_calls(Box::new(CallCollector::new()));
     let _ = vm.run_module(module);
-    let mut boxed = vm.take_calls().expect("sink still attached");
-    boxed
+    let mut boxed = vm.take_calls().ok_or("sink still attached")?;
+    Ok(boxed
         .as_any()
         .downcast_ref::<CallCollector>()
-        .expect("the collector came back")
-        .clone()
+        .ok_or("the collector came back")?
+        .clone())
 }
-
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. The call-ABI shape: one call with its argument spellings, its
     //    return, and the entry frame's return with the module result.
     let module = call_double_module();
-    let calls = calls_run(&module);
+    let calls = calls_run(&module)?;
     println!("one call, its return, and the module result:");
     println!("{}", render_calls(&calls));
 
     // 2. The recursion shape: a bounded countdown drives the depth folds
     //    — the high-water mark and the LIFO unwind are readable.
-    let recursion = calls_run(&recursion_module());
+    let recursion = calls_run(&recursion_module())?;
     println!(
         "count_down(3): {} calls, {} returns, depth high-water {}\n",
         recursion.starts().len(),
@@ -214,7 +213,7 @@ fn main() {
 
     // 3. The fault shape: a callee that traps leaves its call open — the
     //    unreturned tail is displayed, never silently paired away.
-    let faulted = calls_run(&faulting_callee_module());
+    let faulted = calls_run(&faulting_callee_module())?;
     println!(
         "a faulting callee: {} calls started, {} returned, {} open\n",
         faulted.starts().len(),
@@ -225,7 +224,7 @@ fn main() {
     // 4. The call-heavy shape: a countdown loop calls once per iteration
     //    — the stream counts both faces.
     let loop_module = call_loop_module(3);
-    let calls = calls_run(&loop_module);
+    let calls = calls_run(&loop_module)?;
     println!(
         "a 3-iteration call-heavy loop: {} calls, {} returns\n",
         calls.starts().len(),
@@ -235,12 +234,12 @@ fn main() {
     // 5. The bounded capture: a capped collector keeps the first events
     //    and flags the overflow — displayed, never a silent drop.
     let mut vm = Vm::new().with_calls(Box::new(CallCollector::bounded(4)));
-    let _ = vm.run_module(&loop_module).expect("module runs");
-    let mut boxed = vm.take_calls().expect("sink still attached");
+    let _ = vm.run_module(&loop_module)?;
+    let mut boxed = vm.take_calls().ok_or("sink still attached")?;
     let bounded = boxed
         .as_any()
         .downcast_ref::<CallCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .clone();
     println!(
         "bounded(4) over seven events: {} events kept, overflowed = {}\n",
@@ -250,14 +249,15 @@ fn main() {
 
     // 6. The read-only proof: the traced run's result equals the untraced
     //    one exactly (the seam observes — it never changes execution).
-    let untraced = Vm::new().run_module(&module).expect("untraced run");
+    let untraced = Vm::new().run_module(&module)?;
     let traced = {
         let mut vm = Vm::new().with_calls(Box::new(CallCollector::new()));
-        let value = vm.run_module(&module).expect("traced run");
-        let _ = vm.take_calls().expect("sink still attached");
+        let value = vm.run_module(&module)?;
+        let _ = vm.take_calls().ok_or("sink still attached")?;
         value
     };
     println!(
         "read-only: traced {traced:?} == untraced {untraced:?} — the seam observes, execution unchanged"
     );
+    Ok(())
 }

@@ -76,16 +76,16 @@ fn synthetic_graph(source_len: usize, file_id: FileId, scopes: usize) -> Referen
     graph
 }
 
-fn bench_params(path: &PathBuf) -> DocumentHighlightParams {
-    DocumentHighlightParams {
+fn bench_params(path: &PathBuf) -> Result<DocumentHighlightParams, Box<dyn std::error::Error>> {
+    Ok(DocumentHighlightParams {
         text_document_position_params: TextDocumentPositionParams {
             text_document: TextDocumentIdentifier {
                 uri: lsp_types::Uri::from_str(
-                    &lsp_types::Uri::from_str(Url::from_file_path(path).unwrap().as_ref())
-                        .unwrap()
-                        .to_string(),
+                    Url::from_file_path(path)
+                        .map_err(|()| "path converts to a URI")?
+                        .as_ref(),
                 )
-                .unwrap(),
+                .map_err(|e| format!("URI parses: {e}"))?,
             },
             // On the `x` of `let x = 0;` in the first scope: the definition
             // site, so the response is scope-filtered to owner 0.
@@ -96,10 +96,10 @@ fn bench_params(path: &PathBuf) -> DocumentHighlightParams {
         },
         work_done_progress_params: WorkDoneProgressParams::default(),
         partial_result_params: PartialResultParams::default(),
-    }
+    })
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let scopes = 256; // 768 occurrences: a large-body request shape.
     let source = SCOPE_SOURCE.repeat(scopes);
 
@@ -129,7 +129,7 @@ fn main() {
     let mut computed = 0usize;
     for _ in 0..1_000 {
         let hs = compute_highlights(&occurrence_source, bench_file, 4, "x")
-            .expect("cursor sits on a definition");
+            .ok_or("cursor sits on a definition")?;
         computed += hs.len();
     }
     let policy = t0.elapsed();
@@ -142,11 +142,11 @@ fn main() {
     // Wire bench: the full request path through a real database, exactly
     // as the router handler drives it (read guards over file_map /
     // source_maps / reference_graph included).
-    let params = bench_params(&path);
+    let params = bench_params(&path)?;
     let t1 = Instant::now();
     let mut wire_len = 0usize;
     for _ in 0..1_000 {
-        let hs = document_highlights(&db, &file_map, &params).expect("request hits a symbol");
+        let hs = document_highlights(&db, &file_map, &params).ok_or("request hits a symbol")?;
         wire_len += hs.len();
     }
     let wire = t1.elapsed();
@@ -170,7 +170,7 @@ fn main() {
     let mut prepared = 0usize;
     for _ in 0..1_000 {
         let target = prepare_rename(&db, &file_map, &prepare_params)
-            .expect("cursor sits on a renameable symbol");
+            .ok_or("cursor sits on a renameable symbol")?;
         prepared += 1;
         black_box(target);
     }
@@ -182,4 +182,5 @@ fn main() {
     );
 
     black_box((computed, wire_len));
+    Ok(())
 }

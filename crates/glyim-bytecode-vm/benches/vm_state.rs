@@ -70,14 +70,14 @@ fn call_loop() -> Module {
     )
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const ROUNDS: u32 = 20;
     let module = call_loop();
 
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let mut vm = Vm::new();
-        let _ = black_box(vm.run_module(&module).expect("untraced run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let untraced = start.elapsed();
 
@@ -85,8 +85,8 @@ fn main() {
     let mut boundaries = 0u64;
     for _ in 0..ROUNDS {
         let mut vm = Vm::new().with_state(Box::new(StateCollector::new()));
-        let _ = black_box(vm.run_module(&module).expect("state run"));
-        let mut boxed = vm.take_state().expect("attached");
+        let _ = black_box(vm.run_module(&module)?);
+        let mut boxed = vm.take_state().ok_or("attached")?;
         boundaries += boxed
             .as_any()
             .downcast_ref::<StateCollector>()
@@ -97,8 +97,8 @@ fn main() {
 
     let collector = StateCollector::new();
     let mut vm = Vm::new().with_state(Box::new(collector));
-    let _ = vm.run_module(&module).expect("render run");
-    let mut boxed = vm.take_state().expect("attached");
+    let _ = vm.run_module(&module)?;
+    let mut boxed = vm.take_state().ok_or("attached")?;
     let events = boxed
         .as_any()
         .downcast_ref::<StateCollector>()
@@ -113,4 +113,5 @@ fn main() {
         "call-loop runs (20 x 10k calls): untraced {untraced:?} | state-boundaries {captured:?} ({boundaries} boundaries captured) | render {render:?} ({rendered} bytes over {} events)",
         events.len(),
     );
+    Ok(())
 }

@@ -38,7 +38,7 @@ const fn unit_source() -> &'static str {
 }
 const UNITS: usize = 64;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `units` binding groups, analysed once through the
     // same pipeline the analysis driver runs (parse → def-map → HIR), the
     // HIRs stored exactly like the driver stores them.
@@ -66,7 +66,11 @@ fn main() {
     let (hir, _hir_diags) = lower_crate_for_pipeline(&parse_result.root, &mut interner);
     db.hirs.write().insert(file_id, hir);
 
-    let uri = Uri::from_str(Url::from_file_path(&path).unwrap().as_ref()).unwrap();
+    let uri = Uri::from_str(
+        Url::from_file_path(&path)
+            .map_err(|()| "path converts to a URI")?
+            .as_ref(),
+    )?;
 
     // Warm the pipeline facts once outside the measured loop: the bench
     // measures the request path, not the analysis driver.
@@ -98,7 +102,7 @@ fn main() {
         work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
     };
     let lines = source.lines().count() as u32;
-    inline_values(&db, &file_map, &params_at(0, lines)).expect("the corpus records bindings");
+    inline_values(&db, &file_map, &params_at(0, lines)).ok_or("the corpus records bindings")?;
 
     // The measured section: per-request cost over the stored facts.
     let requests = 200;
@@ -120,4 +124,5 @@ fn main() {
             elapsed / requests
         );
     }
+    Ok(())
 }
