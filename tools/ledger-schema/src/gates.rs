@@ -136,6 +136,9 @@ pub enum GateEvidence {
     /// used by the supply-chain gate (plan RG-18).
     #[serde(rename = "supply-chain")]
     SupplyChain,
+    /// The append-only mutation-run records (`ledger/evidence/mutation.jsonl`)
+    /// — used by the test-strength gate (plan RG-08).
+    Mutation,
 }
 
 impl GateEvidence {
@@ -160,6 +163,7 @@ impl GateEvidence {
             Self::Stability => "stability",
             Self::Fuzz => "fuzz",
             Self::SupplyChain => "supply-chain",
+            Self::Mutation => "mutation",
         }
     }
 }
@@ -378,6 +382,7 @@ evidence = "none"
             (GateEvidence::IdeLatency, "ide-latency"),
             (GateEvidence::Reproducible, "reproducible"),
             (GateEvidence::Fuzz, "fuzz"),
+            (GateEvidence::Mutation, "mutation"),
         ] {
             assert_eq!(evidence.as_str(), spelling);
         }
@@ -467,6 +472,7 @@ evidence = "none"
             GateEvidence::Stability,
             GateEvidence::Fuzz,
             GateEvidence::SupplyChain,
+            GateEvidence::Mutation,
         ] {
             let text = format!(
                 "schema = \"glyim.ledger-gates-registry/1\"\n\n[[gate]]\nid = \"RG-06\"\ntitle = \"t\"\ncriterion = \"c\"\nevidence = \"{}\"\n",
@@ -525,7 +531,7 @@ evidence = "none"
 
     #[test]
     fn unknown_evidence_spelling_is_a_schema_error() {
-        let text = seed().replacen("evidence = \"levels\"", "evidence = \"mutation\"", 1);
+        let text = seed().replacen("evidence = \"levels\"", "evidence = \"telepathy\"", 1);
         let (registry, diagnostics) = loaded(&text);
         assert!(registry.is_none());
         assert!(matches!(

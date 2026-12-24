@@ -72,6 +72,9 @@ use crate::diff::NaiveDate;
 use crate::fuzz_campaign::{
     FUZZ_CAMPAIGN_REL_PATH, FuzzCampaignRecord, MAX_FUZZ_CAMPAIGN_AGE_DAYS,
 };
+use crate::mutation_run::{
+    CORE_MUTATION_CRATES, MUTATION_RUN_REL_PATH, MutationRunRecord, load_mutation_runs,
+};
 use crate::{GapOutcome, run_gaps};
 
 /// Schema tag of the gates output JSON contract.
@@ -247,6 +250,7 @@ fn evaluate_gate(gate: &GateEntry, inputs: &GateInputs<'_>) -> GateVerdictRow {
         GateEvidence::Fuzz => {
             fuzz_gate_verdict(inputs.fuzz_campaigns, inputs.fuzz_errors, inputs.as_of)
         }
+        GateEvidence::Mutation => mutation_gate_verdict(inputs.root),
         GateEvidence::SupplyChain => supply_chain_gate_verdict(inputs.root),
         GateEvidence::Determinism => {
             determinism_gate_verdict(inputs.measurements.and_then(|m| m.determinism.as_ref()))
@@ -1299,6 +1303,113 @@ fn fuzz_gate_verdict(
             finished.to_iso()
         ),
     )
+}
+
+/// Rule arm for the `mutation` evidence source (plan RG-08: "Mutation
+/// score >= cal. (start 60%, ratchet to >= 80%) on core crates").
+///
+/// Pass only when the newest run of every core crate ([`CORE_MUTATION_CRATES`])
+/// has a kill rate at or above the policy's `[hardening]
+/// mutation_kill_rate_pct`. A crate with no run is `unmeasured` (the gate is
+/// never passed on partial coverage); a recorded score below the bar fails.
+/// An absent store is `unmeasured` — no run happened, so no score exists.
+fn mutation_gate_verdict(root: &Path) -> (GateVerdict, String) {
+    let load = load_mutation_runs(root);
+    if !load.errors.is_empty() {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{} invalid mutation run record(s) in {MUTATION_RUN_REL_PATH} (first: {})",
+                load.errors.len(),
+                load.errors[0]
+            ),
+        );
+    }
+    if load.records.is_empty() {
+        return (
+            GateVerdict::Unmeasured,
+            format!("no mutation run records in {MUTATION_RUN_REL_PATH}"),
+        );
+    }
+    let (policy, policy_diagnostics) = ledger_schema::load_policy(root);
+    let Some(policy) = policy else {
+        let reason = policy_diagnostics
+            .first()
+            .map(|d| d.message.clone())
+            .unwrap_or_else(|| "policy failed to load".to_string());
+        return (
+            GateVerdict::Unmeasured,
+            format!("cannot read the RG-08 threshold from ledger/policy.toml: {reason}"),
+        );
+    };
+    let threshold = u32::from(policy.hardening.mutation_kill_rate_pct);
+    let newest_for = |package: &str| {
+        load.records
+            .iter()
+            .filter(|record| record.package == package)
+            .max_by(|a, b| {
+                let key = |record: &MutationRunRecord| {
+                    (
+                        record
+                            .finished_date()
+                            .map(NaiveDate::to_days)
+                            .unwrap_or(i64::MIN),
+                        record.run.clone(),
+                    )
+                };
+                key(a).cmp(&key(b))
+            })
+    };
+    let mut missing: Vec<&str> = Vec::new();
+    let mut below: Vec<String> = Vec::new();
+    let mut lowest: Option<(f64, &str)> = None;
+    for package in CORE_MUTATION_CRATES {
+        let Some(record) = newest_for(package) else {
+            missing.push(package);
+            continue;
+        };
+        if record.sample.is_some() {
+            missing.push(package);
+            continue;
+        }
+        let score = record.score_pct().unwrap_or(0.0);
+        if lowest.is_none_or(|(best, _)| score < best) {
+            lowest = Some((score, package));
+        }
+        if score < f64::from(threshold) {
+            below.push(format!("{package} {score:.1}%"));
+        }
+    }
+    if !missing.is_empty() {
+        return (
+            GateVerdict::Unmeasured,
+            format!(
+                "{}/{} core crate(s) have a full (unsampled) mutation run; missing: {}",
+                CORE_MUTATION_CRATES.len() - missing.len(),
+                CORE_MUTATION_CRATES.len(),
+                missing.join(", ")
+            ),
+        );
+    }
+    let (low_score, low_crate) = lowest.unwrap_or((0.0, ""));
+    if below.is_empty() {
+        (
+            GateVerdict::Pass,
+            format!(
+                "{} core crate(s) at or above {threshold}% (lowest {low_crate} {low_score:.1}%)",
+                CORE_MUTATION_CRATES.len()
+            ),
+        )
+    } else {
+        (
+            GateVerdict::Fail,
+            format!(
+                "{} core crate(s) below the {threshold}% mutation score bar: {}",
+                below.len(),
+                below.join(", ")
+            ),
+        )
+    }
 }
 
 /// Committed supply-chain evidence document (RG-18).
@@ -2828,5 +2939,148 @@ mod tests {
         );
         assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);
         assert_eq!(rows[0].evidence.as_str(), "supply-chain");
+    }
+    // -- RG-08 test strength (mutation) --------------------------------------
+
+    fn seed_mutation_runs(root: &Path, rows: &[(&str, u32, u32, u32, &str)]) {
+        let dir = root.join("ledger");
+        std::fs::create_dir_all(dir.join("evidence")).unwrap();
+        std::fs::write(
+            dir.join("policy.toml"),
+            "schema = \"glyim.ledger-policy/1\"\n[hardening]\nmutation_kill_rate_pct = 75\n",
+        )
+        .unwrap();
+        let mut text = String::new();
+        for (package, caught, missed, timeout, finished_at) in rows {
+            let _ = writeln!(
+                text,
+                "{{\"schema\":\"glyim.mutation-run/1\",\"run\":\"c1\",\"crate\":\"{package}\",\"mutants\":{},\"caught\":{caught},\"missed\":{missed},\"timeout\":{timeout},\"unviable\":0,\"finished_at\":\"{finished_at}\"}}",
+                caught + missed + timeout
+            );
+        }
+        std::fs::write(dir.join("evidence/mutation.jsonl"), text).unwrap();
+    }
+
+    fn core_rows(caught: u32, missed: u32) -> Vec<(&'static str, u32, u32, u32, &'static str)> {
+        CORE_MUTATION_CRATES
+            .iter()
+            .map(|package| (*package, caught, missed, 0, "2026-12-24"))
+            .collect()
+    }
+
+    #[test]
+    fn rg08_is_unmeasured_without_mutation_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let (verdict, detail) = mutation_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(detail.contains("no mutation run records"), "{detail}");
+    }
+
+    #[test]
+    fn rg08_is_unmeasured_when_a_core_crate_has_no_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let rows = core_rows(9, 1);
+        seed_mutation_runs(dir.path(), &rows[..rows.len() - 1]);
+        let (verdict, detail) = mutation_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(detail.contains("missing: glyim-layout"), "{detail}");
+    }
+
+    #[test]
+    fn rg08_passes_when_every_core_crate_meets_the_policy_bar() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_mutation_runs(dir.path(), &core_rows(9, 1));
+        let (verdict, detail) = mutation_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+        assert!(detail.contains("at or above 75%"), "{detail}");
+    }
+
+    #[test]
+    fn rg08_fails_when_a_core_crate_is_below_the_policy_bar() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut rows = core_rows(9, 1);
+        rows[0].1 = 7;
+        rows[0].2 = 3;
+        seed_mutation_runs(dir.path(), &rows);
+        let (verdict, detail) = mutation_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("glyim-frontend 70.0%"), "{detail}");
+    }
+
+    #[test]
+    fn rg08_judges_the_newest_run_per_crate() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut rows = core_rows(9, 1);
+        rows[0].1 = 5;
+        rows[0].2 = 5;
+        rows[0].4 = "2026-12-01";
+        seed_mutation_runs(dir.path(), &rows);
+        let path = dir.path().join("ledger/evidence/mutation.jsonl");
+        let mut text = std::fs::read_to_string(&path).unwrap();
+        text.push_str(
+            "{\"schema\":\"glyim.mutation-run/1\",\"run\":\"c2\",\"crate\":\"glyim-frontend\",\"mutants\":10,\"caught\":9,\"missed\":1,\"timeout\":0,\"unviable\":0,\"finished_at\":\"2026-12-24\"}\n",
+        );
+        std::fs::write(&path, text).unwrap();
+        let (verdict, detail) = mutation_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+    }
+
+    #[test]
+    fn rg08_stays_unmeasured_when_a_core_crate_only_has_a_shard_sample() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_mutation_runs(dir.path(), &core_rows(9, 1));
+        let path = dir.path().join("ledger/evidence/mutation.jsonl");
+        let text = std::fs::read_to_string(&path)
+            .unwrap()
+            .lines()
+            .map(|line| {
+                if line.contains("\"crate\":\"glyim-opt\"") {
+                    line.replacen(
+                        "\"finished_at\":\"2026-12-24\"",
+                        "\"finished_at\":\"2026-12-24\",\"sample\":\"1/64\"",
+                        1,
+                    )
+                } else {
+                    line.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        std::fs::write(&path, format!("{text}\n")).unwrap();
+        let (verdict, detail) = mutation_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(detail.contains("missing: glyim-opt"), "{detail}");
+    }
+
+    #[test]
+    fn rg08_fails_on_invalid_records() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir_path = dir.path().join("ledger");
+        std::fs::create_dir_all(dir_path.join("evidence")).unwrap();
+        std::fs::write(dir_path.join("evidence/mutation.jsonl"), "not json\n").unwrap();
+        let (verdict, detail) = mutation_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("invalid mutation run record"), "{detail}");
+    }
+
+    #[test]
+    fn rg08_gate_arm_is_wired_through_evaluate_gates() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_mutation_runs(dir.path(), &core_rows(9, 1));
+        let reg = registry(&[gate("RG-08", GateEvidence::Mutation)]);
+        let rows = evaluate_gates(
+            &reg,
+            &GateInputs {
+                root: dir.path(),
+                levels: &[],
+                gaps: &[],
+                measurements: None,
+                fuzz_campaigns: &[],
+                fuzz_errors: &[],
+                as_of: NaiveDate::new_unchecked(2026, 12, 24),
+            },
+        );
+        assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);
+        assert_eq!(rows[0].evidence.as_str(), "mutation");
     }
 }

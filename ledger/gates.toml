@@ -80,7 +80,7 @@ evidence = "surface"
 id = "RG-08"
 title = "Test strength"
 criterion = "Mutation score >= cal. (start 60%, ratchet to >= 80%) on core crates"
-evidence = "none"
+evidence = "mutation"
 
 [[gate]]
 id = "RG-09"

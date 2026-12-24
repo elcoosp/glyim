@@ -183,6 +183,7 @@ pub mod gates;
 pub mod handoff;
 pub mod inventory;
 pub mod mutation;
+pub mod mutation_run;
 pub mod next;
 pub mod release;
 pub mod render;
@@ -267,6 +268,11 @@ pub use handoff::{
 pub use mutation::{
     MUTATION_SCHEMA, MutantVerdict, MutationOutcome, PolicyMutant, format_mutation_json,
     format_mutation_text, policy_mutants, run_policy_mutation,
+};
+pub use mutation_run::{
+    CORE_MUTATION_CRATES, MUTATION_RUN_FILE_NAME, MUTATION_RUN_REL_PATH, MUTATION_RUN_SCHEMA,
+    MutationRunLoad, MutationRunRecord, is_mutation_run_file, load_mutation_runs,
+    mutation_run_path, parse_mutation_run_line, validate_mutation_run,
 };
 pub use next::{
     FeatureSource, GapSource, NEXT_SCHEMA, NextOutcome, WorkItem, WorkItemSource, WorkKind,
