@@ -1,7 +1,7 @@
 //! CLI surface (`clap` derive), mirroring the `glyim-cli` house pattern of
 //! keeping the parser in the library so it stays unit-testable.
 //!
-//! Seven subcommands:
+//! Eight subcommands:
 //!
 //! - `glyim-bench run [--iterations N] [--warmup W] [--source S] [--json OUT] -- CMD...`
 //!   executes the command and prints the report (text to stdout, JSON to
@@ -38,6 +38,10 @@
 //!   `glyim.corpus/1` `corpus.json` manifest; `corpus check [--dir PATH]`
 //!   re-verifies the committed bytes against the manifest and exits
 //!   non-zero on any missing or hand-edited program.
+//! - `glyim-bench measure --glyim PATH [--ide-latency FILE] [--out PATH]`
+//!   measures the performance readiness-gate evidence (determinism matrix,
+//!   two-build reproducibility, compiler RSS sweep, scaling fits) and
+//!   writes `perf/measurements.json` (`glyim.bench-measurements/1`).
 
 use std::path::{Path, PathBuf};
 
@@ -188,6 +192,29 @@ pub enum Command {
         #[command(subcommand)]
         action: CorpusAction,
     },
+    /// Measure the performance readiness-gate evidence (RG-04 determinism,
+    /// RG-12 scaling, RG-13 memory, RG-17 reproducibility) and write
+    /// `perf/measurements.json` (`glyim.bench-measurements/1`).
+    Measure {
+        /// Compiler binary to measure.
+        #[arg(long)]
+        glyim: PathBuf,
+        /// Committed corpus directory.
+        #[arg(long, default_value = "tools/glyim-bench/corpus")]
+        corpus: PathBuf,
+        /// Machine label recorded in the determinism matrix.
+        #[arg(long, default_value = "local")]
+        machine: String,
+        /// Optional LSP latency JSON (`ide_latency` section) to embed.
+        #[arg(long)]
+        ide_latency: Option<PathBuf>,
+        /// Iterations per scaling point.
+        #[arg(long, default_value_t = 1)]
+        iterations: usize,
+        /// Output path (`glyim.bench-measurements/1` JSON).
+        #[arg(long, default_value = "perf/measurements.json")]
+        out: PathBuf,
+    },
 }
 
 /// The `corpus` subcommand's actions.
@@ -307,6 +334,53 @@ pub fn load_report(path: &PathBuf) -> Result<BenchReport, BenchError> {
     serde_json::from_str(&text).map_err(|err| BenchError::ReportParse {
         detail: format!("{}: {err}", path.display()),
     })
+}
+
+/// Execute [`Command::Measure`]: run the measurement suite and persist the
+/// `glyim.bench-measurements/1` document on `--out`.
+///
+/// # Errors
+///
+/// Any measurement-procedure error (compiler launch/exit, scratch IO), a
+/// malformed `--ide-latency` JSON file, or a write failure on `--out`.
+#[allow(clippy::too_many_arguments)]
+pub fn execute_measure(
+    glyim: &Path,
+    corpus: &Path,
+    machine: &str,
+    ide_latency: Option<&Path>,
+    iterations: usize,
+    out: &Path,
+) -> Result<crate::measure::Measurements, BenchError> {
+    use crate::measure::{IdeLatencyEvidence, MeasureOptions, measure_all};
+    let ide_latency = match ide_latency {
+        Some(path) => {
+            let text = std::fs::read_to_string(path).map_err(|err| BenchError::ReportRead {
+                path: path.display().to_string(),
+                detail: err.to_string(),
+            })?;
+            let evidence: IdeLatencyEvidence =
+                serde_json::from_str(&text).map_err(|err| BenchError::ReportParse {
+                    detail: format!("{}: {err}", path.display()),
+                })?;
+            Some(evidence)
+        }
+        None => None,
+    };
+    let options = MeasureOptions {
+        glyim: glyim.to_path_buf(),
+        corpus: corpus.to_path_buf(),
+        machine: machine.to_string(),
+        ide_latency,
+        iterations,
+    };
+    let document = measure_all(&options)?;
+    let text = document.to_json_pretty()?;
+    std::fs::write(out, text).map_err(|err| BenchError::ReportWrite {
+        path: out.display().to_string(),
+        detail: err.to_string(),
+    })?;
+    Ok(document)
 }
 
 /// Execute [`Command::Run`]: returns the report (already printed).

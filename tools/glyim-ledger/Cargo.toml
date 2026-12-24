@@ -8,6 +8,10 @@ license.workspace = true
 
 [dependencies]
 ledger-schema = { path = "../ledger-schema" }
+# The RG-04/11/12/13/16/17 measurement document (`perf/measurements.json`,
+# schema `glyim.bench-measurements/1`) and its strict loader: the gate
+# engine consumes the measurements the bench producer writes.
+glyim-bench = { path = "../glyim-bench" }
 # Fixture-bytes digesting for the `evidence audit` face: the recomputed
 # `fixture_sha256` is what the drift verdict compares against (the same
 # hex spelling the harness evidence emitter records).
