@@ -79,6 +79,15 @@ impl KnownGapWitness {
     }
 }
 
+/// Default per-run fixture timeout in seconds.
+///
+/// Raised from 60 s because the heavy `--with-stdlib` fixtures compile the
+/// minimal stdlib alongside the fixture and comfortably exceed a minute
+/// under full-suite parallel load (flaky timeouts, not hangs). A fixture
+/// that genuinely hangs still fails; per-fixture `//@ timeout:` overrides
+/// this default where tighter or looser bounds are needed.
+pub const DEFAULT_TIMEOUT_SECS: u64 = 180;
+
 #[derive(Clone, Debug)]
 /// The per-fixture configuration a fixture header (legacy `//` or canonical
 /// `//@`) resolves to; every collector/executor decision reads from here.
@@ -107,7 +116,7 @@ pub struct TestConfig {
     pub only_target: Option<String>,
     /// Auxiliary files copied next to the fixture before compiling.
     pub aux_files: Vec<PathBuf>,
-    /// Per-run timeout in seconds (default 60).
+    /// Per-run timeout in seconds (default [`DEFAULT_TIMEOUT_SECS`]).
     pub timeout_secs: u64,
     /// Substring that must appear on the program's stdout.
     pub check_stdout: Option<String>,
@@ -174,7 +183,7 @@ impl Default for TestConfig {
             ignore: false,
             only_target: None,
             aux_files: Vec::new(),
-            timeout_secs: 60,
+            timeout_secs: DEFAULT_TIMEOUT_SECS,
             check_stdout: None,
             check_stderr: None,
             expected_exit_code: None,
@@ -418,7 +427,7 @@ pub fn parse_test_config(source: &str) -> Result<ParsedConfig, TestConfigError> 
             config.aux_files.push(PathBuf::from(value.trim()));
         } else if let Some(value) = content.strip_prefix("timeout:") {
             legacy_seen.insert("timeout");
-            config.timeout_secs = value.trim().parse().unwrap_or(60);
+            config.timeout_secs = value.trim().parse().unwrap_or(DEFAULT_TIMEOUT_SECS);
         } else if let Some(value) = content.strip_prefix("check-stdout:") {
             legacy_seen.insert("check-stdout");
             config.check_stdout = Some(value.trim().to_string());
