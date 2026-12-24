@@ -84,12 +84,20 @@
 - `thread`/`task` also depend on each other, so restoring them needs the
   `from_utf8` work above.
 
-## 3. Native vs interpreter divergences (fixtures are GAM-only)
-- Runtime FFI fixtures assert interpreter zero-substitution; native returns
-  real handles/values (condvar, env, fs, net, reactor, sync, thread, time).
-  Backend-agnostic replacements exist for condvar/env/fs/sync/thread/time.
-- `STD-STD-PROCESS`: `Output::stdout().len()` differs natively (exit 4 vs 42).
-- `STD-STD-FS`: native exit 1 vs 42.
+## 3. Native vs interpreter divergences
+- Runtime FFI fixtures still pin interpreter zero-substitution; native
+  returns real handles/values (condvar, env, fs, net, reactor, sync, thread,
+  time). Backend-agnostic replacements exist for condvar/env/fs/sync/thread/time.
+- `STD-STD-PROCESS` (fixed): LLVM now builds the `{ptr, len}` fat pointer when
+  `Rvalue::Ref` coerces `&Vec<T>`/`&String` to `&[T]`/`&str`, so
+  `Output::stdout().len()` agrees. `swarm_y_std_process_run.g` is `gam, llvm`.
+- `STD-STD-FS` (fixed): `fs::OpenOptions::to_flags` now matches the runtime's
+  `FS_O_*` bits (RDONLY=0, WRONLY=1, RDWR=2, APPEND=4, CREAT=8, TRUNC=16,
+  EXCL=32), and the same slice/str coercion fix covers `Error::message()`.
+  New backend-agnostic `swarm_af_std_fs_run.g` is `gam, llvm`.
+- Remaining GAM-only fixtures: `swarm_ac_std_fs_run.g` keeps the
+  metadata and zero-substitution assertions (metadata values genuinely differ
+  natively); net/reactor runtime fixtures still need LLVM forms.
 
 ## 4. Test infrastructure
 - The `no-ice` corpus (31 fixtures) carries `//@ feature:`/`//@ backends:` tags

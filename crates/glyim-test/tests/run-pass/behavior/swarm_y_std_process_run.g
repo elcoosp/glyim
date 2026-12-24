@@ -1,7 +1,10 @@
-// Pure/query surface of `process`, executed by the interpreter: the
-// `Command` builder (configuration only, never spawned), the `Stdio`
+// Pure/query surface of `process`, backend-agnostic (GAM + LLVM/native):
+// the `Command` builder (configuration only, never spawned), the `Stdio`
 // variants, and the `ExitStatus`/`Output` data accessors. No extern is
-// called and nothing is spawned, so every step is deterministic.
+// called and nothing is spawned, so every step is deterministic and the
+// assertions are true on both backends. `Output::stdout()` returns `&[u8]`
+// from a `&Vec<u8>` field, exercising the `&Vec<T> -> &[T]` fat-pointer
+// coercion on the native backend.
 //
 // `ExitStatus::code()` is deliberately not matched here: the interpreter
 // aborts (exit 101) on a method returning `Option<i32>` that is then
@@ -11,7 +14,7 @@
 //@ compile-flags: --with-stdlib
 //@ expect-exit: 42
 //@ feature: STD-STD-PROCESS, TOOL-TEST-RUN-PASS
-//@ backends: gam
+//@ backends: gam, llvm
 fn main() -> i32 {
     // Builder methods only mutate the pending configuration.
     let cmd = Command::new("echo")
