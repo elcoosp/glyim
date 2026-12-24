@@ -2158,16 +2158,18 @@ impl TyCtxMut {
         );
 
         // Register `Box<T>` - ID 1040.
-        // An owning pointer. Only name + arity matter for resolution; no
-        // struct literal is written for `Box` in std.
+        // An owning pointer: the single `ptr` field is a real `*mut T`, so
+        // layout gives `Box<T>` pointer size and a recursive type such as
+        // `struct N { next: Option<Box<N>> }` is finite.
         let box_t_var = self.mk_ty(TyKind::Param(ParamTy {
             index: 0,
             name: self.resolver.intern("T"),
         }));
+        let box_ptr_ty = self.mk_ty(TyKind::RawPtr(box_t_var, Mutability::Mut));
         let mut box_field_defs = IndexVec::new();
         box_field_defs.push(FieldDef {
             name: self.resolver.intern("ptr"),
-            ty: box_t_var,
+            ty: box_ptr_ty,
         });
         let box_def = AdtDef {
             kind: AdtKind::Struct,

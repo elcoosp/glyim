@@ -240,6 +240,12 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
     fn llvm_type_for_ty(&self, ty: Ty) -> CompResult<inkwell::types::BasicTypeEnum<'ctx>> {
         match llvm_type_for_ty(self.ty_ctx, &self.target_info, self.context, ty) {
             Ok(t) => Ok(t),
+            // User-facing type diagnostics (e.g. a by-value infinite-size
+            // type) already carry their own code and must not be re-wrapped
+            // as an internal codegen error.
+            Err(e) if e.len() == 1 && e[0].code.category == glyim_diag::ErrorCategory::Type => {
+                Err(e)
+            }
             Err(e) => Err(vec![GlyimDiagnostic::internal_error(format!(
                 "Codegen error: {e:?}"
             ))]),
@@ -5342,12 +5348,12 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         if method == "new" {
             // P0-1 (production-readiness plan §5): the generic zero-arg `new`
             // arm below stores `const_zero()` and discards any arguments.
-            // A one-argument `new` constructs a wrapper ADT (`Box<T>`,
-            // `Cell<T>`, `UnsafeCell<T>`, …) whose builtin representation is
-            // the wrapped value (GAM lowers `Box::new(v)` to
-            // `Aggregate([v])`), so the constructor is a store of the
-            // argument value — never the zeroing path.
-            if args.len() == 1 {
+            // A one-argument `new` constructs a wrapper ADT (`Cell<T>`,
+            // `UnsafeCell<T>`, …) whose builtin representation is the
+            // wrapped value, so the constructor is a store of the argument
+            // value — never the zeroing path. `Box<T>` is an owning pointer
+            // and gets its own heap-allocating arm below.
+            if args.len() == 1 && _recv_adt.to_raw() != 1040 {
                 let v = self.lower_operand(&args[0])?;
                 let dp = self.place_ptr(destination)?;
                 self.builder.build_store(dp, v).map_err(|e| {
@@ -5355,6 +5361,84 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         "builtin `{method}` store: {e:?}"
                     ))]
                 })?;
+                if let Some(target_bb) = target {
+                    let tb = *self.bb_map.get(target_bb).expect("new target");
+                    self.builder.build_unconditional_branch(tb).map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!("branch: {e:?}"))]
+                    })?;
+                }
+                return Ok(true);
+            }
+            if _recv_adt.to_raw() == 1040 && args.len() == 1 {
+                // `Box<T>` owns a heap allocation: allocate `T`, store the
+                // argument into it, and store the pointer as the box value.
+                let v = self.lower_operand(&args[0])?;
+                let dest_ty = self
+                    .body
+                    .locals
+                    .get(destination.local)
+                    .map_or(glyim_type::Ty::UNIT, |d| d.ty);
+                let mut inner_ty = match self.ty_ctx.ty_kind(dest_ty) {
+                    TyKind::Adt(id, substs) if id.to_raw() == 1040 => self
+                        .ty_ctx
+                        .substitution_args(*substs)
+                        .first()
+                        .and_then(|a| match a {
+                            glyim_type::GenericArg::Ty(t) => Some(*t),
+                            _ => None,
+                        })
+                        .unwrap_or(glyim_type::Ty::UNIT),
+                    _ => glyim_type::Ty::UNIT,
+                };
+                if self.ty_ctx.is_unresolved(inner_ty) {
+                    inner_ty = self.operand_ty(&args[0]);
+                }
+                let layout = FullLayoutComputer::new(self.ty_ctx, self.target_info.clone())
+                    .layout_of(inner_ty)
+                    .map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!(
+                            "Box::new layout of {inner_ty:?}: {e:?}"
+                        ))]
+                    })?;
+                let ptr_llvm_ty = self.context.ptr_type(AddressSpace::default());
+                let i64_ty = self.llvm_int_type(64);
+                let alloc_fn = self.module.get_function("glyim_alloc").unwrap_or_else(|| {
+                    let fn_type = ptr_llvm_ty.fn_type(&[i64_ty.into(), i64_ty.into()], false);
+                    self.module.add_function("glyim_alloc", fn_type, None)
+                });
+                let alloc_args = [
+                    i64_ty.const_int(layout.size.as_u64(), false).into(),
+                    i64_ty.const_int(layout.align.as_u64(), false).into(),
+                ];
+                let heap_ptr = self
+                    .builder
+                    .build_call(alloc_fn, &alloc_args, "box_alloc")
+                    .map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!(
+                            "Box::new alloc call: {e:?}"
+                        ))]
+                    })?
+                    .try_as_basic_value()
+                    .basic()
+                    .ok_or_else(|| {
+                        vec![GlyimDiagnostic::internal_error(
+                            "Box::new alloc returned no value".to_string(),
+                        )]
+                    })?
+                    .into_pointer_value();
+                self.builder.build_store(heap_ptr, v).map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "Box::new store into heap: {e:?}"
+                    ))]
+                })?;
+                let dp = self.place_ptr(destination)?;
+                self.builder
+                    .build_store(dp, heap_ptr.as_basic_value_enum())
+                    .map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!(
+                            "Box::new store pointer: {e:?}"
+                        ))]
+                    })?;
                 if let Some(target_bb) = target {
                     let tb = *self.bb_map.get(target_bb).expect("new target");
                     self.builder.build_unconditional_branch(tb).map_err(|e| {

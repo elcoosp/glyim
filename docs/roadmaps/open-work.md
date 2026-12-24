@@ -22,15 +22,16 @@
 - Witnesses: `swarm_ad_alloc_rc_run.g` (now passes on the LLVM backend too),
   `lang_generic_layout_intrinsics.g`, `std_cell_new_value.g`, `std_rc_deref.g`.
 
-### 1.2 `Box<T>` is modelled by value
-- `crates/glyim-type/src/ty_ctx_mut.rs:2167` declares Box's field as `T`, not
-  `*mut T`, so `struct N { next: Option<Box<N>> }` is infinitely sized.
-- Currently: LLVM reports `T0001 recursive type has infinite size` instead of an
-  ICE (witness `compile-fail/swarm_ad_box_cycle.g`, needs-llvm). GAM handles it
-  through its value model.
-- True fix requires coordinated changes: layout (pointer field), lowering
-  (`*box` -> real `Deref`), LLVM `Box::new` (allocate + store), interpreter
-  (`Box::new` as heap slot). Or keep the diagnostic and document Box as inline.
+### 1.2 `Box<T>` is modelled by value — FIXED (2026-12-24)
+- `Box<T>`'s field is now a real `*mut T` (layout pointer-sized).
+- Lowering: `*box` is `[Field(0), Deref]`; LLVM `Box::new` allocates via
+  `glyim_alloc` and stores the payload, with the box value lowered as a pointer;
+  the interpreter `Box::new` stores the payload in a heap slot (`StaticPtr`).
+- By-value cycles (`struct N { next: N }`) still report `T0001 recursive type
+  has infinite size`; the infinite-size check now happens before structural
+  LLVM type lowering so it does not stack-overflow.
+- Run-pass witnesses: `run-pass/behavior/box_pointer_recursive.g` (`Option<Box<N>>`
+  recursive type) and `box_heap_slot.g`; layout unit test in `glyim-layout`.
 
 ### 1.3 `str::from_utf8` LLVM lowering
 - Fixed (2026-12-24). The builtin's error parameter is now concrete (`Result<&str, ()>`),
