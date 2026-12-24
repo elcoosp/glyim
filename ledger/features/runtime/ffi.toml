@@ -24,6 +24,7 @@ backends      = ["gam", "llvm"]
                  "runtime.ffi.glyim_alloc",
                  "runtime.ffi.glyim_dealloc",
              ]
+             stability     = "unstable"
              owner_lane    = "B"
 
 [[feature]]
@@ -46,6 +47,7 @@ backends      = ["gam", "llvm"]
                  "runtime.ffi.glyim_atomic_usize_load",
                  "runtime.ffi.glyim_atomic_usize_store",
              ]
+             stability     = "unstable"
              owner_lane    = "B"
 
 [[feature]]
@@ -62,6 +64,7 @@ backends      = ["gam", "llvm"]
                  "runtime.ffi.glyim_condvar_notify_one",
                  "runtime.ffi.glyim_condvar_wait",
              ]
+             stability     = "unstable"
              owner_lane    = "B"
 
 [[feature]]
@@ -91,6 +94,7 @@ backends      = ["gam", "llvm"]
                  "runtime.ffi.glyim_env_vars_count",
                  "runtime.ffi.glyim_env_vars_get",
              ]
+             stability     = "unstable"
              owner_lane    = "B"
 
 [[feature]]
@@ -104,6 +108,7 @@ backends      = ["gam", "llvm"]
              inventory = [
                  "runtime.ffi.glyim_errno",
              ]
+             stability     = "unstable"
              owner_lane    = "B"
 
 [[feature]]
@@ -130,6 +135,7 @@ backends      = ["gam", "llvm"]
                  "runtime.ffi.glyim_fs_symlink_metadata",
                  "runtime.ffi.glyim_fs_truncate",
              ]
+             stability     = "unstable"
              owner_lane    = "B"
 
 [[feature]]
@@ -146,6 +152,7 @@ backends      = ["gam", "llvm"]
                  "runtime.ffi.glyim_stdout_flush",
                  "runtime.ffi.glyim_stdout_write",
              ]
+             stability     = "unstable"
              owner_lane    = "B"
 
 [[feature]]
@@ -172,6 +179,7 @@ backends      = ["gam", "llvm"]
                  "runtime.ffi.glyim_net_udp_send",
                  "runtime.ffi.glyim_net_udp_send_to",
              ]
+             stability     = "unstable"
              owner_lane    = "B"
 
 [[feature]]
@@ -193,6 +201,7 @@ backends      = ["gam", "llvm"]
                  "runtime.ffi.glyim_process_wait",
                  "runtime.ffi.glyim_process_wait_output",
              ]
+             stability     = "unstable"
              owner_lane    = "B"
 
 [[feature]]
@@ -203,6 +212,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "unstable"
 owner_lane    = "B"
 
 [[feature]]
@@ -225,6 +235,7 @@ backends      = ["gam", "llvm"]
                  "runtime.ffi.glyim_thread_unpark",
                  "runtime.ffi.glyim_thread_yield",
              ]
+             stability     = "unstable"
              owner_lane    = "B"
 
 [[feature]]
@@ -242,6 +253,7 @@ backends      = ["gam", "llvm"]
                  "runtime.ffi.glyim_time_system_nanos",
                  "runtime.ffi.glyim_time_system_secs",
              ]
+             stability     = "unstable"
              owner_lane    = "B"
 
 [[feature]]
@@ -265,6 +277,7 @@ backends      = ["gam", "llvm"]
                  "runtime.ffi.glyim_vec_with_capacity",
                  "runtime.ffi.glyim_vec_reserve",
              ]
+             stability     = "unstable"
              owner_lane    = "B"
 
 [[feature]]
@@ -279,6 +292,7 @@ backends      = ["gam", "llvm"]
                  "runtime.ffi.glyim_drop_in_place",
                  "runtime.ffi.glyim_panic",
              ]
+             stability     = "unstable"
              owner_lane    = "B"
 
 [[feature]]
@@ -292,6 +306,7 @@ backends      = ["gam", "llvm"]
              inventory = [
                  "runtime.ffi.glyim_free_cstr",
              ]
+             stability     = "unstable"
              owner_lane    = "B"
 
 [[feature]]
@@ -306,4 +321,5 @@ backends      = ["gam", "llvm"]
                  "runtime.ffi.glyim_reactor_deregister",
                  "runtime.ffi.glyim_reactor_register",
              ]
+             stability     = "unstable"
              owner_lane    = "M"

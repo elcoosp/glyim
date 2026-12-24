@@ -13,6 +13,7 @@ tier          = "core"
 spec          = "docs/specs/v0.1.0.md"
 target_level  = "L5"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "F"
 
 [[feature]]
@@ -23,6 +24,7 @@ tier          = "core"
 spec          = "docs/specs/v0.1.0.md"
 target_level  = "L5"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "F"
 
 [[feature]]
@@ -33,6 +35,7 @@ tier          = "core"
 spec          = "docs/specs/v0.1.0.md"
 target_level  = "L5"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "F"
 
 [[feature]]
@@ -43,6 +46,7 @@ tier          = "core"
 spec          = "docs/specs/v0.1.0.md"
 target_level  = "L5"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "F"
 
 [[feature]]
@@ -53,4 +57,5 @@ tier          = "core"
 spec          = "docs/specs/v0.1.0.md"
 target_level  = "L5"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "F"
