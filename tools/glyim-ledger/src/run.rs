@@ -1480,8 +1480,47 @@ const PROC_MACRO_ABI_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 1,
 }];
 
+/// L3 run-pass ABI evidence: the `dlopen` round trip compiles the `pm_doubler`
+/// fixture with the host `rustc`, loads the cdylib, and expands its `reverse`
+/// macro through the C-ABI token stream (no LLVM compiler backend involved).
+const PROC_MACRO_ABI_RUN_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-proc-macro",
+    test_target: None,
+    filters: &["load_cdylib_round_trip_compiles_and_expands"],
+    min_passed: 1,
+}];
+
+/// L3 run-pass loader evidence: the same `load_cdylib` round trip asserts the
+/// loaded dylib's registry contains the registered macro and expands it.
+const PROC_MACRO_LOADER_RUN_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-proc-macro",
+    test_target: None,
+    filters: &["load_cdylib_round_trip_compiles_and_expands"],
+    min_passed: 1,
+}];
+
+/// L3 run-pass evidence for proc-macro invocation from user code: the
+/// expanded program is executed on the MIR interpreter (GAM) to the
+/// macro-supplied exit code.
+const PROC_MACRO_DECL_RUN_GAM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: None,
+    filters: &["test_pipeline_runs_proc_macro_and_interprets_expanded_program"],
+    min_passed: 1,
+}];
+
+/// L4 run-pass evidence: the glyim compiler emits a proc-macro cdylib through
+/// the LLVM backend, `load_cdylib` dlopens it and expands `mk`, and a user
+/// program compiles with `--proc-macro-deps`.
+const PROC_MACRO_LLVM_RUN_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: None,
+    filters: &["test_glyim_emitted_proc_macro_cdylib_loads_and_expands"],
+    min_passed: 1,
+}];
+
 /// The committed scenario catalogue (descriptor order = record order).
-static SCENARIOS: [Scenario; 153] = [
+static SCENARIOS: [Scenario; 157] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -3047,6 +3086,50 @@ static SCENARIOS: [Scenario; 153] = [
         declared_backends: &["gam"],
         cargo: Some(PROC_MACRO_ABI_INVOCATIONS),
     },
+    Scenario {
+        name: "proc-macro-abi-run",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["COMPILER-PROC-MACRO-ABI"],
+        primary: "crates/glyim-proc-macro/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(PROC_MACRO_ABI_RUN_INVOCATIONS),
+    },
+    Scenario {
+        name: "proc-macro-loader-run",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["COMPILER-PROC-MACRO-LOADER"],
+        primary: "crates/glyim-proc-macro/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(PROC_MACRO_LOADER_RUN_INVOCATIONS),
+    },
+    Scenario {
+        name: "proc-macro-decl-run-gam",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["LANG-MACRO-PROC-DECL"],
+        primary: "crates/glyim-test/src/tests/phase_tests.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(PROC_MACRO_DECL_RUN_GAM_INVOCATIONS),
+    },
+    Scenario {
+        name: "proc-macro-llvm-run",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &[
+            "COMPILER-PROC-MACRO-ABI",
+            "COMPILER-PROC-MACRO-LOADER",
+            "LANG-MACRO-PROC-DECL",
+        ],
+        primary: "crates/glyim-cli/src/tests/cli_tests.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(PROC_MACRO_LLVM_RUN_INVOCATIONS),
+    },
 ];
 
 /// Locates the committed scenario directory: under `root` (the production
@@ -3753,6 +3836,10 @@ mod tests {
             "compile-pass",
             "compile-pass",
             "compile-pass",
+            "run-pass",
+            "run-pass",
+            "run-pass",
+            "run-pass",
         ];
         assert_eq!(expected_modes.len(), SCENARIOS.len());
         let registry = ledger_schema::load_project_registry(&root);

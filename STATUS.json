@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1674,
+  "records": 1678,
   "summary": {
     "L0": 6,
     "L1": 16,
-    "L2": 62,
+    "L2": 59,
     "L3": 9,
-    "L4": 160,
+    "L4": 163,
     "L5": 0
   },
   "entries": [
@@ -394,7 +394,7 @@
       "id": "COMPILER-PROC-MACRO-ABI",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -416,7 +416,7 @@
       "id": "COMPILER-PROC-MACRO-LOADER",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -732,7 +732,7 @@
       "id": "LANG-MACRO-PROC-DECL",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",

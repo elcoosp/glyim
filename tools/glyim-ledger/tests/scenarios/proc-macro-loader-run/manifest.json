@@ -1,0 +1,9 @@
+{
+  "name": "proc-macro-loader-run",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "COMPILER-PROC-MACRO-LOADER"
+  ],
+  "fixture": "crates/glyim-proc-macro/src/lib.rs"
+}
