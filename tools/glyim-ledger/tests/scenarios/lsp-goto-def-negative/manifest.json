@@ -1,0 +1,9 @@
+{
+  "name": "lsp-goto-def-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-GOTO-DEF"
+  ],
+  "fixture": "crates/glyim-lsp/src/goto_definition.rs"
+}

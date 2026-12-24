@@ -1,12 +1,12 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1705,
+  "records": 1713,
   "summary": {
     "L0": 2,
-    "L1": 15,
-    "L2": 59,
-    "L3": 3,
+    "L1": 8,
+    "L2": 58,
+    "L3": 11,
     "L4": 174,
     "L5": 0
   },
@@ -1985,7 +1985,7 @@
       "id": "TOOL-LSP-CODE-ACTIONS",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2009,7 +2009,7 @@
       "id": "TOOL-LSP-COMPLETION",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2025,7 +2025,7 @@
       "id": "TOOL-LSP-DIAG",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2065,7 +2065,7 @@
       "id": "TOOL-LSP-FOLDING",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2073,7 +2073,7 @@
       "id": "TOOL-LSP-FORMAT",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2081,7 +2081,7 @@
       "id": "TOOL-LSP-GOTO-DEF",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2105,7 +2105,7 @@
       "id": "TOOL-LSP-HOVER",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2185,7 +2185,7 @@
       "id": "TOOL-LSP-REFERENCES",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2233,7 +2233,7 @@
       "id": "TOOL-LSP-SYMBOLS",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },

@@ -85,3 +85,55 @@ fn goto_definition_reports_exact_token_extents() {
         "definition ends at the token end (exact extents, not col+1)"
     );
 }
+
+fn goto_params(uri: lsp_types::Uri, line: u32, character: u32) -> lsp_types::GotoDefinitionParams {
+    lsp_types::GotoDefinitionParams {
+        text_document_position_params: lsp_types::TextDocumentPositionParams {
+            text_document: lsp_types::TextDocumentIdentifier { uri },
+            position: lsp_types::Position { line, character },
+        },
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+        partial_result_params: lsp_types::PartialResultParams::default(),
+    }
+}
+
+#[test]
+fn goto_definition_none_for_unknown_document() {
+    use crate::goto_definition::goto_definition;
+    use crate::tests::test_utils::setup_test_db;
+    use std::str::FromStr;
+
+    let (db, file_map, _uri, _file_id) = setup_test_db("fn foo() {}", "/test/goto_known.g");
+    let uri = lsp_types::Uri::from_str("file:///test/goto_never_opened.g").unwrap();
+    assert!(
+        goto_definition(&db, &file_map, &goto_params(uri, 0, 4)).is_none(),
+        "definition for a document the server never opened answers null"
+    );
+}
+
+#[test]
+fn goto_definition_none_off_any_identifier() {
+    use crate::goto_definition::goto_definition;
+    use crate::tests::test_utils::setup_test_db;
+
+    let (db, file_map, uri, _file_id) = setup_test_db("fn foo() { foo(); }", "/test/goto_off.g");
+    // Character 2 is the space between `fn` and `foo`.
+    assert!(
+        goto_definition(&db, &file_map, &goto_params(uri, 0, 2)).is_none(),
+        "a cursor off any identifier answers null"
+    );
+}
+
+#[test]
+fn goto_definition_none_for_unrecorded_name() {
+    use crate::goto_definition::goto_definition;
+    use crate::tests::test_utils::setup_test_db;
+
+    let (db, file_map, uri, _file_id) =
+        setup_test_db("fn foo() { bar(); }", "/test/goto_unrecorded.g");
+    // Character 12 sits inside `bar`, which has no symbol index entry.
+    assert!(
+        goto_definition(&db, &file_map, &goto_params(uri, 0, 12)).is_none(),
+        "a name with no recorded definition answers null"
+    );
+}
