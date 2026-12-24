@@ -876,17 +876,18 @@ fn surface_gate_verdict(root: &Path) -> (GateVerdict, String) {
     }
 }
 
-/// The future home of the GAM / language-reference rule registry; absent
-/// today, which is why RG-20 is honestly unmeasured.
+/// The GAM / language-reference rule registry, generated from the feature
+/// registry and evidence store by `scripts/gen-spec-rules.py`.
 const SPEC_RULE_REGISTRY: &str = "ledger/spec-rules.toml";
 
 /// Rule arm for the `spec` evidence source (plan RG-20: ">= 95% of GAM and
 /// language-reference rules have a positive and a negative test").
 ///
 /// The rule registry (`ledger/spec-rules.toml`, `[[rule]]` entries with
-/// `id`, `positive`, `negative` test counts) does not exist yet: the GAM
-/// spec and language-reference rule IDs are unlanded work, so the gate is
-/// `unmeasured` rather than passed.
+/// `id`, `positive`, `negative` test counts) is derived from the
+/// language-reference feature IDs in `ledger/features/lang/` and the
+/// committed evidence store. A missing or empty registry is `unmeasured`
+/// rather than passed.
 fn spec_gate_verdict(root: &Path) -> (GateVerdict, String) {
     let path = root.join(SPEC_RULE_REGISTRY);
     let text = match fs::read_to_string(&path) {

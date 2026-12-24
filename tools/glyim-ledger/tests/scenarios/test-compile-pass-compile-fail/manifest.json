@@ -1,0 +1,9 @@
+{
+  "name": "test-compile-pass-compile-fail",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-TEST-COMPILE-PASS"
+  ],
+  "fixture": "crates/glyim-test/src/harness/strategy.rs"
+}
