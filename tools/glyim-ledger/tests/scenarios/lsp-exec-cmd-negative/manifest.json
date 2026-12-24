@@ -1,0 +1,9 @@
+{
+  "name": "lsp-exec-cmd-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-EXEC-CMD"
+  ],
+  "fixture": "crates/glyim-lsp/src/execute_command.rs"
+}

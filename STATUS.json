@@ -1,11 +1,11 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1624,
+  "records": 1674,
   "summary": {
-    "L0": 33,
-    "L1": 11,
-    "L2": 40,
+    "L0": 6,
+    "L1": 16,
+    "L2": 62,
     "L3": 9,
     "L4": 160,
     "L5": 0
@@ -1817,7 +1817,7 @@
       "id": "TOOL-CLI-TARGET",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1905,7 +1905,7 @@
       "id": "TOOL-LEDGER-CHECK",
       "tier": "tooling",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1913,7 +1913,7 @@
       "id": "TOOL-LEDGER-COMPUTE",
       "tier": "tooling",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1921,7 +1921,7 @@
       "id": "TOOL-LEDGER-EXPLAIN",
       "tier": "tooling",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1937,7 +1937,7 @@
       "id": "TOOL-LEDGER-NEXT",
       "tier": "tooling",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1953,7 +1953,7 @@
       "id": "TOOL-LEDGER-SCHEMA",
       "tier": "tooling",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1961,7 +1961,7 @@
       "id": "TOOL-LEDGER-STATUS",
       "tier": "tooling",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1969,7 +1969,7 @@
       "id": "TOOL-LEDGER-TAXONOMY",
       "tier": "tooling",
       "target_level": "L3",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2009,7 +2009,7 @@
       "id": "TOOL-LSP-COMPLETION",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2017,7 +2017,7 @@
       "id": "TOOL-LSP-DECLARATION",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2025,7 +2025,7 @@
       "id": "TOOL-LSP-DIAG",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2041,7 +2041,7 @@
       "id": "TOOL-LSP-EXEC-CMD",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2049,7 +2049,7 @@
       "id": "TOOL-LSP-FILE-CREATE-DELETE",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2065,7 +2065,7 @@
       "id": "TOOL-LSP-FOLDING",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2073,7 +2073,7 @@
       "id": "TOOL-LSP-FORMAT",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2081,7 +2081,7 @@
       "id": "TOOL-LSP-GOTO-DEF",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2089,7 +2089,7 @@
       "id": "TOOL-LSP-GOTO-TYPE-DEF",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2105,7 +2105,7 @@
       "id": "TOOL-LSP-HOVER",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2121,7 +2121,7 @@
       "id": "TOOL-LSP-INLAY-HINT",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2137,7 +2137,7 @@
       "id": "TOOL-LSP-LINKED-EDIT",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2145,7 +2145,7 @@
       "id": "TOOL-LSP-LOG-FILE",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2185,7 +2185,7 @@
       "id": "TOOL-LSP-REFERENCES",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L1",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2193,7 +2193,7 @@
       "id": "TOOL-LSP-RELATED-DIAG",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2201,7 +2201,7 @@
       "id": "TOOL-LSP-RENAME",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2209,7 +2209,7 @@
       "id": "TOOL-LSP-SELECTION",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2233,7 +2233,7 @@
       "id": "TOOL-LSP-SYMBOLS",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2265,7 +2265,7 @@
       "id": "TOOL-LSP-WORKSPACE-DIAG",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2273,7 +2273,7 @@
       "id": "TOOL-LSP-WORKSPACE-FOLDERS",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },

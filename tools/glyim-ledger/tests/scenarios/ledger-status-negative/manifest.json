@@ -1,0 +1,9 @@
+{
+  "name": "ledger-status-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LEDGER-STATUS"
+  ],
+  "fixture": "tools/glyim-ledger/src/status.rs"
+}

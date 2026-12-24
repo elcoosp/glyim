@@ -1,0 +1,9 @@
+{
+  "name": "cli-target-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-CLI-TARGET"
+  ],
+  "fixture": "crates/glyim-cli/src/linker.rs"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "lsp-diag",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-LSP-DIAG"
+  ],
+  "fixture": "crates/glyim-lsp/src/diagnostics.rs"
+}

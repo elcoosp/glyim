@@ -1,0 +1,9 @@
+{
+  "name": "lsp-declaration-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-DECLARATION"
+  ],
+  "fixture": "crates/glyim-lsp/src/goto_declaration.rs"
+}

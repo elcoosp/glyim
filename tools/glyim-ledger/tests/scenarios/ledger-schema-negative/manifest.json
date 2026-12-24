@@ -1,0 +1,9 @@
+{
+  "name": "ledger-schema-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LEDGER-SCHEMA"
+  ],
+  "fixture": "tools/ledger-schema/src/lib.rs"
+}

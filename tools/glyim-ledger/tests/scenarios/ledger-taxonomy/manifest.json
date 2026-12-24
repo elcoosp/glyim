@@ -1,0 +1,9 @@
+{
+  "name": "ledger-taxonomy",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-LEDGER-TAXONOMY"
+  ],
+  "fixture": "tools/glyim-ledger/src/lib.rs"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "lsp-selection-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-SELECTION"
+  ],
+  "fixture": "crates/glyim-lsp/src/selection_range.rs"
+}
