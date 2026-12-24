@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1674,
+  "records": 1676,
   "summary": {
     "L0": 6,
     "L1": 16,
     "L2": 62,
-    "L3": 9,
-    "L4": 160,
+    "L3": 8,
+    "L4": 161,
     "L5": 0
   },
   "entries": [
@@ -471,7 +471,7 @@
       "id": "COMPILER-TI-OCCURS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
