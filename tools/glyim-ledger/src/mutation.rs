@@ -38,10 +38,12 @@
 //!   bug. The backend-gating behaviour is pinned by the synthetic
 //!   `gated_away_level_stops_the_ladder` test in `compute.rs` instead.
 //! - *Hardening thresholds*: `fuzz_cpu_hours`/`mutation_kill_rate_pct`
-//!   shape the *reported requirement* only (plan M1.8); no computed
-//!   predicate reads their values today, so a value mutant is unobservable
-//!   by construction. The `unmeasured` reporting they shape is pinned by
-//!   the compute golden.
+//!   are evaluated against the fuzz-campaign and mutation-evidence stores
+//!   by [`compute_levels_with_hardening`], but this harness feeds the
+//!   policy-mutant evaluation the fixture evidence only (no hardening
+//!   stores), so a threshold-value mutant is unobservable here by
+//!   construction. The threshold evaluation is pinned by the compute
+//!   tests and golden instead.
 //!
 //! Excluding unobservable mutants keeps the gate strict: every shipped
 //! mutant must kill, so a green `policy-mutation` run means every rule

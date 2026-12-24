@@ -540,6 +540,7 @@ pub fn run_evidence_check(root: &Path) -> CheckReport {
                 .map(|entry| entry.path())
                 .filter(|path| path.extension().is_some_and(|ext| ext == "jsonl"))
                 .filter(|path| !crate::fuzz_campaign::is_fuzz_campaign_file(path))
+                .filter(|path| !crate::mutation_evidence::is_mutation_evidence_file(path))
                 .collect();
             paths.len()
         }

@@ -26,11 +26,13 @@
 # negative), L3 interpreted (GAM run-pass), L4 native-verified (LLVM
 # run-pass; the differential corpus wires -O0/-O2 parity), L5 hardened.
 #
-# L5 is deliberately NOT expressible as evidence rules: no evidence kind
-# records the hardening axes yet, so the engine reports them as `unmeasured`
-# instead of letting a policy claim hardening the store cannot measure
-# (plan C1: status is computed, never typed). The `[hardening]` thresholds
-# shape the reported requirement only.
+# L5 is deliberately NOT expressible as evidence rules: the hardening axes
+# are computed from their dedicated stores — fuzz CPU hours from
+# `ledger/evidence/fuzz.jsonl` campaign records, mutation kill rate from
+# `ledger/evidence/mutation.jsonl` records (schema
+# `glyim.mutation-evidence/1`) — and an absent store leaves the axis
+# `unmeasured` rather than letting a policy claim hardening the store
+# cannot measure (plan C1: status is computed, never typed).
 
 schema = "glyim.ledger-policy/1"
 
