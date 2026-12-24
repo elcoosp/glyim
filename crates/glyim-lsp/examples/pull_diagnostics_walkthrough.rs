@@ -32,7 +32,7 @@ use url::Url;
 const BROKEN_DOC: &str = "fn broken( {\n}\n";
 const CLEAN_DOC: &str = "fn main() -> i32 {\n    42\n}\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = glyim_lsp::AnalysisDatabase::new();
     let mut file_map = FileMap::new();
 
@@ -52,7 +52,12 @@ fn main() {
             .write()
             .insert(file_id, SourceMap::new(file_id, source.to_string()));
         let parse_result = glyim_frontend::parse_to_syntax(source, file_id);
-        let sm = db.source_maps.read().get(&file_id).unwrap().clone();
+        let sm = db
+            .source_maps
+            .read()
+            .get(&file_id)
+            .ok_or("value present")?
+            .clone();
         let diags = convert_diagnostics(file_id, &sm, &parse_result.diagnostics);
         if diags.is_empty() {
             db.diagnostics.write().remove(&file_id);
@@ -61,21 +66,23 @@ fn main() {
         }
     }
 
-    let params_for = |name: &str| DocumentDiagnosticParams {
-        text_document: TextDocumentIdentifier {
-            uri: Url::from_file_path(name)
-                .ok()
-                .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-                .expect("walkthrough path converts to a URI"),
-        },
-        identifier: None,
-        previous_result_id: None,
-        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
-        partial_result_params: lsp_types::PartialResultParams::default(),
+    let params_for = |name: &str| -> Result<DocumentDiagnosticParams, Box<dyn std::error::Error>> {
+        Ok(DocumentDiagnosticParams {
+            text_document: TextDocumentIdentifier {
+                uri: Url::from_file_path(name)
+                    .ok()
+                    .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
+                    .ok_or("value present")?,
+            },
+            identifier: None,
+            previous_result_id: None,
+            work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+            partial_result_params: lsp_types::PartialResultParams::default(),
+        })
     };
 
     println!("broken document: {BROKEN_DOC:?}\n");
-    let params = params_for("/walkthrough/pull_broken.g");
+    let params = params_for("/walkthrough/pull_broken.g")?;
     match pull_diagnostics(&db, &file_map, &params) {
         Some(lsp_types::DocumentDiagnosticReportResult::Report(
             lsp_types::DocumentDiagnosticReport::Full(full),
@@ -103,7 +110,7 @@ fn main() {
     }
 
     println!("clean document: {CLEAN_DOC:?}\n");
-    let params = params_for("/walkthrough/pull_clean.g");
+    let params = params_for("/walkthrough/pull_clean.g")?;
     match pull_diagnostics(&db, &file_map, &params) {
         Some(lsp_types::DocumentDiagnosticReportResult::Report(
             lsp_types::DocumentDiagnosticReport::Full(full),
@@ -116,7 +123,7 @@ fn main() {
         None => println!("pull on the clean document → null (unexpected)\n"),
     }
 
-    let params = params_for("/walkthrough/never-opened.g");
+    let params = params_for("/walkthrough/never-opened.g")?;
     match pull_diagnostics(&db, &file_map, &params) {
         Some(_) => println!("pull on a never-analysed document → unexpected non-null"),
         None => println!(
@@ -124,4 +131,5 @@ fn main() {
              JSON-RPC error; pull's result is a report, not an optional one)"
         ),
     }
+    Ok(())
 }

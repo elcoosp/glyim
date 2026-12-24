@@ -19,7 +19,7 @@
 
 use glyim_lsp::server_log::{FileLog, install_global};
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = std::env::temp_dir().join(format!(
         "glyim-lsp-server-log-walkthrough-{}.log",
         std::process::id()
@@ -28,8 +28,8 @@ fn main() {
     // The wire-up `run_server` performs for `--log-file X`: open the
     // sink, install it as the global default subscriber. A failure
     // here is a named error the server degrades on — never a panic.
-    let log = FileLog::open(&path).expect("the temp-dir log file opens");
-    install_global(log).expect("the walkthrough process has no default subscriber");
+    let log = FileLog::open(&path)?;
+    install_global(log)?;
 
     // Events of the shape the engines already emit: a request-completed
     // `debug!` and a dropped-edit `warn!` (the same discipline the
@@ -46,8 +46,7 @@ fn main() {
 
     // Read the file back while the process is still alive — the
     // flush-on-drop guarantee at work.
-    let written =
-        std::fs::read_to_string(&path).expect("events are flushed to the file as they are emitted");
+    let written = std::fs::read_to_string(&path)?;
     println!("log file: {}", path.display());
     for line in written.lines() {
         println!("  {line}");
@@ -56,4 +55,5 @@ fn main() {
 
     // The walkthrough's file is throwaway; leave no temp litter.
     let _ = std::fs::remove_file(&path);
+    Ok(())
 }

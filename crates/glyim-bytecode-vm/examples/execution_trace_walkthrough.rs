@@ -49,21 +49,21 @@ fn main_fn() -> Function {
     Function::new(code, 1, 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The image round trip composes with the trace: ship the bytes, decode
     // them back, then trace the loaded module.
     let module = Module::with_strings(vec![helper(), main_fn()], vec!["abc".to_string()], 1);
     let bytes = encode_module(&module);
-    let loaded = decode_module(&bytes).expect("the artifact we just encoded decodes");
+    let loaded = decode_module(&bytes)?;
 
     let collector = TraceCollector::new();
     let mut vm = Vm::new().with_trace(Box::new(collector));
-    let value = vm.run_module(&loaded).expect("the traced run succeeds");
-    let mut boxed = vm.take_trace().expect("the sink is still attached");
+    let value = vm.run_module(&loaded)?;
+    let mut boxed = vm.take_trace().ok_or("the sink is still attached")?;
     let steps: Vec<_> = boxed
         .as_any()
         .downcast_ref::<TraceCollector>()
-        .expect("the collector came back through as_any")
+        .ok_or("the collector came back through as_any")?
         .steps()
         .to_vec();
 
@@ -87,7 +87,7 @@ fn main() {
                     target: 31,
                 }
         })
-        .expect("the call step is recorded");
+        .ok_or("the call step is recorded")?;
     println!(
         "call step: fn {} pc {} stack={}",
         call.func, call.pc, call.stack_depth
@@ -98,12 +98,12 @@ fn main() {
     // displayed fact, never a silent drop.
     let bounded = TraceCollector::bounded(3);
     let mut vm = Vm::new().with_trace(Box::new(bounded));
-    let _ = vm.run_module(&loaded).expect("runs");
-    let mut boxed = vm.take_trace().expect("attached");
+    let _ = vm.run_module(&loaded)?;
+    let mut boxed = vm.take_trace().ok_or("attached")?;
     let c = boxed
         .as_any()
         .downcast_ref::<TraceCollector>()
-        .expect("collector");
+        .ok_or("collector")?;
     println!();
     println!(
         "bounded(3): captured {} of 9 steps, overflowed={}",
@@ -131,7 +131,8 @@ fn main() {
     // `debug!` event per dispatch, visible to any subscriber that enables
     // it. The run itself is unchanged.
     let mut vm = Vm::new().with_trace(Box::new(TracingSink));
-    let value = vm.run_module(&loaded).expect("runs");
+    let value = vm.run_module(&loaded)?;
     assert_eq!(value, Value::Int(42));
     println!("TracingSink run: {value:?}");
+    Ok(())
 }

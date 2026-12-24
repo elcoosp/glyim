@@ -40,7 +40,7 @@ fn wrap(v: i32) -> i32 {\n    leaf(v) + leaf(v + 1)\n}\n\
 fn entry() -> i32 {\n    wrap(3) + leaf(4)\n}\n";
 const UNITS: usize = 32;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `units` call-graph units, parsed and analyzed
     // once, the database populated exactly like the analysis driver does.
     let mut source = String::with_capacity(UNITS * UNIT_SOURCE.len());
@@ -81,11 +81,11 @@ fn main() {
     let leaf_def_offset = source[first_unit_start..]
         .find("fn leaf")
         .map(|i| first_unit_start + i + 3)
-        .expect("bench fixture carries `fn leaf`");
+        .ok_or("bench fixture carries `fn leaf`")?;
     let entry_def_offset = source[first_unit_start..]
         .find("fn entry")
         .map(|i| first_unit_start + i + 3)
-        .expect("bench fixture carries `fn entry`");
+        .ok_or("bench fixture carries `fn entry`")?;
 
     // Policy bench: prepare + incoming + outgoing through the seam over
     // the shared graph, no database locks. The graph guard lives in this
@@ -96,7 +96,7 @@ fn main() {
         let source_impl = ReferenceGraphCallSource::new(&graph);
         let target = source_impl
             .function_definition("leaf")
-            .expect("leaf is a fn item");
+            .ok_or("leaf is a fn item")?;
 
         let t0 = Instant::now();
         let mut hits = 0usize;
@@ -121,7 +121,7 @@ fn main() {
     let uri = Url::from_file_path(&path)
         .ok()
         .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-        .expect("bench fixture path converts to a URI");
+        .ok_or("bench fixture path converts to a URI")?;
     fn position_of(source: &str, offset: usize) -> Position {
         let mut line = 0u32;
         let mut last_nl = 0usize;
@@ -155,7 +155,7 @@ fn main() {
     let mut item: Option<CallHierarchyItem> = None;
     for _ in 0..1_000 {
         let items = prepare_call_hierarchy(&db, &file_map, &prepare_params)
-            .expect("request hits the leaf fn");
+            .ok_or("request hits the leaf fn")?;
         prepared += 1;
         item = items.into_iter().next();
         black_box(&item);
@@ -166,7 +166,7 @@ fn main() {
         prepare / 1_000
     );
 
-    let item = item.expect("prepare resolved an item");
+    let item = item.ok_or("prepare resolved an item")?;
     let incoming_params = CallHierarchyIncomingCallsParams {
         item: item.clone(),
         work_done_progress_params: WorkDoneProgressParams::default(),
@@ -175,7 +175,7 @@ fn main() {
     let t2 = Instant::now();
     let mut incoming_total = 0usize;
     for _ in 0..1_000 {
-        let calls = incoming_calls(&db, &file_map, &incoming_params).expect("item resolves");
+        let calls = incoming_calls(&db, &file_map, &incoming_params).ok_or("item resolves")?;
         incoming_total += calls.len();
         black_box(&calls);
     }
@@ -194,10 +194,10 @@ fn main() {
             work_done_progress_params: WorkDoneProgressParams::default(),
         };
         prepare_call_hierarchy(&db, &file_map, &params)
-            .expect("entry is a fn item")
+            .ok_or("entry is a fn item")?
             .into_iter()
             .next()
-            .expect("one item")
+            .ok_or("one item")?
     };
     let outgoing_params = CallHierarchyOutgoingCallsParams {
         item: entry_item,
@@ -207,7 +207,7 @@ fn main() {
     let t3 = Instant::now();
     let mut outgoing_total = 0usize;
     for _ in 0..1_000 {
-        let calls = outgoing_calls(&db, &file_map, &outgoing_params).expect("item resolves");
+        let calls = outgoing_calls(&db, &file_map, &outgoing_params).ok_or("item resolves")?;
         outgoing_total += calls.len();
         black_box(&calls);
     }
@@ -218,4 +218,5 @@ fn main() {
     );
 
     black_box((prepared, incoming_total, outgoing_total));
+    Ok(())
 }

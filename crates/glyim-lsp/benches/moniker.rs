@@ -47,7 +47,7 @@ fn unit_source(i: usize) -> String {
 }
 const UNITS: usize = 64;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `units` import/definition groups, analysed once
     // through the same pipeline the analysis driver runs (parse → def-map
     // → HIR → symbol index), the stores filled exactly like the driver
@@ -80,14 +80,24 @@ fn main() {
     db.hirs.write().insert(file_id, hir);
     db.syntaxes.write().insert(file_id, parse_result.green_node);
 
-    let uri = Uri::from_str(Url::from_file_path(&path).unwrap().as_ref()).unwrap();
+    let uri = Uri::from_str(
+        Url::from_file_path(&path)
+            .map_err(|()| "path converts to a URI")?
+            .as_ref(),
+    )?;
     // The first unit's anchors: the binding inside its `use` statement,
     // the struct's name at its definition, and the two bare usages in
     // its `main`.
-    let cursor_on_use = source.find("crate::shapes::Point0").unwrap() + 16;
-    let cursor_on_struct = source.find("struct Unit0").unwrap() + 7;
-    let cursor_on_import_usage = source.find("Point0 { x: 1, y: 2 }").unwrap() + 2;
-    let cursor_on_recorded_usage = source.find("helper0()").unwrap() + 3;
+    let cursor_on_use = source
+        .find("crate::shapes::Point0")
+        .ok_or("value present")?
+        + 16;
+    let cursor_on_struct = source.find("struct Unit0").ok_or("value present")? + 7;
+    let cursor_on_import_usage = source
+        .find("Point0 { x: 1, y: 2 }")
+        .ok_or("value present")?
+        + 2;
+    let cursor_on_recorded_usage = source.find("helper0()").ok_or("value present")? + 3;
 
     // Warm the pipeline facts once outside the measured loop: the bench
     // measures the request paths, not the analysis driver.
@@ -103,7 +113,7 @@ fn main() {
         }
     };
     monikers(&db, &file_map, &params_at(cursor_on_use))
-        .expect("the first unit's import binding answers");
+        .ok_or("the first unit's import binding answers")?;
 
     // The measured section: per-request cost over the stored facts.
     let requests = 200;
@@ -127,6 +137,7 @@ fn main() {
             elapsed / requests
         );
     }
+    Ok(())
 }
 
 /// Byte offset → the `(line, utf16_col)` wire position (the same mapping

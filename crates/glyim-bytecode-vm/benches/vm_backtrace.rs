@@ -94,7 +94,7 @@ fn self_recursion_module() -> Module {
     Module::new(vec![Function::new(code, 2, 1)], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const ROUNDS: u32 = 20;
     let module = countdown_loop();
 
@@ -105,14 +105,14 @@ fn main() {
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let mut vm = Vm::new();
-        let _ = black_box(vm.run_module(&module).expect("untraced run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let untraced = start.elapsed();
 
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let mut vm = Vm::new().with_backtrace(Box::new(BacktraceCollector::new()));
-        let _ = black_box(vm.run_module(&module).expect("backtraced run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let backtraced_clean = start.elapsed();
     println!(
@@ -150,13 +150,13 @@ fn main() {
     let collector = BacktraceCollector::new();
     let mut vm = Vm::new().with_backtrace(Box::new(collector));
     let _ = vm.run_module(&trap_module).unwrap_err();
-    let mut boxed = vm.take_backtrace().expect("attached");
+    let mut boxed = vm.take_backtrace().ok_or("attached")?;
     let report = boxed
         .as_any()
         .downcast_ref::<BacktraceCollector>()
         .and_then(|c| c.report())
         .cloned()
-        .expect("the fault was captured");
+        .ok_or("the fault was captured")?;
     let start = Instant::now();
     let mut bytes = 0usize;
     for _ in 0..1_000 {
@@ -171,12 +171,12 @@ fn main() {
     let collector = BacktraceCollector::new();
     let mut vm = Vm::new().with_backtrace(Box::new(collector));
     let _ = vm.run_module(&rec_module).unwrap_err();
-    let mut boxed = vm.take_backtrace().expect("attached");
+    let mut boxed = vm.take_backtrace().ok_or("attached")?;
     let report = boxed
         .as_any()
         .downcast_ref::<BacktraceCollector>()
         .and_then(|c| c.report().cloned())
-        .expect("the overflow fault was captured");
+        .ok_or("the overflow fault was captured")?;
     let start = Instant::now();
     let deep = black_box(glyim_bytecode_vm::render_backtrace(&report, &rec_module));
     println!(
@@ -185,4 +185,5 @@ fn main() {
         deep.len(),
         start.elapsed(),
     );
+    Ok(())
 }

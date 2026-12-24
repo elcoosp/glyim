@@ -97,29 +97,29 @@ fn negative_repeat_module() -> Module {
 
 /// Run a module with a fresh aggregate collector attached and return
 /// the typed collector.
-fn aggregates_run(module: &Module) -> AggregateCollector {
+fn aggregates_run(module: &Module) -> Result<AggregateCollector, Box<dyn std::error::Error>> {
     let mut vm = Vm::new().with_aggregates(Box::new(AggregateCollector::new()));
     let _ = vm.run_module(module);
-    let mut boxed = vm.take_aggregates().expect("sink still attached");
-    boxed
+    let mut boxed = vm.take_aggregates().ok_or("sink still attached")?;
+    Ok(boxed
         .as_any()
         .downcast_ref::<AggregateCollector>()
-        .expect("the collector came back")
-        .clone()
+        .ok_or("the collector came back")?
+        .clone())
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. The one-fold shape: the pair build names its site, its arity,
     //    and its folded elements in source order.
     let module = build_pair_module();
-    let aggregates = aggregates_run(&module);
+    let aggregates = aggregates_run(&module)?;
     println!("one fold, one event:");
     println!("{}", render_aggregates(&aggregates));
 
     // 2. The construction-heavy shape: a countdown loop repeats one
     //    value every iteration — the tallies count them all.
     let loop_module = repeat_loop_module(3);
-    let aggregates = aggregates_run(&loop_module);
+    let aggregates = aggregates_run(&loop_module)?;
     println!(
         "a 3-iteration repeat-heavy loop: {} constructions, {} elements materialized, max arity {}\n",
         aggregates.events().len(),
@@ -131,19 +131,19 @@ fn main() {
     //    machine produces the empty tuple and the event keeps the raw
     //    count (displayed, never silently clamped away).
     let negative = negative_repeat_module();
-    let aggregates = aggregates_run(&negative);
+    let aggregates = aggregates_run(&negative)?;
     println!("the negative-count clamp, displayed:");
     println!("{}", render_aggregates(&aggregates));
 
     // 4. The bounded capture: a capped collector keeps the first events
     //    and flags the overflow — displayed, never a silent drop.
     let mut vm = Vm::new().with_aggregates(Box::new(AggregateCollector::bounded(2)));
-    let _ = vm.run_module(&loop_module).expect("module runs");
-    let mut boxed = vm.take_aggregates().expect("sink still attached");
+    let _ = vm.run_module(&loop_module)?;
+    let mut boxed = vm.take_aggregates().ok_or("sink still attached")?;
     let bounded = boxed
         .as_any()
         .downcast_ref::<AggregateCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .clone();
     println!(
         "bounded(2) over three constructions: {} events kept, overflowed = {}\n",
@@ -154,14 +154,15 @@ fn main() {
     // 5. The read-only proof: the traced run's result equals the
     //    untraced one exactly (the seam observes — it never changes
     //    execution).
-    let untraced = Vm::new().run_module(&module).expect("untraced run");
+    let untraced = Vm::new().run_module(&module)?;
     let traced = {
         let mut vm = Vm::new().with_aggregates(Box::new(AggregateCollector::new()));
-        let value = vm.run_module(&module).expect("traced run");
-        let _ = vm.take_aggregates().expect("sink still attached");
+        let value = vm.run_module(&module)?;
+        let _ = vm.take_aggregates().ok_or("sink still attached")?;
         value
     };
     println!(
         "read-only: traced {traced:?} == untraced {untraced:?} — the seam observes, execution unchanged"
     );
+    Ok(())
 }

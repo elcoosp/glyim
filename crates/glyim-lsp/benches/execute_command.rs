@@ -37,7 +37,7 @@ const UNIT_SOURCE: &str = "fn unit() -> i32 {\n\
                            }\n";
 const UNITS: usize = 64;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `units` caller/callee pairs, analysed once
     // through the same pipeline the analysis driver runs (parse →
     // def-map → HIR), the reference graph populated exactly like the
@@ -73,7 +73,7 @@ fn main() {
     // payload carries the URI and that range. `helper`'s definition sits
     // at the start of its line (offset 16 in each unit); the first unit's
     // helper line is what the echo anchors.
-    let helper_line_start = source.find("fn helper").unwrap();
+    let helper_line_start = source.find("fn helper").ok_or("fixture has a helper")?;
     let (line, character) = {
         let mut line = 0u32;
         let mut last_nl = 0usize;
@@ -94,7 +94,9 @@ fn main() {
                 .sum::<usize>() as u32,
         )
     };
-    let uri = Url::from_file_path(&path).unwrap().to_string();
+    let uri = Url::from_file_path(&path)
+        .map_err(|()| "path converts to a URI")?
+        .to_string();
     let params = ExecuteCommandParams {
         command: "glyim.showReferences".to_string(),
         arguments: vec![
@@ -106,14 +108,14 @@ fn main() {
 
     // Warm the lens join once outside the measured loop: the bench
     // measures the request path, not the analysis driver.
-    let warm = execute_command(&db, &file_map, &params).expect("the command executes");
+    let warm = execute_command(&db, &file_map, &params).map_err(|e| format!("{e}"))?;
     assert!(!warm.is_empty(), "the corpus references helper");
 
     let requests = 200;
     let start = Instant::now();
     for _ in 0..requests {
         let locations = execute_command(&db, &file_map, black_box(&params));
-        black_box(locations.expect("the command executes"));
+        black_box(locations.map_err(|e| format!("{e}"))?);
     }
     let elapsed = start.elapsed();
 
@@ -126,4 +128,5 @@ fn main() {
         elapsed,
         elapsed / requests
     );
+    Ok(())
 }

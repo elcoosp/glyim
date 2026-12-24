@@ -47,14 +47,14 @@ fn golden_module() -> Module {
     )
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Both sides ride the image round trip (the seam's real consumers diff
     // decoded artifacts, not in-memory values).
-    let old = decode_module(&encode_module(&golden_module())).expect("old decodes");
+    let old = decode_module(&encode_module(&golden_module()))?;
     let mut new_module = golden_module();
     new_module.functions[0].code[1] = 3;
     new_module.strings[0] = "abd".to_string();
-    let new = decode_module(&encode_module(&new_module)).expect("new decodes");
+    let new = decode_module(&encode_module(&new_module))?;
 
     let start = Instant::now();
     let mut identical_bytes = 0usize;
@@ -71,4 +71,5 @@ fn main() {
     }
     let divergent = start.elapsed();
     println!("divergent render (10000 renders, {divergent_bytes}-byte total): {divergent:?}");
+    Ok(())
 }

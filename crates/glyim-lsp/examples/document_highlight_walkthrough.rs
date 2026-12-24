@@ -101,21 +101,24 @@ fn add(
 }
 
 /// Wire params for a cursor at `line:character`.
-fn highlight_params(path: &PathBuf, position: Position) -> DocumentHighlightParams {
+fn highlight_params(
+    path: &PathBuf,
+    position: Position,
+) -> Result<DocumentHighlightParams, Box<dyn std::error::Error>> {
     let uri = lsp_types::Uri::from_str(
-        &lsp_types::Uri::from_str(Url::from_file_path(path).unwrap().as_ref())
-            .unwrap()
-            .to_string(),
+        Url::from_file_path(path)
+            .map_err(|()| "path converts to a URI")?
+            .as_ref(),
     )
-    .unwrap();
-    DocumentHighlightParams {
+    .map_err(|e| format!("URI parses: {e}"))?;
+    Ok(DocumentHighlightParams {
         text_document_position_params: TextDocumentPositionParams {
             text_document: TextDocumentIdentifier { uri },
             position,
         },
         work_done_progress_params: WorkDoneProgressParams::default(),
         partial_result_params: PartialResultParams::default(),
-    }
+    })
 }
 
 /// Line/character for a byte offset (the document is single-line-per-item,
@@ -158,7 +161,7 @@ fn print_highlights(label: &str, highlights: &Option<Vec<lsp_types::DocumentHigh
     }
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = AnalysisDatabase::new();
     let mut file_map = FileMap::new();
     let path = PathBuf::from("/walkthrough/highlight.gly");
@@ -281,14 +284,14 @@ fn main() {
     // 1. Cursor on the definition of `first`'s `x`: only that function's
     //    occurrences light up — `second`'s `x` is a distinct local even
     //    though the graph is name-keyed.
-    let params = highlight_params(&path, position_of(first_x_def));
+    let params = highlight_params(&path, position_of(first_x_def))?;
     let scoped = document_highlights(&db, &file_map, &params);
     print_highlights("cursor on `first`'s `x` definition", &scoped);
     assert!(scoped.is_some(), "cursor sits on a graphed definition");
 
     // 2. Cursor on the item-level `foo` in `second`: all three occurrences
     //    of `foo` highlight — item-level names are not scope-filtered.
-    let params = highlight_params(&path, position_of(foo_in_second));
+    let params = highlight_params(&path, position_of(foo_in_second))?;
     let global = document_highlights(&db, &file_map, &params);
     print_highlights("cursor on `foo` call in `second`", &global);
     assert_eq!(
@@ -305,7 +308,7 @@ fn main() {
             line: 0,
             character: 0,
         },
-    );
+    )?;
     let miss = document_highlights(&db, &file_map, &params);
     print_highlights("cursor at 0:0 (`fn` keyword)", &miss);
     assert!(miss.is_none(), "`fn` is not a graphed symbol");
@@ -321,11 +324,13 @@ fn main() {
         &lsp_types::TextDocumentPositionParams {
             text_document: lsp_types::TextDocumentIdentifier {
                 uri: lsp_types::Uri::from_str(
-                    &lsp_types::Uri::from_str(Url::from_file_path(&path).unwrap().as_ref())
-                        .unwrap()
-                        .to_string(),
-                )
-                .unwrap(),
+                    &lsp_types::Uri::from_str(
+                        Url::from_file_path(&path)
+                            .map_err(|()| "path converts to a URI")?
+                            .as_ref(),
+                    )?
+                    .to_string(),
+                )?,
             },
             position: position_of(first_x_def),
         },
@@ -345,11 +350,13 @@ fn main() {
         &lsp_types::TextDocumentPositionParams {
             text_document: lsp_types::TextDocumentIdentifier {
                 uri: lsp_types::Uri::from_str(
-                    &lsp_types::Uri::from_str(Url::from_file_path(&path).unwrap().as_ref())
-                        .unwrap()
-                        .to_string(),
-                )
-                .unwrap(),
+                    &lsp_types::Uri::from_str(
+                        Url::from_file_path(&path)
+                            .map_err(|()| "path converts to a URI")?
+                            .as_ref(),
+                    )?
+                    .to_string(),
+                )?,
             },
             position: Position {
                 line: 0,
@@ -362,4 +369,5 @@ fn main() {
         prepare_on_keyword.is_none()
     );
     assert!(prepare_on_keyword.is_none(), "`fn` is not renameable");
+    Ok(())
 }
