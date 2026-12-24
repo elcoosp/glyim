@@ -46,17 +46,13 @@ pub fn partition(items: &[MonoItemData], max_cgus: usize) -> Vec<Vec<usize>> {
         // Find index of smallest group and largest group by length. Ties are broken
         // deterministically: `min_by_key`/`max_by_key` keep the first element on
         // equal keys, and `groups` is already in a stable module-id order.
-        let (smallest_idx, _) = groups
-            .iter()
-            .enumerate()
-            .min_by_key(|(_, g)| g.len())
-            .expect("groups is non-empty");
+        let Some((smallest_idx, _)) = groups.iter().enumerate().min_by_key(|(_, g)| g.len()) else {
+            break;
+        };
 
-        let (largest_idx, _) = groups
-            .iter()
-            .enumerate()
-            .max_by_key(|(_, g)| g.len())
-            .expect("groups is non-empty");
+        let Some((largest_idx, _)) = groups.iter().enumerate().max_by_key(|(_, g)| g.len()) else {
+            break;
+        };
 
         if smallest_idx == largest_idx {
             // All groups equal size; just merge any two.

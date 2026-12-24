@@ -343,7 +343,7 @@ impl<'a> MirBuilder<'a> {
             self.lower_stmt(stmt);
         }
 
-        if self.current_block.is_some() {
+        if let Some(fall_through) = self.current_block {
             // Elaborate drop terminators for every non-Copy local at scope
             // exit, in reverse declaration order, immediately before the
             // `Return`. (Tier 1.6 — top-level / whole-value drop elaboration;
@@ -358,7 +358,6 @@ impl<'a> MirBuilder<'a> {
             // the lowering redirected control flow into other blocks and set
             // `current_block = None`, so we must not inject drops there (the
             // real terminators of those constructs are untouched).
-            let fall_through = self.current_block.unwrap();
             self.elaborate_scope_drops(fall_through, thir.span);
         }
     }

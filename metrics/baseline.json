@@ -9,6 +9,6 @@
   "rust_files": 1451,
   "test_functions": 6864,
   "unsafe_count": 206,
-  "unwrap_count": 1485,
+  "unwrap_count": 1267,
   "workspace_members": 42
 }
