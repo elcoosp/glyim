@@ -375,7 +375,7 @@ impl MirBuilder<'_> {
                 }
             }
             thir::Stmt::Assign { lhs, rhs, span } => {
-                let place = self.lower_expr_to_place(lhs);
+                let place = self.lower_expr_to_write_place(lhs);
                 // PR1: assigning a concrete box to a `Box<dyn T>` place
                 // re-fattens (runtime re-selection of the vtable).
                 let rvalue = self
@@ -708,7 +708,7 @@ impl MirBuilder<'_> {
                     // resolve the trait call through `place_deref` rather
                     // than reading the ADT's first field as a raw value.
                     let base = self.lower_expr_to_place(operand);
-                    let place = self.place_deref(base, expr.span);
+                    let place = self.place_deref(base, expr.span, false);
                     return glyim_mir::Rvalue::Use(glyim_mir::Operand::Copy(place));
                 }
                 let op_val = self.lower_expr_to_operand(operand);
@@ -2931,6 +2931,17 @@ impl MirBuilder<'_> {
     // ---- Expression → Place lowering ----
     /// `lower_expr_to_place`.
     pub fn lower_expr_to_place(&mut self, expr: &thir::Expr) -> glyim_mir::Place {
+        self.lower_expr_to_place_inner(expr, false)
+    }
+
+    /// Lower the target of an assignment. Unlike a read, an overloaded deref
+    /// on the path must be routed through `DerefMut::deref_mut` so the store
+    /// lands in the pointee.
+    fn lower_expr_to_write_place(&mut self, expr: &thir::Expr) -> glyim_mir::Place {
+        self.lower_expr_to_place_inner(expr, true)
+    }
+
+    fn lower_expr_to_place_inner(&mut self, expr: &thir::Expr, mutating: bool) -> glyim_mir::Place {
         match &expr.kind {
             thir::ExprKind::VarRef(var_id) => {
                 let local = self.local_for_var(*var_id);
@@ -3017,7 +3028,7 @@ impl MirBuilder<'_> {
                 field,
                 ty: _field_ty,
             } => {
-                let base_place = self.lower_expr_to_place(receiver);
+                let base_place = self.lower_expr_to_place_inner(receiver, mutating);
                 // Auto-deref the receiver for field access (mirrors Rust):
                 // `(&mut Counter).field` needs a `Deref` projection before the
                 // `Field` projection can be applied to the pointee.
@@ -3047,7 +3058,7 @@ impl MirBuilder<'_> {
                 self.place_with_projection(base_place, ProjectionElem::Field(field_idx))
             }
             thir::ExprKind::Index { base, index } => {
-                let base_place = self.lower_expr_to_place(base);
+                let base_place = self.lower_expr_to_place_inner(base, mutating);
                 // Auto-deref a `&[T]`/`&mut [T]`/`&Vec<T>` receiver before
                 // applying the `Index` projection (mirrors Rust indexing,
                 // which peels the reference first).
@@ -3079,7 +3090,7 @@ impl MirBuilder<'_> {
             thir::ExprKind::Ref {
                 operand,
                 mutability: _,
-            } => self.lower_expr_to_place(operand),
+            } => self.lower_expr_to_place_inner(operand, mutating),
             // PTR-DEREF-PLACE: `*p` on the LHS of an assignment (`*d = s`) is
             // a *place* — the store must go THROUGH the pointer, not into a
             // temporary. The previous code had no `Unary(Deref)` arm, so `*d`
@@ -3091,10 +3102,10 @@ impl MirBuilder<'_> {
                 op: glyim_core::primitives::UnOp::Deref,
                 operand,
             } => {
-                let base_place = self.lower_expr_to_place(operand);
+                let base_place = self.lower_expr_to_place_inner(operand, mutating);
                 // `*b` on `Box<T>` is field 0 (inline one-field aggregate);
                 // keep a real `Deref` only for references/pointers.
-                self.place_deref(base_place, expr.span)
+                self.place_deref(base_place, expr.span, mutating)
             }
             _ => {
                 let rvalue = self.lower_expr_to_rvalue(expr);
@@ -4240,7 +4251,12 @@ impl MirBuilder<'_> {
     /// cannot write back through it). Canonicalizing to `Field(0)` at place
     /// construction keeps `Deref` honest for actual references/pointers
     /// and reuses the ordinary aggregate-field read/write paths.
-    fn place_deref(&mut self, base: glyim_mir::Place, span: glyim_span::Span) -> glyim_mir::Place {
+    fn place_deref(
+        &mut self,
+        base: glyim_mir::Place,
+        span: glyim_span::Span,
+        mutating: bool,
+    ) -> glyim_mir::Place {
         let base_ty = base.ty(self.ctx.ty_ctx(), &self.locals);
         // Copy the discriminant out: the borrow of `self.ctx` ends before the
         // temporary is allocated below.
@@ -4262,10 +4278,20 @@ impl MirBuilder<'_> {
             // `Deref::deref(&base)` call and read through the reference it
             // returns — evaluating `*base` as a raw value would just copy the
             // ADT's first field (e.g. the `Rc` pointer) instead of the
-            // pointee. When the method cannot be resolved, fall back to the
-            // old best-effort temporary so no codegen path regresses.
+            // pointee. A write (`*base = v`) must instead go through the
+            // overloaded `DerefMut::deref_mut(&mut base)` so the store lands
+            // in the pointee, not in the shared-reference temporary. When the
+            // method cannot be resolved, fall back to the old best-effort
+            // temporary so no codegen path regresses.
             Some(_) => {
-                let deref_fn = self.ctx.ty_ctx().deref_method_for(base_ty);
+                let (deref_fn, borrow_mut) = if mutating {
+                    match self.ctx.ty_ctx().deref_mut_method_for(base_ty) {
+                        Some(fn_def_id) => (Some(fn_def_id), true),
+                        None => (self.ctx.ty_ctx().deref_method_for(base_ty), false),
+                    }
+                } else {
+                    (self.ctx.ty_ctx().deref_method_for(base_ty), false)
+                };
                 let target = self
                     .ctx
                     .ty_ctx()
@@ -4276,23 +4302,33 @@ impl MirBuilder<'_> {
                         TyKind::Adt(_, s) => *s,
                         _ => glyim_type::Substitution::empty(),
                     };
-                    let ref_ty = self.ctx.ty_ctx().mk_ref(
-                        glyim_type::Region::Erased,
-                        base_ty,
-                        glyim_core::primitives::Mutability::Not,
-                    );
-                    let out_ty = self.ctx.ty_ctx().mk_ref(
-                        glyim_type::Region::Erased,
-                        target,
-                        glyim_core::primitives::Mutability::Not,
-                    );
+                    let mutability = if borrow_mut {
+                        glyim_core::primitives::Mutability::Mut
+                    } else {
+                        glyim_core::primitives::Mutability::Not
+                    };
+                    let ref_ty =
+                        self.ctx
+                            .ty_ctx()
+                            .mk_ref(glyim_type::Region::Erased, base_ty, mutability);
+                    let out_ty =
+                        self.ctx
+                            .ty_ctx()
+                            .mk_ref(glyim_type::Region::Erased, target, mutability);
                     let borrow_local =
                         self.alloc_local(ref_ty, glyim_core::primitives::Mutability::Mut, span);
                     let borrow_place = glyim_mir::Place::new(borrow_local);
+                    let borrow_kind = if borrow_mut {
+                        glyim_mir::BorrowKind::Mut {
+                            allow_two_phase_borrow: false,
+                        }
+                    } else {
+                        glyim_mir::BorrowKind::Shared
+                    };
                     self.push_stmt(
                         glyim_mir::StatementKind::Assign(
                             borrow_place.clone(),
-                            glyim_mir::Rvalue::Ref(base, glyim_mir::BorrowKind::Shared),
+                            glyim_mir::Rvalue::Ref(base, borrow_kind),
                         ),
                         span,
                     );
