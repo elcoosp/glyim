@@ -53,6 +53,9 @@ const CATEGORY_LETTERS: &[(&str, char)] = &[
 pub struct RegisteredCode {
     /// Display form, e.g. `"T0050"`.
     pub display: String,
+    /// True when the entry carries a non-empty `--explain` text (plan
+    /// RG-06: "every error code documented (`--explain`)").
+    pub documented: bool,
 }
 
 /// Load the registered code list from `codes.toml`.
@@ -97,8 +100,13 @@ pub fn registered_codes(root: &Path) -> Result<Vec<RegisteredCode>, String> {
             })?;
         let number = u16::try_from(number)
             .map_err(|_| format!("{}: number {number} does not fit u16", path.display()))?;
+        let documented = entry
+            .get("explanation")
+            .and_then(toml::Value::as_str)
+            .is_some_and(|text| !text.trim().is_empty());
         out.push(RegisteredCode {
             display: format!("{letter}{number:04}"),
+            documented,
         });
     }
     Ok(out)
