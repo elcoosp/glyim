@@ -2,14 +2,14 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1674** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1682** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
 | L0 | 6 |
-| L1 | 16 |
-| L2 | 62 |
-| L3 | 9 |
+| L1 | 9 |
+| L2 | 61 |
+| L3 | 17 |
 | L4 | 160 |
 | L5 | 0 |
 
@@ -220,22 +220,22 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-LEDGER-STATUS` | tooling | L3 | L2 | - | - |
 | `TOOL-LEDGER-TAXONOMY` | tooling | L3 | L2 | - | - |
 | `TOOL-LSP-CALL-HIERARCHY` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-CODE-ACTIONS` | tooling | L4 | L1 | - | - |
+| `TOOL-LSP-CODE-ACTIONS` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-CODE-LENS` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-COLOR` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-COMPLETION` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-COMPLETION` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-DECLARATION` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-DIAG` | tooling | L4 | L1 | - | - |
+| `TOOL-LSP-DIAG` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-DOC-LINK` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-EXEC-CMD` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-FILE-CREATE-DELETE` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-FILE-RENAME` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-FOLDING` | tooling | L4 | L1 | - | - |
-| `TOOL-LSP-FORMAT` | tooling | L4 | L1 | - | - |
-| `TOOL-LSP-GOTO-DEF` | tooling | L4 | L1 | - | - |
+| `TOOL-LSP-FOLDING` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-FORMAT` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-GOTO-DEF` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-GOTO-TYPE-DEF` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-HIGHLIGHT` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-HOVER` | tooling | L4 | L1 | - | - |
+| `TOOL-LSP-HOVER` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-IMPLEMENTATION` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-INLAY-HINT` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-INLINE-VALUE` | tooling | L4 | L2 | - | - |
@@ -245,13 +245,13 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-LSP-ON-TYPE-FORMAT` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-PULL-DIAG` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-RANGE-FORMAT` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-REFERENCES` | tooling | L4 | L1 | - | - |
+| `TOOL-LSP-REFERENCES` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-RELATED-DIAG` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-RENAME` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-SELECTION` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-SEMANTIC-TOKENS` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-SIGNATURE-HELP` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-SYMBOLS` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-SYMBOLS` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-TYPE-HIERARCHY` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-WATCHED-FILES` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-WILL-SAVE` | tooling | L4 | L2 | - | - |

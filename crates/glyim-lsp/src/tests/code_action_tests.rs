@@ -155,3 +155,41 @@ fn test_code_action_generate_impl() {
     assert_eq!(edits.len(), 1);
     assert_eq!(edits[0].new_text, "\nimpl Display for Point {\n}\n");
 }
+
+#[test]
+fn code_actions_none_for_clean_document() {
+    let source = "fn main() {\n    let x = 1;\n}\n";
+    let (db, file_map, uri, _file_id) = setup_test_db(source, "/test/code_action_clean.g");
+    let params = CodeActionParams {
+        text_document: TextDocumentIdentifier { uri },
+        range: Range::default(),
+        context: lsp_types::CodeActionContext::default(),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+        partial_result_params: lsp_types::PartialResultParams::default(),
+    };
+    assert!(
+        provide_code_actions(&db, &file_map, &params).is_none(),
+        "a clean document with no unused imports or fixable diagnostics answers null"
+    );
+}
+
+#[test]
+fn code_actions_none_for_unknown_document() {
+    use lsp_types::Uri;
+    use std::str::FromStr;
+
+    let (db, file_map, _uri, _file_id) = setup_test_db("fn main() {}", "/test/code_action_known.g");
+    let params = CodeActionParams {
+        text_document: TextDocumentIdentifier {
+            uri: Uri::from_str("file:///test/code_action_never_opened.g").unwrap(),
+        },
+        range: Range::default(),
+        context: lsp_types::CodeActionContext::default(),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+        partial_result_params: lsp_types::PartialResultParams::default(),
+    };
+    assert!(
+        provide_code_actions(&db, &file_map, &params).is_none(),
+        "code actions for a document the server never opened answers null"
+    );
+}

@@ -80,6 +80,26 @@ fn did_open(server: &mut Server) {
     );
 }
 
+fn did_open_source(server: &mut Server, uri: &str, text: &str) {
+    notify(
+        server,
+        "textDocument/didOpen",
+        json!({
+            "textDocument": { "uri": uri, "languageId": "glyim", "version": 1, "text": text }
+        }),
+    );
+}
+
+async fn wait_for_file_count(db: &AnalysisDatabase, count: usize) {
+    for _ in 0..500 {
+        if db.hirs.read().len() >= count {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("analysis for {count} file(s) did not complete within 5s");
+}
+
 async fn wait_for_analysis(db: &AnalysisDatabase) {
     for _ in 0..500 {
         let analyzed = {
@@ -202,5 +222,90 @@ async fn symbol_completion_and_folding_requests_answer_through_the_router() {
     assert!(
         folding.is_array(),
         "foldingRange must answer an array, got {folding}"
+    );
+}
+
+#[tokio::test]
+async fn formatting_references_and_code_actions_answer_through_the_router() {
+    let (db, mut server) = start_server().await;
+    did_open(&mut server);
+    wait_for_analysis(&db).await;
+
+    let formatting = call(
+        &mut server,
+        2,
+        "textDocument/formatting",
+        json!({
+            "textDocument": { "uri": URI },
+            "options": {
+                "tabSize": 4,
+                "insertSpaces": true,
+                "trimTrailingWhitespace": true,
+                "insertFinalNewline": true,
+                "trimFinalNewlines": true
+            }
+        }),
+    )
+    .await;
+    let edits = formatting
+        .as_array()
+        .unwrap_or_else(|| panic!("formatting must answer an edit array, got {formatting}"));
+    assert!(
+        !edits.is_empty(),
+        "unformatted source must produce a formatting edit: {formatting}"
+    );
+
+    let references = call(
+        &mut server,
+        3,
+        "textDocument/references",
+        json!({
+            "textDocument": { "uri": URI },
+            "position": { "line": 1, "character": 21 },
+            "context": { "includeDeclaration": true }
+        }),
+    )
+    .await;
+    let refs = references
+        .as_array()
+        .unwrap_or_else(|| panic!("references must answer locations, got {references}"));
+    assert!(
+        !refs.is_empty(),
+        "references for add must be non-empty, got {references}"
+    );
+
+    let action_uri = "file:///tmp/glyim_lsp_end_to_end_actions.g";
+    did_open_source(
+        &mut server,
+        action_uri,
+        "use core::option::Option;\nfn main() {\n    let x = 1;\n}\n",
+    );
+    wait_for_file_count(&db, 2).await;
+
+    let actions = call(
+        &mut server,
+        4,
+        "textDocument/codeAction",
+        json!({
+            "textDocument": { "uri": action_uri },
+            "range": {
+                "start": { "line": 0, "character": 0 },
+                "end": { "line": 0, "character": 0 }
+            },
+            "context": { "diagnostics": [] }
+        }),
+    )
+    .await;
+    let titles: Vec<&str> = actions
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|action| action.get("title").and_then(Value::as_str))
+        .collect();
+    assert!(
+        titles
+            .iter()
+            .any(|title| title.contains("Remove unused import")),
+        "code actions must offer the unused-import quick fix, got {actions}"
     );
 }
