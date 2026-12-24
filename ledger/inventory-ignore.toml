@@ -432,6 +432,10 @@ item = "syntax.SyntaxKind.ForExpr"
 reason = "lexer/grammar token or node kind - a grammar production, not a language feature; language constructs live in the LANG-SYN-* entries"
 
 [[ignore]]
+item = "syntax.SyntaxKind.ForType"
+reason = "lexer/grammar token or node kind - a grammar production, not a language feature; language constructs live in the LANG-SYN-* entries"
+
+[[ignore]]
 item = "syntax.SyntaxKind.GenericArgList"
 reason = "lexer/grammar token or node kind - a grammar production, not a language feature; language constructs live in the LANG-SYN-* entries"
 
