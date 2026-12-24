@@ -427,7 +427,7 @@ const LSP_END_TO_END_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-lsp",
     test_target: None,
     filters: &["end_to_end_tests"],
-    min_passed: 4,
+    min_passed: 5,
 }];
 
 /// Capability ↔ handler conformance pins across the LSP feature set.
@@ -1359,6 +1359,57 @@ const GLYIP_TEST_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 1,
 }];
 
+/// GAM run-pass evidence for `glyip test`: the discovered test bodies run
+/// through the in-process MIR interpreter and report pass/fail.
+const GLYIP_TEST_RUN_PASS_GAM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["test_cmd_test_executes_tests"],
+    min_passed: 1,
+}];
+
+/// LLVM run-pass evidence for `glyip test --compiled`: the test file is
+/// compiled through the LLVM backend, linked into a native executable, and
+/// run as an isolated subprocess.
+const GLYIP_TEST_RUN_PASS_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["compile_and_run_compiled_runs_real_binary"],
+    min_passed: 1,
+}];
+
+/// GAM run-pass evidence for the CLI tooling flags: each test runs a real
+/// program through `--emit=run` (the in-process interpreter) and asserts
+/// the program's exit code.
+const CLI_TOOLING_RUN_PASS_GAM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: Some("tooling_run_pass"),
+    filters: &[
+        "emit_run_mode_executes_program",
+        "backend_interp_run_executes_program",
+        "opt_level_run_executes_program",
+        "debug_info_run_executes_program",
+        "target_run_executes_program",
+    ],
+    min_passed: 5,
+}];
+
+/// LLVM run-pass evidence for the CLI tooling flags: each test compiles
+/// with `--emit=exec --backend=llvm`, executes the produced native binary
+/// and asserts the same exit code.
+const CLI_TOOLING_RUN_PASS_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: Some("tooling_run_pass"),
+    filters: &[
+        "emit_exec_mode_links_and_runs_native_program",
+        "backend_llvm_exec_runs_native_program",
+        "opt_level_exec_runs_native_program",
+        "debug_info_exec_runs_native_program",
+        "target_exec_runs_native_program",
+    ],
+    min_passed: 5,
+}];
+
 const BC_EMIT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-bytecode-vm",
     test_target: None,
@@ -1740,7 +1791,7 @@ const PROC_MACRO_LLVM_RUN_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 }];
 
 /// The committed scenario catalogue (descriptor order = record order).
-static SCENARIOS: [Scenario; 180] = [
+static SCENARIOS: [Scenario; 184] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -2093,6 +2144,33 @@ static SCENARIOS: [Scenario; 180] = [
             "TOOL-LSP-FORMAT",
             "TOOL-LSP-REFERENCES",
             "TOOL-LSP-CODE-ACTIONS",
+            "TOOL-LSP-CALL-HIERARCHY",
+            "TOOL-LSP-CODE-LENS",
+            "TOOL-LSP-COLOR",
+            "TOOL-LSP-DECLARATION",
+            "TOOL-LSP-DOC-LINK",
+            "TOOL-LSP-EXEC-CMD",
+            "TOOL-LSP-FILE-CREATE-DELETE",
+            "TOOL-LSP-FILE-RENAME",
+            "TOOL-LSP-GOTO-TYPE-DEF",
+            "TOOL-LSP-HIGHLIGHT",
+            "TOOL-LSP-IMPLEMENTATION",
+            "TOOL-LSP-INLAY-HINT",
+            "TOOL-LSP-INLINE-VALUE",
+            "TOOL-LSP-LINKED-EDIT",
+            "TOOL-LSP-MONIKER",
+            "TOOL-LSP-ON-TYPE-FORMAT",
+            "TOOL-LSP-PULL-DIAG",
+            "TOOL-LSP-RANGE-FORMAT",
+            "TOOL-LSP-RENAME",
+            "TOOL-LSP-SELECTION",
+            "TOOL-LSP-SEMANTIC-TOKENS",
+            "TOOL-LSP-SIGNATURE-HELP",
+            "TOOL-LSP-TYPE-HIERARCHY",
+            "TOOL-LSP-WATCHED-FILES",
+            "TOOL-LSP-WILL-SAVE",
+            "TOOL-LSP-WORKSPACE-DIAG",
+            "TOOL-LSP-WORKSPACE-FOLDERS",
         ],
         primary: "crates/glyim-lsp/src/tests/end_to_end_tests.rs",
         backend: Backend::Gam,
@@ -3583,6 +3661,58 @@ static SCENARIOS: [Scenario; 180] = [
         declared_backends: &["gam", "llvm"],
         cargo: Some(PROC_MACRO_LLVM_RUN_INVOCATIONS),
     },
+    Scenario {
+        name: "glyip-test-run-pass",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["TOOL-GLYIP-TEST"],
+        primary: "crates/glyip/src/tests/test_cmd.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_TEST_RUN_PASS_GAM_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-test-run-pass-llvm",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["TOOL-GLYIP-TEST"],
+        primary: "crates/glyip/src/commands.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_TEST_RUN_PASS_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "cli-tooling-run-pass-gam",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &[
+            "TOOL-CLI-EMIT-FLAGS",
+            "TOOL-CLI-BACKEND-FLAG",
+            "TOOL-CLI-OPT-LEVEL",
+            "TOOL-CLI-DEBUG-INFO",
+            "TOOL-CLI-TARGET",
+        ],
+        primary: "crates/glyim-cli/tests/tooling_run_pass.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_TOOLING_RUN_PASS_GAM_INVOCATIONS),
+    },
+    Scenario {
+        name: "cli-tooling-run-pass-llvm",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &[
+            "TOOL-CLI-EMIT-FLAGS",
+            "TOOL-CLI-BACKEND-FLAG",
+            "TOOL-CLI-OPT-LEVEL",
+            "TOOL-CLI-DEBUG-INFO",
+            "TOOL-CLI-TARGET",
+        ],
+        primary: "crates/glyim-cli/tests/tooling_run_pass.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_TOOLING_RUN_PASS_LLVM_INVOCATIONS),
+    },
 ];
 
 /// Locates the committed scenario directory: under `root` (the production
@@ -4312,6 +4442,10 @@ mod tests {
             "compile-fail",
             "compile-fail",
             "compile-fail",
+            "run-pass",
+            "run-pass",
+            "run-pass",
+            "run-pass",
             "run-pass",
             "run-pass",
             "run-pass",
