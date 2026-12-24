@@ -1,0 +1,3 @@
+{"schema":"glyim.fuzz-campaign/1","campaign":"local-2026-12-24","target":"fuzz_parse_tokens","corpus_sha256":"d8662ff451344c47a27dc1c90edf86442de8882ca84a53640c97e0ea410d7a4c","cpu_seconds":2.487,"findings":0,"finished_at":"2026-12-24"}
+{"schema":"glyim.fuzz-campaign/1","campaign":"local-2026-12-24","target":"fuzz_mir_passes","corpus_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","cpu_seconds":11.791,"findings":0,"finished_at":"2026-12-24"}
+{"schema":"glyim.fuzz-campaign/1","campaign":"local-2026-12-24","target":"fuzz_compile_smith","corpus_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","cpu_seconds":5.75,"findings":0,"finished_at":"2026-12-24"}

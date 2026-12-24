@@ -21,6 +21,8 @@
 //!   ratchet), `spec` (the GAM/language-reference rule registry),
 //!   `stdlib` (the stdlib public-surface docs), `tooling` (the tooling
 //!   feature levels), `stability` (the edition policy + stability tags),
+//!   `fuzz` (the append-only fuzz campaign records in
+//!   `ledger/evidence/fuzz.jsonl`),
 //!   or one of the performance measurement sections `determinism` /
 //!   `budgets` / `scaling` / `memory` / `ide-latency` / `reproducible`
 //!   (the committed `perf/measurements.json` document, schema
@@ -126,6 +128,9 @@ pub enum GateEvidence {
     /// The edition policy + stability tags — used by the stability gate
     /// (plan RG-23).
     Stability,
+    /// The append-only fuzz campaign records (`ledger/evidence/fuzz.jsonl`)
+    /// — used by the continuous-fuzzing gate (plan RG-24).
+    Fuzz,
 }
 
 impl GateEvidence {
@@ -148,6 +153,7 @@ impl GateEvidence {
             Self::Stdlib => "stdlib",
             Self::Tooling => "tooling",
             Self::Stability => "stability",
+            Self::Fuzz => "fuzz",
         }
     }
 }
@@ -365,6 +371,7 @@ evidence = "none"
             (GateEvidence::Memory, "memory"),
             (GateEvidence::IdeLatency, "ide-latency"),
             (GateEvidence::Reproducible, "reproducible"),
+            (GateEvidence::Fuzz, "fuzz"),
         ] {
             assert_eq!(evidence.as_str(), spelling);
         }
@@ -452,6 +459,7 @@ evidence = "none"
             GateEvidence::Stdlib,
             GateEvidence::Tooling,
             GateEvidence::Stability,
+            GateEvidence::Fuzz,
         ] {
             let text = format!(
                 "schema = \"glyim.ledger-gates-registry/1\"\n\n[[gate]]\nid = \"RG-06\"\ntitle = \"t\"\ncriterion = \"c\"\nevidence = \"{}\"\n",
@@ -510,7 +518,7 @@ evidence = "none"
 
     #[test]
     fn unknown_evidence_spelling_is_a_schema_error() {
-        let text = seed().replacen("evidence = \"levels\"", "evidence = \"fuzz\"", 1);
+        let text = seed().replacen("evidence = \"levels\"", "evidence = \"mutation\"", 1);
         let (registry, diagnostics) = loaded(&text);
         assert!(registry.is_none());
         assert!(matches!(

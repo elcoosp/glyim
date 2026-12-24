@@ -44,3 +44,11 @@ ship.toml
 # ship-ceremony files (agent-local, never committed)
 ship.toml
 .github/pr-body.md
+
+# Fuzz farm local output: build target, crash artifacts, and the growing
+# corpora of the structured targets (the curated corpora are committed).
+/fuzz/target/
+/fuzz/artifacts/
+/fuzz/corpus/fuzz_parse_tokens/
+/fuzz/corpus/fuzz_mir_passes/
+/fuzz/corpus/fuzz_compile_smith/

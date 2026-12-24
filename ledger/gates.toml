@@ -22,7 +22,9 @@
 # - `spec` — GAM/language-reference rule registry (RG-20);
 # - `stdlib` — stdlib public-surface docs (RG-21);
 # - `tooling` — tooling feature levels (RG-22);
-# - `stability` — edition policy + stability tags (RG-23).
+# - `stability` — edition policy + stability tags (RG-23);
+# - `fuzz`   — append-only fuzz campaign records in
+#   `ledger/evidence/fuzz.jsonl` (RG-24).
 #
 # The criteria lines are copied from the master plan's RG-01…RG-24 table
 # (docs/roadmaps/glyim-master-plan.md §3.7); `*cal.*` marks thresholds the
@@ -172,4 +174,4 @@ evidence = "stability"
 id = "RG-24"
 title = "Continuous fuzzing"
 criterion = "Fuzz farm running on main; findings triaged < 7 days"
-evidence = "none"
+evidence = "fuzz"

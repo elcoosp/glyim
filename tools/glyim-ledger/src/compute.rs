@@ -342,6 +342,7 @@ impl EvidenceSource for ProjectEvidenceSource {
                     .flatten()
                     .map(|entry| entry.path())
                     .filter(|path| path.extension().is_some_and(|ext| ext == "jsonl"))
+                    .filter(|path| !crate::fuzz_campaign::is_fuzz_campaign_file(path))
                     .collect();
                 paths.sort();
                 paths
@@ -2068,6 +2069,26 @@ mutation_kill_rate_pct = 75
             outcome.diagnostics
         );
         assert_eq!(outcome.records, 0);
+    }
+
+    #[test]
+    fn project_evidence_source_skips_fuzz_campaign_records() {
+        let dir = ladder_project();
+        let evidence = dir
+            .path()
+            .join("ledger/evidence")
+            .join(crate::fuzz_campaign::FUZZ_CAMPAIGN_FILE_NAME);
+        std::fs::create_dir_all(evidence.parent().expect("parent")).expect("mkdir evidence");
+        std::fs::write(
+            &evidence,
+            "{\"schema\":\"glyim.fuzz-campaign/1\",\"campaign\":\"c1\",\"target\":\"fuzz_parse_tokens\",\
+             \"corpus_sha256\":\"00000000000000000000000000000000000000000000000000000000000000ff\",\
+             \"cpu_seconds\":1.5,\"findings\":0,\"finished_at\":\"2026-12-24\"}\n",
+        )
+        .expect("write campaign");
+        let outcome = run_compute(dir.path(), None);
+        assert!(outcome.is_ok(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.records, 0, "campaigns are not fixture evidence");
     }
 
     #[test]
