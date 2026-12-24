@@ -82,8 +82,10 @@ fn fixtures() -> (Vec<(PathBuf, BenchReport)>, BudgetFile) {
                 program: format!("bench_{i}"),
                 max_wall_mean_ns: Some(1_000_000 + i as u64 * 1_000),
                 max_instructions_mean: Some(100_000),
+                max_rss_kb: None,
             })
             .collect(),
+        runtime: None,
     };
     (reports, budgets)
 }
