@@ -142,20 +142,36 @@ pub(crate) fn llvm_type_for_ty<'ctx>(
                 .into()
         }
         TyKind::Adt(adt_id, subst) => {
-            // `Box<dyn T>` is a fat pair `{data, vtable}` (PR2): its
-            // layout-derived opaque form is 8 bytes (the sole field is
-            // a raw pointer), which truncated the vtable word on every
-            // generic load/store of the box. Give it the pair type all
-            // dyn-fat paths agree on.
+            // `Box<T>` holds a real pointer field: lower it as that pointer
+            // (`Box<dyn T>` is the fat `{data, vtable}` pair).
             if adt_id.to_raw() == 1040
-                && ctx.substitution_args(*subst).first().is_some_and(|a| {
-                    matches!(a, glyim_type::GenericArg::Ty(t) if matches!(ctx.ty_kind(*t), TyKind::Dynamic(..)))
-                })
+                && let Some(glyim_type::GenericArg::Ty(inner)) =
+                    ctx.substitution_args(*subst).first()
             {
-                let ptr_ty = context.ptr_type(inkwell::AddressSpace::default());
-                return Ok(context
-                    .struct_type(&[ptr_ty.into(), ptr_ty.into()], false)
-                    .into());
+                return llvm_type_for_ty(
+                    ctx,
+                    target_info,
+                    context,
+                    ctx.mk_ty(TyKind::RawPtr(
+                        *inner,
+                        glyim_core::primitives::Mutability::Mut,
+                    )),
+                );
+            }
+            // A by-value recursive ADT cannot be lowered: reject with the
+            // user-facing layout diagnostic before recursively building its
+            // structural field list (which would otherwise overflow the
+            // stack). Recursion behind a pointer (`Box`) never reaches here.
+            {
+                let layout_computer = FullLayoutComputer::new(ctx, target_info.clone());
+                if let Err(glyim_layout::LayoutError::Cycle(cyc)) = layout_computer.layout_of(ty) {
+                    return Err(vec![GlyimDiagnostic::type_error(
+                        glyim_span::Span::DUMMY,
+                        format!(
+                            "recursive type has infinite size: {cyc:?} (a type cannot contain itself by value; put it behind a pointer)"
+                        ),
+                    )]);
+                }
             }
             // Mirror the tuple structural fix. For a non-enum ADT (struct
             // / union), build an LLVM struct with one field per declared

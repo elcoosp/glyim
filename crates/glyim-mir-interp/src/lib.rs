@@ -487,11 +487,21 @@ impl<'tcx> Interpreter<'tcx> {
                 }
             }
             (1040, "new") => {
-                // PR1: `Box::new(v)` — the builtin `Box<T>` ADT carries its
-                // single `ptr` field inline as `T` (field type `Param(0)`
-                // substituted), so model the box as `Aggregate([v])`. This
-                // is also the shape the dyn fattening unpacks (field 0).
-                Ok(Some(InterpValue::Aggregate(vec![receiver])))
+                // `Box::new(v)` owns a heap slot: store `v` in a fresh
+                // synthetic-static global and return the box as a one-field
+                // aggregate holding the pointer to it.
+                let slot = self.next_alloc_index;
+                self.next_alloc_index = self.next_alloc_index.checked_add(1).ok_or_else(|| {
+                    InterpError::Panic("interpreter allocation slots exhausted".into())
+                })?;
+                let def_id = glyim_core::def_id::StaticDefId::synthetic_from_index(slot)
+                    .ok_or_else(|| {
+                        InterpError::Panic("interpreter allocation slots exhausted".into())
+                    })?;
+                self.globals.borrow_mut().insert(def_id, receiver);
+                Ok(Some(InterpValue::Aggregate(vec![InterpValue::StaticPtr {
+                    def_id,
+                }])))
             }
             (1020, "new") => {
                 // Real Vec<T> = { buf: RawVec<T>, len: usize }. Model as
@@ -4324,12 +4334,18 @@ impl<'tcx> Interpreter<'tcx> {
                     InterpError::Panic(format!("deref of uninitialized static {def_id:?}"))
                 })
             }
-            // `Box<T>` (and any one-field ADT wrapper with a `Deref` impl) is
-            // modelled as `Aggregate([T])` (see the `Box::new` arm), so `*box`
-            // unwraps exactly one field. One level only: `**b` is two separate
-            // `Deref` operations, each unwrapping its own wrapper.
+            // `Box<T>` is `Aggregate([StaticPtr])` (see the `Box::new` arm);
+            // a direct value deref still has to follow the pointer to the
+            // heap slot. A non-pointer one-field wrapper unwraps its field.
             (UnOp::Deref, InterpValue::Aggregate(fields)) if fields.len() == 1 => {
-                Ok(fields[0].clone())
+                match &fields[0] {
+                    InterpValue::StaticPtr { def_id } => {
+                        self.globals.borrow().get(def_id).cloned().ok_or_else(|| {
+                            InterpError::Panic(format!("deref of uninitialized static {def_id:?}"))
+                        })
+                    }
+                    _ => Ok(fields[0].clone()),
+                }
             }
             (
                 UnOp::Deref,
@@ -4521,14 +4537,18 @@ impl<'tcx> Interpreter<'tcx> {
                         }
                     }
                     InterpValue::StaticPtr { def_id } => {
-                        // `static mut` / `&STATIC` read: fetch the value
-                        // stored in the interpreter's globals map (lazily
-                        // initialized from the `StaticRef` init on first
-                        // reference).
+                        // `static mut` / `&STATIC` / boxed value read: fetch
+                        // the value stored in the interpreter's globals map
+                        // (lazily initialized from the `StaticRef` init on
+                        // first reference).
                         let v = self.globals.borrow().get(&def_id).cloned().ok_or_else(|| {
                             InterpError::Panic(format!("deref of uninitialized static {def_id:?}"))
                         })?;
                         val = v;
+                        current_ty = match self.tcx.ty_kind(current_ty) {
+                            TyKind::RawPtr(inner, _) | TyKind::Ref(_, inner, _) => *inner,
+                            _ => current_ty,
+                        };
                     }
                     // `Deref` on a `Vec<T>` (AdtId 1020) is a trait deref:
                     // `impl<T> Deref for Vec<T> { type Target = [T]; }`.
@@ -5213,9 +5233,28 @@ impl<'tcx> Interpreter<'tcx> {
                     }
                 }
             }
-            ProjectionElem::Deref => Err(InterpError::Panic(
-                "Deref projection unexpected in write_through_projections".into(),
-            )),
+            ProjectionElem::Deref => {
+                let pointee_ty = match self.tcx.ty_kind(current_ty) {
+                    TyKind::RawPtr(inner, _) | TyKind::Ref(_, inner, _) => *inner,
+                    _ => Ty::UNKNOWN,
+                };
+                match base {
+                    InterpValue::StaticPtr { def_id } => {
+                        let cur = self.globals.borrow().get(&def_id).cloned().ok_or_else(|| {
+                            InterpError::Panic(format!(
+                                "write through uninitialized static {def_id:?}"
+                            ))
+                        })?;
+                        let new_val =
+                            self.write_through_projections_with_locals(cur, rest, val, pointee_ty)?;
+                        self.globals.borrow_mut().insert(def_id, new_val);
+                        Ok(InterpValue::StaticPtr { def_id })
+                    }
+                    _ => Err(InterpError::Panic(
+                        "Deref projection unexpected in write_through_projections".into(),
+                    )),
+                }
+            }
             ProjectionElem::ConstantIndex {
                 offset,
                 min_length,
@@ -5649,7 +5688,10 @@ impl<'tcx> Interpreter<'tcx> {
                     Ty::UNKNOWN
                 }
             }
-            glyim_type::TyKind::Adt(adt_id, _) => self.tcx.field_ty(*adt_id, field_idx.index()),
+            glyim_type::TyKind::Adt(adt_id, substs) => {
+                let field_ty = self.tcx.field_ty(*adt_id, field_idx.index());
+                self.tcx.subst_ty_recursive(field_ty, *substs)
+            }
             _ => Ty::UNKNOWN,
         }
     }

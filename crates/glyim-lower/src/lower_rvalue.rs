@@ -207,9 +207,10 @@ impl MirBuilder<'_> {
                     init.span,
                 );
                 let mut place = glyim_mir::Place::new(local);
-                place.projection = Box::new([glyim_mir::ProjectionElem::Field(
-                    glyim_type::FieldIdx::from_usize(0),
-                )]);
+                place.projection = Box::new([
+                    glyim_mir::ProjectionElem::Field(glyim_type::FieldIdx::from_usize(0)),
+                    glyim_mir::ProjectionElem::Deref,
+                ]);
                 (concrete, place)
             } else if is_ref_dest {
                 // `&dyn T` from a bare concrete place expression.
@@ -4220,15 +4221,8 @@ impl MirBuilder<'_> {
 
     /// Append the projection that denotes `*base`.
     ///
-    /// The builtin `Box<T>` ADT (id 1040) carries its payload *inline* as a
-    /// one-field aggregate, so `*b` is exactly `b.0`. Emitting a literal
-    /// `Deref` there would describe a pointer deref of a non-pointer: it
-    /// makes `Place::ty` log "Deref on non-pointer type" and return
-    /// `unknown_ty`, and both codegen backends reject it (LLVM's
-    /// `place_ptr` bails with "Deref on non-pointer type", the interpreter
-    /// cannot write back through it). Canonicalizing to `Field(0)` at place
-    /// construction keeps `Deref` honest for actual references/pointers
-    /// and reuses the ordinary aggregate-field read/write paths.
+    /// `Box<T>` (builtin ADT 1040) holds a real `*mut T` in field 0, so `*b`
+    /// is `b.0` followed by a pointer `Deref`.
     fn place_deref(&mut self, base: glyim_mir::Place, span: glyim_span::Span) -> glyim_mir::Place {
         let base_ty = base.ty(self.ctx.ty_ctx(), &self.locals);
         // Copy the discriminant out: the borrow of `self.ctx` ends before the
@@ -4238,10 +4232,12 @@ impl MirBuilder<'_> {
             _ => None,
         };
         match base_adt {
-            // Box<T> (1040) carries its payload inline as a one-field
-            // aggregate, so `*b` there is exactly `b.0`.
+            // Box<T> (1040): field 0 is the owning pointer; the pointee lives
+            // behind it.
             Some(1040) => {
-                self.place_with_projection(base, ProjectionElem::Field(FieldIdx::from_usize(0)))
+                let ptr_place = self
+                    .place_with_projection(base, ProjectionElem::Field(FieldIdx::from_usize(0)));
+                self.place_with_projection(ptr_place, ProjectionElem::Deref)
             }
             // Vec<T> (1020) and structural pointers keep a real `Deref`:
             // Place::ty, codegen and the interpreter all understand those.
