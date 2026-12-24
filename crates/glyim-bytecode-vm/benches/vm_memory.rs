@@ -60,14 +60,14 @@ fn store_loop() -> Module {
     Module::new(vec![Function::new(main, 1, 0)], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const ROUNDS: u32 = 20;
     let module = store_loop();
 
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let mut vm = Vm::new();
-        let _ = black_box(vm.run_module(&module).expect("untraced run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let untraced = start.elapsed();
 
@@ -75,8 +75,8 @@ fn main() {
     let mut executed = 0u64;
     for _ in 0..ROUNDS {
         let mut vm = Vm::new().with_memory(Box::new(MemCollector::new()));
-        let _ = black_box(vm.run_module(&module).expect("memory run"));
-        let mut boxed = vm.take_memory().expect("attached");
+        let _ = black_box(vm.run_module(&module)?);
+        let mut boxed = vm.take_memory().ok_or("attached")?;
         executed += boxed
             .as_any()
             .downcast_ref::<MemCollector>()
@@ -86,8 +86,8 @@ fn main() {
     let captured = start.elapsed();
 
     let mut vm = Vm::new().with_memory(Box::new(MemCollector::new()));
-    let _ = vm.run_module(&module).expect("render run");
-    let mut boxed = vm.take_memory().expect("attached");
+    let _ = vm.run_module(&module)?;
+    let mut boxed = vm.take_memory().ok_or("attached")?;
     let collector = boxed
         .as_any()
         .downcast_ref::<MemCollector>()
@@ -102,4 +102,5 @@ fn main() {
         "store-loop runs (20 x 10k store+deref): untraced {untraced:?} | per-access hooks {captured:?} ({executed} accesses captured) | render {render:?} ({rendered} bytes over {} events)",
         collector.events().len(),
     );
+    Ok(())
 }

@@ -22,7 +22,8 @@
 //!   `stdlib` (the stdlib public-surface docs), `tooling` (the tooling
 //!   feature levels), `stability` (the edition policy + stability tags),
 //!   `fuzz` (the append-only fuzz campaign records in
-//!   `ledger/evidence/fuzz.jsonl`),
+//!   `ledger/evidence/fuzz.jsonl`), `platform-matrix` (the committed
+//!   per-target CI platform record, `platform-matrix/evidence.json`),
 //!   or one of the performance measurement sections `determinism` /
 //!   `budgets` / `scaling` / `memory` / `ide-latency` / `reproducible`
 //!   (the committed `perf/measurements.json` document, schema
@@ -139,6 +140,11 @@ pub enum GateEvidence {
     /// The append-only mutation-run records (`ledger/evidence/mutation.jsonl`)
     /// — used by the test-strength gate (plan RG-08).
     Mutation,
+    /// The committed platform-matrix record (`platform-matrix/evidence.json`,
+    /// one entry per target with the last CI run and the target's minimum
+    /// core feature level) — used by the platform-matrix gate (plan RG-19).
+    #[serde(rename = "platform-matrix")]
+    PlatformMatrix,
 }
 
 impl GateEvidence {
@@ -164,6 +170,7 @@ impl GateEvidence {
             Self::Fuzz => "fuzz",
             Self::SupplyChain => "supply-chain",
             Self::Mutation => "mutation",
+            Self::PlatformMatrix => "platform-matrix",
         }
     }
 }
@@ -383,6 +390,7 @@ evidence = "none"
             (GateEvidence::Reproducible, "reproducible"),
             (GateEvidence::Fuzz, "fuzz"),
             (GateEvidence::Mutation, "mutation"),
+            (GateEvidence::PlatformMatrix, "platform-matrix"),
         ] {
             assert_eq!(evidence.as_str(), spelling);
         }

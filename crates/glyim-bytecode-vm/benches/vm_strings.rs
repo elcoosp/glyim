@@ -52,14 +52,14 @@ fn string_loop() -> Module {
     Module::with_strings(vec![Function::new(main, 1, 0)], vec!["payload".into()], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const ROUNDS: u32 = 20;
     let module = string_loop();
 
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let mut vm = Vm::new();
-        let _ = black_box(vm.run_module(&module).expect("untraced run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let untraced = start.elapsed();
 
@@ -67,8 +67,8 @@ fn main() {
     let mut executed = 0u64;
     for _ in 0..ROUNDS {
         let mut vm = Vm::new().with_strings(Box::new(StringCollector::new()));
-        let _ = black_box(vm.run_module(&module).expect("string run"));
-        let mut boxed = vm.take_strings().expect("attached");
+        let _ = black_box(vm.run_module(&module)?);
+        let mut boxed = vm.take_strings().ok_or("attached")?;
         executed += boxed
             .as_any()
             .downcast_ref::<StringCollector>()
@@ -78,8 +78,8 @@ fn main() {
     let captured = start.elapsed();
 
     let mut vm = Vm::new().with_strings(Box::new(StringCollector::new()));
-    let _ = vm.run_module(&module).expect("render run");
-    let mut boxed = vm.take_strings().expect("attached");
+    let _ = vm.run_module(&module)?;
+    let mut boxed = vm.take_strings().ok_or("attached")?;
     let collector = boxed
         .as_any()
         .downcast_ref::<StringCollector>()
@@ -94,4 +94,5 @@ fn main() {
         "string-loop runs (20 x 10k resolutions): untraced {untraced:?} | per-load hooks {captured:?} ({executed} loads captured) | render {render:?} ({rendered} bytes over {} events)",
         collector.events().len(),
     );
+    Ok(())
 }

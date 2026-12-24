@@ -29,14 +29,14 @@ use lsp_types::{
 use std::path::PathBuf;
 use std::str::FromStr;
 
-fn wire_folder(spelled: &str, name: &str) -> WorkspaceFolder {
-    WorkspaceFolder {
-        uri: Uri::from_str(spelled).unwrap(),
+fn wire_folder(spelled: &str, name: &str) -> Result<WorkspaceFolder, Box<dyn std::error::Error>> {
+    Ok(WorkspaceFolder {
+        uri: Uri::from_str(spelled)?,
         name: name.to_string(),
-    }
+    })
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The client's initialize: two file-scheme folders and one the
     // session cannot key (`untitled:`) — the seed skips that one.
     let db = glyim_lsp::AnalysisDatabase::new();
@@ -48,9 +48,9 @@ fn main() {
         capabilities: ClientCapabilities::default(),
         trace: None,
         workspace_folders: Some(vec![
-            wire_folder("file:///walkthrough/site", "site"),
-            wire_folder("untitled:Untitled-1", "scratch"),
-            wire_folder("file:///walkthrough/site/docs", "docs"),
+            wire_folder("file:///walkthrough/site", "site")?,
+            wire_folder("untitled:Untitled-1", "scratch")?,
+            wire_folder("file:///walkthrough/site/docs", "docs")?,
         ]),
         client_info: None,
         locale: None,
@@ -68,10 +68,10 @@ fn main() {
         &db,
         &DidChangeWorkspaceFoldersParams {
             event: WorkspaceFoldersChangeEvent {
-                added: vec![wire_folder("file:///walkthrough/extra", "extra")],
+                added: vec![wire_folder("file:///walkthrough/extra", "extra")?],
                 removed: vec![
-                    wire_folder("file:///walkthrough/site/docs", "docs"),
-                    wire_folder("file:///walkthrough/never-known", "gone"),
+                    wire_folder("file:///walkthrough/site/docs", "docs")?,
+                    wire_folder("file:///walkthrough/never-known", "gone")?,
                 ],
             },
         },
@@ -90,4 +90,5 @@ fn main() {
     }
     assert!(folders_containing(&db, &PathBuf::from("/elsewhere/main.g")).is_empty());
     println!("  the folder set is session metadata — no analysis work involved");
+    Ok(())
 }

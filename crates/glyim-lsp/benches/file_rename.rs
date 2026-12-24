@@ -27,7 +27,7 @@ fn unit_path(id: usize) -> String {
 }
 const UNITS: usize = 256;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the session: `units` editor-owned documents, half of them
     // with a dep edge so the graph carries realistic shape, plus a
     // handful of watched loads — the two roles the policy splits.
@@ -49,13 +49,17 @@ fn main() {
     let params = RenameFilesParams {
         files: (0..UNITS)
             .step_by(3)
-            .map(|id| FileRename {
-                old_uri: Url::from_file_path(unit_path(id)).unwrap().to_string(),
-                new_uri: Url::from_file_path(format!("/bench/editor/renamed_{id}.g"))
-                    .unwrap()
-                    .to_string(),
+            .map(|id| -> Result<FileRename, Box<dyn std::error::Error>> {
+                Ok(FileRename {
+                    old_uri: Url::from_file_path(unit_path(id))
+                        .map_err(|()| "path converts to a URI")?
+                        .to_string(),
+                    new_uri: Url::from_file_path(format!("/bench/editor/renamed_{id}.g"))
+                        .map_err(|()| "path converts to a URI")?
+                        .to_string(),
+                })
             })
-            .collect(),
+            .collect::<Result<Vec<_>, _>>()?,
     };
 
     // Warm the policy once outside the measured loop.
@@ -82,4 +86,5 @@ fn main() {
         params.files.len(),
         elapsed / bursts
     );
+    Ok(())
 }

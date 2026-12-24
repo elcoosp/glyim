@@ -1,11 +1,14 @@
 //! `ledger compute` — the M1.8 level-computation engine (plan §6 M1.8, §3.2).
 //!
-//! A pure function of `(registry, evidence, policy)`: for every `[[feature]]`
-//! entry the engine computes the readiness level L0–L4 the recorded evidence
-//! supports (L5 is governed by the policy's hardening thresholds and is
-//! reported as *unmeasured* until a hardening evidence source exists), applies
-//! the gap caps declared by every open `[[gap]]` that affects the feature, and
-//! reports one [`FeatureLevel`] per feature plus sorted diagnostics.
+//! A pure function of `(registry, evidence, policy, hardening evidence)`: for
+//! every `[[feature]]` entry the engine computes the readiness level L0–L5
+//! the recorded evidence supports. L1–L4 come from fresh fixture evidence;
+//! L5 additionally requires the `[hardening]` thresholds met by the fuzz
+//! campaign store (`ledger/evidence/fuzz.jsonl`) and the mutation-evidence
+//! store (`ledger/evidence/mutation.jsonl`) — an absent store leaves that
+//! axis `unmeasured`. It then applies the gap caps declared by every open
+//! `[[gap]]` that affects the feature and reports one [`FeatureLevel`] per
+//! feature plus sorted diagnostics.
 //!
 //! # Determinism contract (plan C1: status is computed, never typed)
 //!
@@ -54,13 +57,16 @@ pub const COMPUTE_SCHEMA: &str = "glyim.ledger-compute/1";
 /// rejected instead of guessed at.
 pub const EVIDENCE_WIRE_SCHEMA: &str = "glyim.evidence/1";
 
-/// Unmeasured-hardening axis: fuzz CPU hours (plan M1.8 "CPU-hour thresholds";
-/// no evidence kind records it yet).
+/// Hardening axis: fuzz CPU hours (plan M1.8 "CPU-hour thresholds"),
+/// computed from `ledger/evidence/fuzz.jsonl` campaign records.
 pub const HARDENING_FUZZ_HOURS: &str = "fuzz_cpu_hours";
 
-/// Unmeasured-hardening axis: mutation kill rate (the `glyim-pilot`
-/// mutation-gate threshold; no evidence kind records it yet).
+/// Hardening axis: mutation kill rate (the `glyim-pilot` mutation-gate
+/// threshold), computed from `ledger/evidence/mutation.jsonl` records.
 pub const HARDENING_MUTATION_RATE: &str = "mutation_kill_rate_pct";
+
+/// A hardening evidence store line was malformed or unreadable.
+pub const CODE_HARDENING_INVALID: &str = "LEDGER-HARDENING-INVALID";
 
 // -- diagnostics -----------------------------------------------------------
 
@@ -343,7 +349,7 @@ impl EvidenceSource for ProjectEvidenceSource {
                     .map(|entry| entry.path())
                     .filter(|path| path.extension().is_some_and(|ext| ext == "jsonl"))
                     .filter(|path| !crate::fuzz_campaign::is_fuzz_campaign_file(path))
-                    .filter(|path| !crate::mutation_run::is_mutation_run_file(path))
+                    .filter(|path| !crate::mutation_evidence::is_mutation_evidence_file(path))
                     .collect();
                 paths.sort();
                 paths
@@ -377,6 +383,81 @@ impl EvidenceSource for InMemoryEvidenceSource {
     }
 }
 
+// -- hardening evidence ----------------------------------------------------
+
+/// The two L5 hardening axes gathered from their dedicated evidence stores
+/// (`ledger/evidence/fuzz.jsonl`, `ledger/evidence/mutation.jsonl`).
+///
+/// A zero `fuzz_records` / zero evaluated mutants means the axis is
+/// *unmeasured*, never a measured zero: the engine reports it as
+/// `unmeasured` instead of claiming the threshold failed.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct HardeningEvidence {
+    /// Sum of `cpu_seconds` over every valid fuzz campaign record.
+    pub fuzz_cpu_seconds: f64,
+    /// Number of valid fuzz campaign records read.
+    pub fuzz_records: usize,
+    /// Sum of `killed` over every valid mutation-evidence record.
+    pub mutation_killed: u64,
+    /// Sum of `survived` over every valid mutation-evidence record.
+    pub mutation_survived: u64,
+}
+
+impl HardeningEvidence {
+    /// Measured fuzz CPU hours (campaign CPU-seconds / 3600).
+    #[must_use]
+    pub fn fuzz_cpu_hours(&self) -> f64 {
+        self.fuzz_cpu_seconds / 3600.0
+    }
+
+    /// Whether any fuzz campaign record exists.
+    #[must_use]
+    pub fn fuzz_measured(&self) -> bool {
+        self.fuzz_records > 0
+    }
+
+    /// Kill rate in percent plus the killed/total counts, or `None` when
+    /// no mutation-evidence record exists.
+    #[must_use]
+    pub fn mutation_kill_rate_pct(&self) -> Option<(u64, u64, f64)> {
+        let total = self.mutation_killed + self.mutation_survived;
+        if total == 0 {
+            return None;
+        }
+        let rate = rate_f64(self.mutation_killed) / rate_f64(total) * 100.0;
+        Some((self.mutation_killed, total, rate))
+    }
+}
+
+/// Loads both hardening evidence stores under `root`, converting every
+/// malformed/unreadable line into an error diagnostic (valid records still
+/// count).
+#[must_use]
+pub fn load_hardening_evidence(root: &Path) -> (HardeningEvidence, Vec<Diagnostic>) {
+    let mut hardening = HardeningEvidence::default();
+    let mut diagnostics = Vec::new();
+
+    let fuzz = crate::fuzz_campaign::load_fuzz_campaigns(root);
+    for error in fuzz.errors {
+        diagnostics.push(diagnostic(CODE_HARDENING_INVALID, Severity::Error, error));
+    }
+    for record in &fuzz.records {
+        hardening.fuzz_cpu_seconds += record.cpu_seconds;
+        hardening.fuzz_records += 1;
+    }
+
+    let mutation = crate::mutation_evidence::load_mutation_evidence(root);
+    for error in mutation.errors {
+        diagnostics.push(diagnostic(CODE_HARDENING_INVALID, Severity::Error, error));
+    }
+    for record in &mutation.records {
+        hardening.mutation_killed += u64::from(record.caught);
+        hardening.mutation_survived += u64::from(record.missed) + u64::from(record.timeout);
+    }
+
+    (hardening, diagnostics)
+}
+
 // -- compute output --------------------------------------------------------
 
 /// Per-feature readiness computed from evidence (one JSON `entries` item).
@@ -392,8 +473,9 @@ pub struct FeatureLevel {
     pub computed_level: Level,
     /// Gap IDs that capped this feature (sorted; empty when uncapped).
     pub capped_by: Vec<String>,
-    /// Hardening axes with a policy threshold but no evidence source yet
-    /// (`target_level == L5` only).
+    /// Hardening axes with a policy threshold whose evidence store has no
+    /// records yet (`target_level == L5` only). An axis that has records
+    /// but sits below its threshold is reported in `missing` instead.
     pub unmeasured: Vec<&'static str>,
     /// Deterministic human reasons the level sits where it does, one per
     /// unmet rule, ordered by level then rule.
@@ -496,11 +578,19 @@ fn effective_rules<'a>(rules: &'a [EvidenceRule], feature: &FeatureEntry) -> Vec
 }
 
 /// Computes one feature's entry. Pure: everything derives from the slices.
+/// Exact `u64` -> `f64` conversion for rate reporting: counts are far
+/// below 2^53, so going through `u32` keeps the conversion lossless and
+/// avoids the precision-loss lint.
+pub(crate) fn rate_f64(value: u64) -> f64 {
+    f64::from(u32::try_from(value).unwrap_or(u32::MAX))
+}
+
 fn compute_feature(
     feature: &Sourced<FeatureEntry>,
     gaps: &[Sourced<GapEntry>],
     policy: &LevelPolicy,
     evidence: &[&LedgerEvidence],
+    hardening: &HardeningEvidence,
 ) -> FeatureLevel {
     let entry = &feature.entry;
     let mut computed = Level::L0;
@@ -551,9 +641,55 @@ fn compute_feature(
     }
     let mut unmeasured = Vec::new();
     if entry.target_level == Level::L5 {
-        unmeasured.push(HARDENING_FUZZ_HOURS);
-        unmeasured.push(HARDENING_MUTATION_RATE);
-        if computed > Level::L4 {
+        let mut hardened = true;
+        let mut hardening_missing = Vec::new();
+        let required_hours = policy.hardening.fuzz_cpu_hours;
+        if hardening.fuzz_measured() {
+            let hours = hardening.fuzz_cpu_hours();
+            let required = rate_f64(required_hours);
+            if hours < required {
+                hardened = false;
+                hardening_missing.push(format!(
+                    "L5: {required_hours} fuzz_cpu_hours required, {hours:.4} recorded \
+                     ({:.1} CPU-seconds across {} campaign record(s))",
+                    hardening.fuzz_cpu_seconds, hardening.fuzz_records
+                ));
+            }
+        } else {
+            hardened = false;
+            unmeasured.push(HARDENING_FUZZ_HOURS);
+            hardening_missing.push(format!(
+                "L5: fuzz_cpu_hours unmeasured — no fuzz campaign record in \
+                 ledger/evidence/fuzz.jsonl ({required_hours} required)"
+            ));
+        }
+        let required_pct = policy.hardening.mutation_kill_rate_pct;
+        match hardening.mutation_kill_rate_pct() {
+            Some((killed, total, rate)) => {
+                if rate < f64::from(required_pct) {
+                    hardened = false;
+                    hardening_missing.push(format!(
+                        "L5: {required_pct}% mutation_kill_rate_pct required, {rate:.1}% recorded \
+                         ({killed} of {total} mutants killed)"
+                    ));
+                }
+            }
+            None => {
+                hardened = false;
+                unmeasured.push(HARDENING_MUTATION_RATE);
+                hardening_missing.push(format!(
+                    "L5: mutation_kill_rate_pct unmeasured — no mutation evidence in \
+                     ledger/evidence/mutation.jsonl ({required_pct}% required)"
+                ));
+            }
+        }
+        if computed == Level::L4 {
+            if hardened {
+                computed = Level::L5;
+            } else {
+                missing.extend(hardening_missing);
+            }
+        } else if computed > Level::L4 {
             computed = Level::L4;
         }
     }
@@ -607,11 +743,23 @@ pub fn compute_levels(
     policy: &LevelPolicy,
     evidence: &[LedgerEvidence],
 ) -> Vec<FeatureLevel> {
+    compute_levels_with_hardening(registry, policy, evidence, &HardeningEvidence::default())
+}
+
+/// Like [`compute_levels`], with the L5 hardening evidence supplied from
+/// the fuzz-campaign and mutation-evidence stores.
+#[must_use]
+pub fn compute_levels_with_hardening(
+    registry: &Registry,
+    policy: &LevelPolicy,
+    evidence: &[LedgerEvidence],
+    hardening: &HardeningEvidence,
+) -> Vec<FeatureLevel> {
     let unique = dedup_records(evidence);
     let mut entries: Vec<FeatureLevel> = registry
         .features()
         .iter()
-        .map(|feature| compute_feature(feature, registry.gaps(), policy, &unique))
+        .map(|feature| compute_feature(feature, registry.gaps(), policy, &unique, hardening))
         .collect();
     entries.sort_by(|a, b| a.id.cmp(&b.id));
     entries
@@ -690,8 +838,11 @@ pub fn run_compute(root: &Path, evidence: Option<&Path>) -> ComputeOutcome {
     let (policy, policy_diagnostics) = ledger_schema::load_policy(root);
     diagnostics.extend(policy_diagnostics);
 
+    let (hardening, hardening_diagnostics) = load_hardening_evidence(root);
+    diagnostics.extend(hardening_diagnostics);
+
     let entries = match &policy {
-        Some(policy) => compute_levels(&loaded.registry, policy, &valid),
+        Some(policy) => compute_levels_with_hardening(&loaded.registry, policy, &valid, &hardening),
         None => Vec::new(),
     };
 
@@ -1788,6 +1939,177 @@ mutation_kill_rate_pct = 75
         assert_eq!(
             level.unmeasured,
             vec![HARDENING_FUZZ_HOURS, HARDENING_MUTATION_RATE]
+        );
+        assert!(
+            level
+                .missing
+                .iter()
+                .any(|reason| reason.starts_with("L5: fuzz_cpu_hours unmeasured")),
+            "{:?}",
+            level.missing
+        );
+        assert!(
+            level
+                .missing
+                .iter()
+                .any(|reason| reason.starts_with("L5: mutation_kill_rate_pct unmeasured")),
+            "{:?}",
+            level.missing
+        );
+    }
+
+    fn l4_records(id: &str) -> [LedgerEvidence; 4] {
+        [
+            rec(
+                "cp",
+                sha(1),
+                "compile-pass",
+                EvidenceOutcome::Passed,
+                Backend::Gam,
+                &[id],
+            ),
+            rec(
+                "cf",
+                sha(2),
+                "compile-fail",
+                EvidenceOutcome::Passed,
+                Backend::Gam,
+                &[id],
+            ),
+            rec(
+                "rp-gam",
+                sha(3),
+                "run-pass",
+                EvidenceOutcome::Passed,
+                Backend::Gam,
+                &[id],
+            ),
+            rec(
+                "rp-llvm",
+                sha(4),
+                "run-pass",
+                EvidenceOutcome::Passed,
+                Backend::Llvm,
+                &[id],
+            ),
+        ]
+    }
+
+    #[test]
+    fn l5_advances_only_when_both_hardening_thresholds_are_met() {
+        let dir = ladder_project();
+        let registry = registry_of(&dir);
+        let policy = policy_of(&dir);
+        let records = l4_records("LANG-LADDER-A");
+        let met = HardeningEvidence {
+            fuzz_cpu_seconds: 24.0 * 3600.0,
+            fuzz_records: 1,
+            mutation_killed: 75,
+            mutation_survived: 25,
+        };
+        let levels = compute_levels_with_hardening(&registry, &policy, &records, &met);
+        let level = entry(&levels, "LANG-LADDER-A");
+        assert_eq!(level.computed_level, Level::L5);
+        assert!(level.unmeasured.is_empty(), "{:?}", level.unmeasured);
+        assert!(level.missing.is_empty(), "{:?}", level.missing);
+
+        let short_fuzz = HardeningEvidence {
+            fuzz_cpu_seconds: 23.0 * 3600.0,
+            ..met.clone()
+        };
+        let levels = compute_levels_with_hardening(&registry, &policy, &records, &short_fuzz);
+        let level = entry(&levels, "LANG-LADDER-A");
+        assert_eq!(level.computed_level, Level::L4);
+        assert!(
+            level
+                .missing
+                .iter()
+                .any(|reason| reason.starts_with("L5: 24 fuzz_cpu_hours required")),
+            "{:?}",
+            level.missing
+        );
+        assert!(
+            !level
+                .missing
+                .iter()
+                .any(|reason| reason.contains("mutation_kill_rate_pct")),
+            "{:?}",
+            level.missing
+        );
+
+        let low_kill = HardeningEvidence {
+            mutation_killed: 74,
+            mutation_survived: 26,
+            ..met
+        };
+        let levels = compute_levels_with_hardening(&registry, &policy, &records, &low_kill);
+        let level = entry(&levels, "LANG-LADDER-A");
+        assert_eq!(level.computed_level, Level::L4);
+        assert!(
+            level
+                .missing
+                .iter()
+                .any(|reason| reason.starts_with("L5: 75% mutation_kill_rate_pct required")),
+            "{:?}",
+            level.missing
+        );
+    }
+
+    #[test]
+    fn run_compute_reads_hardening_stores_and_keeps_unmet_features_at_l4() {
+        let project = seed_project(
+            &[FeatureSeed {
+                id: "LANG-LADDER-A",
+                tier: "core",
+                target: "L5",
+                backends: "gam, llvm",
+            }],
+            &[],
+            Some(SEED_POLICY),
+        );
+        let evidence_dir = project.path().join("ledger/evidence");
+        std::fs::create_dir_all(&evidence_dir).expect("mkdir evidence");
+        let inputs = l4_records("LANG-LADDER-A");
+        let lines: Vec<String> = inputs
+            .iter()
+            .map(|record| serde_json::to_string(record).expect("serialize"))
+            .collect();
+        std::fs::write(evidence_dir.join("test.jsonl"), lines.join("\n"))
+            .expect("write fixture evidence");
+        std::fs::write(
+            evidence_dir.join(crate::fuzz_campaign::FUZZ_CAMPAIGN_FILE_NAME),
+            "{\"schema\":\"glyim.fuzz-campaign/1\",\"campaign\":\"c1\",\"target\":\"fuzz_parse_tokens\",\
+             \"corpus_sha256\":\"00000000000000000000000000000000000000000000000000000000000000ff\",\
+             \"cpu_seconds\":20.0,\"findings\":0,\"finished_at\":\"2026-12-24\"}\n",
+        )
+        .expect("write fuzz campaign");
+        std::fs::write(
+            evidence_dir.join(crate::mutation_evidence::MUTATION_EVIDENCE_FILE_NAME),
+            "{\"schema\":\"glyim.mutation-run/1\",\"run\":\"c1\",\"crate\":\"glyim-const-eval\",\
+             \"mutants\":100,\"caught\":75,\"missed\":25,\"timeout\":0,\"unviable\":0,\
+             \"finished_at\":\"2026-12-24\"}\n",
+        )
+        .expect("write mutation evidence");
+        let outcome = run_compute(project.path(), None);
+        assert!(outcome.is_ok(), "{:?}", outcome.diagnostics);
+        let level = entry(&outcome.entries, "LANG-LADDER-A");
+        assert_eq!(level.computed_level, Level::L4);
+        assert!(level.unmeasured.is_empty(), "{:?}", level.unmeasured);
+        assert!(
+            level
+                .missing
+                .iter()
+                .any(|reason| reason.starts_with("L5: 24 fuzz_cpu_hours required")),
+            "{:?}",
+            level.missing
+        );
+        assert!(
+            !level
+                .missing
+                .iter()
+                .any(|reason| reason.contains("mutation_kill_rate_pct")),
+            "mutation axis is measured (75%) at threshold: {:?}",
+            level.missing
         );
     }
 

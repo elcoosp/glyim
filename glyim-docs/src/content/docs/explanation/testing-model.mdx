@@ -57,7 +57,7 @@ Generated cases reach corners that hand-written tests miss — exotic substituti
 
 ## Fuzzing the boundaries
 
-Two cargo-fuzz targets probe the boundaries where malformed input meets recursive descent: `fuzz_parse` (lexer/parser/CST round-trip) and `fuzz_compile` (a full-pipeline internal-compiler-error detector), with corpus seeds and a token dictionary. Fuzzing complements the corpus: the corpus encodes known behavior, fuzzing hunts unknown crashes.
+Five cargo-fuzz targets cover the input boundaries: `fuzz_parse` (lexer/parser/CST round-trip) and `fuzz_parse_tokens` (grammar-based token sequences), `fuzz_compile` (a full-pipeline internal-compiler-error detector), `fuzz_compile_smith` (mutated smith-generated programs through the compiler), and `fuzz_mir_passes` (random valid MIR through the optimizer and interpreter), with corpus seeds and a token dictionary. Fuzzing complements the corpus: the corpus encodes known behavior, fuzzing hunts unknown crashes.
 
 <MascotAside type="note">
 The harness runs on the MIR interpreter by default (`glyip test`), which executes tests in-process; `--compiled` runs the same corpus as native executables through the LLVM backend, exercising the full pipeline. The CI differential suite compares both execution paths against each other.

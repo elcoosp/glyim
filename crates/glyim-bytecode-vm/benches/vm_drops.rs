@@ -51,14 +51,14 @@ fn drop_loop() -> Module {
     Module::new(vec![Function::new(main, 1, 0)], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const ROUNDS: u32 = 20;
     let module = drop_loop();
 
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let mut vm = Vm::new();
-        let _ = black_box(vm.run_module(&module).expect("untraced run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let untraced = start.elapsed();
 
@@ -66,8 +66,8 @@ fn main() {
     let mut discarded = 0u64;
     for _ in 0..ROUNDS {
         let mut vm = Vm::new().with_drops(Box::new(DropCollector::new()));
-        let _ = black_box(vm.run_module(&module).expect("drop run"));
-        let mut boxed = vm.take_drops().expect("attached");
+        let _ = black_box(vm.run_module(&module)?);
+        let mut boxed = vm.take_drops().ok_or("attached")?;
         discarded += boxed
             .as_any()
             .downcast_ref::<DropCollector>()
@@ -77,8 +77,8 @@ fn main() {
     let captured = start.elapsed();
 
     let mut vm = Vm::new().with_drops(Box::new(DropCollector::new()));
-    let _ = vm.run_module(&module).expect("render run");
-    let mut boxed = vm.take_drops().expect("attached");
+    let _ = vm.run_module(&module)?;
+    let mut boxed = vm.take_drops().ok_or("attached")?;
     let events = boxed
         .as_any()
         .downcast_ref::<DropCollector>()
@@ -93,4 +93,5 @@ fn main() {
         "drop-loop runs (20 x 10k discards): untraced {untraced:?} | per-discard hook {captured:?} ({discarded} discards captured) | render {render:?} ({rendered} bytes over {} events)",
         events.len(),
     );
+    Ok(())
 }

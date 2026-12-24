@@ -53,14 +53,14 @@ fn countdown_loop() -> Module {
     Module::new(vec![Function::with_blocks(code, 1, 1, vec![head])], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const ROUNDS: u32 = 20;
     let module = countdown_loop();
 
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let mut vm = Vm::new();
-        let _ = black_box(vm.run_module(&module).expect("untraced run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let untraced = start.elapsed();
 
@@ -69,8 +69,8 @@ fn main() {
     for _ in 0..ROUNDS {
         let collector = TraceCollector::bounded(1 << 17);
         let mut vm = Vm::new().with_trace(Box::new(collector));
-        let _ = black_box(vm.run_module(&module).expect("traced run"));
-        let mut boxed = vm.take_trace().expect("attached");
+        let _ = black_box(vm.run_module(&module)?);
+        let mut boxed = vm.take_trace().ok_or("attached")?;
         steps += boxed
             .as_any()
             .downcast_ref::<TraceCollector>()
@@ -85,7 +85,7 @@ fn main() {
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let mut vm = Vm::new().with_fuel(1_000_000);
-        let _ = black_box(vm.run_module(&module).expect("fueled run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let fueled = start.elapsed();
 
@@ -96,8 +96,8 @@ fn main() {
     {
         let collector = TraceCollector::bounded(1 << 17);
         let mut vm = Vm::new().with_trace(Box::new(collector));
-        let _ = vm.run_module(&module).expect("capture run");
-        let mut boxed = vm.take_trace().expect("attached");
+        let _ = vm.run_module(&module)?;
+        let mut boxed = vm.take_trace().ok_or("attached")?;
         if let Some(c) = boxed.as_any().downcast_ref::<TraceCollector>() {
             let steps: Vec<_> = c.steps().to_vec();
             let start = Instant::now();
@@ -112,4 +112,5 @@ fn main() {
     println!("fueled   {ROUNDS} runs : {fueled:?} (budget never exhausts)");
     println!("traced   {ROUNDS} runs : {traced:?}");
     println!("render of captured steps: {render_us}us ({rendered_len}B)");
+    Ok(())
 }

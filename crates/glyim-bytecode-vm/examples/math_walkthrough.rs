@@ -102,23 +102,23 @@ fn trap_kernel() -> Module {
     Module::new(vec![Function::new(main, 0, 0)], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The image round trip composes with the seam: ship the bytes,
     // decode them back, then capture the loaded module's arithmetic.
     let module = Module::with_strings(vec![helper(), main_fn()], vec!["abc".to_string()], 1);
     let bytes = encode_module(&module);
-    let loaded = decode_module(&bytes).expect("the artifact we just encoded decodes");
+    let loaded = decode_module(&bytes)?;
 
     // The exact binop: helper(21) runs one `(Int, Int)` Mul — exact, so
     // the wrap tally stays at zero and the per-opcode fold names it.
     let collector = MathCollector::new();
     let mut vm = Vm::new().with_math(Box::new(collector));
-    let value = vm.run_module(&loaded).expect("the golden module runs");
-    let mut boxed = vm.take_math().expect("the sink is still attached");
+    let value = vm.run_module(&loaded)?;
+    let mut boxed = vm.take_math().ok_or("the sink is still attached")?;
     let collector = boxed
         .as_any()
         .downcast_ref::<MathCollector>()
-        .expect("the collector came back through as_any")
+        .ok_or("the collector came back through as_any")?
         .clone();
     println!("result: {value:?} (helper(21) — one exact Mul on the stream)");
     println!();
@@ -144,12 +144,12 @@ fn main() {
     let (collector, value) = {
         let collector = MathCollector::new();
         let mut vm = Vm::new().with_math(Box::new(collector));
-        let value = vm.run_module(&wrap_kernel()).expect("runs");
-        let mut boxed = vm.take_math().expect("attached");
+        let value = vm.run_module(&wrap_kernel())?;
+        let mut boxed = vm.take_math().ok_or("attached")?;
         let c = boxed
             .as_any()
             .downcast_ref::<MathCollector>()
-            .expect("collector")
+            .ok_or("collector")?
             .clone();
         (c, value)
     };
@@ -172,12 +172,12 @@ fn main() {
     let (collector, value) = {
         let collector = MathCollector::new();
         let mut vm = Vm::new().with_math(Box::new(collector));
-        let value = vm.run_module(&shift_kernel()).expect("runs");
-        let mut boxed = vm.take_math().expect("attached");
+        let value = vm.run_module(&shift_kernel())?;
+        let mut boxed = vm.take_math().ok_or("attached")?;
         let c = boxed
             .as_any()
             .downcast_ref::<MathCollector>()
-            .expect("collector")
+            .ok_or("collector")?
             .clone();
         (c, value)
     };
@@ -191,11 +191,11 @@ fn main() {
     let collector = MathCollector::new();
     let mut vm = Vm::new().with_math(Box::new(collector));
     let err = vm.run_module(&trap_kernel()).expect_err("1 / 0 traps");
-    let mut boxed = vm.take_math().expect("attached");
+    let mut boxed = vm.take_math().ok_or("attached")?;
     let c = boxed
         .as_any()
         .downcast_ref::<MathCollector>()
-        .expect("collector");
+        .ok_or("collector")?;
     println!("trapping division: {err}; math events: {}", c.len());
     assert!(c.is_empty());
     println!();
@@ -205,12 +205,12 @@ fn main() {
     // embedding host.
     let bounded = MathCollector::bounded(2);
     let mut vm = Vm::new().with_math(Box::new(bounded));
-    let _ = vm.run_module(&wrap_kernel()).expect("runs");
-    let mut boxed = vm.take_math().expect("attached");
+    let _ = vm.run_module(&wrap_kernel())?;
+    let mut boxed = vm.take_math().ok_or("attached")?;
     let c = boxed
         .as_any()
         .downcast_ref::<MathCollector>()
-        .expect("collector");
+        .ok_or("collector")?;
     println!(
         "bounded(2): captured {} events, overflowed={}",
         c.len(),
@@ -222,7 +222,8 @@ fn main() {
     // one `debug!` event per integer operation, visible to any
     // subscriber that enables it. The run itself is unchanged.
     let mut vm = Vm::new().with_math(Box::new(TracingMathSink));
-    let value = vm.run_module(&loaded).expect("runs");
+    let value = vm.run_module(&loaded)?;
     assert_eq!(value, Value::Int(42));
     println!("TracingMathSink run: {value:?} (one debug! event per integer operation)");
+    Ok(())
 }

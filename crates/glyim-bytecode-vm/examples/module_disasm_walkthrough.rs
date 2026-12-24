@@ -51,13 +51,13 @@ fn main_fn() -> Function {
     Function::new(code, 1, 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let module = Module::with_strings(vec![helper(), main_fn()], vec!["abc".to_string()], 1);
 
     // Round-trip through the image format first: the disassembler's input
     // is a *decoded* module — exactly what an embedded loader holds.
     let image = encode_module(&module);
-    let loaded = decode_module(&image).expect("a freshly encoded image must decode");
+    let loaded = decode_module(&image)?;
 
     println!("=== render_module ===");
     print!("{}", render_module(&loaded));
@@ -72,4 +72,5 @@ fn main() {
     let truncated = vec![Opcode::LoadConst as u8, 0xAA]; // payload cut short
     println!("=== render_function (truncated payload) ===");
     print!("{}", render_function(&Function::new(truncated, 1, 0)));
+    Ok(())
 }

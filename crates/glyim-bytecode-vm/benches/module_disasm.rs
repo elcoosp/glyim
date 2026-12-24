@@ -119,11 +119,11 @@ fn fib_main_module() -> Module {
 /// wall-clock reading above timer noise.
 const ITERS: u32 = 2_000;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Contract pins: the decoded artifact renders, deterministically.
     let module = fib_main_module();
     let image = encode_module(&module);
-    let decoded = decode_module(&image).expect("measured corpus must decode");
+    let decoded = decode_module(&image)?;
     let first = render_module(&decoded);
     assert_eq!(
         first,
@@ -156,4 +156,5 @@ fn main() {
     let elapsed = started.elapsed();
     let per_call = elapsed.as_nanos() / u128::from(ITERS);
     println!("render_function: {ITERS} iters, {elapsed:?} total, ~{per_call} ns/call");
+    Ok(())
 }

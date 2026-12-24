@@ -44,7 +44,7 @@ const UNIT_SOURCE: &str = "fn unit() -> i32 {\n\
                            }\n";
 const UNITS: usize = 64;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `units` item groups, analysed once through the
     // same pipeline the analysis driver runs (parse → def-map → HIR),
     // the reference graph populated exactly like the driver populates it.
@@ -108,7 +108,7 @@ fn main() {
     let uri = Url::from_file_path(&path)
         .ok()
         .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-        .expect("bench fixture path converts to a URI");
+        .ok_or("bench fixture path converts to a URI")?;
     let params = CodeLensParams {
         text_document: TextDocumentIdentifier { uri },
         work_done_progress_params: WorkDoneProgressParams::default(),
@@ -117,7 +117,7 @@ fn main() {
     let t1 = Instant::now();
     let mut wire_hits = 0usize;
     for _ in 0..1_000 {
-        let response = code_lenses(&db, &file_map, &params).expect("request finds lenses");
+        let response = code_lenses(&db, &file_map, &params).ok_or("request finds lenses")?;
         wire_hits += response.len();
         black_box(&response);
     }
@@ -129,14 +129,14 @@ fn main() {
 
     // Resolve bench: the echoed first lens re-joined against the graph —
     // the per-render cost the editor pays on top of the enumeration.
-    let first = code_lenses(&db, &file_map, &params).expect("request finds lenses");
+    let first = code_lenses(&db, &file_map, &params).ok_or("request finds lenses")?;
     let echoed = first
         .first()
-        .expect("corpus carries item-level defs")
+        .ok_or("corpus carries item-level defs")?
         .clone();
     let t2 = Instant::now();
     for _ in 0..1_000 {
-        let resolved = resolve_code_lens(&db, &file_map, &echoed).expect("echo resolves");
+        let resolved = resolve_code_lens(&db, &file_map, &echoed).ok_or("echo resolves")?;
         black_box(&resolved);
     }
     let resolve = t2.elapsed();
@@ -146,4 +146,5 @@ fn main() {
     );
 
     black_box(wire_hits);
+    Ok(())
 }

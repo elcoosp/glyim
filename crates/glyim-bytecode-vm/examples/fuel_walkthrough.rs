@@ -55,24 +55,24 @@ fn main_fn() -> Function {
     Function::new(code, 1, 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The image round trip composes with the seam: ship the bytes, decode
     // them back, then tick the loaded module's budget.
     let module = Module::with_strings(vec![helper(), main_fn()], vec!["abc".to_string()], 1);
     let bytes = encode_module(&module);
-    let loaded = decode_module(&bytes).expect("the artifact we just encoded decodes");
+    let loaded = decode_module(&bytes)?;
 
     // An exact-fit budget: 9 dispatches, 9 fuel — the run completes, the
     // budget descends to exactly zero, and the diary names each
     // function's share.
     let collector = FuelCollector::new();
     let mut vm = Vm::new().with_fuel(9).with_fuel_sink(Box::new(collector));
-    let value = vm.run_module(&loaded).expect("9 dispatches fit in 9 fuel");
-    let mut boxed = vm.take_fuel_sink().expect("the sink is still attached");
+    let value = vm.run_module(&loaded)?;
+    let mut boxed = vm.take_fuel_sink().ok_or("the sink is still attached")?;
     let collector = boxed
         .as_any()
         .downcast_ref::<FuelCollector>()
-        .expect("the collector came back through as_any")
+        .ok_or("the collector came back through as_any")?
         .clone();
 
     println!("result: {value:?} (helper(21) under an exact-fit budget of 9)");
@@ -87,14 +87,14 @@ fn main() {
     burn.insert(0usize, 4u64);
     burn.insert(1usize, 5u64);
     assert_eq!(collector.burn_by_function(), burn);
-    let last = collector.last_tick().expect("ticks exist");
+    let last = collector.last_tick().ok_or("ticks exist")?;
     println!(
         "burn: {:?}; last allowed dispatch {} at fn {} pc {} (remaining {})",
         collector.burn_by_function(),
         last.dispatch,
         last.func,
         last.pc,
-        last.remaining.expect("budgeted run"),
+        last.remaining.ok_or("budgeted run")?,
     );
 
     // A budget that runs out mid-loop: the error names the dispatch count,
@@ -129,12 +129,12 @@ fn main() {
     let err = vm
         .run_module(&countdown)
         .expect_err("the loop burns the budget");
-    let mut boxed = vm.take_fuel_sink().expect("attached");
+    let mut boxed = vm.take_fuel_sink().ok_or("attached")?;
     let c = boxed
         .as_any()
         .downcast_ref::<FuelCollector>()
-        .expect("collector");
-    let last = c.last_tick().expect("ticks exist");
+        .ok_or("collector")?;
+    let last = c.last_tick().ok_or("ticks exist")?;
     println!(
         "exhausted budget: {err:?}; the diary's last tick is dispatch {} at fn {} pc {} — the refusal happened at the next dispatch",
         last.dispatch, last.func, last.pc
@@ -144,12 +144,12 @@ fn main() {
     // the burn folds work unchanged — the seam is the budget face whether
     // or not a budget is set.
     let mut vm = Vm::new().with_fuel_sink(Box::new(FuelCollector::new()));
-    let value = vm.run_module(&loaded).expect("unbounded runs");
-    let mut boxed = vm.take_fuel_sink().expect("attached");
+    let value = vm.run_module(&loaded)?;
+    let mut boxed = vm.take_fuel_sink().ok_or("attached")?;
     let c = boxed
         .as_any()
         .downcast_ref::<FuelCollector>()
-        .expect("collector");
+        .ok_or("collector")?;
     println!(
         "unbounded run: {value:?}, {} ticks (remaining = None per tick), burn {:?}",
         c.len(),
@@ -160,12 +160,12 @@ fn main() {
     // — a loop ticking every dispatch must not OOM the embedding host.
     let bounded = FuelCollector::bounded(2);
     let mut vm = Vm::new().with_fuel_sink(Box::new(bounded));
-    let _ = vm.run_module(&countdown).expect("runs");
-    let mut boxed = vm.take_fuel_sink().expect("attached");
+    let _ = vm.run_module(&countdown)?;
+    let mut boxed = vm.take_fuel_sink().ok_or("attached")?;
     let c = boxed
         .as_any()
         .downcast_ref::<FuelCollector>()
-        .expect("collector");
+        .ok_or("collector")?;
     println!(
         "bounded(2): captured {} ticks, overflowed={}",
         c.len(),
@@ -178,7 +178,8 @@ fn main() {
     let mut vm = Vm::new()
         .with_fuel(9)
         .with_fuel_sink(Box::new(TracingFuelSink));
-    let value = vm.run_module(&loaded).expect("runs");
+    let value = vm.run_module(&loaded)?;
     assert_eq!(value, Value::Int(42));
     println!("TracingFuelSink run: {value:?} (one debug! event per dispatch)");
+    Ok(())
 }
