@@ -25,7 +25,7 @@
 | `cargo-nextest` | current | Test runner used by CI and the `justfile`. |
 | `cargo-deny` | current | Advisory + license gate (`deny.toml`). |
 | `just` / `watchexec` | current | Dev recipes (`justfile`) and session watchers. |
-| `cargo-fuzz` | nightly driver | `fuzz/` targets (`fuzz_parse`, `fuzz_compile`); excluded from the workspace build. |
+| `cargo-fuzz` | nightly driver | `fuzz/` targets (`fuzz_parse`, `fuzz_parse_tokens`, `fuzz_compile`, `fuzz_compile_smith`, `fuzz_mir_passes`); excluded from the workspace build. |
 | Node.js + pnpm | current | `glyim-docs` (Astro docs site) and the `tools/glyim-pilot` browser extension. |
 
 ---

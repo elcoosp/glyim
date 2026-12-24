@@ -5,5 +5,5 @@
   "features": [
     "TOOL-GLYIP-TEST"
   ],
-  "fixture": "crates/glyip/src/test_discovery.rs"
+  "fixture": "crates/glyip/src/tests/test_cmd.rs"
 }

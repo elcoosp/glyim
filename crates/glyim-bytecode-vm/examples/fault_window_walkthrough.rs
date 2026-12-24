@@ -80,18 +80,18 @@ fn countdown_module(n: i64) -> Module {
     Module::new(vec![Function::new(main, 1, 0)], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. The faulting run: the window rides the trace hook like any
     //    other sink; the faulting dispatch is the newest entry because
     //    the hook fires before the instruction executes.
     let module = out_of_range_call_module();
     let mut vm = Vm::new().with_trace(Box::new(WindowCollector::tail(3)));
     let outcome = vm.run_module(&module);
-    let mut boxed = vm.take_trace().expect("sink still attached");
+    let mut boxed = vm.take_trace().ok_or("sink still attached")?;
     let window = boxed
         .as_any()
         .downcast_ref::<WindowCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .clone();
     println!("module calling fn 5 (out of range): {outcome:?}");
     println!("{}", render_window(&window, &module));
@@ -104,11 +104,11 @@ fn main() {
         .with_trace(Box::new(WindowCollector::tail(3)))
         .with_fuel(10);
     let outcome = vm.run_module(&long);
-    let mut boxed = vm.take_trace().expect("sink still attached");
+    let mut boxed = vm.take_trace().ok_or("sink still attached")?;
     let cut = boxed
         .as_any()
         .downcast_ref::<WindowCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .clone();
     println!("fuel-budget cut after 10 dispatches: {outcome:?}");
     println!("{}", render_window(&cut, &long));
@@ -116,14 +116,12 @@ fn main() {
     // 3. A long run scrolls: the window holds the newest `n` dispatches
     //    and counts everything the bound traded away in `dropped`.
     let mut vm = Vm::new().with_trace(Box::new(WindowCollector::tail(5)));
-    let value = vm
-        .run_module(&long)
-        .expect("the module runs (the seam is read-only)");
-    let mut boxed = vm.take_trace().expect("sink still attached");
+    let value = vm.run_module(&long)?;
+    let mut boxed = vm.take_trace().ok_or("sink still attached")?;
     let scrolled = boxed
         .as_any()
         .downcast_ref::<WindowCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .clone();
     println!("\ncountdown(50) returned {value:?} with a window of 5:");
     println!(
@@ -141,11 +139,11 @@ fn main() {
     let mut vm = Vm::new().with_trace(Box::new(transcript));
     let outcome = vm.run_module(&module);
     debug_assert!(matches!(outcome, Err(VmError::FunctionOutOfBounds(5))));
-    let mut boxed = vm.take_trace().expect("sink still attached");
+    let mut boxed = vm.take_trace().ok_or("sink still attached")?;
     let steps = boxed
         .as_any()
         .downcast_ref::<TraceCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .steps()
         .to_vec();
     let refolded = WindowCollector::from_tail(3, &steps);
@@ -155,4 +153,5 @@ fn main() {
         refolded.steps() == window.steps(),
         render_window(&refolded, &module) == render_window(&window, &module),
     );
+    Ok(())
 }

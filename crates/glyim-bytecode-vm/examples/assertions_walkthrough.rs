@@ -82,37 +82,40 @@ fn failing_third_module() -> Module {
 
 /// Run a module with a fresh assert collector attached; the run's
 /// outcome and the typed collector both come back.
-fn assert_run(module: &Module) -> (AssertCollector, Result<Value, glyim_bytecode_vm::VmError>) {
+fn assert_run(
+    module: &Module,
+) -> Result<(AssertCollector, Result<Value, glyim_bytecode_vm::VmError>), Box<dyn std::error::Error>>
+{
     let mut vm = Vm::new().with_asserts(Box::new(AssertCollector::new()));
     let outcome = vm.run_module(module);
-    let mut boxed = vm.take_asserts().expect("sink still attached");
+    let mut boxed = vm.take_asserts().ok_or("sink still attached")?;
     let collector = boxed
         .as_any()
         .downcast_ref::<AssertCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .clone();
-    (collector, outcome)
+    Ok((collector, outcome))
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. The assertion-shaped read: one passing assert — the site, the
     //    polarity, the observed condition, and the pass verdict.
     let passing = passing_assert_module();
-    let (asserts, outcome) = assert_run(&passing);
+    let (asserts, outcome) = assert_run(&passing)?;
     println!("one passing assert (the run returns 42):");
     println!("{}", render_asserts(asserts.events()));
     println!("outcome: {outcome:?}\n");
 
     // 2. The assert-not shape: polarity 0 over an observed zero passes,
     //    and the event reports both sides of the comparison.
-    let (asserts, outcome) = assert_run(&negative_polarity_module());
+    let (asserts, outcome) = assert_run(&negative_polarity_module())?;
     println!("one assert-not (expected=0, observed=0, the run returns 7):");
     println!("{}", render_asserts(asserts.events()));
     println!("outcome: {outcome:?}\n");
 
     // 3. The failing assert: it reports like every other evaluation —
     //    it is the stream's last entry — and the run faults right after.
-    let (asserts, outcome) = assert_run(&failing_third_module());
+    let (asserts, outcome) = assert_run(&failing_third_module())?;
     println!("two passing asserts, then the failing one:");
     println!("{}", render_asserts(asserts.events()));
     println!(
@@ -128,11 +131,11 @@ fn main() {
     let _ = vm
         .run_module(&failing_third_module())
         .expect_err("the third assert faults");
-    let mut boxed = vm.take_asserts().expect("sink still attached");
+    let mut boxed = vm.take_asserts().ok_or("sink still attached")?;
     let bounded = boxed
         .as_any()
         .downcast_ref::<AssertCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .clone();
     println!(
         "bounded(1) over three asserts: {} event kept, overflowed = {}\n",
@@ -143,9 +146,10 @@ fn main() {
     // 5. The read-only proof: the traced run's result equals the
     //    untraced one exactly (the seam observes — it never changes
     //    execution).
-    let untraced = Vm::new().run_module(&passing).expect("untraced run");
-    let (_, traced) = assert_run(&passing);
+    let untraced = Vm::new().run_module(&passing)?;
+    let (_, traced) = assert_run(&passing)?;
     println!(
         "read-only: traced {traced:?} == untraced {untraced:?} — the seam observes, execution unchanged"
     );
+    Ok(())
 }

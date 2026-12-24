@@ -315,7 +315,7 @@ my_crate = { git = "https://github.com/example/my_crate", tag = "v0.3.0" }
 
 ### Library Usage
 
-Thirty of the workspace's forty-one members ship runnable examples demonstrating their public APIs (141 example programs across `crates/*/examples/` and `tools/*/examples/`):
+Thirty of the workspace's forty-one members ship runnable examples demonstrating their public APIs (142 example programs across `crates/*/examples/` and `tools/*/examples/`):
 
 ```bash
 cargo run -p glyim-pipeline --example hello_pipeline
@@ -334,15 +334,15 @@ Readiness is computed from the ledger registry and machine-checked evidence — 
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1791** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1796** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
 | L0 | 0 |
 | L1 | 0 |
-| L2 | 5 |
-| L3 | 74 |
-| L4 | 174 |
+| L2 | 2 |
+| L3 | 71 |
+| L4 | 180 |
 | L5 | 0 |
 <!-- ledger:status:end -->
 

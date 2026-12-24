@@ -40,7 +40,7 @@ fn find(needle: &str) -> usize {
         .unwrap_or_else(|| panic!("walkthrough fixture drifted: `{needle}` not found"))
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = glyim_lsp::AnalysisDatabase::new();
     let mut file_map = FileMap::new();
     let path = PathBuf::from("/walkthrough/inlay_hint.g");
@@ -82,7 +82,7 @@ fn main() {
     let uri = Url::from_file_path(&path)
         .ok()
         .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-        .expect("walkthrough path converts to a URI");
+        .ok_or("walkthrough path converts to a URI")?;
     let params_for = |start_line: u32, end_line: u32| InlayHintParams {
         work_done_progress_params: WorkDoneProgressParams::default(),
         text_document: TextDocumentIdentifier { uri: uri.clone() },
@@ -130,4 +130,5 @@ fn main() {
         }
         None => println!("range on `let n`'s line → null (unexpected)"),
     }
+    Ok(())
 }

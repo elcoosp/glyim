@@ -30,7 +30,7 @@ use url::Url;
 /// save after a small edit left the document partially formatted.
 const DOC: &str = "fn main() -> i32 {\n    let head = 1;\nlet broken = 2;\n    let tail = 3;\n}\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Populate the database exactly like the analysis driver does: file
     // map, source map.
     let db = glyim_lsp::AnalysisDatabase::new();
@@ -42,7 +42,11 @@ fn main() {
         .write()
         .insert(file_id, SourceMap::new(file_id, DOC.to_string()));
 
-    let uri = Uri::from_str(Url::from_file_path(&doc_path).unwrap().as_ref()).unwrap();
+    let uri = Uri::from_str(
+        Url::from_file_path(&doc_path)
+            .map_err(|()| "path converts to a URI")?
+            .as_ref(),
+    )?;
     let params = WillSaveTextDocumentParams {
         text_document: TextDocumentIdentifier { uri },
         reason: TextDocumentSaveReason::MANUAL,
@@ -50,7 +54,7 @@ fn main() {
 
     // The request path: the edits the client applies before the file
     // hits the disk.
-    let edits = will_save_edits(&db, &file_map, &params).expect("the middle line drifts");
+    let edits = will_save_edits(&db, &file_map, &params).ok_or("the middle line drifts")?;
     println!("will_save_walkthrough: {DOC:?}");
     for edit in &edits {
         println!(
@@ -86,6 +90,7 @@ fn main() {
         "the save edits compose to the formatted document"
     );
     println!("  the save shape and the formatting shape are one formatter");
+    Ok(())
 }
 
 /// The whole-document answer of the shared formatter core (the same

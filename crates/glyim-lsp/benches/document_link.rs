@@ -37,7 +37,7 @@ const UNIT_SOURCE: &str = "include_str!(\"inc/header.g\");\n\
                            }\n";
 const UNITS: usize = 64;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `units` include-call groups, parsed once, the
     // database populated exactly like the analysis driver does.
     let mut source = String::with_capacity(UNITS * UNIT_SOURCE.len());
@@ -64,7 +64,7 @@ fn main() {
     // The document's directory: the bench corpus's relative targets
     // resolve under it (`/bench/inc/...`), never against a real
     // filesystem entry — resolution is a pure path computation.
-    let doc_dir = path.parent().expect("bench fixture path has a parent");
+    let doc_dir = path.parent().ok_or("bench fixture path has a parent")?;
 
     // Policy bench: the include-call shapes over the stored parse tree
     // through the seam, no database locks — the unit the policy tests
@@ -74,7 +74,7 @@ fn main() {
         let syntaxes = db.syntaxes.read();
         let green = syntaxes
             .get(&file_id)
-            .expect("bench fixture stores its tree");
+            .ok_or("bench fixture stores its tree")?;
         let source_link = ParseTreeLinkSource::new(green);
         let t0 = Instant::now();
         let mut hits = 0usize;
@@ -98,7 +98,7 @@ fn main() {
             uri: Url::from_file_path(&path)
                 .ok()
                 .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-                .expect("bench fixture path converts to a URI"),
+                .ok_or("bench fixture path converts to a URI")?,
         },
         work_done_progress_params: WorkDoneProgressParams::default(),
         partial_result_params: PartialResultParams::default(),
@@ -106,7 +106,7 @@ fn main() {
     let t1 = Instant::now();
     let mut wire_hits = 0usize;
     for _ in 0..1_000 {
-        let response = document_links(&db, &file_map, &params).expect("request finds links");
+        let response = document_links(&db, &file_map, &params).ok_or("request finds links")?;
         wire_hits += response.len();
         black_box(&response);
     }
@@ -117,4 +117,5 @@ fn main() {
     );
 
     black_box(wire_hits);
+    Ok(())
 }

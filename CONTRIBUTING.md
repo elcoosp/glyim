@@ -190,7 +190,7 @@ the `glyim-test` corpora plus the per-crate corpora of
 spawning a compile and execute. A full `cargo nextest run --workspace`
 takes
 5-6 minutes on an idle machine and 8-10 under load. The per-test
-timeout is 60 seconds, and `run_pass_corpus_passes` is a single test
+timeout is 180 seconds, and `run_pass_corpus_passes` is a single test
 that fans out internally — so a `TimeoutExceeded` on a *fixture* means
 the machine is loaded, not that the fixture is broken.
 

@@ -171,6 +171,8 @@ fn main() -> ExitCode {
             corpus,
             machine,
             ide_latency,
+            budgets,
+            runtime_bench,
             iterations,
             out,
         } => glyim_bench::cli::execute_measure(
@@ -178,6 +180,8 @@ fn main() -> ExitCode {
             &corpus,
             &machine,
             ide_latency.as_deref(),
+            &budgets,
+            &runtime_bench,
             iterations,
             &out,
         )
@@ -193,8 +197,16 @@ fn main() -> ExitCode {
                         )
                     });
             println!(
-                "wrote {}: determinism {determinism}, scaling {}, memory {}, reproducibility {}",
+                "wrote {}: determinism {determinism}, compile-time {}, scaling {}, memory {}, runtime {}, reproducibility {}",
                 out.display(),
+                document
+                    .compile_time
+                    .as_ref()
+                    .map_or("unmeasured".to_string(), |c| format!(
+                        "{} program(s) ({})",
+                        c.entries.len(),
+                        c.source
+                    )),
                 document
                     .scaling
                     .as_ref()
@@ -208,6 +220,13 @@ fn main() -> ExitCode {
                     .map_or("unmeasured".to_string(), |m| format!(
                         "{} program(s)",
                         m.entries.len()
+                    )),
+                document
+                    .runtime
+                    .as_ref()
+                    .map_or("unmeasured".to_string(), |r| format!(
+                        "{} benchmark(s)",
+                        r.entries.len()
                     )),
                 document
                     .reproducibility

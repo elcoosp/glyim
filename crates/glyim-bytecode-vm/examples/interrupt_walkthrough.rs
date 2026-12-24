@@ -84,7 +84,7 @@ fn countdown_module(seed: i64) -> Module {
     Module::new(vec![Function::with_blocks(code, 1, 1, vec![head])], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let module = Module::with_strings(vec![helper(), main_fn()], vec!["abc".to_string()], 1);
     let bytes = encode_module(&module);
 
@@ -102,8 +102,8 @@ fn main() {
         }
     );
     // The veto comes back typed, ready to re-arm on the next machine.
-    let mut veto = vm.take_interrupt().expect("the veto is still attached");
-    let _ = veto.as_any().downcast_ref::<Deadline>().expect("deadline");
+    let mut veto = vm.take_interrupt().ok_or("the veto is still attached")?;
+    let _ = veto.as_any().downcast_ref::<Deadline>().ok_or("deadline")?;
     println!("take_interrupt handed the Deadline back (typed via as_any)");
     println!();
 
@@ -111,7 +111,7 @@ fn main() {
     // everything from the fourth dispatch on — three dispatches complete
     // (main's two constants + the call), the callee's first dispatch is
     // the refused one, and the probe names it exactly.
-    let loaded = glyim_bytecode_vm::decode_module(&bytes).expect("decode");
+    let loaded = glyim_bytecode_vm::decode_module(&bytes)?;
     let vetoed = Vm::new()
         .with_interrupt(Box::new(InterruptFn::new(|probe: &InterruptProbe| {
             if probe.dispatch >= 4 {
@@ -173,7 +173,8 @@ fn main() {
     // the unattached machine produces — observation and control never
     // change execution until they refuse.
     let mut vm = Vm::new().with_interrupt(Box::new(Deadline::from_now(Duration::from_secs(3600))));
-    let value = vm.run_module(&module).expect("runs inside the deadline");
+    let value = vm.run_module(&module)?;
     println!("far-future deadline over the golden module: {value:?}");
     assert_eq!(value, glyim_bytecode_vm::Value::Int(42));
+    Ok(())
 }

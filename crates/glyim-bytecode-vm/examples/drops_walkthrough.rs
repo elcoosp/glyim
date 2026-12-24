@@ -78,30 +78,29 @@ fn drop_loop_module(count: i64) -> Module {
 
 /// Run a module with a fresh drop collector attached and return the typed
 /// collector.
-fn drop_run(module: &Module) -> DropCollector {
+fn drop_run(module: &Module) -> Result<DropCollector, Box<dyn std::error::Error>> {
     let mut vm = Vm::new().with_drops(Box::new(DropCollector::new()));
     let _ = vm.run_module(module);
-    let mut boxed = vm.take_drops().expect("sink still attached");
-    boxed
+    let mut boxed = vm.take_drops().ok_or("sink still attached")?;
+    Ok(boxed
         .as_any()
         .downcast_ref::<DropCollector>()
-        .expect("the collector came back")
-        .clone()
+        .ok_or("the collector came back")?
+        .clone())
 }
-
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. The discard-shaped read: an aggregate the program destroyed and
     //    an address the scope exit discarded — two events, two shapes,
     //    each with its site.
     let module = two_shape_module();
-    let drops = drop_run(&module);
+    let drops = drop_run(&module)?;
     println!("one destroyed aggregate, one discarded address:");
     println!("{}", render_drops(drops.events()));
 
     // 2. The drop-heavy shape: a countdown loop discards one address per
     //    iteration — the stream counts them.
     let loop_module = drop_loop_module(3);
-    let drops = drop_run(&loop_module);
+    let drops = drop_run(&loop_module)?;
     println!("a 3-iteration drop-heavy loop:");
     println!("{}", render_drops(drops.events()));
     println!(
@@ -112,12 +111,12 @@ fn main() {
     // 3. The bounded capture: a capped collector keeps the first events
     //    and flags the overflow — displayed, never a silent drop.
     let mut vm = Vm::new().with_drops(Box::new(DropCollector::bounded(2)));
-    let _ = vm.run_module(&loop_module).expect("module runs");
-    let mut boxed = vm.take_drops().expect("sink still attached");
+    let _ = vm.run_module(&loop_module)?;
+    let mut boxed = vm.take_drops().ok_or("sink still attached")?;
     let bounded = boxed
         .as_any()
         .downcast_ref::<DropCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .clone();
     println!(
         "bounded(2) over three discards: {} events kept, overflowed = {}\n",
@@ -127,14 +126,15 @@ fn main() {
 
     // 4. The read-only proof: the traced run's result equals the untraced
     //    one exactly (the seam observes — it never changes execution).
-    let untraced = Vm::new().run_module(&module).expect("untraced run");
+    let untraced = Vm::new().run_module(&module)?;
     let traced = {
         let mut vm = Vm::new().with_drops(Box::new(DropCollector::new()));
-        let value = vm.run_module(&module).expect("traced run");
-        let _ = vm.take_drops().expect("sink still attached");
+        let value = vm.run_module(&module)?;
+        let _ = vm.take_drops().ok_or("sink still attached")?;
         value
     };
     println!(
         "read-only: traced {traced:?} == untraced {untraced:?} — the seam observes, execution unchanged"
     );
+    Ok(())
 }

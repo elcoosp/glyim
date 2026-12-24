@@ -50,11 +50,11 @@ fn golden() -> Module {
     Module::with_strings(vec![helper(), main_fn()], vec!["abc".to_string()], 1)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The no-op rebuild: encode → decode → diff is the regression gate any
     // emitter change must pass when it should not alter shipped bytes.
-    let old = decode_module(&encode_module(&golden())).expect("the baseline decodes");
-    let same = decode_module(&encode_module(&golden())).expect("the rebuild decodes");
+    let old = decode_module(&encode_module(&golden()))?;
+    let same = decode_module(&encode_module(&golden()))?;
     println!("no-op rebuild:");
     print!("{}", render_module_diff(&old, &same));
 
@@ -67,8 +67,9 @@ fn main() {
     new.functions
         .push(Function::new(vec![Opcode::Return as u8], 0, 0));
     new.entry = 0; // the entry point moves to helper — an explicit line below
-    let loaded = decode_module(&encode_module(&new)).expect("the rebuilt artifact decodes");
+    let loaded = decode_module(&encode_module(&new))?;
     println!();
     println!("divergent rebuild:");
     print!("{}", render_module_diff(&old, &loaded));
+    Ok(())
 }
