@@ -783,13 +783,32 @@ impl TyCtx {
         }
         let mut found: Option<FnDefId> = None;
         for ((_, self_ty), methods) in &self.impl_method_fns {
-            if *self_ty == base
+            if self.template_self_matches(*self_ty, base)
                 && let Some(&fn_id) = methods.get(&drop_name)
             {
                 found = Some(fn_id);
             }
         }
         found
+    }
+
+    /// The generic-argument substitution a `Drop::drop` method is
+    /// monomorphized with for `ty`.
+    ///
+    /// `impl<T> Drop for MutexGuard<'_, T>` registers its method under the
+    /// template `MutexGuard<'_, Param(0)>`, so the concrete ADT arguments
+    /// (`['_, i32]`) are exactly the impl's generic arguments — the same
+    /// alignment typeck uses for method calls on an ADT receiver.
+    #[must_use]
+    pub fn drop_method_substs(&self, ty: Ty) -> Substitution {
+        let mut base = ty;
+        while let TyKind::Ref(_, inner, _) | TyKind::RawPtr(inner, _) = self.ty_kind(base) {
+            base = *inner;
+        }
+        match self.ty_kind(base) {
+            TyKind::Adt(_, substs) if !substs.is_empty() => *substs,
+            _ => Substitution::empty(),
+        }
     }
 
     /// Resolve the `deref` method of the overloaded `Deref` impl that

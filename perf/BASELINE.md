@@ -104,3 +104,24 @@ runners where `perf` can be installed; switching the measurement to
 just bench-ci          # corpus check + 10-iteration measurement + budget gate (+ matrix when history covers every program)
 glyim-bench corpus check --dir tools/glyim-bench/corpus   # corpus integrity alone
 ```
+
+## Readiness-gate measurement evidence (`perf/measurements.json`)
+
+The plan's measurement-backed release gates read one committed document,
+`perf/measurements.json` (schema `glyim.bench-measurements/1`), through the
+ledger gate engine (`ledger gates`):
+
+| Gate | Evidence section | What is measured | Current state |
+|---|---|---|---|
+| RG-04 | `determinism` | object bytes across `--codegen-units {1,2,4,8,16}` × `GLYIM_CHAOS` seeds × two source path prefixes | matrix identical on one host; still `unmeasured` until a second machine's label is recorded |
+| RG-11 | `compile_time` | instruction counts against `perf/budgets.toml` instruction rows | absent on hosts with no `perf`/`callgrind` (honest `unmeasured`) |
+| RG-12 | `scaling` | log-log wall-time fit at sizes 16/32/64/128 for each generator | all seven generators fitted (`<= 1.2`) |
+| RG-13 | `memory` | compiler child peak RSS (`getrusage(RUSAGE_CHILDREN)`) compiling each budgeted corpus program | RSS recorded; `unmeasured` until an RSS budget is calibrated |
+| RG-16 | `ide_latency` | LSP p95 for a single-body edit (diagnostics) and completion, from `crates/glyim-lsp/examples/lsp_latency.rs` | measured against the plan's 100 ms / 50 ms budgets |
+| RG-17 | `reproducibility` | object SHA-256 from two independent builds from separate roots | bit-identical artifacts recorded |
+
+Regenerate the document with:
+
+```text
+just measure-gates
+```

@@ -112,6 +112,9 @@ pub mod history;
 /// The multi-report diff matrix and the geo-mean aggregate gate
 /// (plan §6 M2.5 remainder: "fail >2% per benchmark or >0.5% geo-mean").
 pub mod matrix;
+/// Performance readiness-gate measurements (`perf/measurements.json`,
+/// schema `glyim.bench-measurements/1`): RG-04/11/12/13/16/17 evidence.
+pub mod measure;
 /// The `glyim.bench/1` report document and its renderers.
 pub mod report;
 /// The iteration runner: N executions of one command.

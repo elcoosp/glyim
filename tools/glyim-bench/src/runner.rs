@@ -147,8 +147,9 @@ pub fn detect_source() -> MeasurementSource {
 }
 
 /// Child peak RSS in KiB via `getrusage(RUSAGE_CHILDREN)` — the running
-/// maximum over reaped children. Linux only (macOS reports bytes in the same
-/// field, and the contract here is KiB; `None` elsewhere).
+/// maximum over reaped children. Linux reports `ru_maxrss` in KiB, macOS
+/// reports bytes in the same field (normalised here to KiB); `None`
+/// elsewhere.
 fn child_max_rss_kb() -> Option<u64> {
     #[cfg(target_os = "linux")]
     {
@@ -161,7 +162,19 @@ fn child_max_rss_kb() -> Option<u64> {
         }
         None
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    {
+        let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+        // SAFETY: `usage` is a valid, fully-initialised `rusage` buffer owned
+        // by this call; `getrusage` only writes through the pointer.
+        let rc = unsafe { libc::getrusage(libc::RUSAGE_CHILDREN, &mut usage) };
+        if rc == 0 {
+            // macOS reports `ru_maxrss` in bytes; the contract is KiB.
+            return Some(usage.ru_maxrss.max(0) as u64 / 1024);
+        }
+        None
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     None
 }
 
