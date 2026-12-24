@@ -105,9 +105,9 @@ impl Parser<'_> {
                     while self.current_kind() != SyntaxKind::RBrace && self.current().is_some() {
                         self.parse_item();
                     }
-                    self.expect(SyntaxKind::RBrace);
+                    self.eat(SyntaxKind::RBrace);
                 } else {
-                    self.expect(SyntaxKind::Semicolon);
+                    self.eat(SyntaxKind::Semicolon);
                 }
                 self.finish_node(); // Module
             }
@@ -124,13 +124,13 @@ impl Parser<'_> {
                 } else {
                     self.error("expected name or `_` after `const`");
                 }
-                self.expect(SyntaxKind::Colon);
+                self.eat(SyntaxKind::Colon);
                 self.parse_type();
                 if self.current_kind() == SyntaxKind::Eq {
                     self.bump();
                     self.parse_expr();
                 }
-                self.expect(SyntaxKind::Semicolon);
+                self.eat(SyntaxKind::Semicolon);
                 self.finish_node();
             }
             SyntaxKind::KwStatic => {
@@ -151,13 +151,13 @@ impl Parser<'_> {
                 } else {
                     self.error("expected name or `_` after `static`");
                 }
-                self.expect(SyntaxKind::Colon);
+                self.eat(SyntaxKind::Colon);
                 self.parse_type();
                 if self.current_kind() == SyntaxKind::Eq {
                     self.bump();
                     self.parse_expr();
                 }
-                self.expect(SyntaxKind::Semicolon);
+                self.eat(SyntaxKind::Semicolon);
                 self.finish_node();
             }
             SyntaxKind::KwType => {
@@ -171,7 +171,7 @@ impl Parser<'_> {
                     self.bump();
                     self.parse_type();
                 }
-                self.expect(SyntaxKind::Semicolon);
+                self.eat(SyntaxKind::Semicolon);
                 self.finish_node();
             }
             SyntaxKind::KwMacroRules | SyntaxKind::KwMacro => {
@@ -203,7 +203,7 @@ impl Parser<'_> {
                     }
                     // FE-13: `extern crate name;` ends with a semicolon the
                     // parser previously left unconsumed.
-                    self.expect(SyntaxKind::Semicolon);
+                    self.eat(SyntaxKind::Semicolon);
                 } else if self.current_kind() == SyntaxKind::LBrace {
                     self.bump(); // {
                     while self.current_kind() != SyntaxKind::RBrace && self.current().is_some() {
@@ -216,9 +216,9 @@ impl Parser<'_> {
                                     self.bump();
                                 }
                                 self.bump_expected(SyntaxKind::Ident);
-                                self.expect(SyntaxKind::Colon);
+                                self.eat(SyntaxKind::Colon);
                                 self.parse_type();
-                                self.expect(SyntaxKind::Semicolon);
+                                self.eat(SyntaxKind::Semicolon);
                                 self.finish_node();
                             }
                             _ => {
@@ -227,9 +227,9 @@ impl Parser<'_> {
                             }
                         }
                     }
-                    self.expect(SyntaxKind::RBrace);
+                    self.eat(SyntaxKind::RBrace);
                 } else {
-                    self.expect(SyntaxKind::Semicolon);
+                    self.eat(SyntaxKind::Semicolon);
                 }
                 self.finish_node();
             }
@@ -359,7 +359,7 @@ impl Parser<'_> {
                     self.error("expected crate, super, self, or path in visibility");
                 }
             }
-            self.expect(SyntaxKind::RParen);
+            self.eat(SyntaxKind::RParen);
         }
         self.finish_node(); // Visibility
         true
@@ -379,7 +379,7 @@ impl Parser<'_> {
             self.bump_expected(SyntaxKind::Ident); // macro name
             self.bump_expected(SyntaxKind::Bang); // !
         }
-        self.expect(SyntaxKind::LBrace);
+        self.eat(SyntaxKind::LBrace);
         while self.current_kind() != SyntaxKind::RBrace && self.current().is_some() {
             // Skip separators between arms
             if matches!(
@@ -392,7 +392,7 @@ impl Parser<'_> {
             self.start_node(SyntaxKind::MacroArm);
             // Pattern: token tree (must be parenthesized token tree)
             self.parse_token_tree();
-            self.expect(SyntaxKind::FatArrow);
+            self.eat(SyntaxKind::FatArrow);
             // Expansion: token tree (must be braced token tree)
             self.parse_token_tree();
             self.finish_node(); // MacroArm
@@ -404,7 +404,7 @@ impl Parser<'_> {
                 self.bump();
             }
         }
-        self.expect(SyntaxKind::RBrace);
+        self.eat(SyntaxKind::RBrace);
         self.finish_node(); // MacroDef
     }
 
@@ -487,7 +487,7 @@ impl Parser<'_> {
                         self.bump();
                     }
                 }
-                self.expect(SyntaxKind::RParen);
+                self.eat(SyntaxKind::RParen);
                 self.finish_node(); // TokenTree group
             }
             SyntaxKind::LBrace => {
@@ -505,7 +505,7 @@ impl Parser<'_> {
                         self.finish_node();
                     }
                 }
-                self.expect(SyntaxKind::RBrace);
+                self.eat(SyntaxKind::RBrace);
                 self.finish_node();
             }
             SyntaxKind::LBracket => {
@@ -523,7 +523,7 @@ impl Parser<'_> {
                         self.finish_node();
                     }
                 }
-                self.expect(SyntaxKind::RBracket);
+                self.eat(SyntaxKind::RBracket);
                 self.finish_node();
             }
             _ => {
@@ -560,7 +560,7 @@ impl Parser<'_> {
         if self.current_kind() == SyntaxKind::Lt {
             self.parse_type_param_list();
         }
-        self.expect(SyntaxKind::LParen);
+        self.eat(SyntaxKind::LParen);
         if self.current_kind() != SyntaxKind::RParen {
             self.start_node(SyntaxKind::ParamList);
             while self.current_kind() != SyntaxKind::RParen && self.current().is_some() {
@@ -571,7 +571,7 @@ impl Parser<'_> {
             }
             self.finish_node(); // ParamList
         }
-        self.expect(SyntaxKind::RParen);
+        self.eat(SyntaxKind::RParen);
         if self.current_kind() == SyntaxKind::Arrow {
             self.bump();
             self.parse_type();
@@ -582,7 +582,7 @@ impl Parser<'_> {
         if self.current_kind() == SyntaxKind::LBrace {
             self.parse_block();
         } else {
-            self.expect(SyntaxKind::Semicolon);
+            self.eat(SyntaxKind::Semicolon);
         }
         self.finish_node(); // FnDef
     }
@@ -621,7 +621,7 @@ impl Parser<'_> {
             // FE-15: a non-receiver `&` begins a reference *pattern*
             // (`&x: &i32`), not a type prefix. Parse ident, `:`, then type.
             self.bump_expected(SyntaxKind::Ident);
-            self.expect(SyntaxKind::Colon);
+            self.eat(SyntaxKind::Colon);
             self.parse_type();
         } else if self.current_kind() == SyntaxKind::KwMut {
             self.bump(); // mut
@@ -633,7 +633,7 @@ impl Parser<'_> {
                 return;
             }
             self.bump_expected(SyntaxKind::Ident);
-            self.expect(SyntaxKind::Colon);
+            self.eat(SyntaxKind::Colon);
             self.parse_type();
         } else if self.current_kind() == SyntaxKind::KwSelf {
             self.bump(); // self
@@ -642,7 +642,7 @@ impl Parser<'_> {
             return;
         } else {
             self.bump_expected(SyntaxKind::Ident);
-            self.expect(SyntaxKind::Colon);
+            self.eat(SyntaxKind::Colon);
             self.parse_type();
         }
         self.finish_node(); // Param
@@ -669,8 +669,8 @@ impl Parser<'_> {
                         self.bump();
                     }
                 }
-                self.expect(SyntaxKind::RParen);
-                self.expect(SyntaxKind::Semicolon);
+                self.eat(SyntaxKind::RParen);
+                self.eat(SyntaxKind::Semicolon);
             }
             SyntaxKind::LBrace => {
                 self.bump(); // {
@@ -690,10 +690,10 @@ impl Parser<'_> {
                         self.bump();
                     }
                 }
-                self.expect(SyntaxKind::RBrace);
+                self.eat(SyntaxKind::RBrace);
             }
             _ => {
-                self.expect(SyntaxKind::Semicolon);
+                self.eat(SyntaxKind::Semicolon);
             }
         }
         self.finish_node(); // StructDef
@@ -709,7 +709,7 @@ impl Parser<'_> {
         if self.current_kind() == SyntaxKind::KwWhere {
             self.parse_where_clause();
         }
-        self.expect(SyntaxKind::LBrace);
+        self.eat(SyntaxKind::LBrace);
         self.start_node(SyntaxKind::VariantList);
         while self.current_kind() != SyntaxKind::RBrace && self.current().is_some() {
             self.start_node(SyntaxKind::EnumVariant);
@@ -722,7 +722,7 @@ impl Parser<'_> {
                         self.bump();
                     }
                 }
-                self.expect(SyntaxKind::RParen);
+                self.eat(SyntaxKind::RParen);
             }
             if self.current_kind() == SyntaxKind::LBrace {
                 self.start_node(SyntaxKind::FieldList);
@@ -747,7 +747,7 @@ impl Parser<'_> {
                     }
                 }
                 self.finish_node(); // FieldList
-                self.expect(SyntaxKind::RBrace);
+                self.eat(SyntaxKind::RBrace);
             }
             if self.current_kind() == SyntaxKind::Eq {
                 self.bump();
@@ -759,7 +759,7 @@ impl Parser<'_> {
             }
         }
         self.finish_node(); // VariantList
-        self.expect(SyntaxKind::RBrace);
+        self.eat(SyntaxKind::RBrace);
         self.finish_node(); // EnumDef
     }
 
@@ -784,7 +784,7 @@ impl Parser<'_> {
         if self.current_kind() == SyntaxKind::KwWhere {
             self.parse_where_clause();
         }
-        self.expect(SyntaxKind::LBrace);
+        self.eat(SyntaxKind::LBrace);
         while self.current_kind() != SyntaxKind::RBrace && self.current().is_some() {
             match self.current_kind() {
                 SyntaxKind::KwFn => self.parse_fn_def(),
@@ -812,20 +812,20 @@ impl Parser<'_> {
                         self.bump();
                         self.parse_type();
                     }
-                    self.expect(SyntaxKind::Semicolon);
+                    self.eat(SyntaxKind::Semicolon);
                     self.finish_node();
                 }
                 SyntaxKind::KwConst => {
                     self.start_node(SyntaxKind::ConstDef);
                     self.bump(); // const
                     self.bump_expected(SyntaxKind::Ident);
-                    self.expect(SyntaxKind::Colon);
+                    self.eat(SyntaxKind::Colon);
                     self.parse_type();
                     if self.current_kind() == SyntaxKind::Eq {
                         self.bump();
                         self.parse_expr();
                     }
-                    self.expect(SyntaxKind::Semicolon);
+                    self.eat(SyntaxKind::Semicolon);
                     self.finish_node();
                 }
                 SyntaxKind::KwExtern => self.parse_extern_block(),
@@ -837,7 +837,7 @@ impl Parser<'_> {
                 }
             }
         }
-        self.expect(SyntaxKind::RBrace);
+        self.eat(SyntaxKind::RBrace);
         self.finish_node(); // TraitDef
     }
 
@@ -861,9 +861,9 @@ impl Parser<'_> {
                             self.bump();
                         }
                         self.bump_expected(SyntaxKind::Ident);
-                        self.expect(SyntaxKind::Colon);
+                        self.eat(SyntaxKind::Colon);
                         self.parse_type();
-                        self.expect(SyntaxKind::Semicolon);
+                        self.eat(SyntaxKind::Semicolon);
                         self.finish_node();
                     }
                     _ => {
@@ -872,9 +872,9 @@ impl Parser<'_> {
                     }
                 }
             }
-            self.expect(SyntaxKind::RBrace);
+            self.eat(SyntaxKind::RBrace);
         } else {
-            self.expect(SyntaxKind::Semicolon);
+            self.eat(SyntaxKind::Semicolon);
         }
         self.finish_node();
     }
@@ -893,7 +893,7 @@ impl Parser<'_> {
         if self.current_kind() == SyntaxKind::KwWhere {
             self.parse_where_clause();
         }
-        self.expect(SyntaxKind::LBrace);
+        self.eat(SyntaxKind::LBrace);
         while self.current_kind() != SyntaxKind::RBrace && self.current().is_some() {
             match self.current_kind() {
                 SyntaxKind::KwFn => self.parse_fn_def(),
@@ -905,18 +905,18 @@ impl Parser<'_> {
                         self.bump();
                         self.parse_type();
                     }
-                    self.expect(SyntaxKind::Semicolon);
+                    self.eat(SyntaxKind::Semicolon);
                     self.finish_node();
                 }
                 SyntaxKind::KwConst => {
                     self.start_node(SyntaxKind::ConstDef);
                     self.bump(); // const
                     self.bump_expected(SyntaxKind::Ident);
-                    self.expect(SyntaxKind::Colon);
+                    self.eat(SyntaxKind::Colon);
                     self.parse_type();
-                    self.expect(SyntaxKind::Eq);
+                    self.eat(SyntaxKind::Eq);
                     self.parse_expr();
-                    self.expect(SyntaxKind::Semicolon);
+                    self.eat(SyntaxKind::Semicolon);
                     self.finish_node();
                 }
                 SyntaxKind::KwExtern => self.parse_extern_block(),
@@ -928,13 +928,13 @@ impl Parser<'_> {
                 }
             }
         }
-        self.expect(SyntaxKind::RBrace);
+        self.eat(SyntaxKind::RBrace);
         self.finish_node(); // ImplDef
     }
 
     pub(crate) fn parse_where_clause(&mut self) {
         self.start_node(SyntaxKind::WhereClause);
-        self.expect(SyntaxKind::KwWhere);
+        self.eat(SyntaxKind::KwWhere);
         loop {
             self.start_node(SyntaxKind::WherePredicate);
             self.parse_type(); // type or associated type binding
@@ -973,7 +973,7 @@ impl Parser<'_> {
 
     pub(crate) fn parse_type_param_list(&mut self) {
         self.start_node(SyntaxKind::TypeParamList);
-        self.expect(SyntaxKind::Lt);
+        self.eat(SyntaxKind::Lt);
         while self.current_kind() != SyntaxKind::Gt
             && self.current_kind() != SyntaxKind::Shr
             && self.current().is_some()
@@ -1067,7 +1067,7 @@ impl Parser<'_> {
         self.start_node(SyntaxKind::UseDecl);
         self.bump_expected(SyntaxKind::KwUse);
         self.parse_use_tree();
-        self.expect(SyntaxKind::Semicolon);
+        self.eat(SyntaxKind::Semicolon);
         self.finish_node();
     }
 
@@ -1109,7 +1109,7 @@ impl Parser<'_> {
                     self.bump();
                 }
             }
-            self.expect(SyntaxKind::RBrace);
+            self.eat(SyntaxKind::RBrace);
         }
 
         self.finish_node();

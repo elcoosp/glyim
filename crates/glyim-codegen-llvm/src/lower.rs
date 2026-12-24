@@ -5427,7 +5427,11 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     ))]
                 })?;
                 if let Some(target_bb) = target {
-                    let tb = *self.bb_map.get(target_bb).expect("new target");
+                    let tb = *self.bb_map.get(target_bb).ok_or_else(|| {
+                        vec![GlyimDiagnostic::internal_error(format!(
+                            "new target block {target_bb:?} not found"
+                        ))]
+                    })?;
                     self.builder.build_unconditional_branch(tb).map_err(|e| {
                         vec![GlyimDiagnostic::internal_error(format!("branch: {e:?}"))]
                     })?;
@@ -8250,7 +8254,11 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             let Some(target_idx) = target else {
                 return Ok(false);
             };
-            let target_bb = *self.bb_map.get(target_idx).expect("utf8 target");
+            let target_bb = *self.bb_map.get(target_idx).ok_or_else(|| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "utf8 target block {target_idx:?} not found"
+                ))]
+            })?;
             self.builder
                 .build_conditional_branch(is_ok, ok_bb, err_bb)
                 .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("utf8 br: {e:?}"))])?;

@@ -258,12 +258,12 @@ pub(crate) fn collect_where_clauses(
                         }
                         match bounded {
                             Some(TypeRef::Path(path)) => {
-                                bounds.push(crate::where_clause::TraitBound {
-                                    trait_path: path,
-                                    lifetimes: lifetimer_binder,
-                                    span: node_span(&child),
-                                    fn_shape: None,
-                                });
+                                bounds.push(crate::where_clause::TraitBound::new(
+                                    path,
+                                    lifetimer_binder,
+                                    node_span(&child),
+                                    None,
+                                ));
                             }
                             Some(f @ TypeRef::Fn { .. }) => {
                                 // Preserve a parenthesized Fn shape; also
@@ -271,12 +271,12 @@ pub(crate) fn collect_where_clauses(
                                 // from the type node so the bound still names
                                 // the trait.
                                 if let Some(path) = lower_path_from_type(&inner_tn, interner) {
-                                    bounds.push(crate::where_clause::TraitBound {
-                                        trait_path: path,
-                                        lifetimes: lifetimer_binder,
-                                        span: node_span(&child),
-                                        fn_shape: Some(f),
-                                    });
+                                    bounds.push(crate::where_clause::TraitBound::new(
+                                        path,
+                                        lifetimer_binder,
+                                        node_span(&child),
+                                        Some(f),
+                                    ));
                                 }
                             }
                             _ => {}
