@@ -1,0 +1,9 @@
+{
+  "name": "lsp-semantic-tokens-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-SEMANTIC-TOKENS"
+  ],
+  "fixture": "crates/glyim-lsp/src/semantic_tokens.rs"
+}

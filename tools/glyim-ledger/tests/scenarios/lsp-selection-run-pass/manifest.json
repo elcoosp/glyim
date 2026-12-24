@@ -1,0 +1,9 @@
+{
+  "name": "lsp-selection-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-SELECTION"
+  ],
+  "fixture": "crates/glyim-lsp/src/selection_range.rs"
+}

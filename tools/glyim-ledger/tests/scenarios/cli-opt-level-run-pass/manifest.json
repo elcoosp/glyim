@@ -1,0 +1,9 @@
+{
+  "name": "cli-opt-level-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-CLI-OPT-LEVEL"
+  ],
+  "fixture": "crates/glyim-cli/src/tests/cli_tests.rs"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "lsp-call-hierarchy-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-CALL-HIERARCHY"
+  ],
+  "fixture": "crates/glyim-lsp/src/call_hierarchy.rs"
+}

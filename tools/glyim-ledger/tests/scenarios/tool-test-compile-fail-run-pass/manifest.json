@@ -1,0 +1,9 @@
+{
+  "name": "tool-test-compile-fail-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-TEST-COMPILE-FAIL"
+  ],
+  "fixture": "crates/glyim-test/src/tests/harness_tests.rs"
+}

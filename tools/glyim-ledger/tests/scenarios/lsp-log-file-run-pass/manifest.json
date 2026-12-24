@@ -1,0 +1,9 @@
+{
+  "name": "lsp-log-file-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-LOG-FILE"
+  ],
+  "fixture": "crates/glyim-lsp/src/server_log.rs"
+}

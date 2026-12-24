@@ -1,0 +1,9 @@
+{
+  "name": "test-no-ice-compile-pass-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-TEST-NO-ICE"
+  ],
+  "fixture": "crates/glyim-test/tests/no_ice_corpus.rs"
+}

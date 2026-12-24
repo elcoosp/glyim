@@ -1,0 +1,9 @@
+{
+  "name": "lsp-inline-value-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-INLINE-VALUE"
+  ],
+  "fixture": "crates/glyim-lsp/src/inline_value.rs"
+}

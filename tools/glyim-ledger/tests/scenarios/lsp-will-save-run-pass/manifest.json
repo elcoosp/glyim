@@ -1,0 +1,9 @@
+{
+  "name": "lsp-will-save-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-WILL-SAVE"
+  ],
+  "fixture": "crates/glyim-lsp/src/will_save.rs"
+}

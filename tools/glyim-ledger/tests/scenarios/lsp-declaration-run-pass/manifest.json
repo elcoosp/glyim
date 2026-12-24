@@ -1,0 +1,9 @@
+{
+  "name": "lsp-declaration-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-DECLARATION"
+  ],
+  "fixture": "crates/glyim-lsp/src/goto_declaration.rs"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "lsp-related-diag-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-RELATED-DIAG"
+  ],
+  "fixture": "crates/glyim-lsp/src/pull_diagnostics.rs"
+}
