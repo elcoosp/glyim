@@ -67,6 +67,10 @@ fn handle_alloc_error(_layout: Layout) -> ! {
 /// are valid from `boxed.g` / `rc.g` / `raw_vec.g`.
 const GLOBAL: Global = Global;
 
+/// The zero-sized global allocator type implementing [`GlobalAlloc`].
+///
+/// `GLOBAL` is the single value of this type; it carries no state and
+/// forwards every request to the runtime allocation fns.
 struct Global;
 
 impl GlobalAlloc for Global {

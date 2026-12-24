@@ -98,6 +98,8 @@ struct SpawnPayload<F, T> {
     slot: *mut u8, // *mut ResultSlot<T>, boxed and leaked by the spawning side
 }
 
+/// C-ABI entry point for a spawned thread: reclaims the boxed payload and
+/// runs the closure, storing its result in the join slot.
 extern "C" fn thread_trampoline<F, T>(arg: *mut u8)
 where
     F: FnOnce() -> T,
@@ -124,6 +126,8 @@ where
     Box::into_raw(slot);
 }
 
+/// Shared spawn implementation behind `spawn` and `Builder`: allocates the
+/// payload, calls the runtime spawn fn, and returns a `JoinHandle`.
 fn spawn_impl<F, T>(f: F, name: Option<String>, stack_size: Option<usize>) -> Result<JoinHandle<T>>
 where
     F: FnOnce() -> T,
