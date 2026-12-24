@@ -1,0 +1,11 @@
+{
+  "name": "proc-macro-llvm-run",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "COMPILER-PROC-MACRO-ABI",
+    "COMPILER-PROC-MACRO-LOADER",
+    "LANG-MACRO-PROC-DECL"
+  ],
+  "fixture": "crates/glyim-cli/src/tests/cli_tests.rs"
+}
