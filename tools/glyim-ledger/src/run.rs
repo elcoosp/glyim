@@ -292,6 +292,16 @@ const LSP_CODE_ACTIONS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 5,
 }];
 
+const LSP_CODE_ACTIONS_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "code_actions_none_for_clean_document",
+        "code_actions_none_for_unknown_document",
+    ],
+    min_passed: 2,
+}];
+
 const LSP_CALL_HIERARCHY_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-lsp",
     test_target: None,
@@ -417,7 +427,7 @@ const LSP_END_TO_END_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-lsp",
     test_target: None,
     filters: &["end_to_end_tests"],
-    min_passed: 3,
+    min_passed: 4,
 }];
 
 /// Capability ↔ handler conformance pins across the LSP feature set.
@@ -599,6 +609,16 @@ const LSP_DIAG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 3,
 }];
 
+const LSP_DIAG_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "clean_source_converts_to_no_diagnostics",
+        "s11_t02_changing_file_updates_diagnostics_incrementally",
+    ],
+    min_passed: 2,
+}];
+
 const LSP_EXEC_CMD_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-lsp",
     test_target: None,
@@ -644,10 +664,30 @@ const LSP_FOLDING_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 2,
 }];
 
+const LSP_FOLDING_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "folding_none_for_unknown_document",
+        "folding_none_for_brace_free_source",
+    ],
+    min_passed: 2,
+}];
+
 const LSP_FORMAT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-lsp",
     test_target: None,
     filters: &["test_format_document"],
+    min_passed: 2,
+}];
+
+const LSP_FORMAT_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "format_document_already_formatted_answers_none",
+        "format_document_unknown_document_answers_none",
+    ],
     min_passed: 2,
 }];
 
@@ -658,6 +698,17 @@ const LSP_GOTO_DEF_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
         "goto_definition_returns_location",
         "test_goto_definition_on_method_jumps_to_impl",
         "goto_definition_reports_exact_token_extents",
+    ],
+    min_passed: 3,
+}];
+
+const LSP_GOTO_DEF_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "goto_definition_none_for_unknown_document",
+        "goto_definition_none_off_any_identifier",
+        "goto_definition_none_for_unrecorded_name",
     ],
     min_passed: 3,
 }];
@@ -691,6 +742,16 @@ const LSP_HOVER_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
         "hover_includes_definition_preview",
     ],
     min_passed: 3,
+}];
+
+const LSP_HOVER_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "hover_none_for_unknown_document",
+        "hover_none_off_any_symbol",
+    ],
+    min_passed: 2,
 }];
 
 const LSP_INLAY_HINT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
@@ -750,6 +811,16 @@ const LSP_REFERENCES_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     test_target: None,
     filters: &["find_references_returns_locations"],
     min_passed: 1,
+}];
+
+const LSP_REFERENCES_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "find_references_none_for_unknown_document",
+        "find_references_none_off_any_recorded_symbol",
+    ],
+    min_passed: 2,
 }];
 
 const LSP_RELATED_DIAG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
@@ -1341,6 +1412,76 @@ const TEST_RUN_FAIL_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 1,
 }];
 
+// TOOL-TEST-MOCKS: the phase doubles live in `glyim-test`'s library tests.
+// compile-pass runs the phase/mock doubles over valid inputs; compile-fail
+// runs the panic-contract tests that prove a double never fabricates an
+// unregistered answer; run-pass compiles a program through `MockCodegen`
+// and executes the produced MIR in the interpreter (gam).
+const TEST_MOCKS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: None,
+    filters: &[
+        "tests::mock_tests::",
+        "tests::phase_tests::",
+        "mock::lower_ctx::tests::",
+        "mock::solver::tests::",
+    ],
+    min_passed: 25,
+}];
+
+const TEST_MOCKS_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: None,
+    filters: &[
+        "panics_when_unregistered",
+        "test_mock_solver_default_ambiguous",
+    ],
+    min_passed: 3,
+}];
+
+const TEST_MOCKS_RUN_PASS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: None,
+    filters: &["test_mock_codegen_pipeline_runs_program_via_interpreter"],
+    min_passed: 1,
+}];
+
+// TOOL-METRICS-RATCHET: the M0.6 lexical metrics ratchet in
+// `tools/glyim-metrics`. compile-pass runs the acceptance half of the
+// `Ratchet` contract plus the scan gold tests; compile-fail runs the
+// regression-detection half; run-pass drives the real binary end to end
+// through `tests/ratchet_cli.rs`.
+const METRICS_RATCHET_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-metrics",
+    test_target: None,
+    filters: &[
+        "ratchet_accepts_improvements_and_equal_values",
+        "ratchet_allows_workspace_members_to_grow_or_shrink",
+        "scan_tree_measures_a_synthetic_workspace",
+        "metrics_json_round_trips",
+    ],
+    min_passed: 4,
+}];
+
+const METRICS_RATCHET_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-metrics",
+    test_target: None,
+    filters: &[
+        "ratchet_flags_lower_is_better_regression",
+        "ratchet_flags_higher_is_better_regression",
+        "ratchet_flags_every_new_lower_is_better_metric",
+        "from_json_rejects_the_old_seven_key_shape",
+    ],
+    min_passed: 4,
+}];
+
+const METRICS_RATCHET_CLI_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-metrics",
+    test_target: Some("ratchet_cli"),
+    filters: &["cli_"],
+    min_passed: 5,
+}];
+
 // -- L1/L2 companions for features stuck at L0 on a single rung --------------
 //
 // The ladder is prefix-strict (`ledger/policy.toml`: L1 = compile-pass,
@@ -1559,8 +1700,47 @@ const PROC_MACRO_ABI_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 1,
 }];
 
+/// L3 run-pass ABI evidence: the `dlopen` round trip compiles the `pm_doubler`
+/// fixture with the host `rustc`, loads the cdylib, and expands its `reverse`
+/// macro through the C-ABI token stream (no LLVM compiler backend involved).
+const PROC_MACRO_ABI_RUN_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-proc-macro",
+    test_target: None,
+    filters: &["load_cdylib_round_trip_compiles_and_expands"],
+    min_passed: 1,
+}];
+
+/// L3 run-pass loader evidence: the same `load_cdylib` round trip asserts the
+/// loaded dylib's registry contains the registered macro and expands it.
+const PROC_MACRO_LOADER_RUN_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-proc-macro",
+    test_target: None,
+    filters: &["load_cdylib_round_trip_compiles_and_expands"],
+    min_passed: 1,
+}];
+
+/// L3 run-pass evidence for proc-macro invocation from user code: the
+/// expanded program is executed on the MIR interpreter (GAM) to the
+/// macro-supplied exit code.
+const PROC_MACRO_DECL_RUN_GAM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: None,
+    filters: &["test_pipeline_runs_proc_macro_and_interprets_expanded_program"],
+    min_passed: 1,
+}];
+
+/// L4 run-pass evidence: the glyim compiler emits a proc-macro cdylib through
+/// the LLVM backend, `load_cdylib` dlopens it and expands `mk`, and a user
+/// program compiles with `--proc-macro-deps`.
+const PROC_MACRO_LLVM_RUN_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: None,
+    filters: &["test_glyim_emitted_proc_macro_cdylib_loads_and_expands"],
+    min_passed: 1,
+}];
+
 /// The committed scenario catalogue (descriptor order = record order).
-static SCENARIOS: [Scenario; 163] = [
+static SCENARIOS: [Scenario; 180] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -1910,6 +2090,9 @@ static SCENARIOS: [Scenario; 163] = [
             "TOOL-LSP-COMPLETION",
             "TOOL-LSP-SYMBOLS",
             "TOOL-LSP-FOLDING",
+            "TOOL-LSP-FORMAT",
+            "TOOL-LSP-REFERENCES",
+            "TOOL-LSP-CODE-ACTIONS",
         ],
         primary: "crates/glyim-lsp/src/tests/end_to_end_tests.rs",
         backend: Backend::Gam,
@@ -3226,6 +3409,180 @@ static SCENARIOS: [Scenario; 163] = [
         declared_backends: &["gam", "llvm"],
         cargo: Some(GLYIP_TEST_NEG_INVOCATIONS),
     },
+    Scenario {
+        name: "test-mocks",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-TEST-MOCKS"],
+        primary: "crates/glyim-test/src/tests/mock_tests.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_MOCKS_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-mocks-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-TEST-MOCKS"],
+        primary: "crates/glyim-test/src/mock/lower_ctx.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_MOCKS_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-mocks-run-pass",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["TOOL-TEST-MOCKS"],
+        primary: "crates/glyim-test/src/tests/harness_tests.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_MOCKS_RUN_PASS_INVOCATIONS),
+    },
+    Scenario {
+        name: "metrics-ratchet",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-METRICS-RATCHET"],
+        primary: "tools/glyim-metrics/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(METRICS_RATCHET_INVOCATIONS),
+    },
+    Scenario {
+        name: "metrics-ratchet-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-METRICS-RATCHET"],
+        primary: "tools/glyim-metrics/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(METRICS_RATCHET_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "metrics-ratchet-cli",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["TOOL-METRICS-RATCHET"],
+        primary: "tools/glyim-metrics/tests/ratchet_cli.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(METRICS_RATCHET_CLI_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-code-actions-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-CODE-ACTIONS"],
+        primary: "crates/glyim-lsp/src/code_action.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_CODE_ACTIONS_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-diag-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-DIAG"],
+        primary: "crates/glyim-lsp/src/diagnostics.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_DIAG_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-folding-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-FOLDING"],
+        primary: "crates/glyim-lsp/src/folding.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_FOLDING_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-format-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-FORMAT"],
+        primary: "crates/glyim-lsp/src/formatting.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_FORMAT_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-goto-def-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-GOTO-DEF"],
+        primary: "crates/glyim-lsp/src/goto_definition.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_GOTO_DEF_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-hover-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-HOVER"],
+        primary: "crates/glyim-lsp/src/hover.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_HOVER_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-references-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-LSP-REFERENCES"],
+        primary: "crates/glyim-lsp/src/reference_graph.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_REFERENCES_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "proc-macro-abi-run",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["COMPILER-PROC-MACRO-ABI"],
+        primary: "crates/glyim-proc-macro/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(PROC_MACRO_ABI_RUN_INVOCATIONS),
+    },
+    Scenario {
+        name: "proc-macro-loader-run",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["COMPILER-PROC-MACRO-LOADER"],
+        primary: "crates/glyim-proc-macro/src/lib.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(PROC_MACRO_LOADER_RUN_INVOCATIONS),
+    },
+    Scenario {
+        name: "proc-macro-decl-run-gam",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["LANG-MACRO-PROC-DECL"],
+        primary: "crates/glyim-test/src/tests/phase_tests.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam"],
+        cargo: Some(PROC_MACRO_DECL_RUN_GAM_INVOCATIONS),
+    },
+    Scenario {
+        name: "proc-macro-llvm-run",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &[
+            "COMPILER-PROC-MACRO-ABI",
+            "COMPILER-PROC-MACRO-LOADER",
+            "LANG-MACRO-PROC-DECL",
+        ],
+        primary: "crates/glyim-cli/src/tests/cli_tests.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(PROC_MACRO_LLVM_RUN_INVOCATIONS),
+    },
 ];
 
 /// Locates the committed scenario directory: under `root` (the production
@@ -3942,6 +4299,23 @@ mod tests {
             "compile-fail",
             "compile-fail",
             "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "run-pass",
+            "compile-pass",
+            "compile-fail",
+            "run-pass",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "run-pass",
+            "run-pass",
+            "run-pass",
+            "run-pass",
         ];
         assert_eq!(expected_modes.len(), SCENARIOS.len());
         let registry = ledger_schema::load_project_registry(&root);

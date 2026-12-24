@@ -32,3 +32,22 @@ fn diagnostics_are_emitted_on_change() {
         "File with parse error should produce diagnostics"
     );
 }
+
+#[test]
+fn clean_source_converts_to_no_diagnostics() {
+    let file_id = glyim_span::FileId::from_usize(0);
+    let source = "fn main() {}";
+    let sm = SourceMap::new(file_id, source.to_string());
+    let parse_result = glyim_frontend::parse_to_syntax(source, file_id);
+    assert!(
+        parse_result.diagnostics.is_empty(),
+        "fixture must be clean, got {:?}",
+        parse_result.diagnostics
+    );
+    let lsp_diags =
+        crate::diagnostics::convert_diagnostics(file_id, &sm, &parse_result.diagnostics);
+    assert!(
+        lsp_diags.is_empty(),
+        "a clean document publishes no diagnostics, got {lsp_diags:?}"
+    );
+}

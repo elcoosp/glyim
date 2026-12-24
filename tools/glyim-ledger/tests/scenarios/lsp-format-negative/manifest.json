@@ -1,0 +1,9 @@
+{
+  "name": "lsp-format-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-FORMAT"
+  ],
+  "fixture": "crates/glyim-lsp/src/formatting.rs"
+}

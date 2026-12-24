@@ -1,0 +1,9 @@
+{
+  "name": "test-mocks-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-TEST-MOCKS"
+  ],
+  "fixture": "crates/glyim-test/src/mock/lower_ctx.rs"
+}

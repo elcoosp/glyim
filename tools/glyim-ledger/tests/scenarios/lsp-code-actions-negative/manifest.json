@@ -1,0 +1,9 @@
+{
+  "name": "lsp-code-actions-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-CODE-ACTIONS"
+  ],
+  "fixture": "crates/glyim-lsp/src/code_action.rs"
+}

@@ -886,6 +886,7 @@ dependencies = [
  "miette",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "toml",
  "tracing",
@@ -1132,6 +1133,8 @@ dependencies = [
 name = "glyim-ledger"
 version = "0.10.0"
 dependencies = [
+ "glyim-bench",
+ "glyim-metrics",
  "ledger-schema",
  "miette",
  "serde",

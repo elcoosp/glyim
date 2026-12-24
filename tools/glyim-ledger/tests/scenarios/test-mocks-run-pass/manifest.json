@@ -1,0 +1,9 @@
+{
+  "name": "test-mocks-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-TEST-MOCKS"
+  ],
+  "fixture": "crates/glyim-test/src/tests/harness_tests.rs"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "metrics-ratchet",
+  "kind": "cargo-test",
+  "mode": "compile-pass",
+  "features": [
+    "TOOL-METRICS-RATCHET"
+  ],
+  "fixture": "tools/glyim-metrics/src/lib.rs"
+}

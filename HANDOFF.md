@@ -2,8 +2,8 @@
 # Session handoff — 2026-12-24
 
 ## Readiness
-- features 253, evidence records 1684
-- computed levels: L0 6, L1 8, L2 70, L3 9, L4 160, L5 0 (unmeasured hardening)
+- features 253, evidence records 1729
+- computed levels: L0 0, L1 0, L2 66, L3 13, L4 174, L5 0 (unmeasured hardening)
 - error diagnostics 0
 
 ## Work queue (top 5 of 253)
