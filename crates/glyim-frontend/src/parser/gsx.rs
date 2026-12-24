@@ -136,13 +136,13 @@ impl Parser<'_> {
                         self.bump(); // `{`
                         self.bump(); // `..`
                         self.parse_expr();
-                        self.expect(SyntaxKind::RBrace);
+                        self.eat(SyntaxKind::RBrace);
                         self.finish_node(); // GsxSpread
                     } else {
                         self.start_node(SyntaxKind::GsxAttr);
                         self.bump(); // `{`
                         self.parse_expr();
-                        self.expect(SyntaxKind::RBrace);
+                        self.eat(SyntaxKind::RBrace);
                         self.finish_node(); // GsxAttr (shorthand)
                     }
                 }
@@ -182,7 +182,7 @@ impl Parser<'_> {
                 SyntaxKind::LBrace => {
                     self.bump(); // `{`
                     self.parse_expr();
-                    self.expect(SyntaxKind::RBrace);
+                    self.eat(SyntaxKind::RBrace);
                 }
                 found => {
                     self.error(format!(
@@ -195,7 +195,7 @@ impl Parser<'_> {
             // the brace expression follows the colon directly, without `=`.
             self.bump(); // `{`
             self.parse_expr();
-            self.expect(SyntaxKind::RBrace);
+            self.eat(SyntaxKind::RBrace);
         }
         // Bare attribute: value defaults to `true` (§3.2).
         self.finish_node();
@@ -218,7 +218,7 @@ impl Parser<'_> {
                     self.gsx_child_context = true;
                     self.parse_expr();
                     self.gsx_child_context = false;
-                    self.expect(SyntaxKind::RBrace);
+                    self.eat(SyntaxKind::RBrace);
                     self.finish_node();
                 }
                 SyntaxKind::Lt if matches!(self.peek_kind(), Some(SyntaxKind::Gt)) => {

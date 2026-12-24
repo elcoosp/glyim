@@ -1,0 +1,9 @@
+{
+  "name": "test-prop-compile-fail",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-TEST-PROP"
+  ],
+  "fixture": "crates/glyim-test/src/tests/property_tests.rs"
+}

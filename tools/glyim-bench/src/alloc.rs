@@ -252,3 +252,65 @@ mod tests {
 // binary adopts it so the counters are exercised for real.
 #[cfg(test)]
 crate::counting_allocator!();
+
+#[cfg(test)]
+mod failed_alloc_tests {
+    use super::{CountingAllocator, alloc_snapshot, reset_alloc_stats};
+    use std::alloc::{GlobalAlloc, Layout};
+
+    /// An inner allocator that always fails, to prove the counting wrapper
+    /// records only successful allocations.
+    struct NullAlloc;
+
+    // SAFETY: every method returns null (the allocator contract's failure
+    // signal) and never dereferences or frees memory.
+    unsafe impl GlobalAlloc for NullAlloc {
+        unsafe fn alloc(&self, _layout: Layout) -> *mut u8 {
+            std::ptr::null_mut()
+        }
+
+        unsafe fn dealloc(&self, _ptr: *mut u8, _layout: Layout) {}
+    }
+
+    /// Isolation guard: set only in the single-test child process so the
+    /// process-global counters see nothing but this test's allocations.
+    const ISOLATED_ENV: &str = "GLYIM_BENCH_ALLOC_FAILED_ISOLATED";
+
+    #[test]
+    fn failed_allocation_is_not_counted() {
+        if std::env::var_os(ISOLATED_ENV).is_some() {
+            reset_alloc_stats();
+            let allocator = CountingAllocator::with_inner(NullAlloc);
+            let layout = Layout::from_size_align(64, 8).expect("valid layout");
+            let ptr = unsafe { GlobalAlloc::alloc(&allocator, layout) };
+            assert!(ptr.is_null(), "NullAlloc must fail the allocation");
+            let snapshot = alloc_snapshot();
+            assert_eq!(
+                snapshot.count, 0,
+                "a failed allocation must not be counted: {snapshot:?}"
+            );
+            assert_eq!(
+                snapshot.bytes, 0,
+                "a failed allocation must not add bytes: {snapshot:?}"
+            );
+            return;
+        }
+
+        let exe = std::env::current_exe().expect("the test binary path");
+        let output = std::process::Command::new(&exe)
+            .args(["failed_allocation_is_not_counted", "--test-threads=1"])
+            .env(ISOLATED_ENV, "1")
+            .output()
+            .expect("spawn the isolated failed-allocation check");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success()
+                && stdout.contains("1 passed; 0 failed")
+                && !stdout.contains("0 passed;"),
+            "the isolated failed-allocation check must run and pass; the child refused:\n\
+             status: {}\nstdout:\n{stdout}\nstderr:\n{}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}

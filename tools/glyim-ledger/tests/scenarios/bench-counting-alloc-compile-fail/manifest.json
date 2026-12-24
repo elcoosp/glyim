@@ -1,0 +1,9 @@
+{
+  "name": "bench-counting-alloc-compile-fail",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-BENCH-COUNTING-ALLOC"
+  ],
+  "fixture": "tools/glyim-bench/src/alloc.rs"
+}

@@ -131,6 +131,11 @@ pub enum GateEvidence {
     /// The append-only fuzz campaign records (`ledger/evidence/fuzz.jsonl`)
     /// — used by the continuous-fuzzing gate (plan RG-24).
     Fuzz,
+    /// The supply-chain evidence document (`supply-chain/evidence.json`,
+    /// SBOM digest + cargo-deny/audit results + signed-artifact record) —
+    /// used by the supply-chain gate (plan RG-18).
+    #[serde(rename = "supply-chain")]
+    SupplyChain,
 }
 
 impl GateEvidence {
@@ -154,6 +159,7 @@ impl GateEvidence {
             Self::Tooling => "tooling",
             Self::Stability => "stability",
             Self::Fuzz => "fuzz",
+            Self::SupplyChain => "supply-chain",
         }
     }
 }
@@ -460,6 +466,7 @@ evidence = "none"
             GateEvidence::Tooling,
             GateEvidence::Stability,
             GateEvidence::Fuzz,
+            GateEvidence::SupplyChain,
         ] {
             let text = format!(
                 "schema = \"glyim.ledger-gates-registry/1\"\n\n[[gate]]\nid = \"RG-06\"\ntitle = \"t\"\ncriterion = \"c\"\nevidence = \"{}\"\n",

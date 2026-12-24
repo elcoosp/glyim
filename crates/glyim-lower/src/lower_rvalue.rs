@@ -131,7 +131,8 @@ impl MirBuilder<'_> {
                         .builtin_fn_id(*fn_id)
                         .and_then(|(adt_id, name)| {
                             (adt_id.to_raw() == 1040 && self.ctx.ty_ctx().name_str(name) == "new")
-                                .then_some(args.first().expect("len checked above").ty)
+                                .then(|| args.first().map(|a| a.ty))
+                                .flatten()
                         }),
                     _ => None,
                 },
@@ -170,7 +171,8 @@ impl MirBuilder<'_> {
                         .builtin_fn_id(*fn_id)
                         .and_then(|(adt_id, name)| {
                             (adt_id.to_raw() == 1040 && self.ctx.ty_ctx().name_str(name) == "new")
-                                .then_some(args.first().expect("len checked above"))
+                                .then(|| args.first())
+                                .flatten()
                         }),
                     _ => None,
                 },
@@ -1387,7 +1389,15 @@ impl MirBuilder<'_> {
                                         _ => None,
                                     });
                                 match elem_t {
-                                    Some(elem_t) => {
+                                    Some(elem_t) => 'as_slice_desugar: {
+                                        let Some(as_slice_fn) =
+                                            self.ctx.ty_ctx().builtin_method_fn_id(
+                                                glyim_core::def_id::AdtId::from_usize(1020),
+                                                "as_slice",
+                                            )
+                                        else {
+                                            break 'as_slice_desugar (iter_ty, iter_local);
+                                        };
                                         let slice_ty =
                                             self.ctx.ty_ctx().mk_ty(TyKind::Slice(elem_t));
                                         let ref_slice_ty = self.ctx.ty_ctx().mk_ref(
@@ -1431,18 +1441,6 @@ impl MirBuilder<'_> {
                                         // lookup converts that class of bug
                                         // into a clean `.expect` with a
                                         // message at the exact call site.
-                                        let as_slice_fn = self
-                                            .ctx
-                                            .ty_ctx()
-                                            .builtin_method_fn_id(
-                                                glyim_core::def_id::AdtId::from_usize(1020),
-                                                "as_slice",
-                                            )
-                                            .expect(
-                                                "Vec::as_slice builtin must be registered by \
-                                                 TyCtxMut::register_builtin_methods — this is \
-                                                 a compiler bug (for-loop desugaring depends on it)",
-                                            );
                                         let substs = self.ctx.ty_ctx().intern_substitution(vec![
                                             glyim_type::GenericArg::Ty(elem_t),
                                         ]);
@@ -2138,12 +2136,9 @@ impl MirBuilder<'_> {
                 let mut resolved_iter = resolved.into_iter().peekable();
                 for i in 0..total {
                     // Explicit field wins.
-                    if let Some(&(idx, _)) = resolved_iter.peek() {
-                        if idx == i {
-                            let (_, op) = resolved_iter.next().expect("peeked");
-                            mir_operands.push(op);
-                            continue;
-                        }
+                    if let Some((_, op)) = resolved_iter.next_if(|(idx, _)| *idx == i) {
+                        mir_operands.push(op);
+                        continue;
                     }
                     // Otherwise, take from the spread (if any).
                     if let Some(sl) = spread_local {

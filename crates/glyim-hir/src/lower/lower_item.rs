@@ -258,12 +258,12 @@ pub(crate) fn collect_where_clauses(
                         }
                         match bounded {
                             Some(TypeRef::Path(path)) => {
-                                bounds.push(crate::where_clause::TraitBound {
-                                    trait_path: path,
-                                    lifetimes: lifetimer_binder,
-                                    span: node_span(&child),
-                                    fn_shape: None,
-                                });
+                                bounds.push(crate::where_clause::TraitBound::new(
+                                    path,
+                                    lifetimer_binder,
+                                    node_span(&child),
+                                    None,
+                                ));
                             }
                             Some(f @ TypeRef::Fn { .. }) => {
                                 // Preserve a parenthesized Fn shape; also
@@ -271,12 +271,12 @@ pub(crate) fn collect_where_clauses(
                                 // from the type node so the bound still names
                                 // the trait.
                                 if let Some(path) = lower_path_from_type(&inner_tn, interner) {
-                                    bounds.push(crate::where_clause::TraitBound {
-                                        trait_path: path,
-                                        lifetimes: lifetimer_binder,
-                                        span: node_span(&child),
-                                        fn_shape: Some(f),
-                                    });
+                                    bounds.push(crate::where_clause::TraitBound::new(
+                                        path,
+                                        lifetimer_binder,
+                                        node_span(&child),
+                                        Some(f),
+                                    ));
                                 }
                             }
                             _ => {}
@@ -375,6 +375,23 @@ pub(crate) fn lower_fn_def(
             .children()
             .filter(|c| c.kind() == SyntaxKind::TypeParam)
         {
+            let lifetime_tok = tp.children_with_tokens().find_map(|el| match el {
+                glyim_syntax::SyntaxElement::Token(t) if t.kind() == SyntaxKind::Lifetime => {
+                    Some(t)
+                }
+                glyim_syntax::SyntaxElement::Node(n) if n.kind() == SyntaxKind::Lifetime => {
+                    n.first_token()
+                }
+                _ => None,
+            });
+            if let Some(lt) = lifetime_tok {
+                generic_params.push(crate::GenericParam {
+                    name: interner.intern(lt.text()),
+                    kind: crate::GenericParamKind::Lifetime,
+                    span: node_span(&tp),
+                });
+                continue;
+            }
             if let Some(name_str) = first_ident_text(&tp) {
                 let name = interner.intern(&name_str);
                 let bounds: Vec<TypeRef> = tp

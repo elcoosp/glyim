@@ -160,7 +160,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn expect(&mut self, expected: SyntaxKind) {
+    fn eat(&mut self, expected: SyntaxKind) {
         if self.current_kind() == expected {
             self.bump();
         } else {

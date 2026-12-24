@@ -13,6 +13,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "B"
 inventory    = [
     "stdlib.std.env.CONSTS",
@@ -41,6 +42,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "B"
 inventory    = [
     "stdlib.std.fs.DirBuilder",
@@ -78,6 +80,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "B"
 inventory    = [
     "stdlib.std.int_str.i32_to_string",
@@ -101,6 +104,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "B"
 inventory    = [
     "stdlib.std.io.BufRead",
@@ -138,6 +142,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "B"
 inventory    = [
     "stdlib.std.net.IpAddr",
@@ -169,6 +174,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "B"
 inventory    = [
     "stdlib.std.process.Child",
@@ -193,6 +199,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "B"
 inventory    = [
     "stdlib.std.sync.Arc",
@@ -223,6 +230,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "M"
 inventory    = [
     "stdlib.std.task.Reactor",
@@ -238,6 +246,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "B"
 inventory    = [
     "stdlib.std.thread.Builder",
@@ -270,6 +279,7 @@ tier          = "std"
 spec          = "README.md"
 target_level  = "L4"
 backends      = ["gam", "llvm"]
+stability     = "stable"
 owner_lane    = "B"
 inventory    = [
     "stdlib.std.time.Duration",

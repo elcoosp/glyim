@@ -1280,6 +1280,85 @@ const GLYIP_REGISTRY_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 1,
 }];
 
+const CLI_DEBUG_INFO_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: Some("cli_flag_companions"),
+    filters: &[
+        "debug_info_malformed_program_compile_fail",
+        "debug_info_flag_rejects_value",
+    ],
+    min_passed: 2,
+}];
+
+const CLI_OPT_LEVEL_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: Some("cli_flag_companions"),
+    filters: &["opt_level_obj_compile_pass"],
+    min_passed: 1,
+}];
+
+const CLI_OPT_LEVEL_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-cli",
+    test_target: Some("cli_flag_companions"),
+    filters: &[
+        "opt_level_malformed_program_compile_fail",
+        "opt_level_invalid_value_rejected",
+    ],
+    min_passed: 2,
+}];
+
+const TEST_COMPILE_PASS_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: None,
+    filters: &["compile_pass_strategy_rejects_error_diagnostics"],
+    min_passed: 1,
+}];
+
+const TEST_PROP_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: None,
+    filters: &[
+        "test_check_ty_property_failure",
+        "test_unification_different_types_fail",
+    ],
+    min_passed: 2,
+}];
+
+const TEST_SNAPSHOT_COMPILE_PASS_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-frontend",
+    test_target: None,
+    filters: &["test_where_clause_"],
+    min_passed: 4,
+}];
+
+const TEST_SNAPSHOT_COMPILE_FAIL_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: None,
+    filters: &["ui_unreadable_expected_snapshot_is_a_typed_failure"],
+    min_passed: 1,
+}];
+
+const BENCH_ALLOC_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bench",
+    test_target: None,
+    filters: &["failed_allocation_is_not_counted"],
+    min_passed: 1,
+}];
+
+const GLYIP_RUN_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["run_requires_project"],
+    min_passed: 1,
+}];
+
+const GLYIP_TEST_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["test_requires_project"],
+    min_passed: 1,
+}];
+
 const BC_EMIT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-bytecode-vm",
     test_target: None,
@@ -1661,7 +1740,7 @@ const PROC_MACRO_LLVM_RUN_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 }];
 
 /// The committed scenario catalogue (descriptor order = record order).
-static SCENARIOS: [Scenario; 170] = [
+static SCENARIOS: [Scenario; 180] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -3231,6 +3310,106 @@ static SCENARIOS: [Scenario; 170] = [
         cargo: Some(PROC_MACRO_ABI_INVOCATIONS),
     },
     Scenario {
+        name: "cli-debug-info-compile-fail",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-CLI-DEBUG-INFO"],
+        primary: "crates/glyim-cli/tests/cli_flag_companions.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_DEBUG_INFO_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "cli-opt-level",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-CLI-OPT-LEVEL"],
+        primary: "crates/glyim-cli/tests/cli_flag_companions.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_OPT_LEVEL_INVOCATIONS),
+    },
+    Scenario {
+        name: "cli-opt-level-compile-fail",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-CLI-OPT-LEVEL"],
+        primary: "crates/glyim-cli/tests/cli_flag_companions.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(CLI_OPT_LEVEL_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-compile-pass-compile-fail",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-TEST-COMPILE-PASS"],
+        primary: "crates/glyim-test/src/harness/strategy.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_COMPILE_PASS_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-prop-compile-fail",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-TEST-PROP"],
+        primary: "crates/glyim-test/src/tests/property_tests.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_PROP_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-snapshot-compile-pass",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &["TOOL-TEST-SNAPSHOT"],
+        primary: "crates/glyim-test/src/snapshot/mod.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_SNAPSHOT_COMPILE_PASS_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-snapshot-compile-fail",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-TEST-SNAPSHOT"],
+        primary: "crates/glyim-test/src/tests/harness_tests.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_SNAPSHOT_COMPILE_FAIL_INVOCATIONS),
+    },
+    Scenario {
+        name: "bench-counting-alloc-compile-fail",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-BENCH-COUNTING-ALLOC"],
+        primary: "tools/glyim-bench/src/alloc.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(BENCH_ALLOC_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-run-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-GLYIP-RUN"],
+        primary: "crates/glyip/src/tests/run_cmd.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_RUN_NEG_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-test-negative",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-fail",
+        features: &["TOOL-GLYIP-TEST"],
+        primary: "crates/glyip/src/tests/test_cmd.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_TEST_NEG_INVOCATIONS),
+    },
+    Scenario {
         name: "test-mocks",
         kind: ScenarioKind::CargoTest,
         mode: "compile-pass",
@@ -4110,6 +4289,16 @@ mod tests {
             "compile-pass",
             "compile-pass",
             "compile-pass",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-pass",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
+            "compile-fail",
             "compile-pass",
             "compile-fail",
             "run-pass",
@@ -4203,6 +4392,11 @@ mod tests {
             "TOOL-TEST-SNAPSHOT",
             "TOOL-TEST-NO-ICE",
             "TOOL-TEST-RUN-FAIL",
+            "TOOL-CLI-OPT-LEVEL",
+            "TOOL-TEST-COMPILE-PASS",
+            "TOOL-GLYIP-RUN",
+            "TOOL-GLYIP-TEST",
+            "TOOL-BENCH-COUNTING-ALLOC",
         ] {
             assert!(tagged.contains(&feature), "no record tags {feature}");
         }

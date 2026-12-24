@@ -103,16 +103,12 @@ pub(crate) fn partition_items(items: &[CodegenItem], max_cgus: usize) -> Vec<Vec
 
     // Merge smallest into largest until within the cap (canonical algorithm).
     while groups.len() > max_cgus {
-        let (smallest_idx, _) = groups
-            .iter()
-            .enumerate()
-            .min_by_key(|(_, g)| g.len())
-            .expect("groups is non-empty");
-        let (largest_idx, _) = groups
-            .iter()
-            .enumerate()
-            .max_by_key(|(_, g)| g.len())
-            .expect("groups is non-empty");
+        let Some((smallest_idx, _)) = groups.iter().enumerate().min_by_key(|(_, g)| g.len()) else {
+            break;
+        };
+        let Some((largest_idx, _)) = groups.iter().enumerate().max_by_key(|(_, g)| g.len()) else {
+            break;
+        };
         if smallest_idx == largest_idx {
             if groups.len() < 2 {
                 break;

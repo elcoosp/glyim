@@ -25,6 +25,8 @@
 # - `stability` — edition policy + stability tags (RG-23);
 # - `fuzz`   — append-only fuzz campaign records in
 #   `ledger/evidence/fuzz.jsonl` (RG-24).
+# - `supply-chain` — committed supply-chain evidence: cargo-deny + cargo-audit
+#   results, SBOM digest, signed-artifact record (RG-18).
 #
 # The criteria lines are copied from the master plan's RG-01…RG-24 table
 # (docs/roadmaps/glyim-master-plan.md §3.7); `*cal.*` marks thresholds the
@@ -138,7 +140,7 @@ evidence = "reproducible"
 id = "RG-18"
 title = "Supply chain"
 criterion = "cargo deny + cargo vet/audit clean; SBOM produced; signed artifacts"
-evidence = "none"
+evidence = "supply-chain"
 
 [[gate]]
 id = "RG-19"

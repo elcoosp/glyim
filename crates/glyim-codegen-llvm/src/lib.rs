@@ -552,9 +552,11 @@ impl LlvmBackend {
                 modules.push(module);
             }
         }
-        let (primary, others) = modules
-            .split_first()
-            .expect("fat path always builds at least the primary module");
+        let Some((primary, others)) = modules.split_first() else {
+            return Err(vec![GlyimDiagnostic::internal_error(
+                "fat LTO path built no primary module",
+            )]);
+        };
         crate::passes::run_lto(
             primary,
             others,
