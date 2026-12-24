@@ -121,6 +121,7 @@ pub(crate) fn collect_generic_params(
     interner: &mut Interner,
 ) -> Vec<GenericParam> {
     let mut generic_params = Vec::new();
+    let mut lifetime_params = Vec::new();
     let mut impl_trait_index = 0u32;
     if let Some(tp_list) = node
         .children()
@@ -130,6 +131,28 @@ pub(crate) fn collect_generic_params(
             .children()
             .filter(|c| c.kind() == SyntaxKind::TypeParam)
         {
+            // Lifetime parameters (`<'a>`) arrive as a bare Lifetime leaf
+            // inside the `TypeParam` node. Record them so later passes (the
+            // HRTB lifetime-scope check) know which lifetimes the item
+            // introduces. Appended after the type parameters so existing
+            // `ParamTy` indices stay stable.
+            let lifetime_tok = tp.children_with_tokens().find_map(|el| match el {
+                glyim_syntax::SyntaxElement::Token(t) if t.kind() == SyntaxKind::Lifetime => {
+                    Some(t)
+                }
+                glyim_syntax::SyntaxElement::Node(n) if n.kind() == SyntaxKind::Lifetime => {
+                    n.first_token()
+                }
+                _ => None,
+            });
+            if let Some(lt) = lifetime_tok {
+                lifetime_params.push(GenericParam {
+                    name: interner.intern(lt.text()),
+                    kind: GenericParamKind::Lifetime,
+                    span: node_span(&tp),
+                });
+                continue;
+            }
             if let Some(name_str) = first_ident_text(&tp) {
                 let name = interner.intern(&name_str);
                 // Capture trait bounds declared after `:`, e.g. the `MyFuture`
@@ -158,6 +181,7 @@ pub(crate) fn collect_generic_params(
     // generic parameter `resolve_fn_sig` mints for it (`__impl_trait_N`, in
     // parameter order) carrying the declared bounds, so the Fn-trait
     // signature gets registered under the same name.
+    generic_params.extend(lifetime_params);
     if let Some(param_list) = node.children().find(|c| c.kind() == SyntaxKind::ParamList) {
         for param in param_list
             .children()
@@ -222,21 +246,44 @@ pub(crate) fn collect_where_clauses(
             match child.kind() {
                 SyntaxKind::Bound => {
                     if let Some(tn) = child.children().find(is_type_node) {
-                        if let Some(path) = lower_path_from_type(&tn, interner) {
-                            // Preserve a parenthesized Fn shape if present.
-                            let fn_shape = match lower_type_ref(&tn, interner) {
-                                Some(f @ TypeRef::Fn { .. }) => Some(f),
-                                _ => None,
-                            };
-                            bounds.push(crate::where_clause::TraitBound {
-                                trait_path: path,
-                                span: node_span(&child),
-                                fn_shape,
-                            });
+                        let mut bounded = lower_type_ref(&tn, interner);
+                        let mut lifetimer_binder = Vec::new();
+                        let mut inner_tn = tn.clone();
+                        if let Some(TypeRef::For { lifetimes, inner }) = bounded {
+                            lifetimer_binder = lifetimes;
+                            bounded = Some(*inner);
+                            if let Some(n) = tn.children().find(is_type_node) {
+                                inner_tn = n;
+                            }
+                        }
+                        match bounded {
+                            Some(TypeRef::Path(path)) => {
+                                bounds.push(crate::where_clause::TraitBound {
+                                    trait_path: path,
+                                    lifetimes: lifetimer_binder,
+                                    span: node_span(&child),
+                                    fn_shape: None,
+                                });
+                            }
+                            Some(f @ TypeRef::Fn { .. }) => {
+                                // Preserve a parenthesized Fn shape; also
+                                // recover its trait path (`Fn`/`FnMut`/`FnOnce`)
+                                // from the type node so the bound still names
+                                // the trait.
+                                if let Some(path) = lower_path_from_type(&inner_tn, interner) {
+                                    bounds.push(crate::where_clause::TraitBound {
+                                        trait_path: path,
+                                        lifetimes: lifetimer_binder,
+                                        span: node_span(&child),
+                                        fn_shape: Some(f),
+                                    });
+                                }
+                            }
+                            _ => {}
                         }
                     }
                 }
-                k if is_type_node(&child) && self_ty.is_none() && k == SyntaxKind::PathType => {
+                _ if is_type_node(&child) && self_ty.is_none() => {
                     self_ty = lower_type_ref(&child, interner);
                 }
                 _ => {}
@@ -532,7 +579,12 @@ pub(crate) fn lower_param(
             // That typed every `&mut self` receiver as `&Self`, so
             // `self.x = ..` / `self.field_method(..)` reported
             // "mismatched mutability: Not vs Mut".
-            if let TypeRef::Ref { inner, mutability } = t {
+            if let TypeRef::Ref {
+                inner,
+                mutability,
+                lifetime,
+            } = t
+            {
                 let has_mut = node.children_with_tokens().any(|c| {
                     matches!(&c, glyim_syntax::SyntaxElement::Token(t)
                         if t.kind() == SyntaxKind::KwMut)
@@ -540,6 +592,7 @@ pub(crate) fn lower_param(
                 TypeRef::Ref {
                     inner,
                     mutability: if has_mut { Mutability::Mut } else { mutability },
+                    lifetime,
                 }
             } else {
                 t

@@ -411,6 +411,23 @@ const LSP_INLINE_VALUE_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 3,
 }];
 
+/// End-to-end LSP request execution through the built router (LSP L3):
+/// initialize, didOpen, and real request dispatches against a live driver.
+const LSP_END_TO_END_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["end_to_end_tests"],
+    min_passed: 3,
+}];
+
+/// Capability ↔ handler conformance pins across the LSP feature set.
+const LSP_CONFORMANCE_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &["conformance"],
+    min_passed: 35,
+}];
+
 const LSP_CALL_HIERARCHY_NEG_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-lsp",
     test_target: None,
@@ -1004,7 +1021,7 @@ const PROC_MACRO_ABI_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 }];
 
 /// The committed scenario catalogue (descriptor order = record order).
-const SCENARIOS: [Scenario; 101] = [
+const SCENARIOS: [Scenario; 103] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -1304,6 +1321,61 @@ const SCENARIOS: [Scenario; 101] = [
         backend: Backend::Gam,
         declared_backends: &["gam", "llvm"],
         cargo: Some(LSP_INLINE_VALUE_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-conformance",
+        kind: ScenarioKind::CargoTest,
+        mode: "compile-pass",
+        features: &[
+            "TOOL-LSP-CALL-HIERARCHY",
+            "TOOL-LSP-CODE-LENS",
+            "TOOL-LSP-COLOR",
+            "TOOL-LSP-DECLARATION",
+            "TOOL-LSP-DOC-LINK",
+            "TOOL-LSP-EXEC-CMD",
+            "TOOL-LSP-FILE-CREATE-DELETE",
+            "TOOL-LSP-FILE-RENAME",
+            "TOOL-LSP-HIGHLIGHT",
+            "TOOL-LSP-IMPLEMENTATION",
+            "TOOL-LSP-INLAY-HINT",
+            "TOOL-LSP-INLINE-VALUE",
+            "TOOL-LSP-LINKED-EDIT",
+            "TOOL-LSP-MONIKER",
+            "TOOL-LSP-ON-TYPE-FORMAT",
+            "TOOL-LSP-RENAME",
+            "TOOL-LSP-PULL-DIAG",
+            "TOOL-LSP-RANGE-FORMAT",
+            "TOOL-LSP-SELECTION",
+            "TOOL-LSP-SEMANTIC-TOKENS",
+            "TOOL-LSP-SIGNATURE-HELP",
+            "TOOL-LSP-GOTO-TYPE-DEF",
+            "TOOL-LSP-TYPE-HIERARCHY",
+            "TOOL-LSP-WATCHED-FILES",
+            "TOOL-LSP-WILL-SAVE",
+            "TOOL-LSP-WORKSPACE-DIAG",
+            "TOOL-LSP-WORKSPACE-FOLDERS",
+            "TOOL-LSP-SYMBOLS",
+        ],
+        primary: "crates/glyim-lsp/src/tests/conformance.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_CONFORMANCE_INVOCATIONS),
+    },
+    Scenario {
+        name: "lsp-end-to-end",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &[
+            "TOOL-LSP-HOVER",
+            "TOOL-LSP-GOTO-DEF",
+            "TOOL-LSP-COMPLETION",
+            "TOOL-LSP-SYMBOLS",
+            "TOOL-LSP-FOLDING",
+        ],
+        primary: "crates/glyim-lsp/src/tests/end_to_end_tests.rs",
+        backend: Backend::Gam,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_END_TO_END_INVOCATIONS),
     },
     Scenario {
         name: "lsp-call-hierarchy-negative",

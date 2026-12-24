@@ -66,9 +66,43 @@ pub(crate) fn lower_type_ref(node: &SyntaxNode, interner: &mut Interner) -> Opti
             let mutability = if node.children_with_tokens().any(|c| {
                 matches!(&c, glyim_syntax::SyntaxElement::Token(t) if t.kind() == SyntaxKind::KwMut)
             }) { Mutability::Mut } else { Mutability::Not };
+            let lifetime = node.children_with_tokens().find_map(|c| match c {
+                glyim_syntax::SyntaxElement::Token(t) if t.kind() == SyntaxKind::Lifetime => {
+                    Some(interner.intern(t.text()))
+                }
+                glyim_syntax::SyntaxElement::Node(n) if n.kind() == SyntaxKind::Lifetime => {
+                    n.first_token().map(|t| interner.intern(t.text()))
+                }
+                _ => None,
+            });
             Some(TypeRef::Ref {
                 inner: Box::new(inner),
                 mutability,
+                lifetime,
+            })
+        }
+        SyntaxKind::ForType => {
+            let mut lifetimes = Vec::new();
+            for child in node.children_with_tokens() {
+                if let Some(tok) = child.as_token() {
+                    if tok.kind() == SyntaxKind::Lifetime {
+                        lifetimes.push(interner.intern(tok.text()));
+                    }
+                } else if let Some(n) = child.as_node() {
+                    if n.kind() == SyntaxKind::Lifetime {
+                        if let Some(tok) = n.first_token() {
+                            lifetimes.push(interner.intern(tok.text()));
+                        }
+                    }
+                }
+            }
+            let inner = node
+                .children()
+                .find(is_type_node)
+                .and_then(|n| lower_type_ref(&n, interner))?;
+            Some(TypeRef::For {
+                lifetimes,
+                inner: Box::new(inner),
             })
         }
         SyntaxKind::RawPtrType => {

@@ -1975,6 +1975,29 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                         }
                     }
                 }
+                // `&Vec<T>` / `&String` coerced to `&[T]` / `&str`: the
+                // pointee is the Vec header (`{ptr, cap, len}`), so
+                // `place_ptr` gave only its address — but the destination is
+                // the fat pointer `{ptr, len}`. Build it from the header's
+                // data pointer and length. Without this the length half was
+                // garbage and `out.stdout().len()` read it.
+                if let TyKind::Adt(adt_id, _) = self.ty_ctx.ty_kind(pointee_ty)
+                    && matches!(adt_id.to_raw(), 1020 | 1050)
+                {
+                    let dest_is_fat_slice = matches!(
+                        self.ty_ctx.ty_kind(expected_ty),
+                        TyKind::Ref(_, inner, _)
+                            if matches!(
+                                self.ty_ctx.ty_kind(*inner),
+                                TyKind::Slice(_) | TyKind::String
+                            )
+                    );
+                    if dest_is_fat_slice
+                        && let Some(fat) = self.build_fat_slice_from_vec_header(ptr, expected_ty)?
+                    {
+                        return Ok(fat);
+                    }
+                }
                 Ok(ptr.as_basic_value_enum())
             }
             Rvalue::Aggregate(kind, operands) => {

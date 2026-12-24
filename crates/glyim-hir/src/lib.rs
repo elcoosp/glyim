@@ -409,6 +409,8 @@ pub enum TypeRef {
         inner: Box<TypeRef>,
         /// `Struct`.
         mutability: Mutability,
+        /// Explicit lifetime name (`'a` in `&'a T`), if written.
+        lifetime: Option<Name>,
     },
     /// A raw pointer type `*const T` / `*mut T`.
     RawPtr {
@@ -428,6 +430,14 @@ pub enum TypeRef {
     },
     /// `Tuple`.
     Tuple(Vec<TypeRef>),
+    /// Higher-ranked binder: `for<'a> ...` over a function-pointer type or a
+    /// trait bound body.
+    For {
+        /// Bound lifetime names, in binder order.
+        lifetimes: Vec<Name>,
+        /// The type or bound under the binder.
+        inner: Box<TypeRef>,
+    },
     /// `Variant`.
     Never,
     /// `Variant`.
