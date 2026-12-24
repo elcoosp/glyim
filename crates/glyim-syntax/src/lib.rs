@@ -327,6 +327,9 @@ pub enum SyntaxKind {
     AssignExpr,
     /// `Variant`.
     RawPtrType,
+    /// Higher-ranked binder `for<'a> T` (a function-pointer type or a trait
+    /// bound body). Children: the binder lifetimes plus the inner type.
+    ForType,
     /// `Variant`.
     PathType,
     /// `Variant`.
@@ -623,6 +626,7 @@ impl SyntaxKind {
                 | SyntaxKind::TupleType
                 | SyntaxKind::NeverType
                 | SyntaxKind::InferType
+                | SyntaxKind::ForType
                 | SyntaxKind::ImplTraitType
                 | SyntaxKind::GenericArgList
                 | SyntaxKind::PatIdent

@@ -258,7 +258,12 @@ fn register_adt_item(
                         kind: AdtKind::Enum,
                         fields: IndexVec::new(),
                         variants,
-                        generic_params: enum_item.generic_params.iter().map(|p| p.name).collect(),
+                        generic_params: enum_item
+                            .generic_params
+                            .iter()
+                            .filter(|p| matches!(p.kind, glyim_hir::GenericParamKind::Type { .. }))
+                            .map(|p| p.name)
+                            .collect(),
                     },
                 );
             }
@@ -291,7 +296,12 @@ fn register_adt_item(
                         kind: AdtKind::Struct,
                         fields,
                         variants: Vec::new(),
-                        generic_params: struct_item.generic_params.iter().map(|p| p.name).collect(),
+                        generic_params: struct_item
+                            .generic_params
+                            .iter()
+                            .filter(|p| matches!(p.kind, glyim_hir::GenericParamKind::Type { .. }))
+                            .map(|p| p.name)
+                            .collect(),
                     },
                 );
             }
@@ -465,11 +475,19 @@ pub fn typeck_crate(
         {
             glyim_hir::ItemKind::Enum(e) => (
                 glyim_type::adt_def::AdtKind::Enum,
-                e.generic_params.iter().map(|p| p.name).collect(),
+                e.generic_params
+                    .iter()
+                    .filter(|p| matches!(p.kind, glyim_hir::GenericParamKind::Type { .. }))
+                    .map(|p| p.name)
+                    .collect(),
             ),
             glyim_hir::ItemKind::Struct(s) => (
                 glyim_type::adt_def::AdtKind::Struct,
-                s.generic_params.iter().map(|p| p.name).collect(),
+                s.generic_params
+                    .iter()
+                    .filter(|p| matches!(p.kind, glyim_hir::GenericParamKind::Type { .. }))
+                    .map(|p| p.name)
+                    .collect(),
             ),
             _ => continue,
         };
@@ -790,6 +808,13 @@ pub fn typeck_crate(
                 for gp in params {
                     if let glyim_hir::GenericParamKind::Type { bounds, .. } = &gp.kind {
                         for bound in bounds {
+                            // A higher-ranked inline bound `F: for<'a> Fn(..)`
+                            // carries the same shape as its inner type; the
+                            // binder lifetimes are erased by type conversion.
+                            let bound = match bound {
+                                glyim_hir::TypeRef::For { inner, .. } => inner.as_ref(),
+                                b => b,
+                            };
                             match bound {
                                 glyim_hir::TypeRef::Path(p) => {
                                     if let Some(name) = p.as_name() {
@@ -968,6 +993,14 @@ pub fn typeck_crate(
             }
         }
     }
+
+    // 1c. Higher-ranked trait bound pass: validate that every lifetime a
+    // `for<'a>`-bound signature mentions is actually bound (by the binder
+    // itself or an enclosing item lifetime parameter). This is the type-level
+    // half of HRTB wiring; the function shape/bounds above were registered for
+    // the solver, and this pass turns an out-of-scope lifetime into T0001
+    // instead of silently accepting it.
+    check_hrtb_lifetimes(&ctx, hir, &mut diagnostics);
 
     // 2. Body checking pass
     // Gather ItemIds that are children of a ModItem so the flat pass skips
@@ -1923,6 +1956,9 @@ fn check_fn_items_in_module(
                             generic_params: enum_item
                                 .generic_params
                                 .iter()
+                                .filter(|p| {
+                                    matches!(p.kind, glyim_hir::GenericParamKind::Type { .. })
+                                })
                                 .map(|p| p.name)
                                 .collect(),
                         },
@@ -1977,6 +2013,9 @@ fn check_fn_items_in_module(
                             generic_params: struct_item
                                 .generic_params
                                 .iter()
+                                .filter(|p| {
+                                    matches!(p.kind, glyim_hir::GenericParamKind::Type { .. })
+                                })
                                 .map(|p| p.name)
                                 .collect(),
                         },
@@ -2685,6 +2724,216 @@ fn check_body(
     expr_types.insert(local_def_id, body_expr_types);
 }
 
+/// Collect the lifetime-parameter names introduced by an item's generics.
+fn hrtb_lifetime_scope(params: &[glyim_hir::GenericParam]) -> Vec<Name> {
+    params
+        .iter()
+        .filter_map(|gp| {
+            if matches!(gp.kind, glyim_hir::GenericParamKind::Lifetime) {
+                Some(gp.name)
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// Walk a HIR type and report every explicit reference lifetime that is not
+/// bound by an enclosing `for<...>` binder or one of `scope`'s lifetimes.
+fn check_type_ref_lifetimes(
+    ctx: &TyCtxMut,
+    ty: &glyim_hir::TypeRef,
+    scope: &mut Vec<Name>,
+    span: Span,
+    diagnostics: &mut Vec<GlyimDiagnostic>,
+) {
+    use glyim_hir::TypeRef;
+    match ty {
+        TypeRef::Ref {
+            inner, lifetime, ..
+        } => {
+            if let Some(lt) = lifetime
+                && ctx.name_str(*lt) != "'static"
+                && !scope.contains(lt)
+            {
+                diagnostics.push(GlyimDiagnostic::type_error(
+                    span,
+                    format!(
+                        "lifetime `{}` is not bound by any enclosing `for<...>` binder",
+                        ctx.name_str(*lt)
+                    ),
+                ));
+            }
+            check_type_ref_lifetimes(ctx, inner, scope, span, diagnostics);
+        }
+        TypeRef::For { lifetimes, inner } => {
+            let saved = scope.len();
+            scope.extend(lifetimes.iter().copied());
+            check_type_ref_lifetimes(ctx, inner, scope, span, diagnostics);
+            scope.truncate(saved);
+        }
+        TypeRef::Fn { params, ret } => {
+            for p in params {
+                check_type_ref_lifetimes(ctx, p, scope, span, diagnostics);
+            }
+            if let Some(r) = ret {
+                check_type_ref_lifetimes(ctx, r, scope, span, diagnostics);
+            }
+        }
+        TypeRef::RawPtr { inner, .. }
+        | TypeRef::Slice(inner)
+        | TypeRef::Array { inner, .. }
+        | TypeRef::Dyn(inner) => check_type_ref_lifetimes(ctx, inner, scope, span, diagnostics),
+        TypeRef::Tuple(elems) => {
+            for e in elems {
+                check_type_ref_lifetimes(ctx, e, scope, span, diagnostics);
+            }
+        }
+        TypeRef::Path(path) => {
+            for seg in &path.segments {
+                if let Some(args) = &seg.generic_args {
+                    for arg in args {
+                        check_type_ref_lifetimes(ctx, arg, scope, span, diagnostics);
+                    }
+                }
+            }
+        }
+        TypeRef::Never | TypeRef::Infer | TypeRef::Error => {}
+    }
+}
+
+fn check_hrtb_generic_params(
+    ctx: &TyCtxMut,
+    params: &[glyim_hir::GenericParam],
+    scope: &[Name],
+    diagnostics: &mut Vec<GlyimDiagnostic>,
+) {
+    for gp in params {
+        if let glyim_hir::GenericParamKind::Type { bounds, .. } = &gp.kind {
+            for bound in bounds {
+                let mut s = scope.to_vec();
+                check_type_ref_lifetimes(ctx, bound, &mut s, gp.span, diagnostics);
+            }
+        }
+    }
+}
+
+fn check_hrtb_where_clauses(
+    ctx: &TyCtxMut,
+    where_clauses: &[glyim_hir::where_clause::WhereClause],
+    scope: &[Name],
+    diagnostics: &mut Vec<GlyimDiagnostic>,
+) {
+    for wc in where_clauses {
+        let mut s = scope.to_vec();
+        check_type_ref_lifetimes(ctx, &wc.ty, &mut s, wc.span, diagnostics);
+        for bound in &wc.bounds {
+            let mut bs = s.clone();
+            bs.extend(bound.lifetimes.iter().copied());
+            if let Some(shape) = &bound.fn_shape {
+                check_type_ref_lifetimes(ctx, shape, &mut bs, bound.span, diagnostics);
+            }
+            for seg in &bound.trait_path.segments {
+                if let Some(args) = &seg.generic_args {
+                    for arg in args {
+                        check_type_ref_lifetimes(ctx, arg, &mut bs, bound.span, diagnostics);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn check_hrtb_fn_sigs(
+    ctx: &TyCtxMut,
+    params: &[glyim_hir::Param],
+    return_ty: &Option<glyim_hir::TypeRef>,
+    scope: &[Name],
+    span: Span,
+    diagnostics: &mut Vec<GlyimDiagnostic>,
+) {
+    let mut s = scope.to_vec();
+    for p in params {
+        if let Some(ty) = &p.ty {
+            check_type_ref_lifetimes(ctx, ty, &mut s, p.span, diagnostics);
+        }
+    }
+    if let Some(ret) = return_ty {
+        check_type_ref_lifetimes(ctx, ret, &mut s, span, diagnostics);
+    }
+}
+
+/// Validate `for<'a>` binders across every item's signatures and bounds.
+fn check_hrtb_lifetimes(
+    ctx: &TyCtxMut,
+    hir: &glyim_hir::CrateHir,
+    diagnostics: &mut Vec<GlyimDiagnostic>,
+) {
+    for (_id, item) in hir.items.iter_enumerated() {
+        match &item.kind {
+            ItemKind::Fn(f) => {
+                let scope = hrtb_lifetime_scope(&f.generic_params);
+                check_hrtb_generic_params(ctx, &f.generic_params, &scope, diagnostics);
+                check_hrtb_where_clauses(ctx, &f.where_clauses, &scope, diagnostics);
+                check_hrtb_fn_sigs(ctx, &f.params, &f.return_ty, &scope, item.span, diagnostics);
+            }
+            ItemKind::Trait(t) => {
+                let scope = hrtb_lifetime_scope(&t.generic_params);
+                check_hrtb_generic_params(ctx, &t.generic_params, &scope, diagnostics);
+                check_hrtb_where_clauses(ctx, &t.where_clauses, &scope, diagnostics);
+                for m in &t.methods {
+                    let mut ms = scope.clone();
+                    ms.extend(hrtb_lifetime_scope(&m.generic_params));
+                    check_hrtb_generic_params(ctx, &m.generic_params, &ms, diagnostics);
+                    check_hrtb_fn_sigs(ctx, &m.params, &m.return_ty, &ms, item.span, diagnostics);
+                }
+            }
+            ItemKind::Impl(im) => {
+                let scope = hrtb_lifetime_scope(&im.generic_params);
+                check_hrtb_generic_params(ctx, &im.generic_params, &scope, diagnostics);
+                check_hrtb_where_clauses(ctx, &im.where_clauses, &scope, diagnostics);
+                for m in &im.methods {
+                    let mut ms = scope.clone();
+                    ms.extend(hrtb_lifetime_scope(&m.generic_params));
+                    check_hrtb_generic_params(ctx, &m.generic_params, &ms, diagnostics);
+                    check_hrtb_where_clauses(ctx, &m.where_clauses, &ms, diagnostics);
+                    check_hrtb_fn_sigs(ctx, &m.params, &m.return_ty, &ms, item.span, diagnostics);
+                }
+            }
+            ItemKind::TypeAlias(ta) => {
+                let scope = hrtb_lifetime_scope(&ta.generic_params);
+                check_hrtb_generic_params(ctx, &ta.generic_params, &scope, diagnostics);
+                check_hrtb_where_clauses(ctx, &ta.where_clauses, &scope, diagnostics);
+                if let Some(ty) = &ta.ty {
+                    let mut s = scope;
+                    check_type_ref_lifetimes(ctx, ty, &mut s, item.span, diagnostics);
+                }
+            }
+            ItemKind::Struct(st) => {
+                let scope = hrtb_lifetime_scope(&st.generic_params);
+                check_hrtb_generic_params(ctx, &st.generic_params, &scope, diagnostics);
+                check_hrtb_where_clauses(ctx, &st.where_clauses, &scope, diagnostics);
+                for field in &st.fields {
+                    let mut s = scope.clone();
+                    check_type_ref_lifetimes(ctx, &field.ty, &mut s, field.span, diagnostics);
+                }
+            }
+            ItemKind::Enum(en) => {
+                let scope = hrtb_lifetime_scope(&en.generic_params);
+                check_hrtb_generic_params(ctx, &en.generic_params, &scope, diagnostics);
+                check_hrtb_where_clauses(ctx, &en.where_clauses, &scope, diagnostics);
+                for v in &en.variants {
+                    for field in &v.fields {
+                        let mut s = scope.clone();
+                        check_type_ref_lifetimes(ctx, &field.ty, &mut s, field.span, diagnostics);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 fn process_where_clauses(
     ctx: &mut TyCtxMut,
     infer: &mut InferenceTable,
@@ -2740,6 +2989,39 @@ fn process_where_clauses(
                 ctx.ty_kind(ty),
                 glyim_type::TyKind::Param(_) | glyim_type::TyKind::Projection(_)
             ) {
+                continue;
+            }
+
+            // A parenthesized `Fn`-family bound is checked structurally: the
+            // bound's callable shape must match the concrete self type's
+            // signature. This covers `where fn(&i32) -> &i32: for<'a>
+            // Fn(&'a i32) -> &'a i32` (and its mismatches) without asking the
+            // trait solver for an `impl Fn for fn(..)` it does not have.
+            if let Some(fn_shape) = &bound.fn_shape {
+                if let glyim_type::TyKind::FnPtr(got_sig) = ctx.ty_kind(ty).clone() {
+                    let expected = tyconv::resolve_type_ref(
+                        ctx,
+                        infer,
+                        def_map,
+                        diagnostics,
+                        fn_shape,
+                        &param_map,
+                        bound.span,
+                    );
+                    if let glyim_type::TyKind::FnPtr(exp_sig) = ctx.ty_kind(expected).clone()
+                        && (got_sig.inputs != exp_sig.inputs || got_sig.output != exp_sig.output)
+                    {
+                        let quantifier = if bound.lifetimes.is_empty() {
+                            "bound".to_string()
+                        } else {
+                            "higher-ranked bound".to_string()
+                        };
+                        diagnostics.push(GlyimDiagnostic::type_error(
+                            bound.span,
+                            format!("function signature does not satisfy the {quantifier}"),
+                        ));
+                    }
+                }
                 continue;
             }
 

@@ -1874,7 +1874,47 @@ impl FnCtxt<'_> {
                     TyKind::FnDef(def_id, _) => (true, *def_id, false),
                     TyKind::FnPtr(sig) => {
                         let expected_args = sig.inputs.len() as usize;
-                        if args.len() != expected_args && !sig.c_variadic {
+                        let output = sig.output;
+                        let c_variadic = sig.c_variadic;
+                        // A C-variadic pointer still has a fixed prefix: too
+                        // few arguments is as wrong as too many for a
+                        // non-variadic one.
+                        let arity_ok = if c_variadic {
+                            args.len() >= expected_args
+                        } else {
+                            args.len() == expected_args
+                        };
+                        if arity_ok {
+                            // Arity is not enough: a fn-pointer callee has a
+                            // fully known signature, so a provably wrong
+                            // argument (e.g. `bool` where `i32` is declared)
+                            // must be diagnosed exactly like a fn-item call.
+                            // Rigid `Param` formals are skipped, and only
+                            // *provable* mismatches are unified, mirroring the
+                            // FnDef loop below.
+                            let sig_inputs = sig.inputs;
+                            let inputs: Vec<GenericArg> =
+                                self.ctx.substitution_args(sig_inputs).to_vec();
+                            for (i, arg_expr) in arg_exprs.iter().enumerate() {
+                                let Some(GenericArg::Ty(param_ty)) = inputs.get(i) else {
+                                    continue;
+                                };
+                                if matches!(self.ctx.ty_kind(*param_ty), TyKind::Param(_)) {
+                                    continue;
+                                }
+                                if !self.ctx.is_unresolved(*param_ty)
+                                    && !self.ctx.is_unresolved(arg_expr.ty)
+                                    && Self::ty_strictly_mismatched(
+                                        self.ctx,
+                                        self.infer,
+                                        *param_ty,
+                                        arg_expr.ty,
+                                    )
+                                {
+                                    self.unify(*param_ty, arg_expr.ty, arg_expr.span);
+                                }
+                            }
+                        } else {
                             self.diagnostics.push(GlyimDiagnostic::type_error(
                                 span,
                                 format!(
@@ -1890,10 +1930,10 @@ impl FnCtxt<'_> {
                                     func: Box::new(func_expr),
                                     args: arg_exprs,
                                 },
-                                ty: sig.output,
+                                ty: output,
                                 span,
                             },
-                            sig.output,
+                            output,
                         );
                     }
                     // CT-2 M3.4: a diagnosed error callee (or an unknown
@@ -1986,6 +2026,7 @@ impl FnCtxt<'_> {
                     // `id(40)` return `i32` (not the rigid `T`) and is what
                     // unblocks `block_on<F: MyFuture>`-style dispatch.
                     if let Some(sig) = self.ctx.fn_sig(def_id).cloned() {
+                        let strict_arg_check = self.ctx.extern_fns.contains_key(&def_id);
                         let mut subst: rustc_hash::FxHashMap<u32, GenericArg> =
                             rustc_hash::FxHashMap::default();
                         // Expected-type propagation: a generic parameter that
@@ -2146,14 +2187,24 @@ impl FnCtxt<'_> {
                                     }
                                     _ => *param_ty,
                                 };
-                                if !self.ctx.is_unresolved(formal_ty)
-                                    && !self.ctx.is_unresolved(arg_expr.ty)
-                                    && Self::ty_definitely_mismatched(
+                                let mismatched = if strict_arg_check {
+                                    Self::ty_strictly_mismatched(
                                         self.ctx,
                                         self.infer,
                                         formal_ty,
                                         arg_expr.ty,
                                     )
+                                } else {
+                                    Self::ty_definitely_mismatched(
+                                        self.ctx,
+                                        self.infer,
+                                        formal_ty,
+                                        arg_expr.ty,
+                                    )
+                                };
+                                if !self.ctx.is_unresolved(formal_ty)
+                                    && !self.ctx.is_unresolved(arg_expr.ty)
+                                    && mismatched
                                 {
                                     self.unify(formal_ty, arg_expr.ty, arg_expr.span);
                                 }
@@ -4810,6 +4861,70 @@ impl FnCtxt<'_> {
                     _ => false,
                 }
             }
+        }
+    }
+
+    /// Strict ground-mismatch test for callees whose signature is a fixed
+    /// foreign/pointer ABI: `extern "C"` functions and fn pointers.
+    ///
+    /// `ty_definitely_mismatched` deliberately tolerates integral-width
+    /// differences (`i32` vs `usize`) for ordinary calls, so it accepted
+    /// `*const u64` for a `*const u32` parameter, `&u64` for `*const u32`,
+    /// and an `i32` argument for a `u32` parameter. A concrete ABI call has
+    /// no such tolerance: the written type must match exactly. Inference
+    /// variables, rigid `Param`s and error/unknown types remain accepted.
+    fn ty_strictly_mismatched(
+        ctx: &glyim_type::TyCtxMut,
+        infer: &glyim_solve::InferenceTable,
+        a: Ty,
+        b: Ty,
+    ) -> bool {
+        if matches!(ctx.ty_kind(a), TyKind::Infer(_)) || matches!(ctx.ty_kind(b), TyKind::Infer(_))
+        {
+            return false;
+        }
+        let a = infer.resolve_ty_shallow(ctx, a);
+        let b = infer.resolve_ty_shallow(ctx, b);
+        if ctx.is_unresolved(a) || ctx.is_unresolved(b) {
+            return false;
+        }
+        match (ctx.ty_kind(a), ctx.ty_kind(b)) {
+            (
+                TyKind::RawPtr(ai, _) | TyKind::Ref(_, ai, _),
+                TyKind::RawPtr(bi, _) | TyKind::Ref(_, bi, _),
+            ) => Self::ty_strictly_mismatched(ctx, infer, *ai, *bi),
+            // A ground ADT value is never a pointer. The motivating case is
+            // the `String` ADT spelling passed where `*const u8` is declared:
+            // `String` is not `TyKind::String`, so the scalar-vs-pointer arm
+            // of `ty_definitely_mismatched` never saw it.
+            (TyKind::Adt(_, _), TyKind::RawPtr(bi, _))
+            | (TyKind::RawPtr(bi, _), TyKind::Adt(_, _)) => !matches!(
+                ctx.ty_kind(*bi),
+                TyKind::Param(_) | TyKind::Infer(_) | TyKind::Error(_) | TyKind::Unknown
+            ),
+            (TyKind::Int(at), TyKind::Int(bt)) => at != bt,
+            (TyKind::Uint(at), TyKind::Uint(bt)) => at != bt,
+            (TyKind::Int(_) | TyKind::Uint(_), TyKind::Int(_) | TyKind::Uint(_)) => true,
+            (TyKind::Float(at), TyKind::Float(bt)) => at != bt,
+            (TyKind::Adt(aid, asub), TyKind::Adt(bid, bsub)) => {
+                if aid != bid {
+                    return true;
+                }
+                let a_args = ctx.substitution_args(*asub);
+                let b_args = ctx.substitution_args(*bsub);
+                a_args.len() == b_args.len()
+                    && a_args.iter().zip(b_args.iter()).any(|(x, y)| match (x, y) {
+                        (GenericArg::Ty(x), GenericArg::Ty(y)) => {
+                            Self::ty_strictly_mismatched(ctx, infer, *x, *y)
+                        }
+                        _ => false,
+                    })
+            }
+            (
+                TyKind::Slice(ai) | TyKind::Array(ai, _),
+                TyKind::Slice(bi) | TyKind::Array(bi, _),
+            ) => Self::ty_strictly_mismatched(ctx, infer, *ai, *bi),
+            _ => Self::ty_definitely_mismatched(ctx, infer, a, b),
         }
     }
 
