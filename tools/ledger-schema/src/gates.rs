@@ -20,10 +20,13 @@
 //!   registry + negative fixtures), `surface` (the panic/unsafe surface
 //!   ratchet), `spec` (the GAM/language-reference rule registry),
 //!   `stdlib` (the stdlib public-surface docs), `tooling` (the tooling
-//!   feature levels), or `stability` (the edition policy + stability
-//!   tags). The enum is deliberately closed: wiring a new source is a
-//!   code change that lands with the source, so a declaration can never
-//!   claim an input the engine does not have.
+//!   feature levels), `stability` (the edition policy + stability tags),
+//!   or one of the performance measurement sections `determinism` /
+//!   `budgets` / `scaling` / `memory` / `ide-latency` / `reproducible`
+//!   (the committed `perf/measurements.json` document, schema
+//!   `glyim.bench-measurements/1`). The enum is deliberately closed:
+//!   wiring a new source is a code change that lands with the source, so
+//!   a declaration can never claim an input the engine does not have.
 //!
 //! Constitution C1 (status is computed, never typed) applies to the gate
 //! *registry* too: the file declares what is measured and from where, but
@@ -85,6 +88,27 @@ pub enum GateEvidence {
     /// The M1.7 gap registry (open gaps, classes, witness debt) — used by
     /// the gap-closure gate (plan RG-10).
     Gaps,
+    /// The determinism matrix measurement (`perf/measurements.json`
+    /// `determinism` section) — used by the determinism gate (plan RG-04).
+    Determinism,
+    /// The compile-time budget measurement (`perf/measurements.json`
+    /// `compile_time` section) — used by the compile-time budgets gate
+    /// (plan RG-11).
+    Budgets,
+    /// The scaling measurement (`perf/measurements.json` `scaling`
+    /// section) — used by the scaling gate (plan RG-12).
+    Scaling,
+    /// The memory measurement (`perf/measurements.json` `memory`
+    /// section) — used by the memory gate (plan RG-13).
+    Memory,
+    /// The LSP latency measurement (`perf/measurements.json`
+    /// `ide_latency` section) — used by the IDE latency gate (plan RG-16).
+    #[serde(rename = "ide-latency")]
+    IdeLatency,
+    /// The reproducible-release measurement (`perf/measurements.json`
+    /// `reproducibility` section) — used by the reproducible release gate
+    /// (plan RG-17).
+    Reproducible,
     /// The M3.3 error-code registry + compile-fail fixtures — used by the
     /// diagnostics-quality gate (plan RG-06).
     Diagnostics,
@@ -112,6 +136,12 @@ impl GateEvidence {
             Self::None => "none",
             Self::Levels => "levels",
             Self::Gaps => "gaps",
+            Self::Determinism => "determinism",
+            Self::Budgets => "budgets",
+            Self::Scaling => "scaling",
+            Self::Memory => "memory",
+            Self::IdeLatency => "ide-latency",
+            Self::Reproducible => "reproducible",
             Self::Diagnostics => "diagnostics",
             Self::Surface => "surface",
             Self::Spec => "spec",
@@ -328,6 +358,16 @@ evidence = "none"
         assert_eq!(GateEvidence::None.as_str(), "none");
         assert_eq!(GateEvidence::Levels.as_str(), "levels");
         assert_eq!(GateEvidence::Gaps.as_str(), "gaps");
+        for (evidence, spelling) in [
+            (GateEvidence::Determinism, "determinism"),
+            (GateEvidence::Budgets, "budgets"),
+            (GateEvidence::Scaling, "scaling"),
+            (GateEvidence::Memory, "memory"),
+            (GateEvidence::IdeLatency, "ide-latency"),
+            (GateEvidence::Reproducible, "reproducible"),
+        ] {
+            assert_eq!(evidence.as_str(), spelling);
+        }
     }
 
     #[test]

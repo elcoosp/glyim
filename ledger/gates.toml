@@ -52,7 +52,7 @@ evidence = "none"
 id = "RG-04"
 title = "Determinism"
 criterion = "Byte-identical outputs across threads {1,2,4,8,16}, hash seeds, path prefixes, two machines"
-evidence = "none"
+evidence = "determinism"
 
 [[gate]]
 id = "RG-05"
@@ -94,19 +94,19 @@ evidence = "gaps"
 id = "RG-11"
 title = "Compile-time budgets"
 criterion = "All benchmarks within budget (instruction count)"
-evidence = "none"
+evidence = "budgets"
 
 [[gate]]
 id = "RG-12"
 title = "Scaling"
 criterion = "Fitted complexity exponent <= 1.2 on every scaling generator"
-evidence = "none"
+evidence = "scaling"
 
 [[gate]]
 id = "RG-13"
 title = "Memory"
 criterion = "Peak RSS within budget on corpus"
-evidence = "none"
+evidence = "memory"
 
 [[gate]]
 id = "RG-14"
@@ -124,13 +124,13 @@ evidence = "none"
 id = "RG-16"
 title = "IDE latency"
 criterion = "LSP p95: diagnostics <= 100 ms (single-body edit), completion <= 50 ms"
-evidence = "none"
+evidence = "ide-latency"
 
 [[gate]]
 id = "RG-17"
 title = "Reproducible release"
 criterion = "Bit-identical artifacts from two independent builds"
-evidence = "none"
+evidence = "reproducible"
 
 [[gate]]
 id = "RG-18"
