@@ -4,7 +4,7 @@
     <img src="docs/branding/svg/logo-wordmark.svg?v=2" alt="Glyim Logo" width="340"/>
   </picture>
 
-  <p><strong>A real compiler for a Rust-like systems language</strong> — full type inference, NLL borrow checking, and dual LLVM/bytecode backends across 39 modular crates.</p>
+  <p><strong>A real compiler for a Rust-like systems language</strong> — full type inference, NLL borrow checking, and dual LLVM/bytecode backends across 41 modular crates.</p>
 
   <p>Most compiler side-projects stop at a parser or a tree-walking interpreter. Glyim implements the full pipeline — lexing, parsing, type inference, trait solving, NLL borrow checking, monomorphization, MIR optimization, and two code generation backends. Every stage is a self-contained crate with a narrow, trait-based public API.</p>
 
@@ -12,7 +12,7 @@
     <img src="https://img.shields.io/badge/Rust-1.95%20%7C%202024-000000?style=flat-square&logo=rust" alt="Rust"/>
     <img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="License MIT"/>
     <img src="https://img.shields.io/badge/LLVM-23-262D3A?style=flat-square&logo=llvm" alt="LLVM"/>
-    <img src="https://img.shields.io/badge/Crates-39-6F4E37?style=flat-square" alt="Crates"/>
+    <img src="https://img.shields.io/badge/Crates-41-6F4E37?style=flat-square" alt="Crates"/>
     <img src="https://img.shields.io/badge/Build-Passing-brightgreen?style=flat-square&logo=githubactions" alt="Build"/>
     <img src="https://img.shields.io/badge/Backend-LLVM%20%2B%20Bytecode-6A0DAD?style=flat-square" alt="Backend"/>
     <img src="https://img.shields.io/badge/Type%20System-Inference%20%2B%20Traits-007ACC?style=flat-square" alt="Type System"/>
@@ -163,7 +163,7 @@ That's the whole loop: scaffold, build, run. The project template is a working "
 
 ## Architecture
 
-Glyim is split into 39 single-responsibility crates across `crates/` and `tools/`. Each phase consumes the previous phase's IR and exposes a minimal trait-based interface so tests can substitute mocks.
+Glyim is split into 41 single-responsibility crates across `crates/` and `tools/`. Each phase consumes the previous phase's IR and exposes a minimal trait-based interface so tests can substitute mocks.
 
 ### Compilation Pipeline
 
@@ -225,7 +225,14 @@ flowchart TD
 | `glyim-lang-core`    | Core library source (`.g`): Option, Result, iter, ...        |
 | `glyim-lang-alloc`   | Alloc library source: Box, Vec, String, Rc, ...              |
 | `glyim-lang-std`     | Standard library source: io, fs, net, thread, ...            |
+| `glyim-smith`        | Deterministic typed program generator (fuzzing)              |
+| `glyim-reduce`       | CST delta-debugging test-case reducer                        |
 | `glyip`              | Package manager / build tool                                 |
+| `glyim-bench`        | Measurement harness: instruction counts, RSS, CoV gate       |
+| `glyim-ledger`       | Readiness ledger CLI: check, compute, status, gates, handoff |
+| `glyim-metrics`      | Repo-health metrics ratchet and ADR completeness checks      |
+| `glyim-pilot`        | Autonomous AI agent dispatch                                 |
+| `ledger-schema`      | Readiness ledger registry schema types                       |
 
 > [!TIP]
 > <img src="docs/branding/svg/mascot-tip.svg" align="left" width="60" height="60" alt="Glyim tip mascot" />
@@ -308,7 +315,7 @@ my_crate = { git = "https://github.com/example/my_crate", tag = "v0.3.0" }
 
 ### Library Usage
 
-Twenty-nine of the workspace's forty-one members ship runnable examples demonstrating their public APIs (139 example programs across `crates/*/examples/` and `tools/*/examples/`):
+Thirty of the workspace's forty-one members ship runnable examples demonstrating their public APIs (141 example programs across `crates/*/examples/` and `tools/*/examples/`):
 
 ```bash
 cargo run -p glyim-pipeline --example hello_pipeline
@@ -327,15 +334,15 @@ Readiness is computed from the ledger registry and machine-checked evidence — 
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1680** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1719** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 4 |
-| L1 | 16 |
-| L2 | 62 |
-| L3 | 11 |
-| L4 | 160 |
+| L0 | 0 |
+| L1 | 8 |
+| L2 | 58 |
+| L3 | 13 |
+| L4 | 174 |
 | L5 | 0 |
 <!-- ledger:status:end -->
 
@@ -392,7 +399,7 @@ cargo run -p glyim-ledger --example compute_levels
 ## Repository Map & Gates
 
 - **[Roadmaps](docs/roadmaps/)** — milestone plans; current: `glyim-master-plan.md`
-- **[Architecture Decision Records](docs/adr/)** — ADR framework (ADR-001..015), indexed in the ADR README
+- **[Architecture Decision Records](docs/adr/)** — ADR framework (ADR-001..016), indexed in the ADR README
 - **[Archive](docs/archive/)** — historical session documents
 - **[Agent Protocol](AGENTS.md)** — agent operating protocol (§7)
 - **[Known Gaps](KNOWN_GAPS.md)** — full per-entry gap audit with verification recipes

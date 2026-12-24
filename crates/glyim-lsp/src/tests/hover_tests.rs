@@ -170,3 +170,59 @@ fn hover_includes_definition_preview() {
         markup.value
     );
 }
+
+fn hover_params(uri: Uri, line: u32, character: u32) -> HoverParams {
+    HoverParams {
+        text_document_position_params: TextDocumentPositionParams {
+            text_document: TextDocumentIdentifier { uri },
+            position: Position { line, character },
+        },
+        work_done_progress_params: WorkDoneProgressParams::default(),
+    }
+}
+
+#[test]
+fn hover_none_for_unknown_document() {
+    let (analysis, _file_map, _uri, _file_id) =
+        crate::tests::test_utils::setup_test_db("fn main() {}", "/test/hover_known.g");
+    let file_map = crate::database::FileMap::new();
+    let uri = Uri::from_str("file:///test/hover_never_opened.g").unwrap();
+    assert!(
+        provide_hover(&analysis, &file_map, &hover_params(uri, 0, 0)).is_none(),
+        "hover for a document the server never opened answers null"
+    );
+}
+
+#[test]
+fn hover_none_off_any_symbol() {
+    let source = "fn add(a: i32, b: i32) -> i32 { a + b }";
+    let (analysis, file_map, uri, file_id) =
+        crate::tests::test_utils::setup_test_db(source, "/test/hover_off_symbol.g");
+    let span = Span::range(
+        file_id,
+        ByteIdx::ZERO,
+        ByteIdx::from_usize(10),
+        SyntaxContext::ROOT,
+    );
+    analysis.symbol_index.write().insert_test_symbol(
+        file_id,
+        SymbolInfo {
+            name: "add".to_string(),
+            kind: SymbolKind::Function,
+            definition: DefinitionLocation { file_id, span },
+            type_signature: Some(TypeSignature {
+                params: vec![],
+                receiver_type: None,
+                return_type: None,
+                generic_params: vec![],
+            }),
+            is_pub: true,
+            documentation: Some("Adds two numbers".to_string()),
+        },
+    );
+    // The symbol spans bytes 0..10; byte 30 sits on the body, off any symbol.
+    assert!(
+        provide_hover(&analysis, &file_map, &hover_params(uri, 0, 30)).is_none(),
+        "hover off any recorded symbol answers null"
+    );
+}

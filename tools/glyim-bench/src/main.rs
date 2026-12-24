@@ -166,6 +166,58 @@ fn main() -> ExitCode {
                 print!("{}", trend.render_text());
             }),
         },
+        Command::Measure {
+            glyim,
+            corpus,
+            machine,
+            ide_latency,
+            iterations,
+            out,
+        } => glyim_bench::cli::execute_measure(
+            &glyim,
+            &corpus,
+            &machine,
+            ide_latency.as_deref(),
+            iterations,
+            &out,
+        )
+        .map(|document| {
+            let determinism =
+                document
+                    .determinism
+                    .as_ref()
+                    .map_or("unmeasured".to_string(), |evidence| {
+                        format!(
+                            "{} case(s), identical={}",
+                            evidence.cases, evidence.identical
+                        )
+                    });
+            println!(
+                "wrote {}: determinism {determinism}, scaling {}, memory {}, reproducibility {}",
+                out.display(),
+                document
+                    .scaling
+                    .as_ref()
+                    .map_or("unmeasured".to_string(), |s| format!(
+                        "{} generator(s)",
+                        s.entries.len()
+                    )),
+                document
+                    .memory
+                    .as_ref()
+                    .map_or("unmeasured".to_string(), |m| format!(
+                        "{} program(s)",
+                        m.entries.len()
+                    )),
+                document
+                    .reproducibility
+                    .as_ref()
+                    .map_or("unmeasured".to_string(), |r| format!(
+                        "{} artifact(s)",
+                        r.artifacts.len()
+                    )),
+            );
+        }),
         Command::Corpus { action } => match action {
             glyim_bench::cli::CorpusAction::Write {
                 dir,

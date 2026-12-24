@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1680** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1719** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
-| L0 | 4 |
-| L1 | 16 |
-| L2 | 62 |
-| L3 | 11 |
-| L4 | 160 |
+| L0 | 0 |
+| L1 | 8 |
+| L2 | 58 |
+| L3 | 13 |
+| L4 | 174 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -50,14 +50,14 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `COMPILER-OPT-DROP-ELAB` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-OPT-SLICE-DEGUGAR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-OPT-UNREACHABLE-ELIM` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-PROC-MACRO-ABI` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-PROC-MACRO-ABI` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-PROC-MACRO-EXPANSION` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-PROC-MACRO-LOADER` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-PROC-MACRO-LOADER` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-SOLVE-AUTO-TRAITS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-SOLVE-FULFILLMENT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-SOLVE-HRTB` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-TI-BIDI` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-TI-OCCURS` | core | L5 | L3 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `COMPILER-TI-OCCURS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `COMPILER-TI-UNIFICATION` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-ASYNC-AWAIT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-BUILTIN-BOX` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -81,7 +81,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `LANG-MACRO-BUILTIN-INCLUDE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-MACRO-BUILTIN-SRC` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-MACRO-BUILTIN-STR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-MACRO-PROC-DECL` | core | L5 | L2 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-MACRO-PROC-DECL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-MACRO-RULES` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-MATCH-GUARDS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
 | `LANG-SCOPE-ATTR-ALLOW` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
@@ -145,18 +145,18 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `RUNTIME-FFI-ERRNO` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-FS` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-IO` | std | L4 | L4 | - | - |
-| `RUNTIME-FFI-NET` | std | L4 | L3 | - | - |
+| `RUNTIME-FFI-NET` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-PANIC` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-PROCESS` | std | L4 | L4 | - | - |
-| `RUNTIME-FFI-REACTOR` | std | L4 | L3 | - | - |
+| `RUNTIME-FFI-REACTOR` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-SYNC` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-THREAD` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-TIME` | std | L4 | L4 | - | - |
 | `RUNTIME-FFI-VECSTR` | std | L4 | L4 | - | - |
 | `STD-ALLOC-BOX` | std | L4 | L4 | - | - |
-| `STD-ALLOC-GLOBALALLOC` | std | L4 | L1 | - | - |
+| `STD-ALLOC-GLOBALALLOC` | std | L4 | L4 | - | - |
 | `STD-ALLOC-RAWVEC` | std | L4 | L4 | - | - |
-| `STD-ALLOC-RC` | std | L4 | L3 | - | - |
+| `STD-ALLOC-RC` | std | L4 | L4 | - | - |
 | `STD-ALLOC-STRING` | std | L4 | L4 | - | - |
 | `STD-ALLOC-VEC` | std | L4 | L4 | - | - |
 | `STD-CORE-CELL` | std | L4 | L4 | - | - |
@@ -177,14 +177,14 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `STD-CORE-SLICE` | std | L4 | L4 | - | - |
 | `STD-CORE-STR` | std | L4 | L4 | - | - |
 | `STD-STD-ENV` | std | L4 | L4 | - | - |
-| `STD-STD-FS` | std | L4 | L3 | - | - |
+| `STD-STD-FS` | std | L4 | L4 | - | - |
 | `STD-STD-INT-STR` | std | L4 | L4 | - | - |
 | `STD-STD-IO` | std | L4 | L4 | - | - |
-| `STD-STD-NET` | std | L4 | L0 | - | - |
-| `STD-STD-PROCESS` | std | L4 | L3 | - | - |
-| `STD-STD-SYNC` | std | L4 | L0 | - | - |
-| `STD-STD-TASK` | std | L4 | L0 | - | - |
-| `STD-STD-THREAD` | std | L4 | L0 | - | - |
+| `STD-STD-NET` | std | L4 | L4 | - | - |
+| `STD-STD-PROCESS` | std | L4 | L4 | - | - |
+| `STD-STD-SYNC` | std | L4 | L4 | - | - |
+| `STD-STD-TASK` | std | L4 | L4 | - | - |
+| `STD-STD-THREAD` | std | L4 | L4 | - | - |
 | `STD-STD-TIME` | std | L4 | L4 | - | - |
 | `TOOL-BENCH-CORPUS-GEN` | tooling | L4 | L2 | - | - |
 | `TOOL-BENCH-COUNTING-ALLOC` | tooling | L4 | L1 | - | - |
@@ -220,22 +220,22 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-LEDGER-STATUS` | tooling | L3 | L2 | - | - |
 | `TOOL-LEDGER-TAXONOMY` | tooling | L3 | L2 | - | - |
 | `TOOL-LSP-CALL-HIERARCHY` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-CODE-ACTIONS` | tooling | L4 | L1 | - | - |
+| `TOOL-LSP-CODE-ACTIONS` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-CODE-LENS` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-COLOR` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-COMPLETION` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-COMPLETION` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-DECLARATION` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-DIAG` | tooling | L4 | L1 | - | - |
+| `TOOL-LSP-DIAG` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-DOC-LINK` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-EXEC-CMD` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-FILE-CREATE-DELETE` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-FILE-RENAME` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-FOLDING` | tooling | L4 | L1 | - | - |
-| `TOOL-LSP-FORMAT` | tooling | L4 | L1 | - | - |
-| `TOOL-LSP-GOTO-DEF` | tooling | L4 | L1 | - | - |
+| `TOOL-LSP-FOLDING` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-FORMAT` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-GOTO-DEF` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-GOTO-TYPE-DEF` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-HIGHLIGHT` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-HOVER` | tooling | L4 | L1 | - | - |
+| `TOOL-LSP-HOVER` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-IMPLEMENTATION` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-INLAY-HINT` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-INLINE-VALUE` | tooling | L4 | L2 | - | - |
@@ -245,13 +245,13 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-LSP-ON-TYPE-FORMAT` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-PULL-DIAG` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-RANGE-FORMAT` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-REFERENCES` | tooling | L4 | L1 | - | - |
+| `TOOL-LSP-REFERENCES` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-RELATED-DIAG` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-RENAME` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-SELECTION` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-SEMANTIC-TOKENS` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-SIGNATURE-HELP` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-SYMBOLS` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-SYMBOLS` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-TYPE-HIERARCHY` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-WATCHED-FILES` | tooling | L4 | L2 | - | - |
 | `TOOL-LSP-WILL-SAVE` | tooling | L4 | L2 | - | - |

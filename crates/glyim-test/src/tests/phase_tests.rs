@@ -278,3 +278,51 @@ fn test_mir_gen_tester_optimizes_dummy_body() {
         "optimizer must preserve the body owner"
     );
 }
+
+/// Phase 9.2 / LANG-MACRO-PROC-DECL: a procedural macro invoked from user
+/// code expands during the live pipeline compile and the expanded program
+/// runs on the MIR interpreter to the macro-supplied exit code. The
+/// in-process `Registry` mirrors the state a `dlopen`ed cdylib populates.
+#[test]
+fn test_pipeline_runs_proc_macro_and_interprets_expanded_program() {
+    use crate::harness::compiler::TestCompiler;
+    use crate::harness::interpreter_runner::InterpRunner;
+    use glyim_proc_macro::Registry;
+    use glyim_syntax::SyntaxKind;
+
+    let mut registry = Registry::new();
+    registry.register(
+        "mk",
+        |_input: &[(SyntaxKind, String)]| -> Vec<(SyntaxKind, String)> {
+            vec![(SyntaxKind::IntLit, "42".to_string())]
+        },
+    );
+
+    let backend = mock::MockCodegen::new();
+    let compiler = harness::compiler::PipelineCompiler::new(std::sync::Arc::new(backend)
+        as std::sync::Arc<dyn glyim_codegen::CodegenBackend + Send + Sync>)
+    .with_proc_registry(Some(std::sync::Arc::new(registry)));
+
+    let src = "fn main() -> i32 { mk!(x) }";
+    let out = compiler.compile(
+        src,
+        std::path::Path::new("test.g"),
+        glyim_span::FileId::from_usize(1),
+        &[],
+    );
+    assert!(
+        out.diagnostics.is_empty(),
+        "proc-macro source should compile via the live pipeline (expansion ran): {:?}",
+        out.diagnostics
+    );
+    let ty_ctx = out.ty_ctx.clone().expect("typeck produced a TyCtx");
+    let result = InterpRunner::new(out.mir_bodies.clone(), ty_ctx, out.entry_main)
+        .run(std::time::Duration::from_secs(30));
+    assert!(!result.timed_out, "interpreter timed out");
+    assert_eq!(
+        result.exit_code,
+        Some(42),
+        "expanded `mk!(x)` must exit with the proc-macro-supplied 42 (stderr: {})",
+        result.stderr
+    );
+}

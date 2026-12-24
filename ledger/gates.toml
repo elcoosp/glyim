@@ -16,7 +16,13 @@
 #   failed by itself). Wiring a new source is a code change that lands
 #   with the source (`tools/ledger-schema/src/gates.rs` + one rule arm in
 #   `tools/glyim-ledger/src/gates.rs`), so a declaration can never claim
-#   an input the engine does not have.
+#   an input the engine does not have;
+# - `diagnostics` — error-code registry + negative fixtures (RG-06);
+# - `surface` — panic/unsafe surface ratchets + allow-lists (RG-07);
+# - `spec` — GAM/language-reference rule registry (RG-20);
+# - `stdlib` — stdlib public-surface docs (RG-21);
+# - `tooling` — tooling feature levels (RG-22);
+# - `stability` — edition policy + stability tags (RG-23).
 #
 # The criteria lines are copied from the master plan's RG-01…RG-24 table
 # (docs/roadmaps/glyim-master-plan.md §3.7); `*cal.*` marks thresholds the
@@ -46,7 +52,7 @@ evidence = "none"
 id = "RG-04"
 title = "Determinism"
 criterion = "Byte-identical outputs across threads {1,2,4,8,16}, hash seeds, path prefixes, two machines"
-evidence = "none"
+evidence = "determinism"
 
 [[gate]]
 id = "RG-05"
@@ -58,13 +64,13 @@ evidence = "none"
 id = "RG-06"
 title = "Diagnostics quality"
 criterion = "Every error code documented (--explain), has >= 1 negative fixture, spans valid, ordering deterministic"
-evidence = "none"
+evidence = "diagnostics"
 
 [[gate]]
 id = "RG-07"
 title = "Panic/unsafe surface"
 criterion = "unwrap/expect/panic outside allow-list = 0; unsafe only in allow-listed modules, each Miri-clean"
-evidence = "none"
+evidence = "surface"
 
 [[gate]]
 id = "RG-08"
@@ -88,19 +94,19 @@ evidence = "gaps"
 id = "RG-11"
 title = "Compile-time budgets"
 criterion = "All benchmarks within budget (instruction count)"
-evidence = "none"
+evidence = "budgets"
 
 [[gate]]
 id = "RG-12"
 title = "Scaling"
 criterion = "Fitted complexity exponent <= 1.2 on every scaling generator"
-evidence = "none"
+evidence = "scaling"
 
 [[gate]]
 id = "RG-13"
 title = "Memory"
 criterion = "Peak RSS within budget on corpus"
-evidence = "none"
+evidence = "memory"
 
 [[gate]]
 id = "RG-14"
@@ -118,13 +124,13 @@ evidence = "none"
 id = "RG-16"
 title = "IDE latency"
 criterion = "LSP p95: diagnostics <= 100 ms (single-body edit), completion <= 50 ms"
-evidence = "none"
+evidence = "ide-latency"
 
 [[gate]]
 id = "RG-17"
 title = "Reproducible release"
 criterion = "Bit-identical artifacts from two independent builds"
-evidence = "none"
+evidence = "reproducible"
 
 [[gate]]
 id = "RG-18"
@@ -142,25 +148,25 @@ evidence = "none"
 id = "RG-20"
 title = "Spec coverage"
 criterion = ">= 95% of GAM and language-reference rules have a positive and a negative test"
-evidence = "none"
+evidence = "spec"
 
 [[gate]]
 id = "RG-21"
 title = "Stdlib"
 criterion = "100% public items documented and tested; stdlib benchmark suite has budgets"
-evidence = "none"
+evidence = "stdlib"
 
 [[gate]]
 id = "RG-22"
 title = "Tooling"
 criterion = "glyip, LSP, formatter features at their target_level"
-evidence = "none"
+evidence = "tooling"
 
 [[gate]]
 id = "RG-23"
 title = "Stability"
 criterion = "Edition policy written; public language surface tagged stable/unstable"
-evidence = "none"
+evidence = "stability"
 
 [[gate]]
 id = "RG-24"

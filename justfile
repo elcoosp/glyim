@@ -273,6 +273,28 @@ bench-ci:
             "$report"
     done
 
+# RG-04/12/13/16/17 measurement evidence (plan §3.7 readiness gates): runs the
+# determinism matrix (threads × chaos seeds × path prefixes), the two-build
+# reproducibility check, the per-program compiler RSS sweep and the scaling
+# fits, embeds the LSP latency p95 probe, and rewrites
+# `perf/measurements.json` (`glyim.bench-measurements/1`) — the document
+# `ledger gates` reads for the measurement-backed gates. Run on a quiet host:
+# the scaling and LSP numbers are wall-clock measurements.
+measure-gates:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    root="$(git rev-parse --show-toplevel)"
+    cd "$root"
+    cargo build -p glyim-cli -p glyim-bench
+    cargo build -p glyim-lsp --example lsp_latency
+    mkdir -p target
+    ./target/debug/examples/lsp_latency > target/ide-latency.json
+    ./target/debug/glyim-bench measure \
+        --glyim ./target/debug/glyim-cli \
+        --iterations 3 \
+        --ide-latency target/ide-latency.json \
+        --out perf/measurements.json
+
 # ---- fuzz (short smoke) ----
 
 fuzz-smoke:

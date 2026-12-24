@@ -1344,12 +1344,20 @@ pub unsafe extern "C" fn glyim_net_tcp_write(fd: i32, buf: *const u8, count: usi
 /// FFI entry point.
 pub unsafe extern "C" fn glyim_net_tcp_local_addr(fd: i32, buf: *mut u8, buf_len: usize) -> i32 {
     let fd = fd as u32;
-    let store = lock_recover(tcp_streams());
-    let stream = match store.streams.get(&fd) {
-        Some(s) => s,
-        None => return -1,
+    let addr = {
+        let streams = lock_recover(tcp_streams());
+        if let Some(stream) = streams.streams.get(&fd) {
+            stream.local_addr()
+        } else {
+            drop(streams);
+            let listeners = lock_recover(tcp_listeners());
+            match listeners.listeners.get(&fd) {
+                Some(listener) => listener.local_addr(),
+                None => return -1,
+            }
+        }
     };
-    let addr = match stream.local_addr() {
+    let addr = match addr {
         Ok(a) => a,
         Err(_) => return -1,
     };

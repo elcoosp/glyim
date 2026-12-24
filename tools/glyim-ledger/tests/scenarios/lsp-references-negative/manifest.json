@@ -1,0 +1,9 @@
+{
+  "name": "lsp-references-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-REFERENCES"
+  ],
+  "fixture": "crates/glyim-lsp/src/reference_graph.rs"
+}

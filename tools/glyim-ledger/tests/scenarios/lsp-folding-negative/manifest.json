@@ -1,0 +1,9 @@
+{
+  "name": "lsp-folding-negative",
+  "kind": "cargo-test",
+  "mode": "compile-fail",
+  "features": [
+    "TOOL-LSP-FOLDING"
+  ],
+  "fixture": "crates/glyim-lsp/src/folding.rs"
+}

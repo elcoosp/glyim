@@ -88,3 +88,43 @@ fn find_references_returns_locations() {
     let locations = result.unwrap();
     assert_ne!(locations, [] as [lsp_types::Location; 0]);
 }
+
+fn reference_params(uri: Uri, line: u32, character: u32) -> lsp_types::ReferenceParams {
+    lsp_types::ReferenceParams {
+        text_document_position: lsp_types::TextDocumentPositionParams {
+            text_document: lsp_types::TextDocumentIdentifier { uri },
+            position: Position { line, character },
+        },
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        context: lsp_types::ReferenceContext {
+            include_declaration: true,
+        },
+    }
+}
+
+#[test]
+fn find_references_none_for_unknown_document() {
+    let (db, file_map, _path) = setup_test_db_with_references();
+    let uri = Uri::from_str("file:///test/references_never_opened.gly").unwrap();
+    assert!(
+        find_references(&db, &file_map, &reference_params(uri, 0, 3)).is_none(),
+        "references for a document the server never opened answers null"
+    );
+}
+
+#[test]
+fn find_references_none_off_any_recorded_symbol() {
+    let (db, file_map, path) = setup_test_db_with_references();
+    let uri = Uri::from_str(
+        &Uri::from_str(Url::from_file_path(&path).unwrap().as_ref())
+            .unwrap()
+            .to_string(),
+    )
+    .unwrap();
+    // Position 0,0 sits on `fn`, which has no reference graph entry.
+    assert!(
+        find_references(&db, &file_map, &reference_params(uri, 0, 0)).is_none(),
+        "references for a symbol without a graph entry answers null"
+    );
+}

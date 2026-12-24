@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1680,
+  "records": 1719,
   "summary": {
-    "L0": 4,
-    "L1": 16,
-    "L2": 62,
-    "L3": 11,
-    "L4": 160,
+    "L0": 0,
+    "L1": 8,
+    "L2": 58,
+    "L3": 13,
+    "L4": 174,
     "L5": 0
   },
   "entries": [
@@ -394,7 +394,7 @@
       "id": "COMPILER-PROC-MACRO-ABI",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -416,7 +416,7 @@
       "id": "COMPILER-PROC-MACRO-LOADER",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -471,7 +471,7 @@
       "id": "COMPILER-TI-OCCURS",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -732,7 +732,7 @@
       "id": "LANG-MACRO-PROC-DECL",
       "tier": "core",
       "target_level": "L5",
-      "computed_level": "L2",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": [
         "fuzz_cpu_hours",
@@ -1385,7 +1385,7 @@
       "id": "RUNTIME-FFI-NET",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1409,7 +1409,7 @@
       "id": "RUNTIME-FFI-REACTOR",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1457,7 +1457,7 @@
       "id": "STD-ALLOC-GLOBALALLOC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1473,7 +1473,7 @@
       "id": "STD-ALLOC-RC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1641,7 +1641,7 @@
       "id": "STD-STD-FS",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1665,7 +1665,7 @@
       "id": "STD-STD-NET",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1673,7 +1673,7 @@
       "id": "STD-STD-PROCESS",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1681,7 +1681,7 @@
       "id": "STD-STD-SYNC",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1689,7 +1689,7 @@
       "id": "STD-STD-TASK",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1697,7 +1697,7 @@
       "id": "STD-STD-THREAD",
       "tier": "std",
       "target_level": "L4",
-      "computed_level": "L0",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1985,7 +1985,7 @@
       "id": "TOOL-LSP-CODE-ACTIONS",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2009,7 +2009,7 @@
       "id": "TOOL-LSP-COMPLETION",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2025,7 +2025,7 @@
       "id": "TOOL-LSP-DIAG",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L2",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2065,7 +2065,7 @@
       "id": "TOOL-LSP-FOLDING",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2073,7 +2073,7 @@
       "id": "TOOL-LSP-FORMAT",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2081,7 +2081,7 @@
       "id": "TOOL-LSP-GOTO-DEF",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2105,7 +2105,7 @@
       "id": "TOOL-LSP-HOVER",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2185,7 +2185,7 @@
       "id": "TOOL-LSP-REFERENCES",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L1",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2233,7 +2233,7 @@
       "id": "TOOL-LSP-SYMBOLS",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L2",
+      "computed_level": "L3",
       "capped_by": [],
       "unmeasured": []
     },

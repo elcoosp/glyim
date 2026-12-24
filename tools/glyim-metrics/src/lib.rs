@@ -490,6 +490,51 @@ pub fn count_unwrap_calls(source: &str) -> usize {
     unwraps + expects
 }
 
+/// Count non-test `panic!` macro call sites (with the same test-region
+/// and comment stripping as [`count_unwrap_calls`]).
+#[must_use]
+pub fn count_panic_calls(source: &str) -> usize {
+    let code = strip_line_comments(&strip_test_regions(source));
+    count_word(&code, "panic!")
+}
+
+/// Count production `panic!` macro call sites across the workspace tree:
+/// walks deterministically, skips `target/`, dot-dirs, and `tests/` files,
+/// and strips `#[cfg(test)]` regions and line comments per file. This is the
+/// `panic` clause of RG-07 (the companion of [`count_unwrap_calls`] and
+/// [`count_unsafe_outside_allowlist`]).
+#[must_use]
+pub fn count_panic_sites(root: &Path) -> usize {
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let mut total = 0usize;
+    let mut stack = vec![root.clone()];
+    while let Some(dir) = stack.pop() {
+        let Ok(read) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut listed: Vec<_> = read.filter_map(Result::ok).collect();
+        listed.sort_by_key(std::fs::DirEntry::file_name);
+        for e in listed {
+            let path = e.path();
+            let name = e.file_name().to_string_lossy().to_string();
+            if path.is_dir() {
+                if name == "target" || name.starts_with('.') {
+                    continue;
+                }
+                stack.push(path);
+                continue;
+            }
+            if !is_rust_file_name(&name) || is_test_file(&path) {
+                continue;
+            }
+            if let Ok(src) = std::fs::read_to_string(&path) {
+                total += count_panic_calls(&src);
+            }
+        }
+    }
+    total
+}
+
 /// Count production `unsafe` items: `unsafe fn` / `unsafe impl` /
 /// `unsafe trait` declarations and `unsafe {` blocks, outside comments and
 /// test regions. The word-boundary prefix check keeps prose like
@@ -1442,6 +1487,18 @@ mod tests {
     // ------------------------------------------------------------------
     // count_unwrap_calls / count_unsafe_items / count_from_raw_calls
     // ------------------------------------------------------------------
+
+    #[test]
+    fn panic_calls_count_non_test_macros_only() {
+        let src = concat!(
+            "pub fn prod() { panic!(\"boom\"); }\n",
+            "// panic!\"commented\"\n",
+            "#[cfg(test)]\nmod tests { fn t() { panic!(\"test\"); } }\n",
+        );
+        assert_eq!(count_panic_calls(src), 1);
+        assert_eq!(count_panic_calls("pub fn f() { panic!() }"), 1);
+        assert_eq!(count_panic_calls("pub fn f() { is_panic!(x) }"), 0);
+    }
 
     #[test]
     fn unwrap_calls_count_unwrap_and_expect_but_not_unwrap_or() {

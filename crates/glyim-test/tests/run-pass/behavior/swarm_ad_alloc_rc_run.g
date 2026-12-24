@@ -5,7 +5,7 @@
 //@ compile-flags: --with-stdlib
 //@ expect-exit: 42
 //@ feature: STD-ALLOC-RC, TOOL-TEST-RUN-PASS
-//@ backends: gam
+//@ backends: gam, llvm
 fn main() -> i32 {
     let rc: Rc<i32> = Rc::new(10);
     let n = Rc::strong_count(&rc) as i32;
