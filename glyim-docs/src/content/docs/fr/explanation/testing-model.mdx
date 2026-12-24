@@ -57,7 +57,7 @@ Les cas générés atteignent des coins que les tests écrits à la main ratent 
 
 ## Fuzzer les frontières
 
-Deux cibles cargo-fuzz sondent les frontières où l'entrée malformée rencontre la descente récursive : `fuzz_parse` (aller-retour lexer/parseur/CST) et `fuzz_compile` (un détecteur d'ICE à pipeline complet), avec des graines de corpus et un dictionnaire de jetons. Le fuzzing complète le corpus : le corpus encode le comportement connu, le fuzzing chasse les crashs inconnus.
+Cinq cibles cargo-fuzz couvrent les frontières d'entrée : `fuzz_parse` (aller-retour lexer/parseur/CST) et `fuzz_parse_tokens` (séquences de jetons issues de la grammaire), `fuzz_compile` (un détecteur d'ICE à pipeline complet), `fuzz_compile_smith` (programmes générés par smith puis mutés à travers le compilateur) et `fuzz_mir_passes` (MIR valide aléatoire à travers l'optimiseur et l'interpréteur), avec des graines de corpus et un dictionnaire de jetons. Le fuzzing complète le corpus : le corpus encode le comportement connu, le fuzzing chasse les crashs inconnus.
 
 <MascotAside type="note">
 Le harnais tourne sur l'interpréteur MIR par défaut (`glyip test`), qui exécute les tests in-process ; `--compiled` fait tourner le même corpus en exécutables natifs via le backend LLVM, exerçant le pipeline complet. La suite différentielle CI compare les deux chemins d'exécution l'un contre l'autre.
