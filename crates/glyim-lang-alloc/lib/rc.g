@@ -5,6 +5,8 @@ use cell::Cell;
 use ops::Deref;
 use clone::Clone;
 
+/// Heap allocation backing an `Rc<T>`: the strong reference count plus the
+/// shared value it guards.
 struct RcInner<T> {
     strong: Cell<usize>,
     value: T,

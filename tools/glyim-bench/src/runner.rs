@@ -151,26 +151,20 @@ pub fn detect_source() -> MeasurementSource {
 /// reports bytes in the same field (normalised here to KiB); `None`
 /// elsewhere.
 fn child_max_rss_kb() -> Option<u64> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
-        let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
-        // SAFETY: `usage` is a valid, fully-initialised `rusage` buffer owned
-        // by this call; `getrusage` only writes through the pointer.
-        let rc = unsafe { libc::getrusage(libc::RUSAGE_CHILDREN, &mut usage) };
+        // SAFETY: `usage` is a valid, zeroed `rusage` buffer owned by this
+        // call; `getrusage` only writes through the pointer.
+        let (rc, usage) = unsafe {
+            let mut usage: libc::rusage = std::mem::zeroed();
+            let rc = libc::getrusage(libc::RUSAGE_CHILDREN, &mut usage);
+            (rc, usage)
+        };
         if rc == 0 {
-            return Some(usage.ru_maxrss.max(0) as u64);
-        }
-        None
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
-        // SAFETY: `usage` is a valid, fully-initialised `rusage` buffer owned
-        // by this call; `getrusage` only writes through the pointer.
-        let rc = unsafe { libc::getrusage(libc::RUSAGE_CHILDREN, &mut usage) };
-        if rc == 0 {
-            // macOS reports `ru_maxrss` in bytes; the contract is KiB.
-            return Some(usage.ru_maxrss.max(0) as u64 / 1024);
+            let rss = usage.ru_maxrss.max(0) as u64;
+            // Linux reports `ru_maxrss` in KiB; macOS reports bytes.
+            let scale = if cfg!(target_os = "macos") { 1024 } else { 1 };
+            return Some(rss / scale);
         }
         None
     }

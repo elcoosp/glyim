@@ -21,7 +21,7 @@ pub struct TraitBound {
     pub trait_path: Path,
     /// Lifetime parameters of a higher-ranked binder (`for<'a> ...`); empty
     /// for an ordinary bound.
-    pub lifetimes: Vec<Name>,
+    lifetimes: Vec<Name>,
     /// `Struct`.
     pub span: Span,
     /// For a parenthesized `Fn`-family bound (`F: FnOnce() -> R`) the
@@ -30,4 +30,30 @@ pub struct TraitBound {
     /// the trait ident, and `lower_path_from_type` drops them).
     /// `None` for a plain trait bound.
     pub fn_shape: Option<TypeRef>,
+}
+
+impl TraitBound {
+    /// Build a bound; `lifetimes` carries a higher-ranked binder's parameters
+    /// (empty for an ordinary bound).
+    #[must_use]
+    pub fn new(
+        trait_path: Path,
+        lifetimes: Vec<Name>,
+        span: Span,
+        fn_shape: Option<TypeRef>,
+    ) -> Self {
+        Self {
+            trait_path,
+            lifetimes,
+            span,
+            fn_shape,
+        }
+    }
+
+    /// Lifetime parameters of a higher-ranked binder; empty for an ordinary
+    /// bound.
+    #[must_use]
+    pub fn lifetimes(&self) -> &[Name] {
+        &self.lifetimes
+    }
 }

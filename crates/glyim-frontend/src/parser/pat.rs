@@ -90,7 +90,7 @@ impl Parser<'_> {
                         self.bump();
                     }
                 }
-                self.expect(SyntaxKind::RParen);
+                self.eat(SyntaxKind::RParen);
                 self.finish_node();
             }
             _ => {
@@ -146,7 +146,7 @@ impl Parser<'_> {
                         }
                     }
                 }
-                self.expect(SyntaxKind::RBracket);
+                self.eat(SyntaxKind::RBracket);
                 self.finish_node();
             }
             SyntaxKind::Bang => {
@@ -182,7 +182,7 @@ impl Parser<'_> {
                                 self.bump();
                             }
                         }
-                        self.expect(SyntaxKind::RParen);
+                        self.eat(SyntaxKind::RParen);
                         self.finish_node(); // PatTuple
                         self.finish_node(); // PatStruct
                     } else if self.current_kind() == SyntaxKind::LBrace {
@@ -218,7 +218,7 @@ impl Parser<'_> {
                                 self.bump();
                             }
                         }
-                        self.expect(SyntaxKind::RBrace);
+                        self.eat(SyntaxKind::RBrace);
                         self.finish_node(); // PatStruct
                     }
                 } else {
