@@ -526,3 +526,31 @@ mod code_check_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod compile_pass_tests {
+    use super::CompilePassStrategy;
+    use crate::error::FailureReason;
+    use crate::harness::executor::TestOutcome;
+    use glyim_diag::GlyimDiagnostic;
+
+    #[test]
+    fn compile_pass_strategy_accepts_clean_diagnostics() {
+        let out = CompilePassStrategy.evaluate(&[], "fn main() {}");
+        assert!(
+            matches!(out, TestOutcome::Passed),
+            "a clean compile-pass fixture must pass: {out:?}"
+        );
+    }
+
+    #[test]
+    fn compile_pass_strategy_rejects_error_diagnostics() {
+        let diagnostics = vec![GlyimDiagnostic::internal_error("boom")];
+        match CompilePassStrategy.evaluate(&diagnostics, "fn main() {}") {
+            TestOutcome::Failed {
+                reason: FailureReason::CompilePassUnexpectedErrors { errors },
+            } => assert_eq!(errors, vec!["boom".to_string()]),
+            other => panic!("expected CompilePassUnexpectedErrors, got {other:?}"),
+        }
+    }
+}
