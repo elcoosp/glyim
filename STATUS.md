@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1729** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1733** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
 | L0 | 0 |
 | L1 | 0 |
-| L2 | 66 |
-| L3 | 13 |
-| L4 | 174 |
+| L2 | 33 |
+| L3 | 40 |
+| L4 | 180 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -191,15 +191,15 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-BENCH-HARNESS` | tooling | L3 | L2 | - | - |
 | `TOOL-BENCH-RUN` | tooling | L4 | L2 | - | - |
 | `TOOL-BENCH-STABILITY-GATE` | tooling | L4 | L2 | - | - |
-| `TOOL-CLI-BACKEND-FLAG` | tooling | L4 | L2 | - | - |
+| `TOOL-CLI-BACKEND-FLAG` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-CGU` | tooling | L4 | L4 | - | - |
-| `TOOL-CLI-DEBUG-INFO` | tooling | L4 | L2 | - | - |
+| `TOOL-CLI-DEBUG-INFO` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-DIAG-JSON` | tooling | L4 | L4 | - | - |
-| `TOOL-CLI-EMIT-FLAGS` | tooling | L4 | L2 | - | - |
+| `TOOL-CLI-EMIT-FLAGS` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-LTO` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-OPT-BISECT` | tooling | L4 | L4 | - | - |
-| `TOOL-CLI-OPT-LEVEL` | tooling | L4 | L2 | - | - |
-| `TOOL-CLI-TARGET` | tooling | L4 | L2 | - | - |
+| `TOOL-CLI-OPT-LEVEL` | tooling | L4 | L4 | - | - |
+| `TOOL-CLI-TARGET` | tooling | L4 | L4 | - | - |
 | `TOOL-GLYIP-BUILD` | tooling | L4 | L2 | - | - |
 | `TOOL-GLYIP-DEP-GIT` | tooling | L4 | L2 | - | - |
 | `TOOL-GLYIP-DEP-PATH` | tooling | L4 | L2 | - | - |
@@ -209,7 +209,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-GLYIP-NEW` | tooling | L4 | L2 | - | - |
 | `TOOL-GLYIP-REGISTRY` | tooling | L4 | L2 | - | - |
 | `TOOL-GLYIP-RUN` | tooling | L4 | L2 | - | - |
-| `TOOL-GLYIP-TEST` | tooling | L4 | L2 | - | - |
+| `TOOL-GLYIP-TEST` | tooling | L4 | L4 | - | - |
 | `TOOL-LEDGER-CHECK` | tooling | L3 | L2 | - | - |
 | `TOOL-LEDGER-COMPUTE` | tooling | L3 | L2 | - | - |
 | `TOOL-LEDGER-EXPLAIN` | tooling | L3 | L2 | - | - |
@@ -219,44 +219,44 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-LEDGER-SCHEMA` | tooling | L3 | L2 | - | - |
 | `TOOL-LEDGER-STATUS` | tooling | L3 | L2 | - | - |
 | `TOOL-LEDGER-TAXONOMY` | tooling | L3 | L2 | - | - |
-| `TOOL-LSP-CALL-HIERARCHY` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-CALL-HIERARCHY` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-CODE-ACTIONS` | tooling | L4 | L3 | - | - |
-| `TOOL-LSP-CODE-LENS` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-COLOR` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-CODE-LENS` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-COLOR` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-COMPLETION` | tooling | L4 | L3 | - | - |
-| `TOOL-LSP-DECLARATION` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-DECLARATION` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-DIAG` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-DOC-LINK` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-EXEC-CMD` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-FILE-CREATE-DELETE` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-FILE-RENAME` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-DOC-LINK` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-EXEC-CMD` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-FILE-CREATE-DELETE` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-FILE-RENAME` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-FOLDING` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-FORMAT` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-GOTO-DEF` | tooling | L4 | L3 | - | - |
-| `TOOL-LSP-GOTO-TYPE-DEF` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-HIGHLIGHT` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-GOTO-TYPE-DEF` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-HIGHLIGHT` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-HOVER` | tooling | L4 | L3 | - | - |
-| `TOOL-LSP-IMPLEMENTATION` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-INLAY-HINT` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-INLINE-VALUE` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-LINKED-EDIT` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-IMPLEMENTATION` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-INLAY-HINT` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-INLINE-VALUE` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-LINKED-EDIT` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-LOG-FILE` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-MONIKER` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-ON-TYPE-FORMAT` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-PULL-DIAG` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-RANGE-FORMAT` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-MONIKER` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-ON-TYPE-FORMAT` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-PULL-DIAG` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-RANGE-FORMAT` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-REFERENCES` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-RELATED-DIAG` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-RENAME` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-SELECTION` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-SEMANTIC-TOKENS` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-SIGNATURE-HELP` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-RENAME` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-SELECTION` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-SEMANTIC-TOKENS` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-SIGNATURE-HELP` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-SYMBOLS` | tooling | L4 | L3 | - | - |
-| `TOOL-LSP-TYPE-HIERARCHY` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-WATCHED-FILES` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-WILL-SAVE` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-WORKSPACE-DIAG` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-WORKSPACE-FOLDERS` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-TYPE-HIERARCHY` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-WATCHED-FILES` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-WILL-SAVE` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-WORKSPACE-DIAG` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-WORKSPACE-FOLDERS` | tooling | L4 | L3 | - | - |
 | `TOOL-METRICS-RATCHET` | tooling | L3 | L3 | - | - |
 | `TOOL-TEST-COMPILE-FAIL` | tooling | L4 | L2 | - | - |
 | `TOOL-TEST-COMPILE-PASS` | tooling | L4 | L2 | - | - |

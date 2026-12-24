@@ -1,0 +1,13 @@
+{
+  "name": "cli-tooling-run-pass-llvm",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-CLI-EMIT-FLAGS",
+    "TOOL-CLI-BACKEND-FLAG",
+    "TOOL-CLI-OPT-LEVEL",
+    "TOOL-CLI-DEBUG-INFO",
+    "TOOL-CLI-TARGET"
+  ],
+  "fixture": "crates/glyim-cli/tests/tooling_run_pass.rs"
+}
