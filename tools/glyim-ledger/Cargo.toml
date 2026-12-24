@@ -18,6 +18,12 @@ glyim-metrics = { path = "../glyim-metrics" }
 # RG-06 diagnostics quality: exercise the live diagnostic pipeline for span
 # validity and deterministic ordering (the gate's other two clauses).
 glyim-diag = { path = "../../crates/glyim-diag" }
+# RG-21 item-level stdlib coverage: fixtures are lexed with the compiler's
+# own lexer so comments and string literals never count as an identifier
+# reference.
+glyim-frontend = { workspace = true }
+glyim-span = { workspace = true }
+glyim-syntax = { workspace = true }
 # Fixture-bytes digesting for the `evidence audit` face: the recomputed
 # `fixture_sha256` is what the drift verdict compares against (the same
 # hex spelling the harness evidence emitter records).

@@ -1057,14 +1057,172 @@ fn stdlib_item_documented(source: &str, item: &str) -> bool {
     false
 }
 
+/// Path of the committed stdlib benchmark evidence document (RG-21).
+pub const STDLIB_BENCH_PATH: &str = "perf/stdlib-bench.json";
+
+/// Schema tag of the stdlib benchmark evidence document.
+pub const STDLIB_BENCH_SCHEMA: &str = "glyim.stdlib-bench/1";
+
+/// Committed stdlib benchmark evidence (RG-21): one measured wall-clock mean
+/// and its committed budget per stdlib benchmark program.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StdlibBenchDocument {
+    schema: String,
+    entries: Vec<StdlibBenchEntry>,
+}
+
+/// One stdlib benchmark program's measured mean and budget.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StdlibBenchEntry {
+    benchmark: String,
+    source: String,
+    wall_mean_ns: u64,
+    budget_wall_mean_ns: u64,
+}
+
+/// Identifier tokens referenced by one fixture source. Lexed with the
+/// compiler's own lexer so comments and string literals never count as a
+/// reference.
+fn fixture_identifiers(source: &str) -> BTreeSet<String> {
+    glyim_frontend::lex(source, glyim_span::FileId::from_usize(0))
+        .tokens
+        .into_iter()
+        .filter(|token| token.kind == glyim_syntax::SyntaxKind::Ident)
+        .map(|token| token.text.to_string())
+        .collect()
+}
+
+/// Every identifier referenced by at least one fixture that passed in a
+/// positive mode in the committed evidence store (`ledger/evidence/*.jsonl`).
+///
+/// A fixture can only exercise stdlib code when it ran and passed; negative
+/// modes and ignored/failed records are excluded, and non-`.g` records
+/// (Rust unit tests cited in the store) are not stdlib fixtures.
+fn stdlib_fixture_references(root: &Path) -> BTreeSet<String> {
+    use crate::compute::{EvidenceOutcome, EvidenceSource, ProjectEvidenceSource};
+
+    let batch = ProjectEvidenceSource::new(root, None).load();
+    let mut sources: BTreeMap<String, Option<String>> = BTreeMap::new();
+    let mut references = BTreeSet::new();
+    for record in &batch.records {
+        if record.outcome != EvidenceOutcome::Passed {
+            continue;
+        }
+        if record.mode != "compile-pass" && record.mode != "run-pass" {
+            continue;
+        }
+        if !Path::new(&record.fixture)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("g"))
+        {
+            continue;
+        }
+        let source = sources
+            .entry(record.fixture.clone())
+            .or_insert_with(|| fs::read_to_string(root.join(&record.fixture)).ok());
+        if let Some(text) = source {
+            references.extend(fixture_identifiers(text));
+        }
+    }
+    references
+}
+
+/// The stdlib benchmark-budget clause of RG-21: every committed benchmark
+/// entry must carry a budget its measured mean does not exceed.
+///
+/// A missing, unreadable or malformed document is `unmeasured` (never a
+/// silent pass); an empty suite, a missing fixture, a zero budget, or an
+/// over-budget mean fails.
+fn stdlib_bench_clause(root: &Path) -> (GateVerdict, String) {
+    let path = root.join(STDLIB_BENCH_PATH);
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("no stdlib benchmark evidence at {STDLIB_BENCH_PATH}"),
+            );
+        }
+        Err(err) => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("unreadable {STDLIB_BENCH_PATH}: {err}"),
+            );
+        }
+    };
+    let document: StdlibBenchDocument = match serde_json::from_str(&text) {
+        Ok(document) => document,
+        Err(err) => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("malformed {STDLIB_BENCH_PATH}: {err}"),
+            );
+        }
+    };
+    if document.schema != STDLIB_BENCH_SCHEMA {
+        return (
+            GateVerdict::Unmeasured,
+            format!(
+                "{STDLIB_BENCH_PATH}: schema tag is {:?}, expected {STDLIB_BENCH_SCHEMA:?}",
+                document.schema
+            ),
+        );
+    }
+    if document.entries.is_empty() {
+        return (
+            GateVerdict::Fail,
+            format!("{STDLIB_BENCH_PATH} declares no benchmark entries"),
+        );
+    }
+    let mut over = Vec::new();
+    let mut missing = Vec::new();
+    for entry in &document.entries {
+        if !root.join(&entry.source).is_file() {
+            missing.push(entry.source.clone());
+        }
+        if entry.budget_wall_mean_ns == 0 || entry.wall_mean_ns > entry.budget_wall_mean_ns {
+            over.push(entry.benchmark.clone());
+        }
+    }
+    let total = document.entries.len();
+    if !missing.is_empty() || !over.is_empty() {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{}/{total} stdlib benchmark(s) within budget; {} missing source (examples: {}); \
+                 {} over budget (examples: {})",
+                total - over.len(),
+                missing.len(),
+                sample_names(&missing),
+                over.len(),
+                sample_names(&over),
+            ),
+        );
+    }
+    (
+        GateVerdict::Pass,
+        format!("{total}/{total} stdlib benchmark(s) within budget"),
+    )
+}
+
 /// Rule arm for the `stdlib` evidence source (plan RG-21: "100% public items
 /// documented and tested; stdlib benchmark suite has budgets").
 ///
-/// The public surface is the stdlib inventory claimed by the registry
-/// (`stdlib.<crate>.<module>.<item>` keys), and documentation is checked
-/// against the `.g` sources. Item-level test mapping and the stdlib
-/// benchmark budgets have no ledger evidence source yet, so complete docs
-/// are reported `unmeasured`; any undocumented item fails the gate.
+/// Three clauses are measured:
+/// - documentation: every inventory item (`stdlib.<crate>.<module>.<item>`)
+///   is doc-commented in its `.g` source;
+/// - item-level test coverage: every item's identifier is referenced by at
+///   least one fixture that passed in a positive mode in the committed
+///   evidence store (`ledger/evidence/*.jsonl`);
+/// - benchmark budgets: every entry in the committed stdlib benchmark
+///   document (`perf/stdlib-bench.json`) has a budget its measured mean does
+///   not exceed.
+///
+/// Any undocumented or untested item, or an over-budget benchmark, fails the
+/// gate naming the counts; a clean surface with no benchmark document is
+/// `unmeasured` rather than passed.
 fn stdlib_gate_verdict(root: &Path) -> (GateVerdict, String) {
     let loaded = load_project_registry(root);
     let mut keys: BTreeSet<String> = BTreeSet::new();
@@ -1082,9 +1240,12 @@ fn stdlib_gate_verdict(root: &Path) -> (GateVerdict, String) {
             "no stdlib public items in the feature inventory".to_string(),
         );
     }
+    let references = stdlib_fixture_references(root);
     let mut cache: BTreeMap<PathBuf, Option<String>> = BTreeMap::new();
     let mut documented = 0usize;
     let mut undocumented = Vec::new();
+    let mut tested = 0usize;
+    let mut untested = Vec::new();
     for key in &keys {
         let mut parts = key.split('.');
         let _stdlib = parts.next();
@@ -1097,6 +1258,7 @@ fn stdlib_gate_verdict(root: &Path) -> (GateVerdict, String) {
             .map(|(dir, _)| root.join(dir).join(format!("{module}.g")))
         else {
             undocumented.push(key.clone());
+            untested.push(key.clone());
             continue;
         };
         let source = cache
@@ -1106,18 +1268,28 @@ fn stdlib_gate_verdict(root: &Path) -> (GateVerdict, String) {
             Some(text) if stdlib_item_documented(text, item) => documented += 1,
             _ => undocumented.push(key.clone()),
         }
+        if references.contains(item) {
+            tested += 1;
+        } else {
+            untested.push(key.clone());
+        }
     }
+    let (bench_verdict, bench_detail) = stdlib_bench_clause(root);
     let detail = format!(
         "{documented}/{total} stdlib public item(s) documented; {} undocumented (examples: {}); \
-         item-level test coverage and stdlib benchmark budgets are not recorded by any ledger \
-         evidence source",
+         {tested}/{total} stdlib public item(s) referenced by a passing fixture; {} untested \
+         (examples: {}); benchmark budgets: {bench_detail}",
         undocumented.len(),
         sample_names(&undocumented),
+        untested.len(),
+        sample_names(&untested),
     );
-    if undocumented.is_empty() {
+    if !undocumented.is_empty() || !untested.is_empty() {
+        (GateVerdict::Fail, detail)
+    } else if bench_verdict == GateVerdict::Unmeasured {
         (GateVerdict::Unmeasured, detail)
     } else {
-        (GateVerdict::Fail, detail)
+        (bench_verdict, detail)
     }
 }
 
@@ -2146,8 +2318,42 @@ mod tests {
         std::fs::write(lib.join("io.g"), source).unwrap();
     }
 
+    fn seed_stdlib_fixture(root: &Path, body: &str) {
+        let fixture = root.join("crates/glyim-test/tests/run-pass/std_stdlib_probe.g");
+        std::fs::create_dir_all(fixture.parent().unwrap()).unwrap();
+        std::fs::write(&fixture, body).unwrap();
+        let store = root.join("ledger/evidence");
+        std::fs::create_dir_all(&store).unwrap();
+        let record = format!(
+            "{{\"schema\":\"glyim.evidence/1\",\"name\":\"std_stdlib_probe.g\",\
+             \"fixture\":\"crates/glyim-test/tests/run-pass/std_stdlib_probe.g\",\
+             \"fixture_sha256\":\"{}\",\"revision\":\"default\",\"mode\":\"run-pass\",\
+             \"outcome\":\"passed\",\"reason\":null,\"backend\":\"gam\",\"opt\":0,\
+             \"features\":[\"STD-STD-IO\"],\"declared_backends\":[\"gam\"],\
+             \"instructions\":null,\"rss_kb\":null}}\n",
+            "0".repeat(64)
+        );
+        std::fs::write(store.join("test.jsonl"), record).unwrap();
+    }
+
+    fn seed_stdlib_bench(root: &Path, measured: u64, budget: u64) {
+        let source = root.join("crates/glyim-lang-std/benches/stdlib.rs");
+        std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+        std::fs::write(&source, "fn main() {}\n").unwrap();
+        std::fs::create_dir_all(root.join("perf")).unwrap();
+        std::fs::write(
+            root.join(STDLIB_BENCH_PATH),
+            format!(
+                "{{\"schema\":\"{STDLIB_BENCH_SCHEMA}\",\"entries\":[{{\
+                 \"benchmark\":\"foo\",\"source\":\"crates/glyim-lang-std/benches/stdlib.rs\",\
+                 \"wall_mean_ns\":{measured},\"budget_wall_mean_ns\":{budget}}}]}}\n"
+            ),
+        )
+        .unwrap();
+    }
+
     #[test]
-    fn rg21_fails_on_undocumented_stdlib_items_and_reports_complete_docs_unmeasured() {
+    fn rg21_fails_on_undocumented_stdlib_items() {
         let dir = tempfile::tempdir().unwrap();
         seed_stdlib(dir.path(), false);
         let (verdict, detail) = stdlib_gate_verdict(dir.path());
@@ -2156,15 +2362,94 @@ mod tests {
             detail.contains("0/1 stdlib public item(s) documented"),
             "{detail}"
         );
+    }
 
+    #[test]
+    fn rg21_fails_on_untested_stdlib_items() {
         let dir = tempfile::tempdir().unwrap();
         seed_stdlib(dir.path(), true);
         let (verdict, detail) = stdlib_gate_verdict(dir.path());
-        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
         assert!(
             detail.contains("1/1 stdlib public item(s) documented"),
             "{detail}"
         );
+        assert!(
+            detail.contains("0/1 stdlib public item(s) referenced by a passing fixture"),
+            "{detail}"
+        );
+        assert!(
+            detail.contains("stdlib.std.io.foo"),
+            "the untested item must be named: {detail}"
+        );
+    }
+
+    #[test]
+    fn rg21_counts_references_in_comments_and_strings_as_untested() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_stdlib(dir.path(), true);
+        seed_stdlib_fixture(
+            dir.path(),
+            "//@ mode: run-pass\n// foo is mentioned here only\nfn main() -> i32 { let s = \"foo\"; 0 }\n",
+        );
+        let (verdict, detail) = stdlib_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("0/1 stdlib public item(s) referenced by a passing fixture"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg21_reports_measured_coverage_and_unmeasured_benchmarks() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_stdlib(dir.path(), true);
+        seed_stdlib_fixture(
+            dir.path(),
+            "//@ mode: run-pass\n//@ feature: STD-STD-IO\nfn main() -> i32 { foo(); 0 }\n",
+        );
+        let (verdict, detail) = stdlib_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(
+            detail.contains("1/1 stdlib public item(s) referenced by a passing fixture"),
+            "{detail}"
+        );
+        assert!(detail.contains("no stdlib benchmark evidence"), "{detail}");
+    }
+
+    #[test]
+    fn rg21_passes_when_documented_tested_and_within_benchmark_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_stdlib(dir.path(), true);
+        seed_stdlib_fixture(
+            dir.path(),
+            "//@ mode: run-pass\n//@ feature: STD-STD-IO\nfn main() -> i32 { foo(); 0 }\n",
+        );
+        seed_stdlib_bench(dir.path(), 100, 200);
+        let (verdict, detail) = stdlib_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+        assert!(
+            detail.contains("1/1 stdlib benchmark(s) within budget"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg21_fails_when_a_stdlib_benchmark_exceeds_its_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_stdlib(dir.path(), true);
+        seed_stdlib_fixture(
+            dir.path(),
+            "//@ mode: run-pass\n//@ feature: STD-STD-IO\nfn main() -> i32 { foo(); 0 }\n",
+        );
+        seed_stdlib_bench(dir.path(), 300, 200);
+        let (verdict, detail) = stdlib_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("0/1 stdlib benchmark(s) within budget"),
+            "{detail}"
+        );
+        assert!(detail.contains("over budget"), "{detail}");
     }
 
     #[test]

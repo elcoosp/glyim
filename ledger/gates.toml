@@ -20,7 +20,8 @@
 # - `diagnostics` — error-code registry + negative fixtures (RG-06);
 # - `surface` — panic/unsafe surface ratchets + allow-lists (RG-07);
 # - `spec` — GAM/language-reference rule registry (RG-20);
-# - `stdlib` — stdlib public-surface docs (RG-21);
+# - `stdlib` — stdlib public-surface docs, item-level fixture coverage, and
+#   the committed stdlib benchmark budgets (`perf/stdlib-bench.json`, RG-21);
 # - `tooling` — tooling feature levels (RG-22);
 # - `stability` — edition policy + stability tags (RG-23);
 # - `fuzz`   — append-only fuzz campaign records in
