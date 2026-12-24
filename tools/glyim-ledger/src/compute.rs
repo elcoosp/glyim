@@ -451,8 +451,8 @@ pub fn load_hardening_evidence(root: &Path) -> (HardeningEvidence, Vec<Diagnosti
         diagnostics.push(diagnostic(CODE_HARDENING_INVALID, Severity::Error, error));
     }
     for record in &mutation.records {
-        hardening.mutation_killed += record.killed;
-        hardening.mutation_survived += record.survived;
+        hardening.mutation_killed += u64::from(record.caught);
+        hardening.mutation_survived += u64::from(record.missed) + u64::from(record.timeout);
     }
 
     (hardening, diagnostics)
@@ -2085,8 +2085,9 @@ mutation_kill_rate_pct = 75
         .expect("write fuzz campaign");
         std::fs::write(
             evidence_dir.join(crate::mutation_evidence::MUTATION_EVIDENCE_FILE_NAME),
-            "{\"schema\":\"glyim.mutation-evidence/1\",\"campaign\":\"c1\",\"target\":\"glyim-const-eval\",\
-             \"killed\":75,\"survived\":25,\"finished_at\":\"2026-12-24\"}\n",
+            "{\"schema\":\"glyim.mutation-run/1\",\"run\":\"c1\",\"crate\":\"glyim-const-eval\",\
+             \"mutants\":100,\"caught\":75,\"missed\":25,\"timeout\":0,\"unviable\":0,\
+             \"finished_at\":\"2026-12-24\"}\n",
         )
         .expect("write mutation evidence");
         let outcome = run_compute(project.path(), None);

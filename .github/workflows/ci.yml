@@ -513,16 +513,20 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install cargo-mutants
         run: cargo install cargo-mutants --locked
-      # The whole workspace is far too slow for one CI job, so sample two
-      # crates with dense pure logic and no LLVM dependency.
-      - name: Measure mutation kill rate (glyim-type, glyim-solve)
-        # Time-boxed sample: whatever mutants complete in 20 min are
-        # the sample; partial progress is summarised below like a
-        # finished run (the full suites belong to the weekly tier).
+      # RG-08 evidence path: the runner records the real per-crate
+      # caught/missed/timeout counts into `ledger/evidence/mutation.jsonl`
+      # and the gate reads them (a shard sample is marked as sampled and
+      # cannot satisfy RG-08 on its own — the full run is the weekly tier).
+      - name: Measure mutation kill rate (sample on core crates)
+        # Time-boxed sample over two core crates so the job finishes in
+        # the PR tier; the full per-crate runs belong to the weekly tier.
         run: |
-          timeout 1200 cargo mutants -p glyim-type -p glyim-solve --no-times 2>&1 | tee /tmp/mut.txt || true
+          timeout 1200 env MUTATION_SHARD=1/32 MUTATION_RUN_ID="ci-${GITHUB_RUN_ID:-local}" \
+            bash scripts/mutation-run.sh glyim-layout glyim-opt || true
           echo "## Mutation" >> "$GITHUB_STEP_SUMMARY"
-          grep -E 'kill rate|mutants tested' /tmp/mut.txt >> "$GITHUB_STEP_SUMMARY" || true
+          cat ledger/evidence/mutation.jsonl >> "$GITHUB_STEP_SUMMARY" || true
+          cargo run --locked -p glyim-ledger -- gates --format text \
+            | grep -A2 'RG-08' >> "$GITHUB_STEP_SUMMARY" || true
 
   fuzz-smoke:
     name: Fuzz smoke (M4.6 — structured targets, 2-min budget)

@@ -33,9 +33,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "CODEGEN-LLVM-CDYLIB",
@@ -43,9 +41,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "CODEGEN-LLVM-CROSS-AARCH64",
@@ -53,9 +49,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "CODEGEN-LLVM-DEBUGINFO",
@@ -63,9 +57,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "CODEGEN-LLVM-EXEC",
@@ -73,9 +65,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "CODEGEN-LLVM-IR",
@@ -83,9 +73,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "CODEGEN-LLVM-LTO",
@@ -93,9 +81,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "CODEGEN-LLVM-OBJ",
@@ -103,9 +89,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "CODEGEN-LLVM-VTABLES",
@@ -113,9 +97,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-BCK-DROP-FLAGS",
@@ -123,9 +105,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-BCK-LIVENESS",
@@ -133,9 +113,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-BCK-MOVE-ANALYSIS",
@@ -143,9 +121,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-BCK-NLL",
@@ -153,9 +129,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-BCK-TWO-PHASE",
@@ -163,9 +137,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-FRONT-CST-ROUNDTRIP",
@@ -173,9 +145,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-FRONT-DEFTABLE",
@@ -183,9 +153,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-FRONT-HIR",
@@ -193,9 +161,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-FRONT-LEX",
@@ -203,9 +169,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-FRONT-PARSE",
@@ -213,9 +177,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-INCR-FINGERPRINT",
@@ -223,9 +185,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-INTERP-CONST-EVAL",
@@ -233,9 +193,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-INTERP-TEST-EXEC",
@@ -243,9 +201,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-LAYOUT-ABI-PASSING",
@@ -253,9 +209,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-LAYOUT-SIZE-ALIGN",
@@ -263,9 +217,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-MONO-CGU",
@@ -273,9 +225,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-MONO-MONOMORPHIZE",
@@ -283,9 +233,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-MONO-POLYMORPHIZE",
@@ -293,9 +241,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-OPT-CFG-SIMPLIFY",
@@ -303,9 +249,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-OPT-CONST-PROP",
@@ -313,9 +257,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-OPT-DCE",
@@ -323,9 +265,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-OPT-DROP-ELAB",
@@ -333,9 +273,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-OPT-SLICE-DEGUGAR",
@@ -343,9 +281,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-OPT-UNREACHABLE-ELIM",
@@ -353,9 +289,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-PROC-MACRO-ABI",
@@ -363,9 +297,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-PROC-MACRO-EXPANSION",
@@ -373,9 +305,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-PROC-MACRO-LOADER",
@@ -383,9 +313,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-SOLVE-AUTO-TRAITS",
@@ -393,9 +321,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-SOLVE-FULFILLMENT",
@@ -403,9 +329,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-SOLVE-HRTB",
@@ -413,9 +337,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-TI-BIDI",
@@ -423,9 +345,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-TI-OCCURS",
@@ -433,9 +353,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "COMPILER-TI-UNIFICATION",
@@ -443,9 +361,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-ASYNC-AWAIT",
@@ -453,9 +369,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-BUILTIN-BOX",
@@ -463,9 +377,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-BUILTIN-OPTION",
@@ -473,9 +385,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-BUILTIN-PHANTOMDATA",
@@ -483,9 +393,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-BUILTIN-RESULT",
@@ -493,9 +401,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-BUILTIN-STRING",
@@ -503,9 +409,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-BUILTIN-UNSAFECELL",
@@ -513,9 +417,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-BUILTIN-VEC",
@@ -523,9 +425,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-CLOSURE-CAPTURE-BYREF",
@@ -533,9 +433,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-CLOSURE-CAPTURE-BYVALUE",
@@ -543,9 +441,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-CLOSURE-EXPR",
@@ -553,9 +449,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-CLOSURE-FN-TRAITS",
@@ -563,9 +457,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-CLOSURE-MOVE",
@@ -573,9 +465,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-ERR-TRY-OPTION",
@@ -583,9 +473,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-ERR-TRY-RESULT",
@@ -593,9 +481,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-FOR-SLICE-ITER",
@@ -603,9 +489,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-GENERIC-WHERE",
@@ -613,9 +497,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-GSX-VIEWS",
@@ -631,9 +513,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-MACRO-BUILTIN-INCLUDE",
@@ -641,9 +521,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-MACRO-BUILTIN-SRC",
@@ -651,9 +529,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-MACRO-BUILTIN-STR",
@@ -661,9 +537,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-MACRO-PROC-DECL",
@@ -671,9 +545,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-MACRO-RULES",
@@ -681,9 +553,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-MATCH-GUARDS",
@@ -691,9 +561,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SCOPE-ATTR-ALLOW",
@@ -701,9 +569,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SCOPE-MOD-DECL",
@@ -711,9 +577,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SCOPE-SHADOWING",
@@ -721,9 +585,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SCOPE-STATIC-ITEM",
@@ -731,9 +593,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SCOPE-VIS-PUB",
@@ -741,9 +601,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-ARRAY-LITERAL",
@@ -751,9 +609,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-COMPOUND-ASSIGN",
@@ -761,9 +617,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-CONST-ITEM",
@@ -771,9 +625,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-ENUM",
@@ -781,9 +633,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-EXTERN-BLOCK",
@@ -791,9 +641,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-FIELD-ACCESS",
@@ -801,9 +649,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-FN-DEF",
@@ -811,9 +657,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-IF",
@@ -821,9 +665,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-IF-LET",
@@ -831,9 +673,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-IMPL",
@@ -841,9 +681,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-INDEX",
@@ -851,9 +689,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-LET",
@@ -861,9 +697,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-LOOP-BREAK",
@@ -871,9 +705,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-MUT",
@@ -881,9 +713,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-NESTED-FN",
@@ -891,9 +721,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-OPERATORS",
@@ -901,9 +729,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-RETURN",
@@ -911,9 +737,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-SELF",
@@ -921,9 +745,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-STRUCT",
@@ -931,9 +753,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-STRUCT-UPDATE",
@@ -941,9 +761,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-TUPLE-EXPR",
@@ -951,9 +769,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-TUPLE-STRUCT",
@@ -961,9 +777,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-UNSAFE-BLOCK",
@@ -971,9 +785,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-SYN-WHILE",
@@ -981,9 +793,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-TRAIT-ASSOC-TYPES",
@@ -991,9 +801,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-TRAIT-DEF",
@@ -1001,9 +809,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-TRAIT-DEFAULT-METHODS",
@@ -1011,9 +817,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-TRAIT-DYN-OBJ",
@@ -1021,9 +825,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-TRAIT-IMPL",
@@ -1031,9 +833,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-TRAIT-STATIC-DISP",
@@ -1041,9 +841,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-TY-ARRAY",
@@ -1051,9 +849,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-TY-FN-PTR",
@@ -1061,9 +857,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-TY-PRIMITIVES",
@@ -1071,9 +865,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-TY-RAW-PTR",
@@ -1081,9 +873,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-TY-REF",
@@ -1091,9 +881,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-TY-REF-MUT",
@@ -1101,9 +889,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-TY-SLICE",
@@ -1111,9 +897,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-TY-STR",
@@ -1121,9 +905,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-TY-TUPLE",
@@ -1131,9 +913,7 @@
       "target_level": "L5",
       "computed_level": "L4",
       "capped_by": [],
-      "unmeasured": [
-        "mutation_kill_rate_pct"
-      ]
+      "unmeasured": []
     },
     {
       "id": "LANG-VIEW-BLUEPRINTS",
