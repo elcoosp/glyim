@@ -345,7 +345,7 @@ impl LlvmBackend {
                 "generic",
                 "",
                 opt_level,
-                inkwell::targets::RelocMode::Default,
+                inkwell::targets::RelocMode::PIC,
                 inkwell::targets::CodeModel::Default,
             )
             .ok_or_else(|| {
@@ -483,7 +483,7 @@ impl LlvmBackend {
                 "generic",
                 "",
                 opt_level,
-                inkwell::targets::RelocMode::Default,
+                inkwell::targets::RelocMode::PIC,
                 inkwell::targets::CodeModel::Default,
             )
             .ok_or_else(|| {
@@ -628,7 +628,7 @@ impl LlvmBackend {
                 "generic",
                 "",
                 inkwell::OptimizationLevel::None,
-                inkwell::targets::RelocMode::Default,
+                inkwell::targets::RelocMode::PIC,
                 inkwell::targets::CodeModel::Default,
             )
             .ok_or_else(|| {
@@ -731,7 +731,7 @@ impl CodegenBackend for LlvmBackend {
                 "generic",
                 "",
                 opt_level,
-                inkwell::targets::RelocMode::Default,
+                inkwell::targets::RelocMode::PIC,
                 inkwell::targets::CodeModel::Default,
             )
             .ok_or_else(|| {
@@ -811,7 +811,7 @@ impl CodegenBackend for LlvmBackend {
                 "generic",
                 "",
                 opt_level,
-                inkwell::targets::RelocMode::Default,
+                inkwell::targets::RelocMode::PIC,
                 inkwell::targets::CodeModel::Default,
             )
             .ok_or_else(|| {
