@@ -41,6 +41,7 @@ use crate::{
 };
 use glyim_const_eval::ConstValue;
 use glyim_core::def_id::{ConstDefId, DefId, LocalDefId};
+use glyim_db::{QueryKind, RebuildOutcome};
 use glyim_diag::{CompResult, GlyimDiagnostic};
 use glyim_hir::{CrateHir, Expr, GsxAttrHIR, GsxAttrValue, GsxChildHIR, GsxExpr, GsxTag};
 use glyim_mir::{Body, MirConst};
@@ -123,8 +124,42 @@ impl CompilerPhase for LowerPhase<'_> {
         let ty_ctx_ref = ty_ctx_guard.as_ref();
 
         let lower_ctx = PipelineLowerCtx::new(ty_ctx_ref, self.hir, self.const_values.clone());
+        let const_fp = crate::body_queries::const_values_fingerprint(self.const_values);
 
         for (_owner_def_id, typed_body) in self.typed_bodies {
+            let owner_def_id = typed_body.get().owner;
+            // M6 wiring: the per-body check query. Its key is the
+            // span-insensitive THIR fingerprint + opt level + const values,
+            // so a body-only edit anywhere else in the crate leaves this
+            // body's cache entry valid and skips lower/borrowck/opt for it.
+            // The query is bypassed under `--opt-bisect-limit` (which must
+            // collect per-pass stats).
+            let cache_id = crate::body_queries::body_cache_id(owner_def_id);
+            let cache_fp = (self.opt_bisect_limit.is_none()).then(|| {
+                crate::body_queries::checked_body_fingerprint(
+                    crate::body_queries::thir_body_fingerprint(typed_body.get()),
+                    self.opt_level,
+                    const_fp,
+                )
+            });
+            if let Some(fp) = cache_fp
+                && ctx.db.query_cache_hash(QueryKind::MirCheck, cache_id) == Some(fp)
+                && let Some(cached) = ctx.db.query_cache_value(QueryKind::MirCheck, cache_id)
+                && let Ok(checked) = cached.downcast::<CheckedBody>()
+            {
+                ctx.db
+                    .record_rebuild(QueryKind::MirCheck, cache_id, RebuildOutcome::Hit);
+                // Replay the lowering diagnostics verbatim (M6.5 contract):
+                // a cached run prints the same diagnostics as a fresh one.
+                ctx.sink
+                    .borrow_mut()
+                    .extend(checked.diagnostics.iter().cloned());
+                pre_opt_bodies_map.insert(owner_def_id, checked.pre_opt.clone());
+                mir_bodies_map.insert(owner_def_id, checked.post_opt.clone());
+                closure_bodies_codegen.extend(checked.closures.iter().cloned());
+                continue;
+            }
+            let mut cached_diags: Vec<GlyimDiagnostic> = Vec::new();
             let mut lower_result = {
                 let _guard = ctx.recorder.enter(Phase::Lower);
                 glyim_lower::lower_typed_body(&lower_ctx, typed_body)
@@ -136,6 +171,7 @@ impl CompilerPhase for LowerPhase<'_> {
                 &lower_result.body,
                 ty_ctx_ref,
             );
+            cached_diags.extend(lower_result.diagnostics.iter().cloned());
             ctx.sink.borrow_mut().extend(lower_result.diagnostics);
             if ctx.sink.borrow().has_errors() {
                 return Err(extract_diagnostics(ctx));
@@ -143,6 +179,7 @@ impl CompilerPhase for LowerPhase<'_> {
             let mir_body = lower_result.body;
             let owner = mir_body.owner;
             let mir_arc = Arc::new(mir_body);
+            let pre_opt_arc = mir_arc.clone();
 
             let borrowck_ctx = PipelineBorrowckCtx::new(ty_ctx_ref, &mir_arc);
             let borrowck_result = {
@@ -158,7 +195,7 @@ impl CompilerPhase for LowerPhase<'_> {
             // show the lowering artifacts (DCE would otherwise erase
             // writes to dead locals, which the compound-assign
             // regression test relies on seeing).
-            pre_opt_bodies_map.insert(owner, mir_arc.clone());
+            pre_opt_bodies_map.insert(owner, pre_opt_arc.clone());
 
             // M5.11: with `--opt-bisect-limit` the plan runs bisected and
             // collects one `PassStats` row per planned pass; without it the
@@ -180,11 +217,13 @@ impl CompilerPhase for LowerPhase<'_> {
                 ))]
             })?;
             pass_stats.extend(body_stats.into_iter().map(|s| (owner, s)));
-            mir_bodies_map.insert(owner, Arc::new(opt_body.body));
+            let post_opt_arc = Arc::new(opt_body.body);
+            mir_bodies_map.insert(owner, post_opt_arc.clone());
 
             // P6.2: closures captured while lowering this function are real
             // MIR bodies that must also be optimized, registered, and emitted
             // as `__glyim_fn_{closure_id}` by codegen.
+            let mut body_closures: Vec<(glyim_type::Symbol, Arc<Body>)> = Vec::new();
             for (_cid, _substs, cbody) in lower_result.closure_bodies {
                 // Script 640: skip closures whose locals still reference
                 // an un-resolved type. These come from *generic* stdlib
@@ -232,7 +271,21 @@ impl CompilerPhase for LowerPhase<'_> {
                 let c_sym = glyim_type::Symbol::closure(glyim_core::def_id::ClosureId::from_usize(
                     c_body.owner.local_id.to_raw() as usize,
                 ));
-                closure_bodies_codegen.push((c_sym, Arc::new(c_body)));
+                let c_arc = Arc::new(c_body);
+                closure_bodies_codegen.push((c_sym.clone(), c_arc.clone()));
+                body_closures.push((c_sym, c_arc));
+            }
+            if let Some(fp) = cache_fp {
+                let checked = Arc::new(CheckedBody {
+                    pre_opt: pre_opt_arc,
+                    post_opt: post_opt_arc,
+                    closures: body_closures,
+                    diagnostics: cached_diags,
+                });
+                ctx.db
+                    .query_cache_insert(QueryKind::MirCheck, cache_id, fp, checked);
+                ctx.db
+                    .record_rebuild(QueryKind::MirCheck, cache_id, RebuildOutcome::Miss);
             }
         }
 
@@ -251,6 +304,20 @@ impl CompilerPhase for LowerPhase<'_> {
             gsx_blueprint_statics,
         })
     }
+}
+
+/// The cached payload of the pipeline's per-body check query
+/// ([`QueryKind::MirCheck`]): everything the lower/borrowck/opt loop would
+/// have produced for one body, so an unchanged body skips all three phases.
+struct CheckedBody {
+    /// The lowered MIR body before optimization (`--emit=mir`).
+    pre_opt: Arc<Body>,
+    /// The optimized MIR body (codegen / mono).
+    post_opt: Arc<Body>,
+    /// Optimized closure bodies captured while lowering this function.
+    closures: Vec<(glyim_type::Symbol, Arc<Body>)>,
+    /// Non-fatal lowering diagnostics, replayed verbatim on a cache hit.
+    diagnostics: Vec<GlyimDiagnostic>,
 }
 
 /// Structural fingerprint of a HIR GSX view (names resolved through the
