@@ -271,13 +271,30 @@ fn test_emit_asm_round_trip() {
     )
     .unwrap();
     let bin = out_dir.path().join("asmbin");
+    let obj = out_dir.path().join("out.o");
+    // LLVM 23 emits `.prefalign` on x86-64, a directive GNU as rejects: assemble
+    // with LLVM's MC assembler when the toolchain ships it, then let `cc` link.
+    let mc = std::env::var_os("LLVM_SYS_231_PREFIX")
+        .map(|prefix| std::path::PathBuf::from(prefix).join("bin").join("llvm-mc"))
+        .filter(|path| path.exists());
+    let object = if let Some(mc) = mc {
+        let ok = std::process::Command::new(mc)
+            .arg("-filetype=obj")
+            .arg(&asm_path)
+            .arg("-o")
+            .arg(&obj)
+            .status()
+            .expect("spawn llvm-mc");
+        assert!(ok.success(), "llvm-mc must assemble the emitted asm");
+        obj
+    } else {
+        asm_path.to_path_buf()
+    };
     let cc = std::process::Command::new("cc")
-        .args([
-            harness.as_path(),
-            asm_path.as_path(),
-            std::path::Path::new("-o"),
-            bin.as_path(),
-        ])
+        .arg(&harness)
+        .arg(&object)
+        .arg("-o")
+        .arg(&bin)
         .status()
         .expect("spawn cc");
     assert!(cc.success(), "cc must assemble and link the emitted asm");
@@ -336,9 +353,17 @@ fn test_emit_llvm_ir_single_module() {
         "IR must be a single merged module:\n{text}"
     );
     assert!(text.contains("define fastcc"), "IR must define glyim fns");
+    // aarch64-apple-darwin passes the 8-byte `{ i32, i32 }` aggregate byval;
+    // x86-64 SysV passes it in two integer registers.
+    #[cfg(target_os = "macos")]
     assert!(
         text.contains("@__glyim_fn_2(ptr byval"),
         "IR must carry the byval composite ABI:\n{text}"
+    );
+    #[cfg(not(target_os = "macos"))]
+    assert!(
+        text.contains("@__glyim_fn_2({ i32, i32 }"),
+        "IR must pass the composite aggregate by value:\n{text}"
     );
 
     // Full round-trip where clang is the host compiler (macOS): compile
