@@ -1840,7 +1840,30 @@ impl<'tcx> Interpreter<'tcx> {
         // then clobbered `s`. Returning the mutated value makes the
         // destination correct whichever place MIR chose.
         if let Some(Operand::Copy(p) | Operand::Move(p)) = op {
-            let mut v = self.read_place(p)?;
+            let v = self.read_place(p)?;
+            // A `&mut self` builtin reached through a reference receiver
+            // (e.g. `self.locked.compare_exchange(..)` where `self.locked`
+            // lives inside an `UnsafeCell`) passes the reference *value* in
+            // the operand. Resolve it to the pointee (honouring the ref's
+            // projection) and write the mutation back through that place;
+            // passing the `Ref` itself to `f` left every `AtomicBool`
+            // builtin looking at a non-aggregate and returning zero/Err.
+            if let InterpValue::Ref {
+                frame,
+                local,
+                projection,
+            } = v
+            {
+                let place = Place {
+                    local: LocalIdx::from_usize(local),
+                    projection,
+                };
+                let mut target = self.deref_ref_value(frame, local, &place.projection)?;
+                f(&mut target);
+                self.write_place_frame(frame, &place, target.clone())?;
+                return Ok(target);
+            }
+            let mut v = v;
             f(&mut v);
             self.write_place(p, v.clone())?;
             return Ok(v);

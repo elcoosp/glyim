@@ -184,6 +184,14 @@ fn compare_fixture(
         outcome.skipped = Some(format!("{}: // needs-llvm (interp unsupported)", test.name));
         return outcome;
     }
+    if !test.config.is_differential_comparable() {
+        outcome.skipped = Some(format!(
+            "{}: //@ backends: {} (not gam+llvm, outside the differential contract)",
+            test.name,
+            test.config.backends.join(", ")
+        ));
+        return outcome;
+    }
     if test.config.only_target.is_some() {
         outcome.skipped = Some(test.name.clone());
         return outcome;

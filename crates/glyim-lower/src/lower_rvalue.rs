@@ -2944,6 +2944,15 @@ impl MirBuilder<'_> {
                     glyim_mir::StatementKind::Assign(place.clone(), rvalue),
                     expr.span,
                 );
+                // The caller consumes this temporary by value (`Move`), so
+                // clear its drop flag here. Without this, a droppable struct
+                // literal lowered inside one branch of an `if` (e.g. a
+                // `MutexGuard` built only in the `Some` arm) is dropped
+                // unconditionally at scope exit — including on the path that
+                // never constructed it.
+                if self.ctx.ty_ctx().needs_drop(expr.ty) {
+                    self.register_partial_move(local, expr.span);
+                }
                 glyim_mir::Operand::Move(place)
             }
         }
@@ -3270,6 +3279,9 @@ impl MirBuilder<'_> {
             thir::PatternKind::Tuple(fields) => {
                 if let (Some(init), Some(orig)) = (copy_place.clone(), orig_place.clone()) {
                     for (idx, field_pat) in fields.iter().enumerate() {
+                        if matches!(field_pat.kind, thir::PatternKind::Wild) {
+                            continue;
+                        }
                         let field_proj = ProjectionElem::Field(FieldIdx::from_usize(idx));
                         let copy_field =
                             self.place_with_projection(init.clone(), field_proj.clone());
@@ -3352,6 +3364,9 @@ impl MirBuilder<'_> {
                         (init_place.clone(), orig.clone())
                     };
                     for (pos, field_pat) in fields.iter().enumerate() {
+                        if matches!(field_pat.pattern.kind, thir::PatternKind::Wild) {
+                            continue;
+                        }
                         let field_idx: Option<FieldIdx> = if is_tuple_variant {
                             Some(FieldIdx::from_usize(pos))
                         } else {
