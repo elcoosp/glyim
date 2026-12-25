@@ -551,6 +551,27 @@ impl<'a> MirBuilder<'a> {
     /// the parent's `Drop` entirely on any partial move is always sound — it
     /// only over-retains (leaks) the still-initialized sibling fields, never
     /// double-frees.
+    /// Record that `rvalue` moves a whole local (e.g. the result temp of a
+    /// call or block) into a destination, so the source is not dropped again
+    /// at scope exit. Explicit variable moves already clear their source flag
+    /// through `varref_operand`; generated temporaries (`Call`/block results)
+    /// are moved by an internal `Operand::Move` that has no flag until this
+    /// runs, which made `let b = Box::new(..);` drop the call temp and the
+    /// binding (double free on the LLVM backend).
+    pub(crate) fn note_move_out(&mut self, rvalue: &glyim_mir::Rvalue, span: Span) {
+        if let glyim_mir::Rvalue::Use(glyim_mir::Operand::Move(place)) = rvalue
+            && place.projection.is_empty()
+            && place.local.to_raw() != 0
+            && self
+                .locals
+                .get(place.local)
+                .map(|d| d.ty)
+                .is_some_and(|ty| self.ctx.ty_ctx().needs_drop(ty))
+        {
+            self.register_partial_move(place.local, span);
+        }
+    }
+
     pub(crate) fn register_partial_move(&mut self, local: LocalIdx, span: Span) {
         let flag = if let Some(&flag) = self.drop_flags.get(&local) {
             flag
