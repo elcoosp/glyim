@@ -67,6 +67,19 @@ pub enum BuiltinAdt {
     BufReader,
     /// `BufWriter`.
     BufWriter,
+    // sync.g atomics: the stdlib re-declares these structs, but their methods
+    // (load/store/fetch_*/compare_exchange) are the builtin table keyed on
+    // these reserved ids, so the stdlib names must canonicalize to them.
+    /// `AtomicBool`.
+    AtomicBool,
+    /// `AtomicUsize`.
+    AtomicUsize,
+    /// `AtomicU8`.
+    AtomicU8,
+    /// `AtomicI32`.
+    AtomicI32,
+    /// `AtomicU32`.
+    AtomicU32,
 }
 
 impl BuiltinAdt {
@@ -90,6 +103,11 @@ impl BuiltinAdt {
         Self::ErrorKind,
         Self::BufReader,
         Self::BufWriter,
+        Self::AtomicBool,
+        Self::AtomicUsize,
+        Self::AtomicU8,
+        Self::AtomicI32,
+        Self::AtomicU32,
     ];
 
     /// The reserved `AdtId` (as a raw u32) for this builtin.
@@ -114,6 +132,11 @@ impl BuiltinAdt {
             Self::ErrorKind => 1071,
             Self::BufReader => 1072,
             Self::BufWriter => 1073,
+            Self::AtomicBool => 1016,
+            Self::AtomicUsize => 1017,
+            Self::AtomicU8 => 1018,
+            Self::AtomicI32 => 1019,
+            Self::AtomicU32 => 1021,
         }
     }
 
@@ -140,6 +163,11 @@ impl BuiltinAdt {
             Self::ErrorKind => "ErrorKind",
             Self::BufReader => "BufReader",
             Self::BufWriter => "BufWriter",
+            Self::AtomicBool => "AtomicBool",
+            Self::AtomicUsize => "AtomicUsize",
+            Self::AtomicU8 => "AtomicU8",
+            Self::AtomicI32 => "AtomicI32",
+            Self::AtomicU32 => "AtomicU32",
         }
     }
 

@@ -1226,6 +1226,31 @@ impl<'tcx> Interpreter<'tcx> {
                     .map(|v| self.builtin_deref(&v))
                     .transpose()?
                     .unwrap_or(InterpValue::String(String::new()));
+                // `&[u8; N]` (e.g. `String::from_utf8_lossy(&buf)`) arrives as
+                // an aggregate of integer elements rather than a `String`
+                // byte view; build the byte string from the elements.
+                let s = match &s {
+                    InterpValue::Aggregate(elems)
+                        if !elems.is_empty()
+                            && elems.iter().all(|e| {
+                                matches!(e, InterpValue::Uint(_) | InterpValue::Int(_))
+                            }) =>
+                    {
+                        let mut bytes = String::new();
+                        for e in elems {
+                            let b = match e {
+                                InterpValue::Uint(n) => *n as u32,
+                                InterpValue::Int(n) => (*n).max(0) as u32,
+                                _ => continue,
+                            };
+                            if let Some(c) = char::from_u32(b) {
+                                bytes.push(c);
+                            }
+                        }
+                        InterpValue::String(bytes)
+                    }
+                    _ => s,
+                };
                 Ok(Some(s))
             }
             (1060, "copy_from_slice") => {
