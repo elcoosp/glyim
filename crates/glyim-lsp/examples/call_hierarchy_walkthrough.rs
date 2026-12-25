@@ -39,9 +39,9 @@ fn entry() -> i32 {\n    let three = 3;\n    wrap(three) + leaf(4)\n}\n\
 struct Config { tag: i32 }\n";
 
 /// Byte offset of the first `needle` in DOC.
-fn find(needle: &str) -> usize {
+fn find(needle: &str) -> Result<usize, String> {
     DOC.find(needle)
-        .unwrap_or_else(|| panic!("walkthrough fixture drifted: `{needle}` not found"))
+        .ok_or_else(|| format!("walkthrough fixture drifted: `{needle}` not found"))
 }
 
 /// Byte offset -> (line, utf16 character); the inverse of
@@ -113,7 +113,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. Prepare on the DEFINITION site: the cursor sits on `leaf` in
     //    `fn leaf(...)`; the server answers the one-item list the client
     //    will render.
-    let leaf_offset = find("fn leaf") + 3; // the `leaf` token
+    let leaf_offset = find("fn leaf")? + 3; // the `leaf` token
     let items = prepare_call_hierarchy(&db, &file_map, &prepare_at(leaf_offset))
         .ok_or("leaf is a function item")?;
     let leaf_item = items.into_iter().next().ok_or("one hierarchy item")?;
@@ -125,7 +125,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 2. Prepare on a CALL site: the cursor sits on `wrap(three)` inside
     //    `entry`; the server resolves the *callee* so the hierarchy walk
     //    continues from wrap.
-    let call_offset = find("wrap(three)") + 1;
+    let call_offset = find("wrap(three)")? + 1;
     let items = prepare_call_hierarchy(&db, &file_map, &prepare_at(call_offset))
         .ok_or("the cursor sits on a recorded call")?;
     let wrap_item = items.into_iter().next().ok_or("one hierarchy item")?;
@@ -157,7 +157,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // 4. Outgoing calls: what does `entry` call? Both callees, grouped
     //    and sorted by name.
-    let entry_offset = find("fn entry") + 3;
+    let entry_offset = find("fn entry")? + 3;
     let items = prepare_call_hierarchy(&db, &file_map, &prepare_at(entry_offset))
         .ok_or("entry is a function item")?;
     let entry_item = items.into_iter().next().ok_or("one hierarchy item")?;
@@ -181,12 +181,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // 5. The honest misses: a struct and a local are not hierarchy items.
-    let struct_offset = find("struct Config") + 7;
+    let struct_offset = find("struct Config")? + 7;
     assert!(
         prepare_call_hierarchy(&db, &file_map, &prepare_at(struct_offset)).is_none(),
         "a struct is not a call-hierarchy target"
     );
-    let local_offset = find("let three") + 4;
+    let local_offset = find("let three")? + 4;
     assert!(
         prepare_call_hierarchy(&db, &file_map, &prepare_at(local_offset)).is_none(),
         "a local binding is not a call-hierarchy target"

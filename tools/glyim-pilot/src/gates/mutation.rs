@@ -4,10 +4,6 @@ use crate::gates::types::GateContext;
 use crate::gates::{Gate, GateResult};
 use async_trait::async_trait;
 use regex::Regex;
-use std::sync::LazyLock;
-
-static MUTATION_PCT_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"kill rate (\d+(?:\.\d+)?)%").unwrap());
 
 /// `MutationGate`.
 pub struct MutationGate {
@@ -34,8 +30,13 @@ impl Gate for MutationGate {
 
         match output {
             Ok(out) if out.status.success() => {
+                let mutation_re =
+                    Regex::new(r"kill rate (\d+(?:\.\d+)?)%").map_err(|e| PilotError::Gate {
+                        gate: "mutation".into(),
+                        message: format!("mutation regex failed to compile: {e}"),
+                    })?;
                 let stdout = String::from_utf8_lossy(&out.stdout);
-                if let Some(caps) = MUTATION_PCT_RE.captures(&stdout) {
+                if let Some(caps) = mutation_re.captures(&stdout) {
                     if let Some(rate_str) = caps.get(1) {
                         if let Ok(rate) = rate_str.as_str().parse::<f64>() {
                             if rate >= self.min_kill_rate {
@@ -127,7 +128,8 @@ mod tests {
     #[test]
     fn test_mutation_kill_rate_parsing() {
         let output = "kill rate 82%";
-        let caps = MUTATION_PCT_RE.captures(output).unwrap();
+        let re = Regex::new(r"kill rate (\d+(?:\.\d+)?)%").expect("test regex");
+        let caps = re.captures(output).unwrap();
         let rate = caps.get(1).unwrap().as_str().parse::<f64>().unwrap();
         assert_eq!(rate, 82.0);
     }

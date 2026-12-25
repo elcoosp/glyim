@@ -201,9 +201,7 @@ impl Reactor {
 
     /// Has `token`'s fd had a readiness event since the last clear?
     pub fn take_ready(&self, token: usize) -> bool {
-        self.slots
-            .lock()
-            .unwrap()
+        lock_recover(&self.slots)
             .get(&token)
             .map(|s| s.ready.swap(false, Ordering::AcqRel))
             .unwrap_or(false)

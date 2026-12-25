@@ -137,11 +137,13 @@ pub extern "C" fn pm_ts_push(stream: *mut PmTokenStream, token: PmToken) {
         let s = &mut *stream;
         if s.len == s.cap {
             let new_cap = (s.cap as usize).max(8) * 2;
-            let new_layout = std::alloc::Layout::array::<PmToken>(new_cap).unwrap();
+            let new_layout = std::alloc::Layout::array::<PmToken>(new_cap)
+                .unwrap_or_else(|_| std::process::abort());
             let new_ptr = if s.ptr.is_null() {
                 std::alloc::alloc(new_layout).cast::<PmToken>()
             } else {
-                let old_layout = std::alloc::Layout::array::<PmToken>(s.cap as usize).unwrap();
+                let old_layout = std::alloc::Layout::array::<PmToken>(s.cap as usize)
+                    .unwrap_or_else(|_| std::process::abort());
                 std::alloc::realloc(s.ptr.cast::<u8>(), old_layout, new_layout.size())
                     .cast::<PmToken>()
             };
