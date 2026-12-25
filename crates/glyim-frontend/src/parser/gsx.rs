@@ -285,10 +285,12 @@ impl Parser<'_> {
         match self.current_kind() {
             SyntaxKind::Gt => self.bump(),
             SyntaxKind::Shr => {
-                // `>>` lexed greedily: emit one `>` and absorb the token.
+                // `>>` lexed greedily: emit one `>` and defer the second to
+                // the next bump (or the end-of-file flush) for losslessness.
                 self.builder
                     .token(glyim_syntax::GlyimLang::kind_to_raw(SyntaxKind::Gt), ">");
                 self.pos += 1;
+                self.pending_gt_count += 1;
             }
             found => {
                 self.error(format!("expected `>`, found {found:?}"));

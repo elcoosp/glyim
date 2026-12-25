@@ -437,6 +437,7 @@ version = "0.10.0"
 dependencies = [
  "glyim-core",
  "glyim-diag",
+ "glyim-frontend",
  "glyim-span",
  "glyim-syntax",
  "rowan",
@@ -467,6 +468,7 @@ dependencies = [
  "glyim-core",
  "glyim-def-map",
  "glyim-diag",
+ "glyim-gsx",
  "glyim-hir",
  "glyim-layout",
  "glyim-mir",
@@ -544,6 +546,7 @@ dependencies = [
  "glyim-def-map",
  "glyim-diag",
  "glyim-frontend",
+ "glyim-gsx",
  "glyim-hir",
  "glyim-lower",
  "glyim-meta",
