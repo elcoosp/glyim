@@ -3928,20 +3928,36 @@ fn parse_gaps_open(rest: &[String]) -> Result<Command, LedgerCliError> {
             }
         }
     }
-    for (flag, value) in [
-        ("--id", id.is_none()),
-        ("--class", class.is_none()),
-        ("--title", title.is_none()),
-        ("--caps", caps.is_none()),
-        ("--opened-in", opened_in.is_none()),
-    ] {
-        if value {
-            return Err(LedgerCliError::GapsOpenMissingField {
-                field: flag.to_string(),
-                usage: usage(),
-            });
-        }
-    }
+    let Some(id) = id else {
+        return Err(LedgerCliError::GapsOpenMissingField {
+            field: "--id".to_string(),
+            usage: usage(),
+        });
+    };
+    let Some(class) = class else {
+        return Err(LedgerCliError::GapsOpenMissingField {
+            field: "--class".to_string(),
+            usage: usage(),
+        });
+    };
+    let Some(title) = title else {
+        return Err(LedgerCliError::GapsOpenMissingField {
+            field: "--title".to_string(),
+            usage: usage(),
+        });
+    };
+    let Some(caps) = caps else {
+        return Err(LedgerCliError::GapsOpenMissingField {
+            field: "--caps".to_string(),
+            usage: usage(),
+        });
+    };
+    let Some(opened_in) = opened_in else {
+        return Err(LedgerCliError::GapsOpenMissingField {
+            field: "--opened-in".to_string(),
+            usage: usage(),
+        });
+    };
     if affects.is_empty() {
         return Err(LedgerCliError::GapsOpenMissingField {
             field: "--affects".to_string(),
@@ -3950,12 +3966,12 @@ fn parse_gaps_open(rest: &[String]) -> Result<Command, LedgerCliError> {
     }
     Ok(Command::GapsOpen {
         root: root.unwrap_or_else(|| PathBuf::from(".")),
-        id: id.expect("required flags checked above"),
-        class: class.expect("required flags checked above"),
-        title: title.expect("required flags checked above"),
+        id,
+        class,
+        title,
         affects,
-        caps: caps.expect("required flags checked above"),
-        opened_in: opened_in.expect("required flags checked above"),
+        caps,
+        opened_in,
         file,
         format,
     })

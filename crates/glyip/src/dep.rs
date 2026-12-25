@@ -756,7 +756,12 @@ impl DependencyResolver {
         // Try the local index first.
         match self.index.resolve_version(name, version_req) {
             Ok(version) => {
-                let entry = self.index.get(name).expect("version resolved from this entry");
+                let entry = self.index.get(name).ok_or_else(|| {
+                    GlyipError::DependencyNotFound {
+                        name: name.to_string(),
+                        version: version_req.map(String::from),
+                    }
+                })?;
                 let checksum = entry.checksums.get(&version).cloned().unwrap_or_default();
                 let sub_deps = sub_deps_from_index(entry, &version);
                 let locked = LockedCrate {
@@ -781,7 +786,12 @@ impl DependencyResolver {
             }
             Err(_) if self.registry_client.is_some() => {
                 // Fall back to the registry client.
-                let client = self.registry_client.as_ref().unwrap(); // INVARIANT: checked is_some above
+                let Some(client) = self.registry_client.as_ref() else {
+                    return Err(GlyipError::DependencyNotFound {
+                        name: name.to_string(),
+                        version: version_req.map(String::from),
+                    });
+                };
                 debug!(
                     "Dependency '{}' not in local index, fetching from registry",
                     name

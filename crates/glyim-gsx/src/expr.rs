@@ -314,11 +314,9 @@ pub fn expr_from_cst(node: &SyntaxNode) -> Expr {
             }
         }
         SyntaxKind::IndexExpr => {
-            let mut kids = expr_children(node);
-            if kids.len() == 2 {
-                let idx = kids.pop().unwrap();
-                let base = kids.pop().unwrap();
-                Expr::Index(Box::new(base), Box::new(idx))
+            let kids = expr_children(node);
+            if let [base, idx] = kids.as_slice() {
+                Expr::Index(Box::new(base.clone()), Box::new(idx.clone()))
             } else {
                 Expr::Opaque(node.text().to_string())
             }
@@ -418,19 +416,20 @@ pub fn expr_from_cst(node: &SyntaxNode) -> Expr {
             }
         }
         SyntaxKind::IfExpr => {
-            let mut kids = expr_children(node);
+            let kids = expr_children(node);
             // [cond, then, else?]
-            if kids.len() >= 2 {
-                let els = if kids.len() >= 3 {
-                    Some(Box::new(kids.pop().unwrap()))
-                } else {
-                    None
-                };
-                let then = Box::new(kids.pop().unwrap());
-                let cond = Box::new(kids.pop().unwrap());
-                Expr::If { cond, then, els }
-            } else {
-                Expr::Opaque(node.text().to_string())
+            match kids.as_slice() {
+                [cond, then] => Expr::If {
+                    cond: Box::new(cond.clone()),
+                    then: Box::new(then.clone()),
+                    els: None,
+                },
+                [cond, then, rest @ ..] if !rest.is_empty() => Expr::If {
+                    cond: Box::new(cond.clone()),
+                    then: Box::new(then.clone()),
+                    els: rest.last().map(|els| Box::new(els.clone())),
+                },
+                _ => Expr::Opaque(node.text().to_string()),
             }
         }
         SyntaxKind::MatchExpr => {
