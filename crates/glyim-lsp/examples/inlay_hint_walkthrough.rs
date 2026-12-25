@@ -35,9 +35,9 @@ use url::Url;
 const DOC: &str = "struct Point { x: i32, y: i32 }\nfn main() {\n    let p = Point { x: 1, y: 2 };\n    let annotated: i32 = 7;\n    let n = 2 + 3;\n    p.y + annotated + n\n}\n";
 
 /// Byte offset of the first `needle` in DOC.
-fn find(needle: &str) -> usize {
+fn find(needle: &str) -> Result<usize, String> {
     DOC.find(needle)
-        .unwrap_or_else(|| panic!("walkthrough fixture drifted: `{needle}` not found"))
+        .ok_or_else(|| format!("walkthrough fixture drifted: `{needle}` not found"))
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -109,7 +109,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let c = hint.position.character;
                 let label = match &hint.label {
                     lsp_types::InlayHintLabel::String(s) => s.as_str(),
-                    other => panic!("walkthrough emits string labels, got {other:?}"),
+                    other => {
+                        return Err(
+                            format!("walkthrough emits string labels, got {other:?}").into()
+                        );
+                    }
                 };
                 println!("  line {l}, col {c}{label}");
             }
@@ -121,7 +125,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let params = params_for(4, 5);
     match inlay_hints(&db, &file_map, &params) {
         Some(hints) => {
-            let n_offset = find("let n =") + 4;
+            let n_offset = find("let n =")? + 4;
             println!(
                 "range on `let n`'s line → {} hint at byte {n_offset} \
                  (the attachment is right after the binding name)",

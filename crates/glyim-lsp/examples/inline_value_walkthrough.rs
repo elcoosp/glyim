@@ -135,21 +135,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .iter()
         .map(|value| match value {
             lsp_types::InlineValue::VariableLookup(lookup) => {
-                lookup.variable_name.as_deref().unwrap_or_default()
+                Ok(lookup.variable_name.as_deref().unwrap_or_default())
             }
-            other => panic!("a variable lookup, got {other:?}"),
+            other => Err(format!("a variable lookup, got {other:?}")),
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     assert_eq!(names, vec!["outer", "inner", "annotated"]);
     let inner_names: Vec<&str> = inner
         .iter()
         .map(|value| match value {
             lsp_types::InlineValue::VariableLookup(lookup) => {
-                lookup.variable_name.as_deref().unwrap_or_default()
+                Ok(lookup.variable_name.as_deref().unwrap_or_default())
             }
-            other => panic!("a variable lookup, got {other:?}"),
+            other => Err(format!("a variable lookup, got {other:?}")),
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     assert_eq!(inner_names, vec!["inner"]);
     let tail = inline_values(&db, &file_map, &params_at(6, lines));
     assert!(

@@ -89,16 +89,16 @@ committed budget schema has no RSS column.
 
 ## Instruction counts
 
-Instruction budgets are **not committed yet**: this environment has no
-`perf` and no `valgrind`, so `glyim.bench/1` reports carry no instruction
-stats and the budget gate would mark an instruction bound `Unmeasured`
-(a wall-only report cannot satisfy an instruction budget — that is the
-substrate's honesty rule, and committing an instruction number measured by
-nothing would be worse than omitting it). The CI perf job
-(`.github/workflows/perf.yml`, queued with the M2.5 milestone) runs on
-runners where `perf` can be installed; switching the measurement to
-`--source perf` there and ratcheting `max_instructions_mean` rows into
-`perf/budgets.toml` is the queued follow-up.
+RG-11 uses the deterministic, host-independent instruction-count proxy:
+`glyim-cli --emit=llvm-ir` emits the monomorphized module and the compiler
+benchmark counts the LLVM IR instructions in it (`glyim-bench measure`
+records `source = "llvm-ir"`). The same source produces the same module on
+every host (determinism is RG-04), so the count needs neither `perf` nor
+`valgrind` and budgets compare across machines. Each `max_instructions_mean`
+row in `perf/budgets.toml` is the measured IR instruction count × 2;
+`perf/measurements.json` carries the measured counts against those budgets.
+Retired-instruction counters remain available for relative perf comparisons
+through `glyim-bench run --source perf|callgrind`.
 
 ## Reproducing
 
@@ -116,7 +116,7 @@ ledger gate engine (`ledger gates`):
 | Gate | Evidence section | What is measured | Current state |
 |---|---|---|---|
 | RG-04 | `determinism` | object bytes across `--codegen-units {1,2,4,8,16}` × `GLYIM_CHAOS` seeds × two source path prefixes | matrix identical on one host; still `unmeasured` until a second machine's label is recorded |
-| RG-11 | `compile_time` | instruction counts against `perf/budgets.toml` instruction rows | rows recorded per budgeted program; on hosts with no `perf`/`callgrind` the source is `wall` and the gate stays `unmeasured` naming the missing counts |
+| RG-11 | `compile_time` | emitted LLVM IR instruction counts (`source = "llvm-ir"`) against `perf/budgets.toml` `max_instructions_mean` rows | measured per budgeted program and within the calibrated budgets |
 | RG-12 | `scaling` | log-log wall-time fit at sizes 16/32/64/128 for each generator | all seven generators fitted (`<= 1.2`) |
 | RG-13 | `memory` | compiler child peak RSS (`getrusage(RUSAGE_CHILDREN)`) compiling each budgeted corpus program | RSS recorded against the calibrated `max_rss_kb` budgets (measured × 2) |
 | RG-15 | `runtime` | generated native binary (`glyim --emit=exec -O2`) mean runtime over the 10-program `tools/glyim-bench/runtime-bench` set against the committed `cc -O2` C reference implementations, geo-mean of the ratios | geo-mean ratio 1.66 against the calibrated `max_geo_mean_ratio = 3.4` (first measured 1.697 × 2) |

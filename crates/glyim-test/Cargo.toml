@@ -68,6 +68,11 @@ regex            = "1"
 shell-words      = "1.1"
 rand             = "0.10"
 
+[[bin]]
+name = "glyim-generated-differential"
+path = "src/bin/glyim-generated-differential.rs"
+required-features = ["real-llvm"]
+
 [[bench]]
 name = "mir_text"
 harness = false

@@ -41,11 +41,11 @@ const DOC: &str = "use crate::shapes::Point as Pt;\nstruct Point { x: i32, y: i3
 /// Byte offset of the first `needle` in DOC, advanced `into` bytes so
 /// the cursor lands on the identifier at the end of the needle (an
 /// editor sends the position of the name, not the start of the line).
-fn offset_into(needle: &str, into: usize) -> usize {
+fn offset_into(needle: &str, into: usize) -> Result<usize, String> {
     let base = DOC
         .find(needle)
-        .unwrap_or_else(|| panic!("walkthrough fixture drifted: `{needle}` not found"));
-    base + into
+        .ok_or_else(|| format!("walkthrough fixture drifted: `{needle}` not found"))?;
+    Ok(base + into)
 }
 
 /// `(line, utf16 column)` of byte `offset`, the position an editor
@@ -130,19 +130,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     //    declaration is the `use` statement, not the struct definition.
     request(
         "1. cursor on the alias use (`let p = Pt`) — the import declares it:",
-        position_at(offset_into("let p = Pt", "let p = ".len())),
+        position_at(offset_into("let p = Pt", "let p = ".len())?),
     )?;
     // 2. Cursor inside the `use` statement itself: it is its own
     //    declaration.
     request(
         "2. cursor on the alias in the import (`as Pt`) — the import declares itself:",
-        position_at(offset_into("as Pt", "as ".len())),
+        position_at(offset_into("as Pt", "as ".len())?),
     )?;
     // 3. Cursor on a locally-declared function: the item is its own
     //    declaration (the spec's same-file case).
     request(
         "3. cursor on the local `fn area` — the item declares itself:",
-        position_at(offset_into("fn area", "fn ".len())),
+        position_at(offset_into("fn area", "fn ".len())?),
     )?;
     Ok(())
 }

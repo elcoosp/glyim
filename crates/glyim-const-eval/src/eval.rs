@@ -400,10 +400,13 @@ impl<'a> ConstEvaluator<'a> {
             self.env[idx].insert(name, val);
             return;
         }
-        self.env
-            .last_mut()
-            .expect("const-eval env is never empty")
-            .insert(name, val);
+        if let Some(scope) = self.env.last_mut() {
+            scope.insert(name, val);
+        } else {
+            let mut scope: FxHashMap<Name, ConstValue> = FxHashMap::default();
+            scope.insert(name, val);
+            self.env.push(scope);
+        }
     }
 
     fn evaluate_expr(

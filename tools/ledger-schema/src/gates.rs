@@ -24,7 +24,9 @@
 //!   `fuzz` (the append-only fuzz campaign records in
 //!   `ledger/evidence/fuzz.jsonl`), `differential` (the append-only
 //!   backend-agreement records in `ledger/evidence/differential.jsonl`),
-//!   `ledger/evidence/fuzz.jsonl`), `platform-matrix` (the committed
+//!   `translation-validation` (the optimizer translation-validation
+//!   records in `ledger/evidence/translation-validation.jsonl`),
+//!   `platform-matrix` (the committed
 //!   per-target CI platform record, `platform-matrix/evidence.json`),
 //!   or one of the performance measurement sections `determinism` /
 //!   `budgets` / `scaling` / `memory` / `runtime` / `ide-latency` /
@@ -144,6 +146,11 @@ pub enum GateEvidence {
     /// (`ledger/evidence/differential.jsonl`) — used by the backend
     /// agreement gate (plan RG-02).
     Differential,
+    /// The translation-validation records
+    /// (`ledger/evidence/translation-validation.jsonl`) — used by the
+    /// optimizer-validity gate (plan RG-03).
+    #[serde(rename = "translation-validation")]
+    TranslationValidation,
     /// The supply-chain evidence document (`supply-chain/evidence.json`,
     /// SBOM digest + cargo-deny/audit results + signed-artifact record) —
     /// used by the supply-chain gate (plan RG-18).
@@ -182,6 +189,7 @@ impl GateEvidence {
             Self::Stability => "stability",
             Self::Fuzz => "fuzz",
             Self::Differential => "differential",
+            Self::TranslationValidation => "translation-validation",
             Self::SupplyChain => "supply-chain",
             Self::Mutation => "mutation",
             Self::PlatformMatrix => "platform-matrix",
@@ -404,6 +412,10 @@ evidence = "none"
             (GateEvidence::Reproducible, "reproducible"),
             (GateEvidence::Fuzz, "fuzz"),
             (GateEvidence::Differential, "differential"),
+            (
+                GateEvidence::TranslationValidation,
+                "translation-validation",
+            ),
             (GateEvidence::Mutation, "mutation"),
             (GateEvidence::PlatformMatrix, "platform-matrix"),
         ] {
@@ -495,6 +507,7 @@ evidence = "none"
             GateEvidence::Stability,
             GateEvidence::Fuzz,
             GateEvidence::Differential,
+            GateEvidence::TranslationValidation,
             GateEvidence::SupplyChain,
             GateEvidence::Mutation,
         ] {

@@ -191,6 +191,7 @@ pub mod release;
 pub mod render;
 pub mod run;
 pub mod status;
+pub mod translation_validation_evidence;
 pub mod verify;
 pub mod waivers;
 
@@ -311,6 +312,15 @@ pub use status::{
     STATUS_JSON_TARGET, STATUS_MD_END, STATUS_MD_START, STATUS_MD_TARGET, STATUS_SCHEMA,
     StatusOutcome, StatusRendered, format_status_json, format_status_markdown, run_status,
     run_status_out,
+};
+pub use translation_validation_evidence::{
+    MAX_TV_UNKNOWN_RATE_PERCENT, MIN_GENERATED_MIR_BODIES, TRANSLATION_VALIDATION_CORPORA,
+    TRANSLATION_VALIDATION_EVIDENCE_FILE_NAME, TRANSLATION_VALIDATION_EVIDENCE_REL_PATH,
+    TRANSLATION_VALIDATION_EVIDENCE_SCHEMA, TRANSLATION_VALIDATION_GENERATED_CORPUS,
+    TranslationValidationEvidenceLoad, TranslationValidationEvidenceRecord,
+    is_translation_validation_evidence_file, load_translation_validation_evidence,
+    parse_translation_validation_evidence_line, translation_validation_evidence_path,
+    validate_translation_validation_evidence,
 };
 pub use verify::{
     CHECK_NAMES, GoldenCheck, GoldenDrift, GoldenOutcome, VERIFY_GOLDEN_SCHEMA, VERIFY_SCHEMA,
