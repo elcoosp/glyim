@@ -218,3 +218,84 @@ fn no_move_case_unaffected() {
         "expected at least one Drop terminator for the `s` local"
     );
 }
+
+/// Regression (differential Rc mismatch): a call result lowered into a
+/// temporary local is *moved out* of that temporary when it becomes the
+/// value of an expression. The temporary's drop flag must be cleared,
+/// otherwise scope-exit drop glue destroys it a second time in addition
+/// to the binding (`Rc::new` then double-dropped, freeing the heap slot
+/// before the binding's own drop read it).
+#[test]
+fn call_result_temp_drop_flag_is_cleared_on_move() {
+    let mut ctx_mut = test_ty_ctx();
+    let s_ty = string_ty(&mut ctx_mut);
+    let fn_ty = ctx_mut.mk_ty(TyKind::FnDef(
+        glyim_core::def_id::FnDefId::from_usize(0),
+        Substitution::empty(),
+    ));
+    let interner = ctx_mut.resolver().clone();
+    let ctx = ctx_mut.freeze();
+    let mock = TestLowerCtx::new(&ctx);
+
+    let mut b = ThirBuilder::new(s_ty, interner);
+    let func = b.expr(
+        ExprKind::FnRef(glyim_core::def_id::FnDefId::from_usize(0)),
+        fn_ty,
+    );
+    let call = b.expr(
+        ExprKind::Call {
+            func: Box::new(func),
+            args: vec![],
+        },
+        s_ty,
+    );
+    let mut stmts = Vec::new();
+    b.add_let_binding("s", s_ty, Some(call), &mut stmts);
+    let body = b.into_body(stmts, vec![]);
+    let result = lower_body(&mock, &body);
+
+    let call_dest = result
+        .body
+        .basic_blocks
+        .iter()
+        .find_map(|bb| match &bb.terminator.kind {
+            TerminatorKind::Call { destination, .. } => Some(destination.local),
+            _ => None,
+        })
+        .expect("call terminator present");
+    // The call-result temp is dropped behind a drop-flag guard: find the
+    // guard's flag local for the `Drop` of `call_dest`.
+    let guard_flag = result
+        .body
+        .basic_blocks
+        .iter()
+        .find_map(|bb| {
+            let TerminatorKind::SwitchInt { discr, targets, .. } = &bb.terminator.kind else {
+                return None;
+            };
+            let glyim_mir::Operand::Copy(flag_place) = discr else {
+                return None;
+            };
+            let drops_call_dest = targets.iter().any(|(_, target)| {
+                let t = &result.body.basic_blocks[target];
+                matches!(&t.terminator.kind, TerminatorKind::Drop { place, .. } if place.local == call_dest)
+            });
+            drops_call_dest.then_some(flag_place.local)
+        })
+        .expect("call-result temp drop must be drop-flag guarded");
+    let flag_cleared = result.body.basic_blocks.iter().any(|bb| {
+        bb.statements.iter().any(|stmt| {
+            matches!(
+                &stmt.kind,
+                glyim_mir::StatementKind::Assign(place, glyim_mir::Rvalue::Use(
+                    glyim_mir::Operand::Constant(c),
+                )) if place.local == guard_flag
+                    && matches!(c.kind, glyim_mir::MirConstKind::Bool(false))
+            )
+        })
+    });
+    assert!(
+        flag_cleared,
+        "moved-from call-result temporary drop flag must be cleared"
+    );
+}

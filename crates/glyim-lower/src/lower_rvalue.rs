@@ -1060,6 +1060,13 @@ impl MirBuilder<'_> {
                     expr.span,
                 );
                 self.current_block = Some(next_bb);
+                // Ownership moves out of the call-result temp into the
+                // caller's place; clear its drop flag (mirrors the binding
+                // copy_place path) so scope-exit drop glue does not destroy
+                // the moved-from temp as well (double-drop of an `Rc`).
+                if self.ctx.ty_ctx().needs_drop(expr.ty) {
+                    self.register_partial_move(dest_local, expr.span);
+                }
                 glyim_mir::Rvalue::Use(glyim_mir::Operand::Move(dest_place))
             }
             thir::ExprKind::VariantCtor { .. } => {
@@ -1117,6 +1124,9 @@ impl MirBuilder<'_> {
                     expr.span,
                 );
                 self.current_block = Some(merge_bb);
+                if self.ctx.ty_ctx().needs_drop(expr.ty) {
+                    self.register_partial_move(dest_local, expr.span);
+                }
                 glyim_mir::Rvalue::Use(glyim_mir::Operand::Move(dest_place))
             }
             thir::ExprKind::Match { scrutinee, arms } => {
@@ -2687,6 +2697,13 @@ impl MirBuilder<'_> {
                     expr.span,
                 );
                 self.current_block = Some(next_bb);
+                // Ownership moves out of the call-result temp into the
+                // caller's place; clear its drop flag (mirrors the binding
+                // copy_place path) so scope-exit drop glue does not destroy
+                // the moved-from temp as well (double-drop of an `Rc`).
+                if self.ctx.ty_ctx().needs_drop(expr.ty) {
+                    self.register_partial_move(dest_local, expr.span);
+                }
                 glyim_mir::Rvalue::Use(glyim_mir::Operand::Move(dest_place))
             }
 
@@ -3817,6 +3834,9 @@ impl MirBuilder<'_> {
         self.terminate(glyim_mir::TerminatorKind::Unreachable, span);
 
         self.current_block = Some(merge_bb);
+        if self.ctx.ty_ctx().needs_drop(result_ty) {
+            self.register_partial_move(dest_local, span);
+        }
         glyim_mir::Rvalue::Use(glyim_mir::Operand::Move(dest_place))
     }
 
