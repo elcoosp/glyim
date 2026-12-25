@@ -73,6 +73,20 @@ fn new_entry_point_has_content() {
 }
 
 #[test]
+fn new_template_builds_and_runs_natively() {
+    let dir = TempDir::new().expect("temp dir");
+    let name = unique_name("runnable-template");
+    let created = cmd_new(&name, &NewOptions::default(), Some(dir.path())).expect("new");
+    let built = crate::commands::cmd_build(&created.path, &crate::config::BuildOptions::default())
+        .expect("the generated project must build natively");
+    assert!(built.output.exists(), "build must write the executable");
+    let status = std::process::Command::new(&built.output)
+        .status()
+        .expect("execute the built template binary");
+    assert_eq!(status.code(), Some(0), "the generated template must exit 0");
+}
+
+#[test]
 fn new_with_custom_edition() {
     let dir = TempDir::new().expect("temp dir");
     let name = unique_name("ed2025");

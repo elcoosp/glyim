@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1796** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1800** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
 | L0 | 0 |
 | L1 | 0 |
 | L2 | 2 |
-| L3 | 71 |
-| L4 | 180 |
+| L3 | 67 |
+| L4 | 184 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -200,15 +200,15 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-CLI-OPT-BISECT` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-OPT-LEVEL` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-TARGET` | tooling | L4 | L4 | - | - |
-| `TOOL-GLYIP-BUILD` | tooling | L4 | L3 | - | - |
+| `TOOL-GLYIP-BUILD` | tooling | L4 | L4 | - | - |
 | `TOOL-GLYIP-DEP-GIT` | tooling | L4 | L3 | - | - |
 | `TOOL-GLYIP-DEP-PATH` | tooling | L4 | L3 | - | - |
 | `TOOL-GLYIP-DEP-SEMVER` | tooling | L4 | L3 | - | - |
 | `TOOL-GLYIP-LOCKFILE` | tooling | L4 | L3 | - | - |
 | `TOOL-GLYIP-MANIFEST` | tooling | L4 | L3 | - | - |
-| `TOOL-GLYIP-NEW` | tooling | L4 | L3 | - | - |
+| `TOOL-GLYIP-NEW` | tooling | L4 | L4 | - | - |
 | `TOOL-GLYIP-REGISTRY` | tooling | L4 | L3 | - | - |
-| `TOOL-GLYIP-RUN` | tooling | L4 | L3 | - | - |
+| `TOOL-GLYIP-RUN` | tooling | L4 | L4 | - | - |
 | `TOOL-GLYIP-TEST` | tooling | L4 | L4 | - | - |
 | `TOOL-LEDGER-CHECK` | tooling | L3 | L3 | - | - |
 | `TOOL-LEDGER-COMPUTE` | tooling | L3 | L3 | - | - |
@@ -264,7 +264,7 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-TEST-MOCKS` | tooling | L4 | L3 | - | - |
 | `TOOL-TEST-NO-ICE` | tooling | L4 | L3 | - | - |
 | `TOOL-TEST-PROP` | tooling | L4 | L3 | - | - |
-| `TOOL-TEST-RUN-FAIL` | tooling | L4 | L3 | - | - |
+| `TOOL-TEST-RUN-FAIL` | tooling | L4 | L4 | - | - |
 | `TOOL-TEST-RUN-PASS` | tooling | L4 | L4 | - | - |
 | `TOOL-TEST-SNAPSHOT` | tooling | L4 | L3 | - | - |
 | `TOOL-TEST-UI` | tooling | L4 | L3 | - | - |
