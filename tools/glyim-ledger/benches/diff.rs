@@ -35,7 +35,7 @@ fn snapshot(count: usize, schema: &str, level: Level) -> ComputeSnapshot {
     }
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let count = 500;
     let baseline = snapshot(count, glyim_ledger::SNAPSHOT_SCHEMA, Level::L3);
     // Head: the first third drops one level (regressions), the second
@@ -114,4 +114,5 @@ fn main() {
     println!("  diff: {diff_elapsed:?}");
     println!("  text: {text_elapsed:?}");
     println!("  json: {json_elapsed:?}");
+    Ok(())
 }

@@ -63,7 +63,7 @@ fn fixture_report(program: &str, mean_ns: u64) -> BenchReport {
     )
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sizes_csv = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "10,100,1000,10000,100000".to_string());
@@ -72,10 +72,10 @@ fn main() {
         .map(|element| {
             element
                 .trim()
-                .parse()
-                .expect("--sizes CSV of positive integers")
+                .parse::<u64>()
+                .map_err(|err| format!("--sizes CSV of positive integers: {err}"))
         })
-        .collect();
+        .collect::<Result<Vec<_>, _>>()?;
 
     // 1. Offline face: an exact linear power law (2.0 ns per input item)
     //    stored through the M2.5 ReportStore seam, then fitted.
@@ -84,14 +84,12 @@ fn main() {
     for size in &sizes {
         let path = PathBuf::from(format!("synthetic-{size}.json"));
         let mean = 2 * size;
-        store
-            .save(&path, &fixture_report("synthetic", mean))
-            .expect("stores");
+        store.save(&path, &fixture_report("synthetic", mean))?;
         paths.push((*size, path));
     }
-    let outcome = execute_scaling(&store, &paths, &ScalingThresholds::new(1.0)).expect("fits");
+    let outcome = execute_scaling(&store, &paths, &ScalingThresholds::new(1.0))?;
     print!("{}", outcome.render_text());
-    let json = outcome.to_json_pretty().expect("serializes");
+    let json = outcome.to_json_pretty()?;
     println!("{json}");
 
     // 2. Live face: a real subprocess measured at every size via the M2.2
@@ -99,9 +97,11 @@ fn main() {
     //    time, so the budget is generous).
     let plan = ScalingPlan::new(2, sizes, vec!["echo".to_string(), "{size}".to_string()])
         .with_max_exponent(1.0e6);
-    let live = run_scaling(&plan).expect("runs");
+    let live = run_scaling(&plan)?;
     println!("live fit over `echo {{size}}`:");
     print!("{}", live.render_text());
-    let fit = fit_scaling(&live.samples).expect("refits identically");
+    let fit = fit_scaling(&live.samples)?;
     assert_eq!(fit, live.fit, "plan C6: the fit is a pure function");
+
+    Ok(())
 }

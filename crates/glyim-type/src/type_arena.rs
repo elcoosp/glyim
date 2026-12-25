@@ -98,7 +98,10 @@ impl TypeArena {
     pub fn alloc_ty(&self, kind: TyKind, flags: TypeFlags) -> Ty {
         // Fast path: already interned. `RwLock::read()` — cheap shared read.
         {
-            let idx = self.type_index.read().unwrap();
+            let idx = self
+                .type_index
+                .read()
+                .unwrap_or_else(|_| std::process::abort());
             if let Some(&t) = idx.get(&kind) {
                 return t;
             }
@@ -112,19 +115,27 @@ impl TypeArena {
         // local, which is the correct trade for an invariant this strong.
         // (Contrast the runtime's handle maps, which are plain `FxHashMap`s and
         // *do* recover — see `lock_recover` in `glyim-runtime`.)
-        let _gate = self.write_gate.lock().unwrap();
+        let _gate = self
+            .write_gate
+            .lock()
+            .unwrap_or_else(|_| std::process::abort());
         // Re-check under the gate: a racer may have interned `kind` between
         // our fast-path read and this lock. Without this, two racers push two
         // entries for one structure and hand out two distinct handles — the
         // type world splits (pinned by `tests::arena_concurrency`).
-        if let Some(&t) = self.type_index.read().unwrap().get(&kind) {
+        if let Some(&t) = self
+            .type_index
+            .read()
+            .unwrap_or_else(|_| std::process::abort())
+            .get(&kind)
+        {
             return t;
         }
         let raw = self.types.push(kind.clone()) as u32;
         self.type_flags.push(flags);
         self.type_index
             .write()
-            .unwrap()
+            .unwrap_or_else(|_| std::process::abort())
             .insert(kind, Ty::from_usize(raw as usize));
         Ty::from_usize(raw as usize)
     }
@@ -162,21 +173,32 @@ impl TypeArena {
         let len = small.len() as u16;
         // Fast path: already interned. `RwLock::read()` — cheap shared read.
         {
-            let idx = self.subst_index.read().unwrap();
+            let idx = self
+                .subst_index
+                .read()
+                .unwrap_or_else(|_| std::process::abort());
             if let Some(&s) = idx.get(&small) {
                 return s;
             }
         }
         // Do NOT recover from poisoning; see `alloc_ty`'s note.
-        let _gate = self.write_gate.lock().unwrap();
+        let _gate = self
+            .write_gate
+            .lock()
+            .unwrap_or_else(|_| std::process::abort());
         // Gate re-check (see `alloc_ty`): interning uniqueness under racers.
-        if let Some(&s) = self.subst_index.read().unwrap().get(&small) {
+        if let Some(&s) = self
+            .subst_index
+            .read()
+            .unwrap_or_else(|_| std::process::abort())
+            .get(&small)
+        {
             return s;
         }
         let index = self.substitution_data.push(small.clone()) as u32;
         self.subst_index
             .write()
-            .unwrap()
+            .unwrap_or_else(|_| std::process::abort())
             .insert(small, Substitution::from_parts(index, len));
         Substitution::from_parts(index, len)
     }

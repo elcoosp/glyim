@@ -15,7 +15,7 @@
 
 use std::path::{Path, PathBuf};
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = std::env::args()
         .nth(1)
         .map(PathBuf::from)
@@ -42,8 +42,7 @@ fn main() {
         "from_raw_count": metrics.from_raw_count,
         "public_IR_fields": metrics.public_ir_fields,
         "HashMap_hot_sites": metrics.hash_map_hot_sites,
-    }))
-    .expect("inline baseline is a valid RepoMetrics document");
+    }))?;
     let regressions = glyim_metrics::Ratchet::check(&metrics, &baseline);
     println!(
         "inline baseline: {} regression(s) (an equal baseline never regresses)",
@@ -55,10 +54,8 @@ fn main() {
     let committed = Path::new("metrics/baseline.json");
     match std::fs::read_to_string(committed) {
         Ok(text) => {
-            let value: serde_json::Value =
-                serde_json::from_str(&text).expect("metrics/baseline.json is valid JSON");
-            let baseline = glyim_metrics::RepoMetrics::from_json(&value)
-                .expect("metrics/baseline.json is a valid RepoMetrics document");
+            let value: serde_json::Value = serde_json::from_str(&text)?;
+            let baseline = glyim_metrics::RepoMetrics::from_json(&value)?;
             let regressions = glyim_metrics::Ratchet::check(&metrics, &baseline);
             if regressions.is_empty() {
                 println!(
@@ -75,4 +72,5 @@ fn main() {
         // Run outside the repository root: skip the committed face.
         Err(_) => println!("no committed baseline at {} — skipped", committed.display()),
     }
+    Ok(())
 }

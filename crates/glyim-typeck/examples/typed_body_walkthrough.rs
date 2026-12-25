@@ -26,7 +26,7 @@ use glyim_type::{InferVar, Ty, TyCtxMut, TyKind};
 use glyim_typeck::TypedBody;
 use glyim_typeck::thir;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let interner = Interner::new();
     let param_name = interner.intern("x");
     let ctx = TyCtxMut::new(interner);
@@ -60,8 +60,8 @@ fn main() {
         span: Span::DUMMY,
     };
     let frozen = ctx.freeze();
-    let typed =
-        TypedBody::try_from_body(clean, &frozen).expect("a concrete-i32 body is fully resolved");
+    let typed = TypedBody::try_from_body(clean, &frozen)
+        .map_err(|unresolved| format!("type check failed: {:?}", unresolved.ty))?;
     println!(
         "accepted: return_ty={:?} params={}",
         typed.return_ty().get(),
@@ -90,6 +90,7 @@ fn main() {
             "rejected: slot type {:?} must never reach lowering (plan M5.2)",
             unresolved.ty
         ),
-        Ok(_) => panic!("an unbound inference variable must be rejected"),
+        Ok(_) => return Err("an unbound inference variable must be rejected".into()),
     }
+    Ok(())
 }

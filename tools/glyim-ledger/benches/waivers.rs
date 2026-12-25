@@ -50,7 +50,7 @@ fn synthetic_set(count: usize) -> WaiverSet {
     }
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let today = NaiveDate::new_unchecked(2026, 11, 13);
     let set = synthetic_set(500);
     assert_eq!(set.waivers.len(), 500);
@@ -89,20 +89,18 @@ fn main() {
     // and duplicate checks over the loaded 500-entry set, deterministic
     // ID, canonical fragment) with the append captured by the in-memory
     // sink, so the measured cost is the validation work, not the fs write.
-    let dir = tempfile::tempdir().expect("bench tmp");
+    let dir = tempfile::tempdir()?;
     let root = dir.path();
-    std::fs::create_dir_all(root.join("ledger/features")).expect("mkdir features");
-    std::fs::create_dir_all(root.join("docs/specs")).expect("mkdir specs");
+    std::fs::create_dir_all(root.join("ledger/features"))?;
+    std::fs::create_dir_all(root.join("docs/specs"))?;
     std::fs::write(
         root.join("docs/specs/v0.1.0.md"),
         "# spec fixture\n\n## evidence\n",
-    )
-    .expect("write spec");
+    )?;
     std::fs::write(
         root.join("ledger/policy.toml"),
         "[levels]\nL1 = { min_pass = 1, require_evidence = false }\n[gap_caps]\nenabled = true\n[hardening]\nfuzz_cpu_hours = 24\nmutation_kill_rate_pct = 75\n",
-    )
-    .expect("write policy");
+    )?;
     std::fs::write(
         root.join("ledger/features/grant.toml"),
         "[[feature]]\n\
@@ -114,8 +112,7 @@ fn main() {
          target_level = \"L5\"\n\
          backends = [\"gam\"]\n\
          owner_lane = \"M\"\n",
-    )
-    .expect("write feature");
+    )?;
     // Seed the committed document with the synthetic set so the duplicate
     // scan runs over 500 entries (the worst case the health face sees).
     let seeded = synthetic_set(500);
@@ -132,8 +129,8 @@ fn main() {
             waiver.id, waiver.feature, waiver.reason, waiver.issue, waiver.expires,
         );
     }
-    std::fs::create_dir_all(root.join("ledger")).expect("mkdir ledger");
-    std::fs::write(root.join("ledger/waivers.toml"), &seed_text).expect("seed waivers");
+    std::fs::create_dir_all(root.join("ledger"))?;
+    std::fs::write(root.join("ledger/waivers.toml"), &seed_text)?;
 
     let grant = WaiversGrantRequest {
         feature: "LANG-BENCH-1".to_string(),
@@ -148,8 +145,7 @@ fn main() {
         black_box(&grant),
         black_box(&FileWaiverSource),
         black_box(&sink),
-    ))
-    .expect("the bench grant must pass");
+    ))?;
     let grant_elapsed = started.elapsed();
     assert!(granted.id.starts_with("WVR-"));
     assert_eq!(sink.written.borrow().len(), 1);
@@ -172,8 +168,7 @@ fn main() {
         black_box(&revoke),
         black_box(&FileWaiverSource),
         black_box(&rewriter),
-    ))
-    .expect("the bench revoke must pass");
+    ))?;
     let revoke_elapsed = started.elapsed();
     assert_eq!(revoked.id, "WVR-0000");
     // The committed document carries the 500 seeded entries (the grant
@@ -201,8 +196,7 @@ fn main() {
         black_box(&extend),
         black_box(&FileWaiverSource),
         black_box(&extender),
-    ))
-    .expect("the bench extend must pass");
+    ))?;
     let extend_elapsed = started.elapsed();
     assert_eq!(extended.id, "WVR-0001");
     // The seeded WVR-0001 carries yesterday's expiry; the re-pin moves it
@@ -224,8 +218,7 @@ fn main() {
         black_box(root),
         black_box(&FileWaiverSource),
         black_box(&pruner),
-    ))
-    .expect("the bench prune must pass");
+    ))?;
     let prune_elapsed = started.elapsed();
     // The seeded set is half expired: the batch face retires exactly the
     // 250 expired entries.
@@ -238,4 +231,5 @@ fn main() {
         text.len(),
         json.len(),
     );
+    Ok(())
 }

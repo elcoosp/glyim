@@ -23,7 +23,7 @@ const RECORDS: usize = 256;
 const WINDOW: usize = 32;
 
 /// One `glyim.bench/1` report over a constant sample set.
-fn report(program: &str, mean_ns: u64) -> BenchReport {
+fn report(program: &str, mean_ns: u64) -> Result<BenchReport, Box<dyn std::error::Error>> {
     let samples = vec![
         BenchSample {
             wall_ns: mean_ns,
@@ -35,56 +35,53 @@ fn report(program: &str, mean_ns: u64) -> BenchReport {
         };
         16
     ];
-    BenchReport::new(
+    Ok(BenchReport::new(
         program,
         Vec::new(),
         MeasurementSource::PerfStat,
         16,
         samples,
         summarize(&[mean_ns * 2; 16]),
-        summarize(&[mean_ns; 16]).expect("non-empty"),
+        summarize(&[mean_ns; 16]).ok_or("non-empty")?,
         GateOutcome {
             metric: "instructions".to_string(),
             cov_pct: 0.0,
             max_cov_pct: DEFAULT_MAX_COV_PCT,
             passed: true,
         },
-    )
+    ))
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The committed history: 256 runs with a +10 ns mean drift per record
     // (the accumulated-ratchet shape the trend gate exists to catch), plus
     // interleaved records of a second program the filter must skip.
-    let records: Vec<HistoryRecord> = (0..RECORDS)
-        .flat_map(|i| {
-            [
-                HistoryRecord::new(report("drifting", 1_000_000 + i as u64 * 10)),
-                HistoryRecord::new(report("stable", 2_000_000)),
-            ]
-        })
-        .collect();
+    let mut records = Vec::with_capacity(RECORDS * 2);
+    for i in 0..RECORDS {
+        records.push(HistoryRecord::new(report(
+            "drifting",
+            1_000_000 + i as u64 * 10,
+        )?));
+        records.push(HistoryRecord::new(report("stable", 2_000_000)?));
+    }
 
     // The pure engine over the full record slice.
     let started = Instant::now();
-    let trend = black_box(
-        trend_over_history(
-            black_box(&records),
-            black_box("drifting"),
-            &TrendThresholds::new(WINDOW, 5.0),
-        )
-        .expect("trends"),
-    );
+    let trend = black_box(trend_over_history(
+        black_box(&records),
+        black_box("drifting"),
+        &TrendThresholds::new(WINDOW, 5.0),
+    )?);
     let engine_elapsed = started.elapsed();
 
     // The store round trip (load_all) that feeds the engine in production.
     let store = InMemoryHistoryStore::new();
     let path = std::path::Path::new("bench/trend-history.jsonl");
     for record in black_box(&records) {
-        store.append(path, record).expect("appends");
+        store.append(path, record)?;
     }
     let started = Instant::now();
-    let loaded = black_box(store.load_all(black_box(path)).expect("loads"));
+    let loaded = black_box(store.load_all(black_box(path))?);
     let load_elapsed = started.elapsed();
 
     // Contract asserts: the window is the last 32 records, the drift is
@@ -109,4 +106,6 @@ fn main() {
     println!("trend bench: {RECORDS} records x2 programs (load → filter → window → drift)");
     println!("  engine: {engine_elapsed:?}");
     println!("  load:   {load_elapsed:?}");
+
+    Ok(())
 }

@@ -75,12 +75,12 @@ fn record(name: &str, mode: &str, outcome: EvidenceOutcome) -> LedgerEvidence {
 }
 
 /// Writes the synthetic two-feature registry the walkthrough curates into.
-fn write_registry(root: &Path) {
+fn write_registry(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let features = root.join("ledger/features");
-    std::fs::create_dir_all(&features).expect("mkdir features");
-    std::fs::create_dir_all(root.join("docs/specs")).expect("mkdir specs");
-    std::fs::write(root.join("docs/specs/v0.1.0.md"), "# spec fixture\n").expect("write spec");
-    std::fs::write(root.join("ledger/policy.toml"), POLICY).expect("write policy");
+    std::fs::create_dir_all(&features)?;
+    std::fs::create_dir_all(root.join("docs/specs"))?;
+    std::fs::write(root.join("docs/specs/v0.1.0.md"), "# spec fixture\n")?;
+    std::fs::write(root.join("ledger/policy.toml"), POLICY)?;
     std::fs::write(
         features.join("evidence.toml"),
         "[[feature]]\n\
@@ -92,21 +92,21 @@ fn write_registry(root: &Path) {
          target_level = \"L5\"\n\
          backends = [\"gam\"]\n\
          owner_lane = \"M\"\n",
-    )
-    .expect("write features");
+    )?;
+    Ok(())
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let root = match args.next() {
         Some(path) => PathBuf::from(path),
         None => {
-            let dir = tempfile::tempdir().expect("tmp");
-            walkthrough(dir.path());
+            let dir = tempfile::tempdir()?;
+            walkthrough(dir.path())?;
             if !run_evidence_check(dir.path()).is_ok() {
                 std::process::exit(1);
             }
-            return;
+            return Ok(());
         }
     };
     // Real project root: the check face over the committed store.
@@ -115,10 +115,11 @@ fn main() {
     if !report.is_ok() {
         std::process::exit(1);
     }
+    Ok(())
 }
 
-fn walkthrough(root: &Path) {
-    write_registry(root);
+fn walkthrough(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    write_registry(root)?;
 
     // A harness run (what `GLYIM_TEST_EVIDENCE` produces) lands in
     // target/: two faces for one fixture, one of them a duplicate of a
@@ -134,22 +135,20 @@ fn walkthrough(root: &Path) {
             .iter()
             .map(|record| glyim_ledger::canonical_line(record) + "\n")
             .collect::<String>(),
-    )
-    .expect("write run");
+    )?;
 
     let store = root.join("ledger/evidence/recorded.jsonl");
-    let outcome = run_evidence_record(root, std::slice::from_ref(&run), &store, &FileEvidenceStore)
-        .expect("record run");
+    let outcome =
+        run_evidence_record(root, std::slice::from_ref(&run), &store, &FileEvidenceStore)?;
     print!("{}", glyim_ledger::format_evidence_record_text(&outcome));
 
     // Idempotence (plan C1/M1.13): re-recording the same run changes
     // nothing — the store is a set of records in canonical order.
-    let committed = std::fs::read_to_string(&store).expect("read store");
-    let rerun =
-        run_evidence_record(root, &[run], &store, &FileEvidenceStore).expect("re-record run");
+    let committed = std::fs::read_to_string(&store)?;
+    let rerun = run_evidence_record(root, &[run], &store, &FileEvidenceStore)?;
     assert_eq!(rerun.stats.merged, outcome.stats.merged, "idempotent merge");
     assert_eq!(
-        std::fs::read_to_string(&store).expect("reread store"),
+        std::fs::read_to_string(&store)?,
         committed,
         "re-record leaves the store byte-identical"
     );
@@ -161,4 +160,5 @@ fn walkthrough(root: &Path) {
         "the store now drives compute: {} record(s) observed",
         compute.records
     );
+    Ok(())
 }

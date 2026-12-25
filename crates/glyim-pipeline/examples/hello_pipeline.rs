@@ -35,13 +35,13 @@ fn main() -> i32 {
 }
 ";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. Materialise the program. `emit_mir` reads from disk, so the
     //    example stages the source in the system temp dir.
     let dir = std::env::temp_dir().join("glyim-hello-pipeline-example");
-    std::fs::create_dir_all(&dir).expect("scratch dir must be creatable");
+    std::fs::create_dir_all(&dir)?;
     let source = dir.join("hello.g");
-    std::fs::write(&source, PROGRAM).expect("scratch source must be writable");
+    std::fs::write(&source, PROGRAM)?;
 
     // 2. A `Database` is the compiler's session: interners, VFS, target
     //    configuration. Consumers create one per compilation.
@@ -84,4 +84,5 @@ fn main() {
     //
     //   let mir = glyim_pipeline::compile_file_to_mir(&mut db, &source)?;
     //   for (_def_id, body) in &mir.bodies { /* inspect body */ }
+    Ok(())
 }

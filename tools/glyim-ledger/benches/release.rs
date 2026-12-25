@@ -38,8 +38,8 @@ fn day() -> NaiveDate {
 }
 
 /// The release version the bench gates.
-fn version() -> ReleaseVersion {
-    ReleaseVersion::parse("v1.0.0").expect("bench version parses")
+fn version() -> Result<ReleaseVersion, Box<dyn std::error::Error>> {
+    Ok(ReleaseVersion::parse("v1.0.0").ok_or("version must parse")?)
 }
 
 /// Builds the synthetic composed state: `gates` declared RG rows (every
@@ -130,7 +130,7 @@ fn synthetic_state(gates: usize, checks: usize, waivers: usize) -> ReleaseCheckS
     }
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Part 1 — the pure engine over the synthetic stress state.
     let state = synthetic_state(24, 6, 50);
     assert_eq!(state.gates.rows.len(), 24, "the plan declares 24 RG gates");
@@ -145,7 +145,7 @@ fn main() {
     let started = Instant::now();
     let outcome = black_box(render_release_check(
         black_box(&state),
-        black_box(version()),
+        black_box(version()?),
     ));
     let engine_elapsed = started.elapsed();
     assert_eq!(outcome.gates_total, 24);
@@ -179,7 +179,7 @@ fn main() {
     let started = Instant::now();
     let outcome = black_box(run_release_check(
         black_box(std::path::Path::new(".")),
-        black_box(version()),
+        black_box(version()?),
         black_box(&source),
     ));
     let run_elapsed = started.elapsed();
@@ -189,23 +189,21 @@ fn main() {
     // verify + waiver loads; no waivers.toml, so the waiver axis is
     // clean) whose gates declare `evidence = "none"` — the honest
     // unmeasured-blocks verdict over a real load pass.
-    let dir = tempfile::tempdir().expect("bench tmp");
+    let dir = tempfile::tempdir()?;
     let root = dir.path();
-    std::fs::create_dir_all(root.join("ledger/features")).expect("mkdir features");
-    std::fs::create_dir_all(root.join("docs/specs")).expect("mkdir specs");
+    std::fs::create_dir_all(root.join("ledger/features"))?;
+    std::fs::create_dir_all(root.join("docs/specs"))?;
     std::fs::write(
         root.join("docs/specs/v0.1.0.md"),
         "# spec fixture\n\n## evidence\n",
-    )
-    .expect("write spec");
+    )?;
     std::fs::write(
         root.join("ledger/policy.toml"),
         "schema = \"glyim.ledger-policy/1\"\n\n\
          [levels.L1]\nrules = [{ mode = \"compile-pass\", outcome = \"passed\", count = 1 }]\n\n\
          [gap_caps]\nenabled = true\n\n\
          [hardening]\nfuzz_cpu_hours = 24\nmutation_kill_rate_pct = 75\n",
-    )
-    .expect("write policy");
+    )?;
     let mut features = String::new();
     for i in 0..40 {
         let _ = write!(
@@ -221,7 +219,7 @@ fn main() {
              owner_lane = \"M\"\n\n"
         );
     }
-    std::fs::write(root.join("ledger/features/release.toml"), &features).expect("write features");
+    std::fs::write(root.join("ledger/features/release.toml"), &features)?;
     let mut gates = String::from("schema = \"glyim.ledger-gates-registry/1\"\n\n");
     for i in 1..=24 {
         let _ = write!(
@@ -233,12 +231,12 @@ fn main() {
              evidence = \"none\"\n\n"
         );
     }
-    std::fs::write(root.join("ledger/gates.toml"), &gates).expect("write gates");
+    std::fs::write(root.join("ledger/gates.toml"), &gates)?;
 
     let started = Instant::now();
     let outcome = black_box(run_release_check(
         black_box(root),
-        black_box(version()),
+        black_box(version()?),
         black_box(&FileReleaseCheckSource),
     ));
     let file_elapsed = started.elapsed();
@@ -267,4 +265,5 @@ fn main() {
         text.len(),
         json.len(),
     );
+    Ok(())
 }

@@ -27,11 +27,11 @@ use glyim_ledger::{
     GapAuditVerdict, format_gaps_audit_json, format_gaps_audit_text, run_gaps_audit,
 };
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The audit face only reads, but the walkthrough still uses a
     // throwaway registry: seeding a missing witness means writing a
     // registry that claims a fixture the tree does not carry.
-    let dir = tempfile::tempdir().expect("walkthrough tmp");
+    let dir = tempfile::tempdir()?;
     let root = PathBuf::from(dir.path());
     for (rel, contents) in [
         ("docs/specs/v0.1.0.md", "# spec fixture\n"),
@@ -86,8 +86,8 @@ fn main() {
         ),
     ] {
         let path = root.join(rel);
-        std::fs::create_dir_all(path.parent().expect("mkdir")).expect("mkdir");
-        std::fs::write(path, contents).expect("write seed");
+        std::fs::create_dir_all(path.parent().ok_or("seeded path has a parent")?)?;
+        std::fs::write(path, contents)?;
     }
 
     // The audit pass: one load, one metadata probe per gap, rows sorted
@@ -114,7 +114,7 @@ fn main() {
         .rows
         .iter()
         .find(|row| row.verdict == GapAuditVerdict::Missing)
-        .expect("the seeded missing row is present");
+        .ok_or("a missing row must be reported")?;
     println!(
         "gate: passed={} (errors={}, missing={}, unreadable={})",
         outcome.is_ok(),
@@ -132,4 +132,5 @@ fn main() {
     // The JSON face: the `glyim.ledger-gaps-audit/1` contract a CI gate
     // or an agent consumer parses back.
     print!("{}", format_gaps_audit_json(&outcome));
+    Ok(())
 }

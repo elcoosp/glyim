@@ -106,7 +106,7 @@ fn caller_body(tcx: &mut TyCtxMut, caller: DefId, callee_raw: u32) -> Body {
     body
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut tcx_mut = test_ty_ctx();
     let callee_id = id(1);
     let callee = returning_body(&mut tcx_mut, callee_id, 42);
@@ -116,19 +116,16 @@ fn main() {
 
     let mut interp = Interpreter::new(&tcx).with_trace_collector();
     interp.add_function(callee_id, callee);
-    interp.run_body(&caller).unwrap();
+    interp.run_body(&caller)?;
 
-    let result = interp
-        .get_local_value(LocalIdx::from_usize(1))
-        .map(|v| match v {
-            InterpValue::Int(n) => *n,
-            other => panic!("expected Int result, got {other:?}"),
-        })
-        .expect("call result landed in local 1");
+    let result = match interp.get_local_value(LocalIdx::from_usize(1)) {
+        Some(InterpValue::Int(n)) => *n,
+        other => return Err(format!("expected Int result, got {other:?}").into()),
+    };
 
     let events = interp
         .take_trace()
-        .expect("with_trace_collector installed a TraceCollector");
+        .ok_or("with_trace_collector installed a TraceCollector")?;
 
     for ev in events {
         match ev {
@@ -144,4 +141,5 @@ fn main() {
         }
     }
     println!("result = {result}");
+    Ok(())
 }

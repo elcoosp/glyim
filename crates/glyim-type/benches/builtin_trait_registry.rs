@@ -48,7 +48,7 @@ const ROUNDS: u32 = 20_000;
 /// than the registry itself, so this phase runs fewer rounds.
 const BOOTSTRAP_ROUNDS: u32 = 200;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "builtin trait registry: {} entries, ids {}..={}",
         BuiltinTraitDef::ALL.len(),
@@ -121,4 +121,5 @@ fn main() {
     println!(
         "ty_ctx bootstrap {bootstrap:>9.1?} total ({BOOTSTRAP_ROUNDS} rounds, {names_frozen} trait names seen)",
     );
+    Ok(())
 }

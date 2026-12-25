@@ -70,7 +70,7 @@ fn main_body() -> Arc<Body> {
     Arc::new(body)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let backend =
         BytecodeBackend::with_ty_ctx(Arc::new(test_ty_ctx().freeze()), TargetInfo::default())
             .with_opt_level(OptLevel::O0);
@@ -85,7 +85,7 @@ fn main() {
     // Assemble: every body emitted, fn-table slots resolved, entry picked.
     let image = backend
         .generate_module_image(&items)
-        .expect("two-body module must assemble");
+        .map_err(|diags| format!("two-body module must assemble: {diags:?}"))?;
     println!(
         "assembled {} body(ies) into {} image bytes",
         items.len(),
@@ -93,13 +93,16 @@ fn main() {
     );
 
     // Load and run: the consumer's path over the emitted artifact.
-    let module = decode_module(&image).expect("assembled image must decode");
+    let module =
+        decode_module(&image).map_err(|err| format!("assembled image must decode: {err:?}"))?;
     println!(
         "module: {} function(s), entry index {}",
         module.functions.len(),
         module.entry
     );
-    let result = module.run().expect("decoded module must execute");
+    let result = module
+        .run()
+        .map_err(|err| format!("decoded module must execute: {err:?}"))?;
     println!("entry returned {result:?} (leaf's unit return surfaces as Int(0))");
 
     // The O0 contract: assembled jump targets are only accurate at O0
@@ -111,6 +114,7 @@ fn main() {
             .generate_module_image(&items);
     match refused {
         Err(diagnostics) => println!("O1 assembly refused: {}", diagnostics[0]),
-        Ok(_) => panic!("O1 assembly must be refused"),
+        Ok(_) => return Err("O1 assembly must be refused".into()),
     }
+    Ok(())
 }

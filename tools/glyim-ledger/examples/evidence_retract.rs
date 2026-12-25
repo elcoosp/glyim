@@ -34,14 +34,14 @@ use glyim_ledger::{
 };
 use ledger_schema::Backend;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The retract face always rewrites, so the walkthrough uses a
     // throwaway store instead of the repository's live evidence files.
-    let dir = tempfile::tempdir().expect("walkthrough tmp");
+    let dir = tempfile::tempdir()?;
     let root = PathBuf::from(dir.path());
     let out = root.join("ledger/evidence/recorded.jsonl");
-    std::fs::create_dir_all(out.parent().expect("mkdir")).expect("mkdir");
-    std::fs::create_dir_all(root.join("tests")).expect("mkdir tests");
+    std::fs::create_dir_all(out.parent().ok_or("store path has a parent")?)?;
+    std::fs::create_dir_all(root.join("tests"))?;
     // The check face validates the store against the registry, so the
     // walkthrough seeds the minimal project the record references.
     for (rel, contents) in [
@@ -68,8 +68,8 @@ fn main() {
         ),
     ] {
         let path = root.join(rel);
-        std::fs::create_dir_all(path.parent().expect("mkdir")).expect("mkdir");
-        std::fs::write(path, contents).expect("write seed");
+        std::fs::create_dir_all(path.parent().ok_or("seeded path has a parent")?)?;
+        std::fs::write(path, contents)?;
     }
 
     // Seed two fixtures and one committed record each, with byte-derived
@@ -77,10 +77,10 @@ fn main() {
     let mut records = Vec::new();
     for (name, body) in [("alpha.g", "// alpha\n"), ("bravo.g", "// bravo\n")] {
         let path = root.join("tests").join(name);
-        std::fs::write(&path, body).expect("write fixture");
+        std::fs::write(&path, body)?;
         let digest = FileFixtureFingerprint
             .sha256_hex(&path)
-            .expect("a readable fixture digests");
+            .map_err(|err| format!("{err:?}"))?;
         records.push(LedgerEvidence {
             schema: "glyim.evidence/1".to_string(),
             name: name.trim_end_matches(".g").to_string(),
@@ -100,7 +100,7 @@ fn main() {
     }
     FileEvidenceStore
         .save(&out, &records)
-        .expect("the seed store lands");
+        .map_err(|err| err.to_string())?;
     println!(
         "seeded store: {} record(s) at {}",
         records.len(),
@@ -112,7 +112,7 @@ fn main() {
     // before any digest is computed, and a fixture with nothing committed
     // is a rejection naming the digest, not a silent no-op.
     let charlie = root.join("tests/charlie.g");
-    std::fs::write(&charlie, "// charlie\n").expect("write record-less fixture");
+    std::fs::write(&charlie, "// charlie\n")?;
     for (label, request) in [
         (
             "unusable fixture path",
@@ -149,8 +149,7 @@ fn main() {
         out: out.clone(),
     };
     let outcome =
-        run_evidence_retract(&root, &request, &FileEvidenceStore, &FileFixtureFingerprint)
-            .expect("the retraction lands");
+        run_evidence_retract(&root, &request, &FileEvidenceStore, &FileFixtureFingerprint)?;
     print!("{}", format_evidence_retract_text(&outcome));
     println!();
 
@@ -167,4 +166,5 @@ fn main() {
     );
     let report = run_evidence_check(&root);
     print!("{}", format_evidence_check_text(&report));
+    Ok(())
 }

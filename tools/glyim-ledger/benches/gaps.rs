@@ -65,12 +65,12 @@ fn curated_registry(gaps: usize) -> String {
 /// Seeds a tempdir project: two features, the spec they resolve against,
 /// the curated gap registry, and one fixture file per gap (the engine
 /// refuses a phantom witness path).
-fn seed(root: &Path) {
-    std::fs::create_dir_all(root.join("ledger/gaps/known")).expect("mkdir ledger");
-    std::fs::create_dir_all(root.join("ledger/features/lang")).expect("mkdir features");
-    std::fs::create_dir_all(root.join("docs/specs")).expect("mkdir specs");
-    std::fs::create_dir_all(root.join("fixtures")).expect("mkdir fixtures");
-    std::fs::write(root.join("docs/specs/v0.1.0.md"), "# spec fixture\n").expect("write spec");
+fn seed(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    std::fs::create_dir_all(root.join("ledger/gaps/known"))?;
+    std::fs::create_dir_all(root.join("ledger/features/lang"))?;
+    std::fs::create_dir_all(root.join("docs/specs"))?;
+    std::fs::create_dir_all(root.join("fixtures"))?;
+    std::fs::write(root.join("docs/specs/v0.1.0.md"), "# spec fixture\n")?;
     std::fs::write(
         root.join("ledger/features/lang/a.toml"),
         "[[feature]]\n\
@@ -82,24 +82,22 @@ fn seed(root: &Path) {
          target_level = \"L5\"\n\
          backends = [\"gam\", \"llvm\"]\n\
          owner_lane = \"M\"\n",
-    )
-    .expect("write features");
+    )?;
     std::fs::write(
         root.join("ledger/gaps/known/0001-bench.toml"),
         curated_registry(GAPS),
-    )
-    .expect("write gaps");
+    )?;
     for i in 0..GAPS {
         std::fs::write(
             root.join(format!("fixtures/gap-{i:04}.g")),
             format!("//@ known-gap: GAP-{i:04}\nfn main() {{}}\n"),
-        )
-        .expect("write fixture");
+        )?;
     }
+    Ok(())
 }
 
 /// Witnesses every seeded gap through the full file path.
-fn witness_all(root: &Path) -> GapsWitnessOutcome {
+fn witness_all(root: &Path) -> Result<GapsWitnessOutcome, Box<dyn std::error::Error>> {
     let mut last = None;
     for i in 0..GAPS {
         let request = GapsWitnessRequest {
@@ -112,20 +110,20 @@ fn witness_all(root: &Path) -> GapsWitnessOutcome {
                 black_box(&request),
                 &FileGapWitnessRewriter,
             )
-            .unwrap_or_else(|err| panic!("bench witness GAP-{i:04} failed: {err}")),
+            .map_err(|err| format!("bench witness GAP-{i:04} failed: {err}: {err}"))?,
         );
     }
-    last.expect("at least one gap witnessed")
+    Ok(last.ok_or("at least one gap witnessed")?)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The file path: every run re-loads the registry, resolves the gap,
     // checks the fixture, and surgically edits the committed file.
-    let dir = tempfile::tempdir().expect("bench tmp");
+    let dir = tempfile::tempdir()?;
     let root = dir.path().to_path_buf();
-    seed(&root);
+    seed(&root)?;
     let started = Instant::now();
-    let outcome = witness_all(&root);
+    let outcome = witness_all(&root)?;
     let file_elapsed = started.elapsed();
     assert_eq!(outcome.schema, "glyim.ledger-gaps-witness/1");
     assert_eq!(outcome.class, "b");
@@ -139,21 +137,21 @@ fn main() {
 
     // The in-memory twin: same engine, same validation passes, the edit
     // lands in the owned document instead of the file.
-    let mem_dir = tempfile::tempdir().expect("bench tmp");
+    let mem_dir = tempfile::tempdir()?;
     let mem_root = mem_dir.path().to_path_buf();
-    seed(&mem_root);
+    seed(&mem_root)?;
     let loaded = ledger_schema::load_project_registry(&mem_root);
     let gap_file = loaded
         .registry
         .gaps()
         .first()
         .map(|sourced| sourced.path.clone())
-        .expect("the seeded registry loads with gaps");
+        .ok_or("registry has a gap")?;
     let in_memory = InMemoryGapWitnessRewriter::default();
-    in_memory.doc.borrow_mut().insert(
-        gap_file.clone(),
-        std::fs::read_to_string(&gap_file).expect("read seed"),
-    );
+    in_memory
+        .doc
+        .borrow_mut()
+        .insert(gap_file.clone(), std::fs::read_to_string(&gap_file)?);
     let started = Instant::now();
     for i in 0..GAPS {
         let request = GapsWitnessRequest {
@@ -161,7 +159,7 @@ fn main() {
             witness: format!("fixtures/gap-{i:04}.g"),
         };
         run_gaps_witness(black_box(&mem_root), black_box(&request), &in_memory)
-            .unwrap_or_else(|err| panic!("bench in-memory witness GAP-{i:04} failed: {err}"));
+            .map_err(|err| format!("bench in-memory witness GAP-{i:04} failed: {err}: {err}"))?;
     }
     let in_memory_elapsed = started.elapsed();
     assert_eq!(in_memory.edits.borrow().len(), GAPS);
@@ -178,9 +176,9 @@ fn main() {
 
     // The retire face: a fresh registry, every gap removed in sequence —
     // each run is a load pass plus one whole-block removal.
-    let retire_dir = tempfile::tempdir().expect("bench tmp");
+    let retire_dir = tempfile::tempdir()?;
     let retire_root = retire_dir.path().to_path_buf();
-    seed(&retire_root);
+    seed(&retire_root)?;
     let started = Instant::now();
     let mut retire_remaining = 0;
     for i in 0..GAPS {
@@ -192,7 +190,7 @@ fn main() {
             black_box(&request),
             &FileGapRetirer,
         )
-        .unwrap_or_else(|err| panic!("bench retire GAP-{i:04} failed: {err}"));
+        .map_err(|err| format!("bench retire GAP-{i:04} failed: {err}: {err}"))?;
         retire_remaining = outcome.remaining;
     }
     let retire_elapsed = started.elapsed();
@@ -226,9 +224,9 @@ fn main() {
     // + affects cross-reference) plus the next numbered default file
     // resolution and one append. The affects ID is a seeded feature, so
     // the cross-reference pass exercises the loaded registry.
-    let open_dir = tempfile::tempdir().expect("bench tmp");
+    let open_dir = tempfile::tempdir()?;
     let open_root = open_dir.path().to_path_buf();
-    seed(&open_root);
+    seed(&open_root)?;
     let started = Instant::now();
     for i in 0..GAPS {
         let request = GapsOpenRequest {
@@ -241,14 +239,10 @@ fn main() {
             file: None,
         };
         run_gaps_open(black_box(&open_root), black_box(&request), &FileGapOpener)
-            .unwrap_or_else(|err| panic!("bench open GAP-1{i:03} failed: {err}"));
+            .map_err(|err| format!("bench open GAP-1{i:03} failed: {err}: {err}"))?;
     }
     let open_elapsed = started.elapsed();
-    let opened_files = open_root
-        .join("ledger/gaps/known")
-        .read_dir()
-        .expect("known dir")
-        .count();
+    let opened_files = open_root.join("ledger/gaps/known").read_dir()?.count();
     assert_eq!(opened_files, GAPS + 1, "one numbered file minted per gap");
     let open_outcome = GapsOpenOutcome {
         schema: glyim_ledger::GAPS_OPEN_SCHEMA,
@@ -277,9 +271,9 @@ fn main() {
     // `Witnessed`), audited once, then re-audited with the fixture tree
     // removed (every row `Missing`) — each run is a full load pass plus
     // one metadata probe per gap, the same shape the CI gate pays.
-    let audit_dir = tempfile::tempdir().expect("bench tmp");
+    let audit_dir = tempfile::tempdir()?;
     let audit_root = audit_dir.path().to_path_buf();
-    seed(&audit_root);
+    seed(&audit_root)?;
     for i in 0..GAPS {
         let request = GapsWitnessRequest {
             id: format!("GAP-{i:04}"),
@@ -290,7 +284,7 @@ fn main() {
             black_box(&request),
             &FileGapWitnessRewriter,
         )
-        .unwrap_or_else(|err| panic!("bench witness GAP-{i:04} failed: {err}"));
+        .map_err(|err| format!("bench witness GAP-{i:04} failed: {err}: {err}"))?;
     }
     let started = Instant::now();
     let audit_outcome = run_gaps_audit(black_box(&audit_root));
@@ -300,7 +294,7 @@ fn main() {
         "every seeded gap is witnessed"
     );
     assert!(audit_outcome.is_ok(), "the witnessed state passes the gate");
-    std::fs::remove_dir_all(audit_root.join("fixtures")).expect("remove fixtures");
+    std::fs::remove_dir_all(audit_root.join("fixtures"))?;
     let started = Instant::now();
     let audit_missing = run_gaps_audit(black_box(&audit_root));
     let audit_missing_elapsed = started.elapsed();
@@ -322,9 +316,9 @@ fn main() {
     // The unwitness face: a fresh registry witnessed end-to-end, every
     // witness detached in sequence — each run is a load pass plus one
     // surgical block edit (the reverse of the witness path).
-    let unwitness_dir = tempfile::tempdir().expect("bench tmp");
+    let unwitness_dir = tempfile::tempdir()?;
     let unwitness_root = unwitness_dir.path().to_path_buf();
-    seed(&unwitness_root);
+    seed(&unwitness_root)?;
     for i in 0..GAPS {
         let request = GapsWitnessRequest {
             id: format!("GAP-{i:04}"),
@@ -335,7 +329,7 @@ fn main() {
             black_box(&request),
             &FileGapWitnessRewriter,
         )
-        .unwrap_or_else(|err| panic!("bench witness GAP-{i:04} failed: {err}"));
+        .map_err(|err| format!("bench witness GAP-{i:04} failed: {err}: {err}"))?;
     }
     let started = Instant::now();
     for i in 0..GAPS {
@@ -347,7 +341,7 @@ fn main() {
             black_box(&request),
             &FileGapWitnessDetacher,
         )
-        .unwrap_or_else(|err| panic!("bench unwitness GAP-{i:04} failed: {err}"));
+        .map_err(|err| format!("bench unwitness GAP-{i:04} failed: {err}: {err}"))?;
     }
     let unwitness_elapsed = started.elapsed();
     let unwitnessed = run_gaps_audit(&unwitness_root);
@@ -372,4 +366,5 @@ fn main() {
         unwitness_text.len(),
         unwitness_json.len(),
     );
+    Ok(())
 }

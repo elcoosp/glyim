@@ -30,19 +30,18 @@ use glyim_ledger::{
     format_inventory_ignore_text, run_inventory, run_inventory_ignore, run_inventory_unignore,
 };
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The write faces always write, so the walkthrough uses a throwaway
     // registry instead of the repository's live `ledger/` tree.
-    let dir = tempfile::tempdir().expect("walkthrough tmp");
+    let dir = tempfile::tempdir()?;
     let root = PathBuf::from(dir.path());
-    std::fs::create_dir_all(root.join("ledger/features")).expect("mkdir features");
-    std::fs::create_dir_all(root.join("ledger/gaps")).expect("mkdir gaps");
-    std::fs::create_dir_all(root.join("crates/glyim-runtime/src")).expect("mkdir src");
+    std::fs::create_dir_all(root.join("ledger/features"))?;
+    std::fs::create_dir_all(root.join("ledger/gaps"))?;
+    std::fs::create_dir_all(root.join("crates/glyim-runtime/src"))?;
     std::fs::write(
         root.join("crates/glyim-runtime/src/lib.rs"),
         "#[unsafe(no_mangle)]\npub extern \"C\" fn glyim_demo(size: usize) -> usize { size }\n",
-    )
-    .expect("write demo symbol");
+    )?;
 
     // Face 1: exact keys, never globs — a key no extractor produces right
     // now is a rejection (a phantom exemption would silently swallow
@@ -65,7 +64,7 @@ fn main() {
     // Face 2: claimed-and-ignored cannot both hold — the §3.5 gate
     // reports that combination as LEDGER-INVENTORY-CONFLICT, so the face
     // refuses up front.
-    std::fs::create_dir_all(root.join("ledger/features/runtime")).expect("mkdir feature dir");
+    std::fs::create_dir_all(root.join("ledger/features/runtime"))?;
     std::fs::write(
         root.join("ledger/features/runtime/ffi.toml"),
         "[[feature]]\n\
@@ -78,8 +77,7 @@ fn main() {
          backends = [\"gam\"]\n\
          inventory = [\"runtime.ffi.glyim_demo\"]\n\
          owner_lane = \"B\"\n",
-    )
-    .expect("write claiming feature");
+    )?;
     let claimed = InventoryIgnoreRequest {
         item: "runtime.ffi.glyim_demo".to_string(),
         reason: "claimed and ignored cannot both hold".to_string(),
@@ -94,16 +92,14 @@ fn main() {
     // Retract the claim: with no feature claiming the symbol, the same
     // request files the canonical `[[ignore]]` block and the §3.5 gate
     // goes green over the committed registry.
-    std::fs::remove_file(root.join("ledger/features/runtime/ffi.toml"))
-        .expect("retract the demo claim");
+    std::fs::remove_file(root.join("ledger/features/runtime/ffi.toml"))?;
     let valid = InventoryIgnoreRequest {
         item: "runtime.ffi.glyim_demo".to_string(),
         reason:
             "per-variant coverage rows are the backend-parity matrix; no per-variant feature exists"
                 .to_string(),
     };
-    let outcome =
-        run_inventory_ignore(&root, &valid, &FileIgnoreSink).expect("the valid exemption lands");
+    let outcome = run_inventory_ignore(&root, &valid, &FileIgnoreSink)?;
     print!("{}", format_inventory_ignore_text(&outcome));
     let gate = run_inventory(&root);
     assert!(
@@ -119,8 +115,7 @@ fn main() {
     let retire = InventoryUnignoreRequest {
         item: "runtime.ffi.glyim_demo".to_string(),
     };
-    let outcome = run_inventory_unignore(&root, &retire, &FileIgnoreRewriter)
-        .expect("a registered exemption retires");
+    let outcome = run_inventory_unignore(&root, &retire, &FileIgnoreRewriter)?;
     assert_eq!(outcome.reason, valid.reason);
     assert_eq!(outcome.remaining, 0);
     let gate = run_inventory(&root);
@@ -133,4 +128,5 @@ fn main() {
         outcome.item,
         gate.errors()
     );
+    Ok(())
 }

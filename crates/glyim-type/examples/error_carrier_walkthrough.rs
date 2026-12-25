@@ -26,7 +26,7 @@ use glyim_span::Span;
 use glyim_type::mono::{MonoError, MonoTy, NormalizedTy};
 use glyim_type::{TyCtxMut, TyKind};
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("== glyim-type :: error carrier walkthrough (plan M3.4 / CT-2, CT-4)");
 
     // ---- 1. Minting: a diagnostic is the only way in. ----
@@ -67,13 +67,13 @@ fn main() {
 
     // ---- 4. The codegen boundary (CT-4 scaffold): what MonoTy accepts. ----
     let unit_normalized =
-        NormalizedTy::new(&frozen, frozen.unit_ty()).expect("a primitive is normalized");
+        NormalizedTy::new(&frozen, frozen.unit_ty()).ok_or("a primitive is normalized")?;
     match MonoTy::from_normalized(&frozen, unit_normalized) {
         Ok(mono) => println!("MonoTy accepted the primitive: {:?}", mono.ty()),
         Err(e) => unreachable!("primitives are monomorphic: {e:?}"),
     }
     let err_normalized =
-        NormalizedTy::new(&frozen, err_ty).expect("a diagnosed error type is normalized");
+        NormalizedTy::new(&frozen, err_ty).ok_or("a diagnosed error type is normalized")?;
     match MonoTy::from_normalized(&frozen, err_normalized) {
         Err(MonoError::ErrorTy) => {
             println!("MonoTy rejected the error type: the pipeline must stop on the token first");
@@ -81,7 +81,7 @@ fn main() {
         Err(e) => unreachable!("expected MonoError::ErrorTy, got {e:?}"),
         Ok(_) => unreachable!("an error type must not reach codegen"),
     }
-    let unknown_normalized = NormalizedTy::new(&frozen, unknown).expect("unknown is normalized");
+    let unknown_normalized = NormalizedTy::new(&frozen, unknown).ok_or("unknown is normalized")?;
     match MonoTy::from_normalized(&frozen, unknown_normalized) {
         Err(MonoError::UnknownTy) => {
             println!("MonoTy rejected the unknown fill: nothing was ever known");
@@ -92,4 +92,5 @@ fn main() {
 
     println!("== done: mint -> carry -> extract -> boundary, no tokenless error types");
     let _ = TyKind::Unknown;
+    Ok(())
 }

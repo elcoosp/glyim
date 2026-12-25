@@ -44,7 +44,7 @@ fn cold_kinds(step: usize) -> TyKind {
     }
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut ctx = TyCtxMut::new(Interner::new());
 
     // 1. Cold interning: every call appends.
@@ -99,11 +99,14 @@ fn main() {
     let start = Instant::now();
     let mut read_args = 0usize;
     for _ in 0..steps {
-        read_args += frozen.substitution_args(sub.expect("interned above")).len();
+        read_args += frozen
+            .substitution_args(sub.ok_or("substitution interned")?)
+            .len();
     }
     println!(
         "substitution_args: {:>10.1?} ({steps} reads, {read_args} args)",
         start.elapsed()
     );
     black_box(read_args);
+    Ok(())
 }

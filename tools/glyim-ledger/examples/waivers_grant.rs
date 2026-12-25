@@ -28,23 +28,21 @@ use glyim_ledger::{
     run_waivers_grant,
 };
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The grant face always writes, so the walkthrough uses a throwaway
     // registry instead of the repository's live `ledger/waivers.toml`.
-    let dir = tempfile::tempdir().expect("walkthrough tmp");
+    let dir = tempfile::tempdir()?;
     let root = PathBuf::from(dir.path());
-    std::fs::create_dir_all(root.join("ledger/features")).expect("mkdir features");
-    std::fs::create_dir_all(root.join("docs/specs")).expect("mkdir specs");
+    std::fs::create_dir_all(root.join("ledger/features"))?;
+    std::fs::create_dir_all(root.join("docs/specs"))?;
     std::fs::write(
         root.join("docs/specs/v0.1.0.md"),
         "# spec fixture\n\n## evidence\n",
-    )
-    .expect("write spec");
+    )?;
     std::fs::write(
         root.join("ledger/policy.toml"),
         "[levels]\nL1 = { min_pass = 1, require_evidence = false }\n[gap_caps]\nenabled = true\n[hardening]\nfuzz_cpu_hours = 24\nmutation_kill_rate_pct = 75\n",
-    )
-    .expect("write policy");
+    )?;
     std::fs::write(
         root.join("ledger/features/grant.toml"),
         "[[feature]]\n\
@@ -56,8 +54,7 @@ fn main() {
          target_level = \"L5\"\n\
          backends = [\"gam\"]\n\
          owner_lane = \"M\"\n",
-    )
-    .expect("write feature");
+    )?;
 
     // Face 1: the C9 horizon is enforced at grant time — 15 days exceeds
     // the 14-day cap and nothing is written.
@@ -79,8 +76,7 @@ fn main() {
         issue: "https://github.com/elcoosp/glyim/issues/42".to_string(),
         days: 7,
     };
-    let granted = run_waivers_grant(&root, &request, &FileWaiverSource, &FileWaiverSink)
-        .expect("the valid grant must land");
+    let granted = run_waivers_grant(&root, &request, &FileWaiverSource, &FileWaiverSink)?;
     print!("{}", format_waivers_grant_text(&granted));
 
     // The same document, read back through the health face: the granted
@@ -110,4 +106,5 @@ fn main() {
     for line in JsonWaiversRenderer.render(&assessed).lines().take(6) {
         println!("{line}");
     }
+    Ok(())
 }

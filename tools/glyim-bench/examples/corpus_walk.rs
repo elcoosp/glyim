@@ -20,7 +20,7 @@ const SIZE: usize = 12;
 /// Seeds walked per family.
 const SEEDS: [u64; 3] = [1, 2, 3];
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let manifest = match CorpusManifest::build(&CorpusFamily::ALL, &SEEDS, SIZE) {
         Ok(manifest) => manifest,
         Err(err) => {
@@ -68,4 +68,6 @@ fn main() {
             std::process::exit(1);
         }
     }
+
+    Ok(())
 }

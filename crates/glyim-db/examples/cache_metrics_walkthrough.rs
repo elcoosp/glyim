@@ -16,8 +16,8 @@
 //! object was last served, missed, stored, or evicted. The scratch cache
 //! is cleaned up when the process exits.
 
-fn main() {
-    let scratch = tempfile::tempdir().expect("scratch dir");
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let scratch = tempfile::tempdir()?;
     let mut cache = glyim_db::cache::CompileCache::open(scratch.path())
         // Pin the budget explicitly: the builder wins over the
         // GLYIM_CACHE_MAX_BYTES environment default, which is what a
@@ -37,7 +37,7 @@ fn main() {
 
     // 2. Store: the atomic temp-file + rename is reported with its size.
     let fake_object = scratch.path().join("fake.o");
-    std::fs::write(&fake_object, b"FAKE-OBJ").expect("write fake object");
+    std::fs::write(&fake_object, b"FAKE-OBJ")?;
     cache.store(&key, &fake_object);
     println!("store: STORED (reported to the sink)");
 
@@ -51,7 +51,7 @@ fn main() {
     //    push the directory over budget.)
     for i in 0..3 {
         let src = scratch.path().join(format!("churn{i}.bin"));
-        std::fs::write(&src, vec![b'x'; 1024]).expect("write churn object");
+        std::fs::write(&src, vec![b'x'; 1024])?;
         cache.store(&format!("churn{i}"), &src);
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
@@ -59,14 +59,14 @@ fn main() {
 
     // 5. Take the sink back and render the fold: the aggregate a driver
     //    or embedding would print after a build session.
-    let mut sink = cache.take_sink().expect("sink still attached");
+    let mut sink = cache.take_sink().ok_or("sink still attached")?;
     let collector = sink
         .as_any()
         .downcast_ref::<glyim_db::cache_metrics::CacheCollector>()
-        .expect("the attached sink was the collector");
+        .ok_or("the attached sink was the collector")?;
     println!(
         "hit rate: {:.1}%, bytes served {} / stored {} / evicted {}",
-        collector.hit_rate().expect("lookups ran") * 100.0,
+        collector.hit_rate().ok_or("lookups ran")? * 100.0,
         collector.bytes_served(),
         collector.bytes_stored(),
         collector.bytes_evicted(),
@@ -75,4 +75,5 @@ fn main() {
         "{}",
         glyim_db::cache_metrics::render_cache_report(collector)
     );
+    Ok(())
 }

@@ -21,7 +21,7 @@ use glyim_bench::stats::summarize;
 /// Two reports over the same program: the current one ~20 % slower on
 /// instructions (a regression the gate must catch) and ~8 % slower on wall
 /// (within the 10 % wall budget? no — it regresses too; both rows assert).
-fn synthetic_reports() -> (BenchReport, BenchReport) {
+fn synthetic_reports() -> Result<(BenchReport, BenchReport), Box<dyn std::error::Error>> {
     let samples = |wall_ns: u64, instructions: u64| -> Vec<BenchSample> {
         (0..4096)
             .map(|i| BenchSample {
@@ -34,13 +34,13 @@ fn synthetic_reports() -> (BenchReport, BenchReport) {
             })
             .collect()
     };
-    let wall_stats = |wall_ns: u64| {
+    let wall_stats = |wall_ns: u64| -> Result<_, Box<dyn std::error::Error>> {
         let set: Vec<u64> = (0..4096).map(|i| wall_ns + i % 7).collect();
-        summarize(&set).expect("non-empty")
+        Ok(summarize(&set).ok_or("non-empty")?)
     };
-    let instr_stats = |instructions: u64| {
+    let instr_stats = |instructions: u64| -> Result<_, Box<dyn std::error::Error>> {
         let set: Vec<u64> = (0..4096).map(|i| instructions + i % 3).collect();
-        summarize(&set).expect("non-empty")
+        Ok(summarize(&set).ok_or("non-empty")?)
     };
     let baseline = BenchReport::new(
         "glyim --emit=run corpus/large.g",
@@ -48,8 +48,8 @@ fn synthetic_reports() -> (BenchReport, BenchReport) {
         MeasurementSource::PerfStat,
         4096,
         samples(1_000_000, 2_000_000),
-        Some(instr_stats(2_000_000)),
-        wall_stats(1_000_000),
+        Some(instr_stats(2_000_000)?),
+        wall_stats(1_000_000)?,
         GateOutcome {
             metric: "instructions".to_string(),
             cov_pct: 0.001,
@@ -63,8 +63,8 @@ fn synthetic_reports() -> (BenchReport, BenchReport) {
         MeasurementSource::PerfStat,
         4096,
         samples(1_080_000, 2_400_000),
-        Some(instr_stats(2_400_000)),
-        wall_stats(1_080_000),
+        Some(instr_stats(2_400_000)?),
+        wall_stats(1_080_000)?,
         GateOutcome {
             metric: "instructions".to_string(),
             cov_pct: 0.001,
@@ -72,19 +72,17 @@ fn synthetic_reports() -> (BenchReport, BenchReport) {
             passed: true,
         },
     );
-    (baseline, current)
+    Ok((baseline, current))
 }
 
-fn main() {
-    let (baseline, current) = synthetic_reports();
-    let dir = tempfile::tempdir().expect("tempdir");
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let (baseline, current) = synthetic_reports()?;
+    let dir = tempfile::tempdir()?;
     let baseline_path = dir.path().join("baseline.json");
     let current_path = dir.path().join("current.json");
     let store = FileReportStore;
-    store
-        .save(&baseline_path, &baseline)
-        .expect("save baseline");
-    store.save(&current_path, &current).expect("save current");
+    store.save(&baseline_path, &baseline)?;
+    store.save(&current_path, &current)?;
 
     // Gate correctness pins: +20 % instructions and +8 % wall both exceed
     // the 5 % budget, so the outcome must fail.
@@ -93,14 +91,13 @@ fn main() {
         &baseline_path,
         &current_path,
         &DiffThresholds::new(5.0),
-    )
-    .expect("both present");
+    )?;
     assert!(!outcome.is_ok());
     assert_eq!(
         outcome.diffs[0]
             .instructions
             .as_ref()
-            .expect("both")
+            .ok_or("instructions metric")?
             .verdict,
         DiffVerdict::Regressed
     );
@@ -112,8 +109,7 @@ fn main() {
             black_box(&baseline_path),
             black_box(&current_path),
             &DiffThresholds::new(5.0),
-        ))
-        .expect("both present");
+        ))?;
     }
     let load_and_diff_elapsed = started.elapsed();
 
@@ -129,4 +125,6 @@ fn main() {
     println!(
         "diff engine bench: 2 x 4096-sample reports x 200 iters\n  load+diff : {load_and_diff_elapsed:?}\n  text render: {text_elapsed:?}"
     );
+
+    Ok(())
 }

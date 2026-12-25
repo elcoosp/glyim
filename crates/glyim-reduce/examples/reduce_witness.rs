@@ -39,7 +39,7 @@ const GAP_0008_CASCADE: [&str; 6] = [
     "expected FatArrow, found IntLit",
 ];
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let witness = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("glyim-test")
@@ -77,4 +77,5 @@ fn main() {
         reduced.line_count() < original_lines,
         "the reducer must shrink the witness (M4.5: minimal repro)"
     );
+    Ok(())
 }

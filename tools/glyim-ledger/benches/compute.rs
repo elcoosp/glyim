@@ -46,14 +46,14 @@ mutation_kill_rate_pct = 75
 
 /// Writes a synthetic project under `root`: `count` features (one gap per
 /// even index, capped at L2), the spec anchor, and the policy.
-fn write_project(root: &Path, count: usize) {
+fn write_project(root: &Path, count: usize) -> Result<(), Box<dyn std::error::Error>> {
     let features = root.join("ledger/features");
     let gaps = root.join("ledger/gaps");
-    std::fs::create_dir_all(&features).expect("mkdir features");
-    std::fs::create_dir_all(&gaps).expect("mkdir gaps");
-    std::fs::create_dir_all(root.join("docs/specs")).expect("mkdir specs");
-    std::fs::write(root.join("docs/specs/v0.1.0.md"), "# spec fixture\n").expect("write spec");
-    std::fs::write(root.join("ledger/policy.toml"), POLICY).expect("write policy");
+    std::fs::create_dir_all(&features)?;
+    std::fs::create_dir_all(&gaps)?;
+    std::fs::create_dir_all(root.join("docs/specs"))?;
+    std::fs::write(root.join("docs/specs/v0.1.0.md"), "# spec fixture\n")?;
+    std::fs::write(root.join("ledger/policy.toml"), POLICY)?;
 
     let mut feature = String::new();
     let mut gap = String::new();
@@ -84,16 +84,21 @@ fn write_project(root: &Path, count: usize) {
             );
         }
     }
-    std::fs::write(features.join("bench.toml"), feature).expect("write features");
-    std::fs::write(gaps.join("bench.toml"), gap).expect("write gaps");
+    std::fs::write(features.join("bench.toml"), feature)?;
+    std::fs::write(gaps.join("bench.toml"), gap)?;
+    Ok(())
 }
 
 /// Builds `per_feature` evidence records spread over the registry's
 /// feature IDs (mode/outcome/backend cycle the same way for every
 /// feature, so the level distribution is stable across sizes).
-fn write_evidence(root: &Path, count: usize, per_feature: usize) {
+fn write_evidence(
+    root: &Path,
+    count: usize,
+    per_feature: usize,
+) -> Result<(), Box<dyn std::error::Error>> {
     let dir = root.join("ledger/evidence");
-    std::fs::create_dir_all(&dir).expect("mkdir evidence");
+    std::fs::create_dir_all(&dir)?;
     let modes = ["compile-pass", "compile-fail", "run-pass", "run-pass"];
     let backends = ["gam", "gam", "gam", "llvm"];
     let mut text = String::new();
@@ -113,13 +118,14 @@ fn write_evidence(root: &Path, count: usize, per_feature: usize) {
             );
         }
     }
-    std::fs::write(dir.join("bench.jsonl"), text).expect("write evidence");
+    std::fs::write(dir.join("bench.jsonl"), text)?;
+    Ok(())
 }
 
-fn main() {
-    let dir = tempfile::tempdir().expect("tmp");
-    write_project(dir.path(), 500);
-    write_evidence(dir.path(), 500, 4);
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    write_project(dir.path(), 500)?;
+    write_evidence(dir.path(), 500, 4)?;
 
     // Warm pass: prove the synthetic project computes before timing it.
     let loaded = load_project_registry(dir.path());
@@ -133,17 +139,12 @@ fn main() {
         policy_diagnostics.is_empty() && policy.is_some(),
         "synthetic policy must parse: {policy_diagnostics:?}"
     );
-    let policy = policy.expect("policy");
+    let policy = policy.ok_or("synthetic policy must parse")?;
 
     let mut evidence = Vec::new();
     let path = dir.path().join("ledger/evidence/bench.jsonl");
-    for line in std::fs::read_to_string(&path)
-        .expect("read evidence")
-        .lines()
-    {
-        evidence.push(
-            glyim_ledger::LedgerEvidence::from_jsonl_line(line).expect("parse evidence line"),
-        );
+    for line in std::fs::read_to_string(&path)?.lines() {
+        evidence.push(glyim_ledger::LedgerEvidence::from_jsonl_line(line)?);
     }
 
     // Timed section: pure engine pass over 500 features × 2000 records.
@@ -174,4 +175,5 @@ fn main() {
     println!("  engine pass:  {engine:?}");
     println!("  full run:     {full:?}");
     println!("  L4: {l4}, capped: {capped}");
+    Ok(())
 }

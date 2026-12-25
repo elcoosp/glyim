@@ -104,13 +104,13 @@ impl Model {
     }
 }
 
-fn set_source(db: &Database, src: &str) -> glyim_span::FileId {
-    db.vfs()
-        .add_file_content(std::path::Path::new("oracle.g"), Arc::from(src))
-        .expect("fixture sources are far below the VFS length gate")
+fn set_source(db: &Database, src: &str) -> Result<glyim_span::FileId, Box<dyn std::error::Error>> {
+    Ok(db
+        .vfs()
+        .add_file_content(std::path::Path::new("oracle.g"), Arc::from(src))?)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut rng = StdRng::seed_from_u64(0x1106_0800);
     let mut model = Model::new();
 
@@ -125,7 +125,7 @@ fn main() {
         let src = model.render();
 
         // Incremental: set source, run def_map + thir_body queries.
-        let incr_file = set_source(&incr_db, &src);
+        let incr_file = set_source(&incr_db, &src)?;
         let incr_def_fp = incr_db.item_tree_fingerprint(incr_file);
         let incr_thir_fps: Vec<Fingerprint> = (0..N_ITEMS)
             .map(|local| {
@@ -138,7 +138,7 @@ fn main() {
 
         // Clean: fresh DB, same source.
         let clean_db = Database::default();
-        let clean_file = set_source(&clean_db, &src);
+        let clean_file = set_source(&clean_db, &src)?;
         let clean_def_fp = clean_db.item_tree_fingerprint(clean_file);
         let clean_thir_fps: Vec<Fingerprint> = (0..N_ITEMS)
             .map(|local| {
@@ -171,4 +171,5 @@ fn main() {
             "FAILS"
         }
     );
+    Ok(())
 }

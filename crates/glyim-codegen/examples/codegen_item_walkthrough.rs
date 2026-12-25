@@ -65,7 +65,7 @@ fn main_body() -> Arc<Body> {
     Arc::new(body)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. Mint symbols through the single mangler — never format a string
     //    yourself. A generic instantiation carries its substitutions;
     //    two instantiations of the same fn get distinct spellings. The
@@ -94,7 +94,7 @@ fn main() {
         }) => {
             println!("parsed back:         fn {def_id} at ({subst_index}, {subst_len})");
         }
-        other => panic!("round-trip failed: {other:?}"),
+        other => return Err(format!("round-trip failed: {other:?}").into()),
     }
 
     // 3. Family faces: closures, statics, consts and drop glue each own
@@ -128,7 +128,7 @@ fn main() {
     ];
     let image = backend
         .generate_module_image(&items)
-        .expect("two-item module must assemble");
+        .map_err(|diags| format!("two-item module must assemble: {diags:?}"))?;
     println!(
         "assembled {} item(s) into {} image bytes",
         items.len(),
@@ -136,7 +136,11 @@ fn main() {
     );
 
     // 5. Load and run the artifact (the consumer's path).
-    let module = decode_module(&image).expect("assembled image must decode");
-    let result = module.run().expect("decoded module must execute");
+    let module =
+        decode_module(&image).map_err(|err| format!("assembled image must decode: {err:?}"))?;
+    let result = module
+        .run()
+        .map_err(|err| format!("decoded module must execute: {err:?}"))?;
     println!("entry returned {result:?} (leaf's unit return surfaces as Int(0))");
+    Ok(())
 }

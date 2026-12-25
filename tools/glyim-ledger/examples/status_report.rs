@@ -17,7 +17,7 @@
 
 use std::path::PathBuf;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let root = args
         .next()
@@ -32,4 +32,5 @@ fn main() {
     if !outcome.is_ok() {
         std::process::exit(1);
     }
+    Ok(())
 }

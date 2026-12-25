@@ -54,17 +54,17 @@ fn dummy_body(owner: DefId) -> Body {
 /// Measures the per-call cost of `mir_build_query_with_diags` on the cache-hit
 /// path with the verify seam DISABLED — the hot path in production (the env
 /// var is unset). The seam is a single `AtomicBool::load` + no recompute.
-fn bench_hit_disabled() {
+fn bench_hit_disabled() -> Result<(), Box<dyn std::error::Error>> {
     let (db, owner, ty_ctx) = setup(false);
     // Seed the cache (first call is a miss — not measured).
     db.mir_build_query_with_diags(owner, &ty_ctx, || Ok((dummy_body(owner), Vec::new())))
-        .expect("seed");
+        .map_err(|diags| format!("mir build failed: {diags:?}"))?;
 
     db.clear_incr_verify();
     let start = Instant::now();
     for _ in 0..ITERS {
         db.mir_build_query_with_diags(owner, &ty_ctx, || Ok((dummy_body(owner), Vec::new())))
-            .expect("hit");
+            .map_err(|diags| format!("mir build failed: {diags:?}"))?;
     }
     let elapsed = start.elapsed();
     let per_op = elapsed / ITERS as u32;
@@ -72,23 +72,24 @@ fn bench_hit_disabled() {
     let mismatches = db.incr_verify_mismatch_count();
     println!("  mismatches recorded: {mismatches} (expect 0: verify disabled)");
     black_box(()); // keep the loop from being optimized away
+    Ok(())
 }
 
 /// Measures the per-call cost of `mir_build_query_with_diags` on the cache-hit
 /// path with the verify seam ENABLED — the nightly-harness path. The seam
 /// re-runs `compute`, re-validates, and re-hashes the fresh body to compare
 /// against the cached body's hash.
-fn bench_hit_enabled() {
+fn bench_hit_enabled() -> Result<(), Box<dyn std::error::Error>> {
     let (db, owner, ty_ctx) = setup(true);
     // Seed the cache (first call is a miss — not measured).
     db.mir_build_query_with_diags(owner, &ty_ctx, || Ok((dummy_body(owner), Vec::new())))
-        .expect("seed");
+        .map_err(|diags| format!("mir build failed: {diags:?}"))?;
     db.clear_incr_verify();
 
     let start = Instant::now();
     for _ in 0..ITERS {
         db.mir_build_query_with_diags(owner, &ty_ctx, || Ok((dummy_body(owner), Vec::new())))
-            .expect("hit");
+            .map_err(|diags| format!("mir build failed: {diags:?}"))?;
     }
     let elapsed = start.elapsed();
     let per_op = elapsed / ITERS as u32;
@@ -96,12 +97,13 @@ fn bench_hit_enabled() {
     let mismatches = db.incr_verify_mismatch_count();
     println!("  mismatches recorded: {mismatches} (expect 0: deterministic compute)");
     black_box(());
+    Ok(())
 }
 
 /// Measures the per-call cost of `thir_body_query` on the backdate path with
 /// the verify seam ENABLED — records `Verified` per call (the backdate
 /// recomputes the fingerprint; the seam records the conclusion).
-fn bench_thir_backdate_enabled() {
+fn bench_thir_backdate_enabled() -> Result<(), Box<dyn std::error::Error>> {
     let (db, _, _) = setup(true);
     let def_id = LocalDefId::from_usize(2);
     // A minimal THIR body distinct per `local`.
@@ -128,15 +130,17 @@ fn bench_thir_backdate_enabled() {
     let mismatches = db.incr_verify_mismatch_count();
     println!("  mismatches recorded: {mismatches} (expect 0: deterministic compute)");
     black_box(());
+    Ok(())
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("== M6.8 GLYIM_INCR_VERIFY recompute-overhead bench ==");
     println!();
-    bench_hit_disabled();
-    bench_hit_enabled();
-    bench_thir_backdate_enabled();
+    bench_hit_disabled()?;
+    bench_hit_enabled()?;
+    bench_thir_backdate_enabled()?;
     println!();
     println!("The enabled-vs-disabled delta is the seam's cost; the disabled");
     println!("path is the production hot path (env var unset).");
+    Ok(())
 }

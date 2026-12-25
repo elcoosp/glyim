@@ -21,7 +21,7 @@ use std::time::Instant;
 /// How many programs one measured pass generates per profile.
 const PASS_PROGRAMS: u32 = 512;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut worst_per_second = f64::INFINITY;
     for profile in GeneratorProfile::ALL {
         // Mixed sizes: the throughput claim must hold across the budget
@@ -32,8 +32,7 @@ fn main() {
         for program_index in 0..PASS_PROGRAMS {
             let size = sizes[(program_index % sizes.len() as u32) as usize];
             let seed = u64::from(program_index);
-            let program =
-                generate(black_box(*profile), black_box(seed), black_box(size)).expect("in-bounds");
+            let program = generate(black_box(*profile), black_box(seed), black_box(size))?;
             generated += 1;
             // Keep the source alive so release builds cannot elide the
             // generation work.
@@ -63,4 +62,5 @@ fn main() {
             "MISSED"
         }
     );
+    Ok(())
 }

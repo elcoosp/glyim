@@ -17,7 +17,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let disk_path = std::env::args()
         .nth(1)
         .map(PathBuf::from)
@@ -31,7 +31,7 @@ fn main() {
     //    io::Result, not a panic.
     let file_id = vfs
         .add_file_from_disk(&disk_path)
-        .unwrap_or_else(|err| panic!("cannot read {}: {err}", disk_path.display()));
+        .map_err(|err| format!("cannot read {}: {err}", disk_path.display()))?;
     println!("registered {} as FileId({file_id:?})", disk_path.display());
 
     // 2. In-memory registration: the LSP open-document face. Content-keyed
@@ -39,7 +39,7 @@ fn main() {
     let buffer_path = PathBuf::from("file:///lsp-opened.g");
     let buffer_id = vfs
         .add_file_content(&buffer_path, Arc::from("fn main() -> i32 { 0 }"))
-        .expect("fixture sources are far below the VFS length gate");
+        .map_err(|err| format!("fixture sources are far below the VFS length gate: {err}"))?;
     println!(
         "registered LSP buffer {:?} as FileId({buffer_id:?})",
         buffer_path.display()
@@ -49,15 +49,16 @@ fn main() {
     //    The write is total: an unknown id is refused (a stale id never
     //    silently loses the edit).
     vfs.set_file_content(buffer_id, Arc::from("fn main() -> i32 { 42 }"))
-        .expect("buffer still registered");
+        .map_err(|err| format!("buffer still registered: {err}"))?;
     let current = vfs
         .file_content(buffer_id)
-        .expect("buffer still registered");
+        .ok_or("buffer still registered")?;
     assert!(current.contains("42"), "content updated in place");
     let bogus = glyim_span::FileId::from_usize(999);
-    let refused = vfs
-        .set_file_content(bogus, Arc::from("never lands"))
-        .expect_err("an unknown id is refused, never silently dropped");
+    let refused = match vfs.set_file_content(bogus, Arc::from("never lands")) {
+        Ok(()) => return Err("an unknown id is refused, never silently dropped".into()),
+        Err(err) => err,
+    };
     println!("a stale FileId is refused: {refused}");
 
     // 4. Lookups on both keys: path → id and id → content/path.
@@ -69,4 +70,5 @@ fn main() {
     assert!(vfs.file_id(&PathBuf::from("never-registered.g")).is_none());
 
     println!("vfs holds {} file(s); all lookups agreed", vfs.len());
+    Ok(())
 }

@@ -78,50 +78,44 @@ title = "await in loop"
 explanation = "Await inside a loop body is rejected."
 "#;
 
-fn main() {
-    let dir = tempfile::tempdir().expect("walkthrough tmp");
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
     let root = PathBuf::from(dir.path());
 
     // Family sources in the exact paths the dispatcher walks.
-    std::fs::create_dir_all(root.join("crates/glyim-mir/src")).expect("mkdir mir");
-    std::fs::create_dir_all(root.join("crates/glyim-runtime/src")).expect("mkdir runtime");
-    std::fs::create_dir_all(root.join("crates/glyim-syntax/src")).expect("mkdir syntax");
-    std::fs::create_dir_all(root.join("crates/glyim-type/src")).expect("mkdir type");
-    std::fs::create_dir_all(root.join("crates/glyim-cli/src")).expect("mkdir cli");
-    std::fs::create_dir_all(root.join("crates/glyim-core/src")).expect("mkdir core");
-    std::fs::create_dir_all(root.join("crates/glyim-lang-core/lib")).expect("mkdir lib");
-    std::fs::create_dir_all(root.join("crates/glyim-diag/errors")).expect("mkdir errors");
-    std::fs::create_dir_all(root.join("ledger/features")).expect("mkdir features");
-    std::fs::create_dir_all(root.join("ledger/gaps")).expect("mkdir gaps");
+    std::fs::create_dir_all(root.join("crates/glyim-mir/src"))?;
+    std::fs::create_dir_all(root.join("crates/glyim-runtime/src"))?;
+    std::fs::create_dir_all(root.join("crates/glyim-syntax/src"))?;
+    std::fs::create_dir_all(root.join("crates/glyim-type/src"))?;
+    std::fs::create_dir_all(root.join("crates/glyim-cli/src"))?;
+    std::fs::create_dir_all(root.join("crates/glyim-core/src"))?;
+    std::fs::create_dir_all(root.join("crates/glyim-lang-core/lib"))?;
+    std::fs::create_dir_all(root.join("crates/glyim-diag/errors"))?;
+    std::fs::create_dir_all(root.join("ledger/features"))?;
+    std::fs::create_dir_all(root.join("ledger/gaps"))?;
     std::fs::write(
         root.join("crates/glyim-mir/src/lib.rs"),
         "pub enum TerminatorKind { Goto }",
-    )
-    .expect("write mir");
+    )?;
     std::fs::write(
         root.join("crates/glyim-runtime/src/lib.rs"),
         "#[unsafe(no_mangle)]\npub extern \"C\" fn glyim_demo(size: usize) -> usize { size }\n",
-    )
-    .expect("write ffi");
-    std::fs::write(root.join("crates/glyim-syntax/src/lib.rs"), SYNTAX_SOURCE)
-        .expect("write syntax");
-    std::fs::write(root.join("crates/glyim-type/src/ty.rs"), TY_SOURCE).expect("write ty");
-    std::fs::write(root.join("crates/glyim-cli/src/lib.rs"), CLI_SOURCE).expect("write cli");
+    )?;
+    std::fs::write(root.join("crates/glyim-syntax/src/lib.rs"), SYNTAX_SOURCE)?;
+    std::fs::write(root.join("crates/glyim-type/src/ty.rs"), TY_SOURCE)?;
+    std::fs::write(root.join("crates/glyim-cli/src/lib.rs"), CLI_SOURCE)?;
     std::fs::write(
         root.join("crates/glyim-core/src/lint.rs"),
         "pub enum LintId { UnsafeFnCall }\n",
-    )
-    .expect("write lint");
+    )?;
     std::fs::write(
         root.join("crates/glyim-lang-core/lib/synth.g"),
         STDLIB_SOURCE,
-    )
-    .expect("write stdlib");
+    )?;
     std::fs::write(
         root.join("crates/glyim-diag/errors/codes.toml"),
         ERROR_CODES,
-    )
-    .expect("write codes");
+    )?;
 
     // Per-family extraction counts, straight through the library face.
     let families: Vec<(&str, usize)> = vec![
@@ -225,4 +219,5 @@ fn main() {
         covered.len()
     );
     assert!(covered.is_empty(), "covered registry passes: {covered:?}");
+    Ok(())
 }

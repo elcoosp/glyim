@@ -23,7 +23,7 @@ use glyim_bench::stats::{DEFAULT_MAX_COV_PCT, summarize};
 const RECORDS: usize = 256;
 
 /// One `glyim.bench/1` report over a constant sample set.
-fn report(wall_mean: u64) -> BenchReport {
+fn report(wall_mean: u64) -> Result<BenchReport, Box<dyn std::error::Error>> {
     let samples = vec![
         BenchSample {
             wall_ns: wall_mean,
@@ -35,28 +35,30 @@ fn report(wall_mean: u64) -> BenchReport {
         };
         16
     ];
-    BenchReport::new(
+    Ok(BenchReport::new(
         "glyim --emit=obj fib.g",
         Vec::new(),
         MeasurementSource::PerfStat,
         16,
         samples,
         summarize(&[wall_mean * 2; 16]),
-        summarize(&[wall_mean; 16]).expect("non-empty"),
+        summarize(&[wall_mean; 16]).ok_or("non-empty")?,
         GateOutcome {
             metric: "instructions".to_string(),
             cov_pct: 0.0,
             max_cov_pct: DEFAULT_MAX_COV_PCT,
             passed: true,
         },
-    )
+    ))
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The synthetic history: 256 committed runs with slowly drifting means.
     let records: Vec<HistoryRecord> = (0..RECORDS)
-        .map(|i| HistoryRecord::new(report(1_000_000 + i as u64 * 100)))
-        .collect();
+        .map(|i| -> Result<_, Box<dyn std::error::Error>> {
+            Ok(HistoryRecord::new(report(1_000_000 + i as u64 * 100)?))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
 
     // Round trip through the in-memory store: append + load_all.
     let store = InMemoryHistoryStore::new();
@@ -64,34 +66,34 @@ fn main() {
 
     let started = Instant::now();
     for record in black_box(&records) {
-        store.append(path, record).expect("appends");
+        store.append(path, record)?;
     }
     let append_elapsed = started.elapsed();
 
     let started = Instant::now();
-    let loaded = black_box(store.load_all(black_box(path)).expect("loads"));
+    let loaded = black_box(store.load_all(black_box(path))?);
     let load_elapsed = started.elapsed();
 
     // The JSONL line contract (what the file store writes per append).
     let started = Instant::now();
     let lines: Vec<String> = loaded
         .iter()
-        .map(|record| record.to_jsonl_line().expect("serialises"))
-        .collect();
+        .map(|record| record.to_jsonl_line().map_err(|err| format!("{err:?}")))
+        .collect::<Result<Vec<_>, _>>()?;
     let line_elapsed = started.elapsed();
     let started = Instant::now();
     let parsed: Vec<HistoryRecord> = lines
         .iter()
-        .map(|line| HistoryRecord::from_jsonl_line(line).expect("parses"))
-        .collect();
+        .map(|line| HistoryRecord::from_jsonl_line(line).map_err(|err| format!("{err:?}")))
+        .collect::<Result<Vec<_>, _>>()?;
     let parse_elapsed = started.elapsed();
 
     // The baseline selection over the full history.
     let started = Instant::now();
-    let baseline = black_box(
-        latest_baseline(black_box(&loaded), black_box("glyim --emit=obj fib.g"))
-            .expect("history exists"),
-    );
+    let baseline = black_box(latest_baseline(
+        black_box(&loaded),
+        black_box("glyim --emit=obj fib.g"),
+    )?);
     let select_elapsed = started.elapsed();
 
     // Contract asserts: file order is append order (plan C6), the latest
@@ -117,4 +119,6 @@ fn main() {
     println!("  line:   {line_elapsed:?}");
     println!("  parse:  {parse_elapsed:?}");
     println!("  select: {select_elapsed:?}");
+
+    Ok(())
 }

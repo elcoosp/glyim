@@ -19,13 +19,13 @@ use std::time::Instant;
 /// `count` gap entries, alternating witnessed (with a fixture carrying
 /// the `//@ known-gap:` marker) and unwitnessed, so both report shapes
 /// are measured.
-fn write_registry(root: &Path, count: usize) {
+fn write_registry(root: &Path, count: usize) -> Result<(), Box<dyn std::error::Error>> {
     let features = root.join("ledger/features/lang");
     let gaps = root.join("ledger/gaps/known");
-    std::fs::create_dir_all(&features).expect("mkdir features");
-    std::fs::create_dir_all(&gaps).expect("mkdir gaps");
-    std::fs::create_dir_all(root.join("docs/specs")).expect("mkdir specs");
-    std::fs::write(root.join("docs/specs/v0.1.0.md"), "# spec fixture\n").expect("write spec");
+    std::fs::create_dir_all(&features)?;
+    std::fs::create_dir_all(&gaps)?;
+    std::fs::create_dir_all(root.join("docs/specs"))?;
+    std::fs::write(root.join("docs/specs/v0.1.0.md"), "# spec fixture\n")?;
 
     let mut feature = String::new();
     let mut gap = String::new();
@@ -46,8 +46,7 @@ fn write_registry(root: &Path, count: usize) {
             std::fs::write(
                 root.join(format!("witness-{i}.g")),
                 format!("//@ known-gap: GAP-{i:04}\nfn main() {{}}\n"),
-            )
-            .expect("write witness fixture");
+            )?;
             let _ = writeln!(
                 gap,
                 "[[gap]]\n\
@@ -74,16 +73,17 @@ fn write_registry(root: &Path, count: usize) {
             );
         }
     }
-    std::fs::write(features.join("bench.toml"), feature).expect("write features");
-    std::fs::write(gaps.join("bench.toml"), gap).expect("write gaps");
+    std::fs::write(features.join("bench.toml"), feature)?;
+    std::fs::write(gaps.join("bench.toml"), gap)?;
+    Ok(())
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const RUNS: usize = 50;
     const GAPS: usize = 64;
 
-    let dir = tempfile::tempdir().expect("tempdir");
-    write_registry(dir.path(), GAPS);
+    let dir = tempfile::tempdir()?;
+    write_registry(dir.path(), GAPS)?;
 
     // Warmup + sanity: the synthetic registry must validate cleanly, or
     // the bench is measuring a failure path.
@@ -108,4 +108,5 @@ fn main() {
         "gaps report: {GAPS} gaps x {RUNS} runs in {elapsed:?} ({} µs/run, {rendered} bytes rendered)",
         elapsed.as_micros() / RUNS as u128,
     );
+    Ok(())
 }

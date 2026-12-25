@@ -14,13 +14,16 @@
 //! verdict is what a CI perf job maps to a non-zero exit.
 
 use glyim_bench::diff::{DiffThresholds, FileReportStore, ReportStore, execute_diff};
-use glyim_bench::error::BenchError;
 use glyim_bench::report::{BenchReport, BenchSample, GateOutcome};
 use glyim_bench::source::MeasurementSource;
 use glyim_bench::stats::summarize;
 
 /// A report with constant samples so the means are exact.
-fn report(program: &str, mean_ns: u64, instructions: u64) -> BenchReport {
+fn report(
+    program: &str,
+    mean_ns: u64,
+    instructions: u64,
+) -> Result<BenchReport, Box<dyn std::error::Error>> {
     let samples = vec![
         BenchSample {
             wall_ns: mean_ns,
@@ -32,36 +35,36 @@ fn report(program: &str, mean_ns: u64, instructions: u64) -> BenchReport {
         };
         10
     ];
-    BenchReport::new(
+    Ok(BenchReport::new(
         program,
         Vec::new(),
         MeasurementSource::WallOnly,
         10,
         samples,
-        Some(summarize(&[instructions; 10]).expect("non-empty")),
-        summarize(&[mean_ns; 10]).expect("non-empty"),
+        Some(summarize(&[instructions; 10]).ok_or("non-empty")?),
+        summarize(&[mean_ns; 10]).ok_or("non-empty")?,
         GateOutcome {
             metric: "instructions".to_string(),
             cov_pct: 0.0,
             max_cov_pct: glyim_bench::stats::DEFAULT_MAX_COV_PCT,
             passed: true,
         },
-    )
+    ))
 }
 
-fn main() -> Result<(), BenchError> {
-    let dir = tempfile::tempdir().expect("tempdir");
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
     let baseline_path = dir.path().join("baseline.json");
     let current_path = dir.path().join("current.json");
 
     let store = FileReportStore;
     store.save(
         &baseline_path,
-        &report("glyim --emit=run corpus/large.g", 1_000_000, 2_000_000),
+        &report("glyim --emit=run corpus/large.g", 1_000_000, 2_000_000)?,
     )?;
     store.save(
         &current_path,
-        &report("glyim --emit=run corpus/large.g", 1_120_000, 2_010_000),
+        &report("glyim --emit=run corpus/large.g", 1_120_000, 2_010_000)?,
     )?;
 
     let outcome = execute_diff(

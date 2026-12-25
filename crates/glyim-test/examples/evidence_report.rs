@@ -56,7 +56,7 @@ fn synthetic_result(name: &str, outcome: TestOutcome) -> TestResult {
     }
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // --- Producer side -------------------------------------------------
     let results = [
         synthetic_result("alpha", TestOutcome::Passed),
@@ -84,7 +84,7 @@ fn main() {
 
     let out = std::env::temp_dir().join("glyim-evidence-example.jsonl");
     let bytes = write_evidence(&out, &records)
-        .expect("evidence write into the system temp dir must succeed");
+        .map_err(|err| format!("evidence write into the system temp dir must succeed: {err}"))?;
     println!(
         "wrote {} records ({} bytes) — the same JSONL {} would emit",
         records.len(),
@@ -93,11 +93,11 @@ fn main() {
     );
 
     // --- Consumer side -------------------------------------------------
-    let text = std::fs::read_to_string(&out).expect("we just wrote this file");
+    let text = std::fs::read_to_string(&out)?;
     let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
     for (lineno, line) in text.lines().enumerate() {
         let record = EvidenceRecord::from_jsonl_line(line)
-            .unwrap_or_else(|err| panic!("line {} is not a valid record: {err}", lineno + 1));
+            .map_err(|err| format!("line {} is not a valid record: {err}", lineno + 1))?;
         let issues = record.validate();
         assert!(
             issues.is_empty(),
@@ -117,4 +117,5 @@ fn main() {
     for (class, count) in &counts {
         println!("  {class}: {count}");
     }
+    Ok(())
 }

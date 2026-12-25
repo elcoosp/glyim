@@ -54,10 +54,10 @@ const CURATED: &str = "# Curated header prose the retirer must preserve byte-for
      opened_in = \"v0.3.0\"\n\
      status    = \"unwitnessed\"\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The retire face always rewrites, so the walkthrough uses a
     // throwaway registry instead of the repository's live gap files.
-    let dir = tempfile::tempdir().expect("walkthrough tmp");
+    let dir = tempfile::tempdir()?;
     let root = PathBuf::from(dir.path());
     for (rel, contents) in [
         ("docs/specs/v0.1.0.md", "# spec fixture\n"),
@@ -92,8 +92,8 @@ fn main() {
         ),
     ] {
         let path = root.join(rel);
-        std::fs::create_dir_all(path.parent().expect("mkdir")).expect("mkdir");
-        std::fs::write(path, contents).expect("write seed");
+        std::fs::create_dir_all(path.parent().ok_or("seeded path has a parent")?)?;
+        std::fs::write(path, contents)?;
     }
 
     // The typed rejections write nothing — the unknown-ID rejection names
@@ -116,7 +116,7 @@ fn main() {
     let request = GapsRetireRequest {
         id: "GAP-0002".to_string(),
     };
-    let outcome = run_gaps_retire(&root, &request, &FileGapRetirer).expect("the retire lands");
+    let outcome = run_gaps_retire(&root, &request, &FileGapRetirer)?;
     print!("{}", format_gaps_retire_text(&outcome));
     println!();
 
@@ -148,9 +148,8 @@ fn main() {
         .doc
         .borrow_mut()
         .insert(PathBuf::from("memory.toml"), CURATED.to_string());
-    let removed = in_memory
-        .retire(std::path::Path::new("memory.toml"), "GAP-0002")
-        .expect("the in-memory retire lands");
+    let removed = in_memory.retire(std::path::Path::new("memory.toml"), "GAP-0002")?;
     println!("in-memory twin removed: {removed:?}");
     println!("audit trail: {:?}", in_memory.removed.borrow().len());
+    Ok(())
 }
