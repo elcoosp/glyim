@@ -108,6 +108,19 @@ pub trait BodyQueries {
         file: FileId,
         compute: impl FnOnce() -> CrateDefMap,
     ) -> Arc<CrateDefMap>;
+
+    /// `def_map` query with the def-map diagnostics accumulator (M6 wiring).
+    ///
+    /// Mirrors [`BodyQueries::mir_build_query_with_diags`]: the diagnostics a
+    /// fresh `build_def_map` would emit are stable-sorted, cached with the
+    /// map, and replayed verbatim on a body-only-edit cache hit — so an
+    /// incremental compile reports byte-identical diagnostics to a clean one
+    /// even when the def map itself was reused.
+    fn def_map_query_with_diags(
+        &self,
+        file: FileId,
+        compute: impl FnOnce() -> (CrateDefMap, Vec<GlyimDiagnostic>),
+    ) -> (Arc<CrateDefMap>, Arc<Vec<GlyimDiagnostic>>);
 }
 
 impl BodyQueries for Database {
@@ -155,13 +168,13 @@ impl BodyQueries for Database {
                 glyim_db::IncrVerifyOutcome::Mismatch,
             );
         }
-        // Miss or content changed: cache new body + invalidate downstream mir_build.
+        // Miss or content changed: cache new body + invalidate downstream
+        // mir_build and the pipeline's per-body check entry.
         let arc = Arc::new(body);
         self.query_cache_insert(QueryKind::ThirBody, id, hash, arc.clone());
-        self.query_cache_invalidate(
-            QueryKind::MirBuild,
-            mir_build_id(QueryContext::krate(self), def_id),
-        );
+        let downstream = mir_build_id(QueryContext::krate(self), def_id);
+        self.query_cache_invalidate(QueryKind::MirBuild, downstream);
+        self.query_cache_invalidate(QueryKind::MirCheck, downstream);
         // M6.9: record the miss (fresh content cached + downstream invalidated).
         self.record_rebuild(QueryKind::ThirBody, id, RebuildOutcome::Miss);
         arc
@@ -271,35 +284,96 @@ impl BodyQueries for Database {
         file: FileId,
         compute: impl FnOnce() -> CrateDefMap,
     ) -> Arc<CrateDefMap> {
+        let (arc, _diags) = self.def_map_query_with_diags(file, || (compute(), Vec::new()));
+        arc
+    }
+
+    fn def_map_query_with_diags(
+        &self,
+        file: FileId,
+        compute: impl FnOnce() -> (CrateDefMap, Vec<GlyimDiagnostic>),
+    ) -> (Arc<CrateDefMap>, Arc<Vec<GlyimDiagnostic>>) {
         let id = u64::from(file.to_raw());
         let fp = QueryContext::item_tree_fingerprint(self, file);
-        // Backdating: fingerprint match → return cached Arc (body-only edit → hit).
+        // Backdating: fingerprint match → return cached map + diagnostics
+        // (body-only edit → hit).
         if self.query_cache_hash(QueryKind::DefMap, id) == Some(fp)
             && let Some(cached) = self.query_cache_value(QueryKind::DefMap, id)
             && let Ok(arc) = cached.downcast::<CrateDefMap>()
+            && let Some(diags) = self.query_cache_diagnostics(QueryKind::DefMap, id)
         {
             // M6.9: record the backdate (body-only edit → fingerprint unchanged).
             self.record_rebuild(QueryKind::DefMap, id, RebuildOutcome::Backdated);
-            return arc;
+            return (arc, diags);
         }
-        let arc = Arc::new(compute());
-        self.query_cache_insert(QueryKind::DefMap, id, fp, arc.clone());
+        let (map, mut diags) = compute();
+        // Stable-sort so cached and fresh runs replay the same bytes (RG-06).
+        sort_diagnostics(&mut diags);
+        let diags = Arc::new(diags);
+        let arc = Arc::new(map);
+        self.query_cache_insert_with_diags(QueryKind::DefMap, id, fp, arc.clone(), diags.clone());
+        // A moved item-tree fingerprint means signatures/types changed; no
+        // per-body attempt result may survive (a body's lowering can fold
+        // type layout or a const value not visible in its own THIR).
+        self.query_cache_clear_kind(QueryKind::MirBuild);
+        self.query_cache_clear_kind(QueryKind::MirCheck);
         // M6.9: record the miss (signature change → fingerprint moved → recompute).
         self.record_rebuild(QueryKind::DefMap, id, RebuildOutcome::Miss);
-        arc
+        (arc, diags)
     }
 }
 
-/// The `StableHasher` fingerprint of a THIR body (M6.4 backdating equality
-/// check). Hashes the body's `Debug` rendering — derived `Debug` is
-/// deterministic for a given body value, so two structurally identical bodies
-/// hash identically. The hash is the sole backdating key: a body edit moves it
-/// (cache miss → invalidate downstream `mir_build`); an unrelated body edit
-/// leaves it untouched (cache hit → backdate).
-fn thir_body_fingerprint(body: &thir::Body) -> Fingerprint {
+/// The span-insensitive structural fingerprint of a THIR body (M6.4
+/// backdating equality check). Delegates to
+/// [`glyim_typeck::thir_fingerprint::body_fingerprint`], which hashes every
+/// non-span field of the body: a body edit moves it (cache miss → invalidate
+/// downstream), while an edit to an *unrelated* body — even one that shifts
+/// this body's byte offsets — leaves it untouched (cache hit → backdate).
+pub(crate) fn thir_body_fingerprint(body: &thir::Body) -> Fingerprint {
+    glyim_typeck::thir_fingerprint::body_fingerprint(body)
+}
+
+/// The payload fingerprint the pipeline's per-body check query
+/// ([`QueryKind::MirCheck`]) compares before reusing a lowered,
+/// borrow-checked, optimized body: the span-insensitive THIR fingerprint, the
+/// optimization level, and the const-values fingerprint (lowering folds
+/// consts into the MIR body, so a changed const value must rebuild it).
+pub(crate) fn checked_body_fingerprint(
+    thir_fp: Fingerprint,
+    opt_level: u8,
+    const_fp: Fingerprint,
+) -> Fingerprint {
     let mut h = StableHasher::new();
-    h.write_str(&format!("{body:?}"));
+    h.write_bytes(thir_fp.as_bytes());
+    h.write_bytes(&[opt_level]);
+    h.write_bytes(const_fp.as_bytes());
     Fingerprint::from_bytes(h.finish())
+}
+
+/// Fingerprint of the resolved const-value map (order-independent): two
+/// compiles with the same constants produce the same value, a changed const
+/// moves it. Debug rendering of `ConstValue` is deterministic for a value.
+pub(crate) fn const_values_fingerprint(
+    values: &rustc_hash::FxHashMap<glyim_core::def_id::ConstDefId, glyim_const_eval::ConstValue>,
+) -> Fingerprint {
+    let mut entries: Vec<(u32, String)> = values
+        .iter()
+        .map(|(id, value)| (id.to_raw(), format!("{value:?}")))
+        .collect();
+    entries.sort_by_key(|(id, _)| *id);
+    let mut h = StableHasher::new();
+    for (id, rendered) in entries {
+        h.write_bytes(&id.to_le_bytes());
+        h.write_str(&rendered);
+    }
+    Fingerprint::from_bytes(h.finish())
+}
+
+/// The cache id the pipeline's per-body check query uses for `def_id`
+/// (same `(krate, local)` packing as `mir_build`, so `thir_body` invalidation
+/// addresses both downstream entries with one id).
+pub(crate) fn body_cache_id(def_id: DefId) -> u64 {
+    mir_build_id_from_def(def_id)
 }
 
 /// The `StableHasher` fingerprint of a MIR `Body` (M6.8 verify-seam equality

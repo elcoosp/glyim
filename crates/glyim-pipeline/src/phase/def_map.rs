@@ -2,6 +2,7 @@
 //! crate definition map, extracting `prepare_compilation`'s Expand + `DefMap`
 //! stages into a [`CompilerPhase`].
 use crate::Phase;
+use crate::body_queries::BodyQueries;
 use crate::phase::{CompilerPhase, PhaseCtx, extract_diagnostics};
 use glyim_def_map::CrateDefMap;
 use glyim_diag::CompResult;
@@ -59,24 +60,24 @@ impl CompilerPhase for DefMapPhase<'_> {
             }
             expanded
         };
+        // M6 wiring: the def map is a signature-level query keyed on the
+        // body-agnostic item-tree fingerprint, so a body-only edit reuses the
+        // cached map + diagnostics without re-running `build_def_map`.
+        let krate = glyim_db::QueryContext::krate(&*ctx.db);
+        let interner = glyim_db::QueryContext::interner(&*ctx.db).clone();
         let (def_map, def_diagnostics) = {
             let _guard = ctx.recorder.enter(Phase::DefMap);
-            // M6.3: reach `krate` and `interner` through the `QueryContext`
-            // trait rather than the `Database` struct, so this phase depends
-            // on the query boundary (and a salsa-backed `Database` later).
-            glyim_def_map::build_def_map(
-                &expanded_root,
-                glyim_db::QueryContext::krate(&*ctx.db),
-                glyim_db::QueryContext::interner(&*ctx.db).clone(),
-            )
+            ctx.db.def_map_query_with_diags(self.file_id, || {
+                glyim_def_map::build_def_map(&expanded_root, krate, interner)
+            })
         };
-        ctx.sink.borrow_mut().extend(def_diagnostics);
+        ctx.sink.borrow_mut().extend((*def_diagnostics).clone());
         if ctx.sink.borrow().has_errors() {
             return Err(extract_diagnostics(ctx));
         }
         Ok(DefMapOutput {
             expanded_root,
-            def_map,
+            def_map: (*def_map).clone(),
         })
     }
 }

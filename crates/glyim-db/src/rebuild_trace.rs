@@ -86,7 +86,7 @@ impl crate::Database {
 
     /// A deterministic snapshot of the trace: all events, sorted by
     /// `(kind label, id, outcome)`. The kind label (`def_map` < `mir_build` <
-    /// `thir_body`) — not the enum discriminant — is the sort key so the
+    /// `mir_check` < `thir_body`) — not the enum discriminant — is the sort key so the
     /// rendered table reads in the natural alphabetical order a human
     /// expects, and two runs over the same compile return byte-identical
     /// snapshots regardless of query issue order.
@@ -167,6 +167,7 @@ fn query_kind_label(kind: QueryKind) -> &'static str {
     match kind {
         QueryKind::ThirBody => "thir_body",
         QueryKind::MirBuild => "mir_build",
+        QueryKind::MirCheck => "mir_check",
         QueryKind::DefMap => "def_map",
     }
 }
