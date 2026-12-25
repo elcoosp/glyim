@@ -72,6 +72,81 @@ jobs:
         run: cargo build -p glyim-runtime
       - name: Run tests
         run: cargo nextest run --workspace --features glyim-test/real-llvm
+      # RG-19 platform matrix: emit the per-target `glyim.evidence/1` JSONL
+      # (a real-LLVM run-pass corpus slice) plus this run's CI metadata so
+      # `platform-matrix-record` can rebuild `platform-matrix/evidence.json`.
+      - name: Platform evidence (RG-19, real-LLVM run-pass corpus)
+        env:
+          GLYIM_TEST_EVIDENCE: ${{ github.workspace }}/platform-matrix-out/linux-x86_64.jsonl
+        run: |
+          mkdir -p "${{ github.workspace }}/platform-matrix-out"
+          cargo test -q -p glyim-test --features glyim-test/real-llvm --test run_pass_corpus --no-fail-fast
+      - name: Platform run metadata (RG-19)
+        if: always()
+        env:
+          PLATFORM_MATRIX_CONCLUSION: ${{ job.status }}
+        run: |
+          python3 scripts/platform-matrix-ci-meta.py \
+            --target linux-x86_64 --job test-ubuntu \
+            --out "${{ github.workspace }}/platform-matrix-out/ci.json"
+      - name: Upload platform evidence (RG-19)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-matrix-linux-x86_64
+          path: ${{ github.workspace }}/platform-matrix-out/
+          retention-days: 30
+          if-no-files-found: error
+
+  # RG-19 platform matrix: Tier-1 linux-aarch64 target. Mirrors the strict
+  # real-LLVM contract of `test-ubuntu` on GitHub's arm64 hosted runner.
+  # `// only-target:` fixtures for x86_64 are ignored here, which is the
+  # truthful outcome, so this job does NOT set GLYIM_TEST_NO_SKIP.
+  test-linux-aarch64:
+    name: Test (ubuntu-24.04-arm)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    env:
+      GLYIM_TEST_REAL_LLVM: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the runtime staticlib
+        run: cargo build -p glyim-runtime
+      - name: Install LLVM 23
+        run: |
+          wget -q https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+          sudo apt-get install -y llvm-23-dev libpolly-23-dev
+          echo "LLVM_SYS_231_PREFIX=/usr/lib/llvm-23" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install nextest
+        uses: taiki-e/install-action@nextest
+      - name: Run tests
+        run: cargo nextest run --workspace --features glyim-test/real-llvm
+      - name: Platform evidence (RG-19, real-LLVM run-pass corpus)
+        env:
+          GLYIM_TEST_EVIDENCE: ${{ github.workspace }}/platform-matrix-out/linux-aarch64.jsonl
+        run: |
+          mkdir -p "${{ github.workspace }}/platform-matrix-out"
+          cargo test -q -p glyim-test --features glyim-test/real-llvm --test run_pass_corpus --no-fail-fast
+      - name: Platform run metadata (RG-19)
+        if: always()
+        env:
+          PLATFORM_MATRIX_CONCLUSION: ${{ job.status }}
+        run: |
+          python3 scripts/platform-matrix-ci-meta.py \
+            --target linux-aarch64 --job test-linux-aarch64 \
+            --out "${{ github.workspace }}/platform-matrix-out/ci.json"
+      - name: Upload platform evidence (RG-19)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-matrix-linux-aarch64
+          path: ${{ github.workspace }}/platform-matrix-out/
+          retention-days: 30
+          if-no-files-found: error
 
   test-linux-runtime:
     name: M5 runtime proof — strict (ubuntu-latest)
@@ -151,6 +226,31 @@ jobs:
         uses: taiki-e/install-action@nextest
       - name: Run tests
         run: cargo nextest run --workspace
+      # RG-19 platform matrix: macOS has LLVM 23 installed, so the evidence
+      # slice runs the real-LLVM run-pass corpus (backend `llvm`).
+      - name: Platform evidence (RG-19, real-LLVM run-pass corpus)
+        env:
+          GLYIM_TEST_REAL_LLVM: "1"
+          GLYIM_TEST_EVIDENCE: ${{ github.workspace }}/platform-matrix-out/macos-aarch64.jsonl
+        run: |
+          mkdir -p "${{ github.workspace }}/platform-matrix-out"
+          cargo test -q -p glyim-test --features glyim-test/real-llvm --test run_pass_corpus --no-fail-fast
+      - name: Platform run metadata (RG-19)
+        if: always()
+        env:
+          PLATFORM_MATRIX_CONCLUSION: ${{ job.status }}
+        run: |
+          python3 scripts/platform-matrix-ci-meta.py \
+            --target macos-aarch64 --job test-macos \
+            --out "${{ github.workspace }}/platform-matrix-out/ci.json"
+      - name: Upload platform evidence (RG-19)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-matrix-macos-aarch64
+          path: ${{ github.workspace }}/platform-matrix-out/
+          retention-days: 30
+          if-no-files-found: error
 
   test-windows:
     name: Test (windows-latest, runtime)
@@ -166,6 +266,70 @@ jobs:
         run: cargo build -p glyim-runtime
       - name: Run runtime tests (verifies Windows process signaling, Phase 6.4)
         run: cargo nextest run -p glyim-runtime
+      # RG-19 platform matrix: Windows has no LLVM toolchain, so the evidence
+      # slice is the interpreter-backed run-pass corpus (backend `gam`, the
+      # Tier-2 floor L3).
+      - name: Platform evidence (RG-19, GAM run-pass corpus)
+        shell: bash
+        env:
+          GLYIM_TEST_EVIDENCE: ${{ github.workspace }}/platform-matrix-out/windows-x86_64.jsonl
+        run: |
+          mkdir -p "${{ github.workspace }}/platform-matrix-out"
+          cargo test -q -p glyim-test --test run_pass_corpus --no-fail-fast
+      - name: Platform run metadata (RG-19)
+        if: always()
+        shell: bash
+        env:
+          PLATFORM_MATRIX_CONCLUSION: ${{ job.status }}
+        run: |
+          python3 scripts/platform-matrix-ci-meta.py \
+            --target windows-x86_64 --job test-windows \
+            --out "${{ github.workspace }}/platform-matrix-out/ci.json"
+      - name: Upload platform evidence (RG-19)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-matrix-windows-x86_64
+          path: ${{ github.workspace }}/platform-matrix-out/
+          retention-days: 30
+          if-no-files-found: error
+
+  # RG-19 platform matrix record: consume the per-target artifacts the four
+  # target jobs upload and rebuild `platform-matrix/evidence.json` with the
+  # producer script. The assembled record is uploaded as an artifact;
+  # committing it to the tree stays a maintainer follow-up (CI only has
+  # `contents: read`), so the committed file stays honestly empty until real,
+  # reviewed platform results exist.
+  platform-matrix-record:
+    name: Platform matrix record (RG-19)
+    needs: [test-ubuntu, test-linux-aarch64, test-macos, test-windows]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: platform-matrix-record
+      - name: Download per-target platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: platform-matrix-*
+          path: platform-matrix-artifacts
+      - name: Assemble the RG-19 record from the downloaded artifacts
+        run: |
+          python3 scripts/platform-matrix-evidence.py \
+            --artifacts-dir platform-matrix-artifacts \
+            --out platform-matrix/evidence.json
+      - name: Upload the assembled record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-matrix-record
+          path: platform-matrix/evidence.json
+          retention-days: 30
+          if-no-files-found: error
 
   # P2-O6 (KNOWN_GAPS §8.4): MSRV gate.
   #
