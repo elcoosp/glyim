@@ -49,9 +49,9 @@ const DOC: &str = "trait Greet {\n\
                    }\n";
 
 /// Byte offset of the first `needle` in DOC.
-fn find(needle: &str) -> usize {
+fn find(needle: &str) -> Result<usize, String> {
     DOC.find(needle)
-        .unwrap_or_else(|| panic!("walkthrough fixture drifted: `{needle}` not found"))
+        .ok_or_else(|| format!("walkthrough fixture drifted: `{needle}` not found"))
 }
 
 /// Byte offset -> (line, utf16 character); the inverse of
@@ -100,9 +100,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Cursors on the trait declaration, the struct declaration, and a
     // method name inside the impl.
-    let trait_offset = find("trait Greet") + "trait ".len();
-    let struct_offset = find("struct P") + "struct ".len();
-    let method_offset = find("fn name(&self) -> i32 { self.n }") + "fn ".len();
+    let trait_offset = find("trait Greet")? + "trait ".len();
+    let struct_offset = find("struct P")? + "struct ".len();
+    let method_offset = find("fn name(&self) -> i32 { self.n }")? + "fn ".len();
     let params_for = |offset: usize| -> Result<GotoDefinitionParams, Box<dyn std::error::Error>> {
         Ok(GotoDefinitionParams {
             text_document_position_params: TextDocumentPositionParams {

@@ -175,7 +175,7 @@ impl StatePersistence {
             .ok_or_else(|| PilotError::Session(format!("session {stream_id} not found")))?;
         let backup = session.clone();
         if let Err(e) = f(session) {
-            *p.state.sessions.get_mut(stream_id).unwrap() = backup;
+            *session = backup;
             return Err(e);
         }
         p.save().await

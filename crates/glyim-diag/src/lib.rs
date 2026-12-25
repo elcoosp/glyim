@@ -91,13 +91,14 @@ impl ErrorCode {
     /// The `--explain` text for this code, read from the registry
     /// (`errors/codes.toml`). Every code constructable through
     /// [`from_registered`](Self::from_registered) is registered, so this
-    /// always returns the entry's non-empty explanation.
+    /// returns the entry's non-empty explanation; an unregistered code
+    /// falls back to a fixed placeholder instead of panicking.
     #[must_use]
     pub fn explain(&self) -> &'static str {
-        crate::error_registry::lookup(self.category, self.number)
-            .expect("a from_registered ErrorCode is always in the registry")
-            .explanation
-            .as_str()
+        match crate::error_registry::lookup(self.category, self.number) {
+            Some(entry) => entry.explanation.as_str(),
+            None => "unregistered error code",
+        }
     }
 }
 

@@ -248,7 +248,8 @@ impl<'a> Reader<'a> {
 
     fn take_array<const N: usize>(&mut self) -> Result<[u8; N], ImageError> {
         let bytes = self.take(N)?;
-        let array = bytes.try_into().expect("take(N) yielded exactly N bytes");
+        let mut array = [0u8; N];
+        array.copy_from_slice(bytes);
         Ok(array)
     }
 

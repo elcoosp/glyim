@@ -37,9 +37,9 @@ fn inner(x: i32, y: i32) -> i32 {\n    x + y\n}\n\
 fn main() {\n    let one = add(1, 2);\n    let two = outer(inner(one, one));\n    ghost(3)\n}\n";
 
 /// Byte offset of the first `needle` in DOC.
-fn find(needle: &str) -> usize {
+fn find(needle: &str) -> Result<usize, String> {
     DOC.find(needle)
-        .unwrap_or_else(|| panic!("walkthrough fixture drifted: `{needle}` not found"))
+        .ok_or_else(|| format!("walkthrough fixture drifted: `{needle}` not found"))
 }
 
 /// Byte offset -> (line, utf16 character); the inverse of
@@ -112,7 +112,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     // 1. The cursor on the FIRST argument of `add(1, 2)`: parameter 0.
-    let first_arg = find("add(1") + 4; // the `1`
+    let first_arg = find("add(1")? + 4; // the `1`
     let help = signature_help(&db, &file_map, &help_at(first_arg))
         .ok_or("the cursor sits inside add(1, 2)")?;
     println!(
@@ -121,7 +121,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     // 2. The cursor on the SECOND argument: parameter 1.
-    let second_arg = find("2);"); // the `2` of add(1, 2)
+    let second_arg = find("2);")?; // the `2` of add(1, 2)
     let help = signature_help(&db, &file_map, &help_at(second_arg))
         .ok_or("the cursor sits inside add(1, 2)")?;
     println!(
@@ -132,7 +132,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 3. A NESTED call: the cursor on inner's second argument resolves
     //    to `inner`, not the enclosing `outer` — the innermost call the
     //    argument belongs to wins.
-    let inner_y = find("one));"); // the second `one` inside inner(...)
+    let inner_y = find("one));")?; // the second `one` inside inner(...)
     let help = signature_help(&db, &file_map, &help_at(inner_y))
         .ok_or("the cursor sits inside inner(...)")?;
     println!(
@@ -142,7 +142,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // 4. The honest miss: `ghost` has no symbol-index entry, so the
     //    request answers null instead of fabricating a signature.
-    let ghost = find("ghost(");
+    let ghost = find("ghost(")?;
     assert!(
         signature_help(&db, &file_map, &help_at(ghost)).is_none(),
         "an unrecorded callee has no signature to show"

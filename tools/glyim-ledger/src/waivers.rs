@@ -1440,7 +1440,7 @@ mod tests {
     /// The engine-level tests above keep the pinned [`today()`], whose
     /// date they pass explicitly.
     fn executor_today() -> NaiveDate {
-        NaiveDate::parse_iso(&crate::today_iso()).expect("today_iso round-trips through parse_iso")
+        crate::diff::today()
     }
 
     /// The executor's clock as a raw ISO expiry string, `offset_days`

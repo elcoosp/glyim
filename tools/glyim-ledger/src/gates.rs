@@ -1537,10 +1537,12 @@ fn fuzz_gate_verdict(
             record.target.clone(),
         )
     };
-    let newest = campaigns
-        .iter()
-        .max_by(|a, b| key(a).cmp(&key(b)))
-        .expect("non-empty campaign slice");
+    let Some(newest) = campaigns.iter().max_by(|a, b| key(a).cmp(&key(b))) else {
+        return (
+            GateVerdict::Unmeasured,
+            format!("no fuzz campaign records in {FUZZ_CAMPAIGN_REL_PATH}"),
+        );
+    };
     let campaign = &newest.campaign;
     let mut finished = newest
         .finished_date()
@@ -2230,7 +2232,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// recorded `as_of` — are byte-identical.
 #[must_use]
 pub fn today_date() -> NaiveDate {
-    NaiveDate::parse_iso(&crate::today_iso()).expect("today_iso round-trips through parse_iso")
+    crate::diff::today()
 }
 
 /// Runs a full `ledger gates` pass over `root`: loads the gate

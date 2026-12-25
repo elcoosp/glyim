@@ -41,9 +41,9 @@ use url::Url;
 const DOC: &str = "fn main() -> i32 {\n    if flag {\n        helper(0)\n            }\n    }\n";
 
 /// Byte offset of the first `needle` in `src`.
-fn offset_of(src: &str, needle: &str) -> usize {
+fn offset_of(src: &str, needle: &str) -> Result<usize, String> {
     src.find(needle)
-        .unwrap_or_else(|| panic!("fixture drifted: `{needle}` not in DOC"))
+        .ok_or_else(|| format!("fixture drifted: `{needle}` not in DOC"))
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -91,7 +91,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Keystroke 1: the inner `}` (12-space run). The matching opener is
     // the `if` line ("    "), so the edit dedents 12 → 4 spaces.
-    let inner = offset_of(DOC, "            }") + 12;
+    let inner = offset_of(DOC, "            }")? + 12;
     let edits = on_type_formatting(&db, &file_map, &params_after(inner)?)
         .ok_or("the inner closer dedents")?;
     println!(
@@ -105,7 +105,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Keystroke 2: the outer `}` (4-space run). The matching opener is
     // the `fn` line (""), so the edit dedents 4 → 0.
-    let outer = offset_of(DOC, "\n    }") + 5;
+    let outer = offset_of(DOC, "\n    }")? + 5;
     let edits = on_type_formatting(&db, &file_map, &params_after(outer)?)
         .ok_or("the outer closer dedents")?;
     println!(

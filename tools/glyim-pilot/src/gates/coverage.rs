@@ -4,10 +4,6 @@ use crate::gates::types::GateContext;
 use crate::gates::{Gate, GateResult};
 use async_trait::async_trait;
 use regex::Regex;
-use std::sync::LazyLock;
-
-static COVERAGE_PCT_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(\d+\.?\d*)%\s*coverage").unwrap());
 
 /// `CoverageGate`.
 pub struct CoverageGate {
@@ -34,8 +30,13 @@ impl Gate for CoverageGate {
 
         match output {
             Ok(out) if out.status.success() => {
+                let coverage_re =
+                    Regex::new(r"(\d+\.?\d*)%\s*coverage").map_err(|e| PilotError::Gate {
+                        gate: "coverage".into(),
+                        message: format!("coverage regex failed to compile: {e}"),
+                    })?;
                 let stdout = String::from_utf8_lossy(&out.stdout);
-                if let Some(caps) = COVERAGE_PCT_RE.captures(&stdout) {
+                if let Some(caps) = coverage_re.captures(&stdout) {
                     if let Some(pct_str) = caps.get(1) {
                         if let Ok(pct) = pct_str.as_str().parse::<f64>() {
                             if pct >= self.min_coverage {
@@ -123,7 +124,8 @@ mod tests {
     #[test]
     fn test_coverage_percentage_parsing() {
         let output = "Total coverage: 85.5% coverage";
-        let caps = COVERAGE_PCT_RE.captures(output).unwrap();
+        let re = Regex::new(r"(\d+\.?\d*)%\s*coverage").expect("test regex");
+        let caps = re.captures(output).unwrap();
         let pct = caps.get(1).unwrap().as_str().parse::<f64>().unwrap();
         assert_eq!(pct, 85.5);
     }

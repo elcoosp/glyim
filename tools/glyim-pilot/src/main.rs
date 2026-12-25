@@ -123,7 +123,9 @@ async fn main() {
 
 async fn run_serve(config: Arc<PilotConfig>, project_root: PathBuf) -> Result<(), PilotError> {
     let mut server = WsServer::new(&config.server.host, config.server.port)?;
-    let mut event_rx = server.take_event_rx().expect("event rx already taken");
+    let mut event_rx = server
+        .take_event_rx()
+        .ok_or_else(|| PilotError::Session("server event receiver was already taken".into()))?;
     let cli_sender = server.cli_msg_sender();
     let server = Arc::new(server);
     let server_clone = Arc::clone(&server);

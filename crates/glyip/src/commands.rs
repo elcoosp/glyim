@@ -574,11 +574,10 @@ fn compile_and_run_compiled(
     let child_wait = child.clone();
     let (tx, rx) = std::sync::mpsc::channel::<Option<ExitStatus>>();
     std::thread::spawn(move || {
-        let status = child_wait
-            .lock()
-            .unwrap()
-            .take()
-            .and_then(|mut c| c.wait().ok());
+        let status = match child_wait.lock() {
+            Ok(mut guard) => guard.take().and_then(|mut c| c.wait().ok()),
+            Err(_) => None,
+        };
         let _ = tx.send(status);
     });
 
@@ -588,7 +587,9 @@ fn compile_and_run_compiled(
             return Err("test subprocess wait failed".to_string());
         }
         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-            if let Some(mut c) = child.lock().unwrap().take() {
+            if let Ok(mut guard) = child.lock()
+                && let Some(mut c) = guard.take()
+            {
                 let _ = c.kill();
             }
             return Err(format!("test timed out after {}s", timeout.as_secs()));

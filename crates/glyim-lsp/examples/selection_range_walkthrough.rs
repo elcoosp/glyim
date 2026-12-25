@@ -34,9 +34,9 @@ use url::Url;
 const DOC: &str = "fn main() {\n    let total = add(2, 3);\n    total\n}\n";
 
 /// Byte offset of the first `needle` in DOC.
-fn find(needle: &str) -> usize {
+fn find(needle: &str) -> Result<usize, String> {
     DOC.find(needle)
-        .unwrap_or_else(|| panic!("walkthrough fixture drifted: `{needle}` not found"))
+        .ok_or_else(|| format!("walkthrough fixture drifted: `{needle}` not found"))
 }
 
 /// Byte offset -> (line, utf16 character); the inverse of
@@ -84,8 +84,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Cursor on the `add` call inside the initializer, and on the binding
     // name `total`.
-    let call_offset = find("add");
-    let binding_offset = find("total");
+    let call_offset = find("add")?;
+    let binding_offset = find("total")?;
     let params = SelectionRangeParams {
         text_document: TextDocumentIdentifier {
             uri: Url::from_file_path(&path)
