@@ -5877,7 +5877,16 @@ impl FnCtxt<'_> {
         let is_builtin_adt = |this: &Self, t: Ty| -> bool {
             matches!(
                 this.ctx.ty_kind(t),
-                TyKind::Adt(id, _) if matches!(id.to_raw(), 1020 | 1040 | 1050)
+                // 1016..=1019 | 1021: sync.g atomics. Their real
+                // implementations are the builtin method table (and the
+                // LLVM/interp atomic intrinsics), not the stdlib's generic
+                // load/store bodies; prefer the builtin table so the stdlib
+                // impls are shadowed, matching the codegen assumption.
+                TyKind::Adt(id, _)
+                    if matches!(
+                        id.to_raw(),
+                        1016..=1019 | 1020 | 1021 | 1040 | 1050
+                    )
             )
         };
         // P1-C1 (`into` tail): Copy primitive receivers must consult

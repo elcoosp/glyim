@@ -8086,22 +8086,49 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         // the byte-exact payloads this compiler carries. Gated on String's
         // AdtId (1050).
         if matches!(method.as_str(), "from" | "from_utf8_lossy") && _recv_adt.to_raw() == 1050 {
-            if !recv_val.is_struct_value() {
+            let (p, l): (
+                inkwell::values::PointerValue<'ctx>,
+                inkwell::values::BasicValueEnum<'ctx>,
+            ) = if recv_val.is_struct_value() {
+                let sv = recv_val.into_struct_value();
+                if sv.get_type().count_fields() < 2 {
+                    return Ok(false);
+                }
+                let p = self
+                    .builder
+                    .build_extract_value(sv, 0, "from_p")
+                    .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("from ptr: {e:?}"))])?
+                    .into_pointer_value();
+                let l = self
+                    .builder
+                    .build_extract_value(sv, 1, "from_l")
+                    .map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!("from len: {e:?}"))]
+                    })?;
+                (p, l)
+            } else if recv_val.is_pointer_value() {
+                // `&[u8; N]` (e.g. `String::from_utf8_lossy(&buf)`) lowers to a
+                // bare pointer to the array, not a `{ptr, i64}` fat pointer.
+                // Recover the length from the array type.
+                let mut pointee = self.operand_ty(recv);
+                if let TyKind::Ref(_, inner, _) = self.ty_ctx.ty_kind(pointee) {
+                    pointee = *inner;
+                }
+                let n = match self.ty_ctx.ty_kind(pointee) {
+                    TyKind::Array(_, count) => match &count.kind {
+                        ConstKind::Uint(n) => *n as u64,
+                        ConstKind::Int(n) => (*n).max(0) as u64,
+                        _ => return Ok(false),
+                    },
+                    _ => return Ok(false),
+                };
+                (
+                    recv_val.into_pointer_value(),
+                    self.llvm_int_type(64).const_int(n, false).into(),
+                )
+            } else {
                 return Ok(false);
-            }
-            let sv = recv_val.into_struct_value();
-            if sv.get_type().count_fields() < 2 {
-                return Ok(false);
-            }
-            let p = self
-                .builder
-                .build_extract_value(sv, 0, "from_p")
-                .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("from ptr: {e:?}"))])?
-                .into_pointer_value();
-            let l = self
-                .builder
-                .build_extract_value(sv, 1, "from_l")
-                .map_err(|e| vec![GlyimDiagnostic::internal_error(format!("from len: {e:?}"))])?;
+            };
             let helper = self.declare_void_helper(
                 "glyim_string_from_bytes",
                 &[
@@ -9400,6 +9427,87 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
             } else {
                 let msg = format!("called `{method}` on a miss value");
                 self.emit_abort_with_msg(&msg)?;
+            }
+            return Ok(true);
+        }
+
+        // `[T; N]::as_ptr()` / `as_mut_ptr()`: a fixed-size array receiver is
+        // a real `[N x T]` aggregate, not a Vec/String `[3 x i64]` header, so
+        // the generic vector-header unpack below would misread element 0 as the
+        // data pointer (producing a near-null pointer — `env.g`'s
+        // `key_buf.as_mut_ptr()` wrote through address 0). Return the address
+        // of the array storage itself, or a `{ptr, i64}` fat pointer when the
+        // destination is a slice.
+        if matches!(method.as_str(), "as_ptr" | "as_mut_ptr")
+            && let TyKind::Array(_, count) = self.ty_ctx.ty_kind(self.operand_ty(recv))
+        {
+            let p = match recv {
+                Operand::Copy(place) | Operand::Move(place) => self.place_ptr(place)?,
+                Operand::Constant(_) => {
+                    let alloca = self
+                        .builder
+                        .build_alloca(recv_val.get_type(), "arr_ptr")
+                        .map_err(|e| {
+                            vec![GlyimDiagnostic::internal_error(format!(
+                                "array as_ptr alloca: {e:?}"
+                            ))]
+                        })?;
+                    self.builder.build_store(alloca, recv_val).map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!(
+                            "array as_ptr store: {e:?}"
+                        ))]
+                    })?;
+                    alloca
+                }
+            };
+            let out: BasicValueEnum = if dest_llvm_ty.is_pointer_type() {
+                p.as_basic_value_enum()
+            } else if dest_llvm_ty.is_struct_type() {
+                let n: u64 = match &count.kind {
+                    ConstKind::Uint(n) => *n as u64,
+                    ConstKind::Int(n) => (*n).max(0) as u64,
+                    _ => return Ok(false),
+                };
+                let dst_sty = dest_llvm_ty.into_struct_type();
+                let mut agg = dst_sty.get_undef();
+                agg = self
+                    .builder
+                    .build_insert_value(agg, p, 0, "arr_slice_p")
+                    .map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!(
+                            "array as_ptr insert ptr: {e:?}"
+                        ))]
+                    })?
+                    .into_struct_value();
+                let len = self.llvm_int_type(64).const_int(n, false);
+                agg = self
+                    .builder
+                    .build_insert_value(agg, len, 1, "arr_slice_l")
+                    .map_err(|e| {
+                        vec![GlyimDiagnostic::internal_error(format!(
+                            "array as_ptr insert len: {e:?}"
+                        ))]
+                    })?
+                    .into_struct_value();
+                agg.as_basic_value_enum()
+            } else {
+                return Ok(false);
+            };
+            self.builder.build_store(dest_ptr, out).map_err(|e| {
+                vec![GlyimDiagnostic::internal_error(format!(
+                    "array as_ptr store result: {e:?}"
+                ))]
+            })?;
+            if let Some(target_bb) = target {
+                let tb = *self
+                    .bb_map
+                    .get(target_bb)
+                    .ok_or_else(|| llvm_error("array as_ptr target", "missing basic block"))?;
+                self.builder.build_unconditional_branch(tb).map_err(|e| {
+                    vec![GlyimDiagnostic::internal_error(format!(
+                        "array as_ptr branch: {e:?}"
+                    ))]
+                })?;
             }
             return Ok(true);
         }
