@@ -167,6 +167,26 @@ impl TestConfig {
             self.known_gap_backend_divergence.as_deref(),
         )
     }
+
+    /// Whether the fixture's `//@ backends:` contract includes `backend`.
+    /// An empty declaration is unrestricted, matching the executor's
+    /// compile-pass backend gate for fixtures predating the tag.
+    #[must_use]
+    pub fn declares_backend(&self, backend: &str) -> bool {
+        self.backends.is_empty() || self.backends.iter().any(|b| b == backend)
+    }
+
+    /// Whether the differential sweep may compare this fixture. The sweep
+    /// pits the GAM interpreter against the LLVM-native backend, so both
+    /// backends must be in the fixture's declared contract: a `gam`-only
+    /// fixture pins interpreter behaviour (runtime-FFI zero-substitution)
+    /// and an `llvm`-only fixture pins native behaviour, and comparing
+    /// either against the other backend would report its declared
+    /// contract boundary as a disagreement.
+    #[must_use]
+    pub fn is_differential_comparable(&self) -> bool {
+        self.declares_backend("gam") && self.declares_backend("llvm")
+    }
 }
 
 impl Default for TestConfig {
@@ -609,4 +629,30 @@ pub fn parse_test_config(source: &str) -> Result<ParsedConfig, TestConfigError> 
         has_annotations: annotations.present,
         annotations,
     })
+}
+
+#[cfg(test)]
+mod backend_contract_tests {
+    use super::TestConfig;
+
+    fn config_with_backends(backends: &[&str]) -> TestConfig {
+        TestConfig {
+            backends: backends.iter().map(|b| (*b).to_string()).collect(),
+            ..TestConfig::default()
+        }
+    }
+
+    /// The differential sweep only compares fixtures whose `//@ backends:`
+    /// contract includes both the GAM interpreter and LLVM-native. A
+    /// `gam`-only runtime-FFI witness and an `llvm`-only native witness
+    /// are each outside the comparison; undeclared backends stay
+    /// unrestricted, matching the compile-pass backend gate.
+    #[test]
+    fn differential_comparability_requires_gam_and_llvm() {
+        assert!(config_with_backends(&["gam", "llvm"]).is_differential_comparable());
+        assert!(!config_with_backends(&["gam"]).is_differential_comparable());
+        assert!(!config_with_backends(&["llvm"]).is_differential_comparable());
+        assert!(!config_with_backends(&["gam", "cranelift"]).is_differential_comparable());
+        assert!(config_with_backends(&[]).is_differential_comparable());
+    }
 }
