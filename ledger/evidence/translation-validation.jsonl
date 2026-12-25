@@ -1,0 +1,3 @@
+{"schema":"glyim.translation-validation-evidence/1","corpus":"run-pass","bodies":370,"changed":157,"violations":0,"unknowns":0,"generated_bodies":0,"finished_at":"2026-12-25"}
+{"schema":"glyim.translation-validation-evidence/1","corpus":"run-fail","bodies":4,"changed":2,"violations":0,"unknowns":0,"generated_bodies":0,"finished_at":"2026-12-25"}
+{"schema":"glyim.translation-validation-evidence/1","corpus":"generated-mir","bodies":1000000,"changed":951106,"violations":0,"unknowns":0,"generated_bodies":1000000,"finished_at":"2026-12-25"}
