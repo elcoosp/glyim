@@ -1,0 +1,9 @@
+{
+  "name": "bench-counting-alloc-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-BENCH-COUNTING-ALLOC"
+  ],
+  "fixture": "tools/glyim-bench/src/alloc.rs"
+}

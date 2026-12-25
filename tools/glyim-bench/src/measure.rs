@@ -33,10 +33,13 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
+use crate::budget::BudgetFile;
 use crate::corpus::{CorpusFamily, generate};
 use crate::error::BenchError;
 use crate::report::BenchReport;
+use crate::runner::{RunPlan, detect_source, run_iterated};
 use crate::scaling::{ScalingSample, fit_scaling};
+use crate::source::MeasurementSource;
 
 /// Schema tag pinned for the measurements document.
 pub const MEASUREMENTS_SCHEMA: &str = "glyim.bench-measurements/1";
@@ -56,6 +59,28 @@ pub const MEASURE_SEEDS: [u64; 3] = [0, 1, 42];
 
 /// Input sizes the scaling fits measure.
 pub const MEASURE_SCALING_SIZES: [usize; 4] = [16, 32, 64, 128];
+
+/// Repo-relative directory holding the RG-15 runtime benchmark set: one
+/// `<name>.g` Glyim program plus a C reference implementation `<name>.c`.
+pub const RUNTIME_BENCH_DIR: &str = "tools/glyim-bench/runtime-bench";
+
+/// The RG-15 runtime benchmark set (each program has a C `-O2` reference).
+pub const RUNTIME_BENCH_PROGRAMS: [&str; 10] = [
+    "closure-call",
+    "collatz",
+    "fib-iter",
+    "fib-rec",
+    "gcd",
+    "match-dispatch",
+    "prime-count",
+    "sum-mod",
+    "trait-dispatch",
+    "tree-walk",
+];
+
+/// The reference implementation the RG-15 runtime measurements compare
+/// against.
+pub const RUNTIME_REFERENCE: &str = "cc -O2";
 
 /// Corpus programs the memory procedure measures (all budgeted families ×
 /// seeds; `macro` is excluded because its `--with-stdlib` CLI path is a
@@ -94,6 +119,9 @@ pub struct Measurements {
     /// RG-13: peak child RSS per corpus program.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory: Option<MemoryEvidence>,
+    /// RG-15: generated-code runtime against reference implementations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<RuntimeEvidence>,
     /// RG-16: LSP p95 latencies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ide_latency: Option<IdeLatencyEvidence>,
@@ -112,6 +140,7 @@ impl Measurements {
             compile_time: None,
             scaling: None,
             memory: None,
+            runtime: None,
             ide_latency: None,
             reproducibility: None,
         }
@@ -228,6 +257,34 @@ pub struct MemoryEntry {
     pub budget_rss_kb: Option<u64>,
 }
 
+/// RG-15 generated-code performance evidence: per-benchmark runtime of the
+/// generated native binary (`glyim --emit=exec -O2`) against a compiled
+/// reference implementation (`cc -O2`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeEvidence {
+    /// Reference implementation the generated binaries were compared to.
+    pub reference: String,
+    /// Calibrated geo-mean budget for the per-benchmark `generated /
+    /// reference` runtime ratio, when declared in `perf/budgets.toml`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_geo_mean_ratio: Option<f64>,
+    /// One row per runtime benchmark.
+    pub entries: Vec<RuntimeEntry>,
+}
+
+/// One runtime benchmark's measured mean against its reference mean.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeEntry {
+    /// Benchmark program name (`<name>.g` / `<name>.c`).
+    pub program: String,
+    /// Mean runtime of the generated native binary, in nanoseconds.
+    pub mean_ns: u64,
+    /// Mean runtime of the reference implementation, in nanoseconds.
+    pub reference_mean_ns: u64,
+}
+
 /// RG-16 IDE latency evidence: LSP p95 for a single-body edit (diagnostics)
 /// and for completion.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -306,6 +363,10 @@ pub struct MeasureOptions {
     pub machine: String,
     /// Optional LSP latency section (from the `glyim-lsp` latency probe).
     pub ide_latency: Option<IdeLatencyEvidence>,
+    /// Committed budgets file (`perf/budgets.toml`).
+    pub budgets: PathBuf,
+    /// Committed RG-15 runtime benchmark directory.
+    pub runtime_bench: PathBuf,
     /// Iterations per scaling point (at least one).
     pub iterations: usize,
 }
@@ -474,7 +535,11 @@ pub fn measure_reproducibility(
 /// # Errors
 ///
 /// Any child launch/exit failure or report read/parse failure.
-pub fn measure_memory(glyim: &Path, corpus: &Path) -> Result<Option<MemoryEvidence>, BenchError> {
+pub fn measure_memory(
+    glyim: &Path,
+    corpus: &Path,
+    budgets: &BudgetFile,
+) -> Result<Option<MemoryEvidence>, BenchError> {
     let root = scratch_root("rss");
     fs::create_dir_all(&root).map_err(|err| io_error(&root, err))?;
     let exe = std::env::current_exe().map_err(|err| BenchError::CommandLaunch {
@@ -519,7 +584,7 @@ pub fn measure_memory(glyim: &Path, corpus: &Path) -> Result<Option<MemoryEviden
             entries.push(MemoryEntry {
                 program: (*program).to_string(),
                 peak_rss_kb: rss_kb,
-                budget_rss_kb: None,
+                budget_rss_kb: rss_budget(budgets, program),
             });
         }
     }
@@ -588,24 +653,240 @@ pub fn measure_scaling(glyim: &Path, iterations: usize) -> Result<ScalingEvidenc
     Ok(ScalingEvidence { entries })
 }
 
-/// Runs the full measurement suite and returns the `glyim.bench-measurements/1`
-/// document. Instruction counts are not produced here: without `perf` /
-/// `callgrind` there is no honest instruction number to record.
+/// Loads and validates the committed budgets file.
 ///
 /// # Errors
 ///
-/// Any error from the individual measurement procedures.
+/// Unreadable file or an invalid `glyim.bench-budgets/1` document.
+pub fn load_budgets(path: &Path) -> Result<BudgetFile, BenchError> {
+    let text = fs::read_to_string(path).map_err(|err| BenchError::BudgetsRead {
+        path: path.display().to_string(),
+        detail: err.to_string(),
+    })?;
+    BudgetFile::from_toml_str(&text).map_err(|err| match err {
+        BenchError::BudgetsParse { detail } => BenchError::BudgetsParse {
+            detail: format!("{}: {detail}", path.display()),
+        },
+        other => other,
+    })
+}
+
+/// The budget row key for a corpus program (`./glyim-<program>`).
+fn budget_key(program: &str) -> String {
+    format!("./glyim-{program}")
+}
+
+fn rss_budget(budgets: &BudgetFile, program: &str) -> Option<u64> {
+    let key = budget_key(program);
+    budgets
+        .entries
+        .iter()
+        .find(|entry| entry.program == key)
+        .and_then(|entry| entry.max_rss_kb)
+}
+
+/// Measures the RG-11 compile-time instruction counts for the budgeted
+/// corpus programs. On a host without `perf` (or when `perf stat` cannot
+/// record counters) there is no instruction number to record: the rows are
+/// still emitted with `instructions_mean: None` and `source: "wall"` so the
+/// gate reports a precise `unmeasured` detail.
+///
+/// # Errors
+///
+/// Any compiler launch/exit failure or filesystem error of the scratch
+/// workspace.
+pub fn measure_compile_time(
+    glyim: &Path,
+    corpus: &Path,
+    budgets: &BudgetFile,
+) -> Result<CompileTimeEvidence, BenchError> {
+    let source = detect_source();
+    let root = scratch_root("ct");
+    fs::create_dir_all(&root).map_err(|err| io_error(&root, err))?;
+    let mut entries = Vec::new();
+    for (index, program) in MEASURE_MEMORY_PROGRAMS.iter().enumerate() {
+        let key = budget_key(program);
+        let budget = budgets
+            .entries
+            .iter()
+            .find(|entry| entry.program == key)
+            .and_then(|entry| entry.max_instructions_mean);
+        let instructions = if source == MeasurementSource::PerfStat {
+            let source_path = corpus.join(format!("{program}.g"));
+            let object_path = root.join(format!("ct-{index}.o"));
+            let plan = RunPlan::new(glyim.display().to_string())
+                .with_iterations(3)
+                .with_warmup(1)
+                .with_source(source)
+                .push_arg(source_path.display().to_string())
+                .push_arg("--emit=obj")
+                .push_arg("-o")
+                .push_arg(object_path.display().to_string());
+            let report = run_iterated(&plan)?;
+            report.instructions.map(|stats| stats.mean.round() as u64)
+        } else {
+            None
+        };
+        entries.push(CompileTimeEntry {
+            program: key,
+            instructions_mean: instructions,
+            budget_instructions: budget,
+        });
+    }
+    let _ = fs::remove_dir_all(&root);
+    Ok(CompileTimeEvidence {
+        source: source.as_str().to_string(),
+        entries,
+    })
+}
+
+fn probe_cc() -> bool {
+    Command::new("cc")
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// Times one command `iterations` times after a warmup, requiring every
+/// invocation to exit 0.
+fn time_command(program: &Path, iterations: usize) -> Result<u64, BenchError> {
+    let run = || -> Result<u64, BenchError> {
+        let started = Instant::now();
+        let status = Command::new(program)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|err| BenchError::CommandLaunch {
+                program: program.display().to_string(),
+                detail: err.to_string(),
+            })?;
+        if !status.success() {
+            return Err(BenchError::ChildFailed {
+                program: program.display().to_string(),
+                code: status.code(),
+            });
+        }
+        Ok(started.elapsed().as_nanos() as u64)
+    };
+    run()?;
+    let mut total = 0u128;
+    for _ in 0..iterations.max(1) {
+        total += u128::from(run()?);
+    }
+    Ok((total / iterations.max(1) as u128) as u64)
+}
+
+/// Measures the RG-15 generated-code performance: compiles each runtime
+/// benchmark with `glyim --emit=exec -O2` and its C reference with
+/// `cc -O2`, times both, and records the per-benchmark means.
+///
+/// When `cc` is unavailable the evidence records the missing reference with
+/// no rows, which the gate renders as `unmeasured` naming the reference.
+///
+/// # Errors
+///
+/// Any compiler/reference launch or exit failure, or filesystem error of
+/// the scratch workspace.
+pub fn measure_runtime(
+    glyim: &Path,
+    runtime_bench: &Path,
+    budgets: &BudgetFile,
+    iterations: usize,
+) -> Result<Option<RuntimeEvidence>, BenchError> {
+    let max_geo_mean_ratio = budgets.runtime.as_ref().map(|r| r.max_geo_mean_ratio);
+    if !probe_cc() {
+        return Ok(Some(RuntimeEvidence {
+            reference: format!("{RUNTIME_REFERENCE} (cc unavailable on this host)"),
+            max_geo_mean_ratio,
+            entries: Vec::new(),
+        }));
+    }
+    let root = scratch_root("rt");
+    fs::create_dir_all(&root).map_err(|err| io_error(&root, err))?;
+    let mut entries = Vec::new();
+    for program in RUNTIME_BENCH_PROGRAMS {
+        let gam_source = runtime_bench.join(format!("{program}.g"));
+        let c_source = runtime_bench.join(format!("{program}.c"));
+        let gam_bin = root.join(format!("{program}-gam"));
+        let c_bin = root.join(format!("{program}-c"));
+        run_child(
+            Command::new(glyim)
+                .arg(&gam_source)
+                .args(["--emit=exec", "-O2", "-o"])
+                .arg(&gam_bin),
+            glyim,
+        )?;
+        run_child(
+            Command::new("cc")
+                .arg("-O2")
+                .arg(&c_source)
+                .arg("-o")
+                .arg(&c_bin),
+            Path::new("cc"),
+        )?;
+        entries.push(RuntimeEntry {
+            program: (*program).to_string(),
+            mean_ns: time_command(&gam_bin, iterations)?,
+            reference_mean_ns: time_command(&c_bin, iterations)?,
+        });
+    }
+    let _ = fs::remove_dir_all(&root);
+    Ok(Some(RuntimeEvidence {
+        reference: RUNTIME_REFERENCE.to_string(),
+        max_geo_mean_ratio,
+        entries,
+    }))
+}
+
+fn run_child(command: &mut Command, program: &Path) -> Result<(), BenchError> {
+    let status = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(|err| BenchError::CommandLaunch {
+            program: program.display().to_string(),
+            detail: err.to_string(),
+        })?;
+    if !status.success() {
+        return Err(BenchError::ChildFailed {
+            program: program.display().to_string(),
+            code: status.code(),
+        });
+    }
+    Ok(())
+}
+
+/// Runs the full measurement suite and returns the `glyim.bench-measurements/1`
+/// document.
+///
+/// # Errors
+///
+/// Any error from the individual measurement procedures or the budgets load.
 pub fn measure_all(options: &MeasureOptions) -> Result<Measurements, BenchError> {
+    let budgets = load_budgets(&options.budgets)?;
     let determinism = measure_determinism(&options.glyim, &options.corpus, &options.machine)?;
     let reproducibility = measure_reproducibility(&options.glyim, &options.corpus)?;
-    let memory = measure_memory(&options.glyim, &options.corpus)?;
+    let compile_time = measure_compile_time(&options.glyim, &options.corpus, &budgets)?;
+    let memory = measure_memory(&options.glyim, &options.corpus, &budgets)?;
+    let runtime = measure_runtime(
+        &options.glyim,
+        &options.runtime_bench,
+        &budgets,
+        options.iterations,
+    )?;
     let scaling = measure_scaling(&options.glyim, options.iterations)?;
     Ok(Measurements {
         schema: MEASUREMENTS_SCHEMA.to_string(),
         determinism: Some(determinism),
-        compile_time: None,
+        compile_time: Some(compile_time),
         scaling: Some(scaling),
         memory,
+        runtime,
         ide_latency: options.ide_latency.clone(),
         reproducibility: Some(reproducibility),
     })
@@ -639,6 +920,23 @@ mod tests {
         )
         .expect("write");
         assert!(load_measurements(dir.path()).is_err());
+    }
+
+    #[test]
+    fn runtime_section_round_trips() {
+        let mut document = Measurements::empty();
+        document.runtime = Some(RuntimeEvidence {
+            reference: RUNTIME_REFERENCE.to_string(),
+            max_geo_mean_ratio: Some(3.4),
+            entries: vec![RuntimeEntry {
+                program: "sum-mod".to_string(),
+                mean_ns: 20,
+                reference_mean_ns: 10,
+            }],
+        });
+        let json = document.to_json_pretty().expect("serialize");
+        let parsed: Measurements = serde_json::from_str(&json).expect("parse");
+        assert_eq!(parsed, document);
     }
 
     #[test]

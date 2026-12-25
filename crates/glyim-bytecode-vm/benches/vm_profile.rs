@@ -56,14 +56,14 @@ fn countdown_loop() -> Module {
     Module::new(vec![Function::with_blocks(code, 1, 1, vec![head])], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const ROUNDS: u32 = 20;
     let module = countdown_loop();
 
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let mut vm = Vm::new();
-        let _ = black_box(vm.run_module(&module).expect("unprofiled run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let unprofiled = start.elapsed();
 
@@ -71,8 +71,8 @@ fn main() {
     let mut steps = 0u64;
     for _ in 0..ROUNDS {
         let mut vm = Vm::new().with_trace(Box::new(ProfileCollector::new()));
-        let _ = black_box(vm.run_module(&module).expect("profiled run"));
-        let mut boxed = vm.take_trace().expect("attached");
+        let _ = black_box(vm.run_module(&module)?);
+        let mut boxed = vm.take_trace().ok_or("attached")?;
         steps += boxed
             .as_any()
             .downcast_ref::<ProfileCollector>()
@@ -88,8 +88,8 @@ fn main() {
     {
         let collector = TraceCollector::bounded(1 << 18);
         let mut vm = Vm::new().with_trace(Box::new(collector));
-        let _ = vm.run_module(&module).expect("capture run");
-        let mut boxed = vm.take_trace().expect("attached");
+        let _ = vm.run_module(&module)?;
+        let mut boxed = vm.take_trace().ok_or("attached")?;
         if let Some(c) = boxed.as_any().downcast_ref::<TraceCollector>() {
             let steps: Vec<_> = c.steps().to_vec();
             let start = Instant::now();
@@ -105,8 +105,8 @@ fn main() {
     let mut rendered_len = 0usize;
     {
         let mut vm = Vm::new().with_trace(Box::new(ProfileCollector::new()));
-        let _ = vm.run_module(&module).expect("profile run");
-        let mut boxed = vm.take_trace().expect("attached");
+        let _ = vm.run_module(&module)?;
+        let mut boxed = vm.take_trace().ok_or("attached")?;
         if let Some(p) = boxed.as_any().downcast_ref::<ProfileCollector>() {
             let profile = p.clone();
             let start = Instant::now();
@@ -121,4 +121,5 @@ fn main() {
     println!("profiled  {ROUNDS} runs : {profiled:?}");
     println!("from_steps fold of captured transcript: {fold_us}us");
     println!("render of aggregate: {render_us}us ({rendered_len}B)");
+    Ok(())
 }

@@ -1,0 +1,9 @@
+{
+  "name": "lsp-code-lens-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-CODE-LENS"
+  ],
+  "fixture": "crates/glyim-lsp/src/code_lens.rs"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "test-prop-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-TEST-PROP"
+  ],
+  "fixture": "crates/glyim-test/tests/metamorphic.rs"
+}

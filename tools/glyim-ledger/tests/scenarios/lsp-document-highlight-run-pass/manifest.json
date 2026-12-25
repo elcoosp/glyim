@@ -1,0 +1,9 @@
+{
+  "name": "lsp-document-highlight-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-HIGHLIGHT"
+  ],
+  "fixture": "crates/glyim-lsp/src/document_highlight.rs"
+}

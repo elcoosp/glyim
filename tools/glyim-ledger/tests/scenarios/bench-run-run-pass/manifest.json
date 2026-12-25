@@ -1,0 +1,9 @@
+{
+  "name": "bench-run-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-BENCH-RUN"
+  ],
+  "fixture": "tools/glyim-bench/src/cli.rs"
+}

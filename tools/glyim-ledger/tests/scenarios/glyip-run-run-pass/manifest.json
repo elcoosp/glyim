@@ -1,0 +1,9 @@
+{
+  "name": "glyip-run-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-GLYIP-RUN"
+  ],
+  "fixture": "crates/glyip/src/commands.rs"
+}

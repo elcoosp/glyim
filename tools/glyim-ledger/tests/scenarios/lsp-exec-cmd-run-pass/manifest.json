@@ -1,0 +1,9 @@
+{
+  "name": "lsp-exec-cmd-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-EXEC-CMD"
+  ],
+  "fixture": "crates/glyim-lsp/src/execute_command.rs"
+}

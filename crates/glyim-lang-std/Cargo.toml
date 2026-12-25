@@ -20,3 +20,8 @@ glyim-span = { workspace = true }
 # Inherit the workspace lint set (missing_docs + clippy::pedantic baseline).
 [lints]
 workspace = true
+
+[[bench]]
+name = "stdlib"
+harness = false
+path = "benches/stdlib.rs"

@@ -1,0 +1,9 @@
+{
+  "name": "bench-stability-gate-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-BENCH-STABILITY-GATE"
+  ],
+  "fixture": "tools/glyim-bench/src/stats.rs"
+}

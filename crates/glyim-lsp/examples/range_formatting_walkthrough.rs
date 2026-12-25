@@ -30,7 +30,7 @@ use url::Url;
 /// line — the shapes a selection spans.
 const DOC: &str = "let a=1;\nfn main() {\n    {let b=2;let c=3;}\n    let d = 4;\n}\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Populate the database exactly like the analysis driver does: file
     // map and source map (the engine reads the stored text only).
     let db = glyim_lsp::AnalysisDatabase::new();
@@ -42,7 +42,11 @@ fn main() {
         .write()
         .insert(file_id, SourceMap::new(file_id, DOC.to_string()));
 
-    let uri = Uri::from_str(Url::from_file_path(&doc_path).unwrap().as_ref()).unwrap();
+    let uri = Uri::from_str(
+        Url::from_file_path(&doc_path)
+            .map_err(|()| "path converts to a URI")?
+            .as_ref(),
+    )?;
     let params_at = |start_line: u32, end_line: u32| DocumentRangeFormattingParams {
         text_document: TextDocumentIdentifier { uri: uri.clone() },
         range: Range {
@@ -63,7 +67,7 @@ fn main() {
     // claims exactly that line span and re-indents it at the depth the
     // unselected prefix leaves.
     let selection =
-        range_formatting(&db, &file_map, &params_at(2, 3)).expect("line 2 is compressed");
+        range_formatting(&db, &file_map, &params_at(2, 3)).ok_or("line 2 is compressed")?;
     println!("textDocument/rangeFormatting over line 2:");
     let edit = &selection[0];
     println!(
@@ -109,7 +113,7 @@ fn main() {
         "an already-formatted selection answers null"
     );
     let whole = range_formatting(&db, &file_map, &params_at(0, DOC.lines().count() as u32))
-        .expect("the document has compressed lines");
+        .ok_or("the document has compressed lines")?;
     let full = glyim_lsp::formatting::format_document(
         &db,
         &lsp_types::DocumentFormattingParams {
@@ -118,7 +122,7 @@ fn main() {
             work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
         },
     )
-    .expect("the full formatter formats the document");
+    .ok_or("the full formatter formats the document")?;
     assert_eq!(
         whole[0].new_text, full[0].new_text,
         "the range path and the full path are one formatter"
@@ -126,4 +130,5 @@ fn main() {
     println!(
         "\nwalkthrough complete: the selection claimed its whole lines, composed with the prefix depth, and answered null where no edit was needed."
     );
+    Ok(())
 }

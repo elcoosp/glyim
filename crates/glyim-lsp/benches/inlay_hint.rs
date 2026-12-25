@@ -30,7 +30,7 @@ use url::Url;
 const UNIT_SOURCE: &str = "fn add(a: i32, b: i32) -> i32 {\n    let t = a + b;\n    let annotated: i32 = 7;\n    let u = t + annotated;\n    u\n}\n";
 const UNITS: usize = 32;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `units` analysis units, analyzed once, the
     // database populated exactly like the analysis driver does.
     let mut source = String::with_capacity(UNITS * UNIT_SOURCE.len());
@@ -73,9 +73,9 @@ fn main() {
     // database.
     {
         let hirs = db.hirs.read();
-        let hir = hirs.get(&file_id).expect("corpus file is stored");
+        let hir = hirs.get(&file_id).ok_or("corpus file is stored")?;
         let typeck_map = db.typeck.read();
-        let (ty_ctx, typeck_result) = typeck_map.get(&file_id).expect("corpus typeck is stored");
+        let (ty_ctx, typeck_result) = typeck_map.get(&file_id).ok_or("corpus typeck is stored")?;
         let t0 = Instant::now();
         let mut hits = 0usize;
         for _ in 0..1_000 {
@@ -96,7 +96,7 @@ fn main() {
     let uri = Url::from_file_path(&path)
         .ok()
         .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-        .expect("bench fixture path converts to a URI");
+        .ok_or("bench fixture path converts to a URI")?;
     let params = InlayHintParams {
         work_done_progress_params: WorkDoneProgressParams::default(),
         text_document: TextDocumentIdentifier { uri },
@@ -114,8 +114,8 @@ fn main() {
     let t1 = Instant::now();
     let mut wire_hits = 0usize;
     for _ in 0..1_000 {
-        let hints =
-            inlay_hints(&db, &file_map, &params).expect("the corpus carries un-annotated bindings");
+        let hints = inlay_hints(&db, &file_map, &params)
+            .ok_or("the corpus carries un-annotated bindings")?;
         wire_hits += hints.len();
         black_box(&hints);
     }
@@ -126,4 +126,5 @@ fn main() {
     );
 
     black_box(wire_hits);
+    Ok(())
 }

@@ -26,7 +26,7 @@ use std::path::PathBuf;
 use std::str::FromStr;
 use url::Url;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Populate the session exactly like the driver keeps it: the editor
     // owns `main.g` (file map, no watched record), the server loaded
     // `generated.g` through watching (file map + watched record), and
@@ -51,25 +51,30 @@ fn main() {
     // a dependency that was deleted on disk is reported.
     let events = vec![
         FileEvent::new(
-            Uri::from_str(Url::from_file_path("/walkthrough/main.g").unwrap().as_ref()).unwrap(),
+            Uri::from_str(
+                Url::from_file_path("/walkthrough/main.g")
+                    .map_err(|()| "path converts to a URI")?
+                    .as_ref(),
+            )
+            .map_err(|e| format!("URI parses: {e}"))?,
             FileChangeType::CHANGED,
         ),
         FileEvent::new(
             Uri::from_str(
                 Url::from_file_path("/walkthrough/generated.g")
-                    .unwrap()
+                    .map_err(|()| "path converts to a URI")?
                     .as_ref(),
             )
-            .unwrap(),
+            .map_err(|e| format!("URI parses: {e}"))?,
             FileChangeType::CHANGED,
         ),
         FileEvent::new(
             Uri::from_str(
                 Url::from_file_path("/walkthrough/deleted_dep.g")
-                    .unwrap()
+                    .map_err(|()| "path converts to a URI")?
                     .as_ref(),
             )
-            .unwrap(),
+            .map_err(|e| format!("URI parses: {e}"))?,
             FileChangeType::DELETED,
         ),
     ];
@@ -102,4 +107,5 @@ fn main() {
             .contains(&PathBuf::from("/walkthrough/deleted_dep.g"))
     );
     println!("  the editor-owned change is skipped — didChange owns it");
+    Ok(())
 }

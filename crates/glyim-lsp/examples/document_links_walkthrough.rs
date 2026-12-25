@@ -38,13 +38,13 @@ const DOC: &str = "include_str!(\"inc/header.g\");\n\
                    0\n\
                    }\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The document lives in a throwaway directory, so the resolved
     // targets are real absolute paths the same way an editor session's
     // are. The included files do not have to exist: a link to a
     // not-yet-created file stays clickable (the editor reports the
     // missing file on click, which is the honest answer).
-    let dir = tempfile::tempdir().expect("walkthrough temp dir");
+    let dir = tempfile::tempdir()?;
     let doc_path: PathBuf = dir.path().join("doc.g");
 
     // Populate the database exactly like the analysis driver does: file
@@ -64,14 +64,14 @@ fn main() {
     let uri = Url::from_file_path(&doc_path)
         .ok()
         .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-        .expect("walkthrough path converts to a URI");
+        .ok_or("walkthrough path converts to a URI")?;
     let params = DocumentLinkParams {
         text_document: TextDocumentIdentifier { uri },
         work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
         partial_result_params: PartialResultParams::default(),
     };
 
-    let links = document_links(&db, &file_map, &params).expect("walkthrough doc carries links");
+    let links = document_links(&db, &file_map, &params).ok_or("walkthrough doc carries links")?;
 
     // The literals in source order — links answer in the same order, so
     // pairing them by index is exact.
@@ -119,4 +119,5 @@ fn main() {
         "targets resolve under the document's directory"
     );
     println!("\nwalkthrough complete: include literals link, non-file macros stay inert.");
+    Ok(())
 }

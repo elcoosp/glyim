@@ -1,0 +1,9 @@
+{
+  "name": "bench-corpus-gen-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-BENCH-CORPUS-GEN"
+  ],
+  "fixture": "tools/glyim-bench/src/corpus.rs"
+}

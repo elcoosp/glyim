@@ -30,7 +30,7 @@ const fn unit_source() -> &'static str {
 }
 const UNITS: usize = 64;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `units` formatted statement lines, one drifted
     // middle line, the same units again — a realistic "small edit left
     // one line unformatted" save. Stored exactly like the driver stores
@@ -56,7 +56,11 @@ fn main() {
         .write()
         .insert(file_id, SourceMap::new(file_id, source.clone()));
 
-    let uri = Uri::from_str(Url::from_file_path(&path).unwrap().as_ref()).unwrap();
+    let uri = Uri::from_str(
+        Url::from_file_path(&path)
+            .map_err(|()| "path converts to a URI")?
+            .as_ref(),
+    )?;
     let params = WillSaveTextDocumentParams {
         text_document: TextDocumentIdentifier { uri: uri.clone() },
         reason: TextDocumentSaveReason::MANUAL,
@@ -64,7 +68,7 @@ fn main() {
 
     // Warm the stored facts once outside the measured loop: the bench
     // measures the save-request path, not the analysis driver.
-    will_save_edits(&db, &file_map, &params).expect("the drifted line needs an edit");
+    will_save_edits(&db, &file_map, &params).ok_or("the drifted line needs an edit")?;
 
     // The measured section: per-request cost over the stored text — one
     // drifted middle and one already-formatted whole (the no-churn path).
@@ -84,8 +88,11 @@ fn main() {
         formatted_id,
         SourceMap::new(formatted_id, formatted_only.clone()),
     );
-    let formatted_uri =
-        Uri::from_str(Url::from_file_path(&formatted_path).unwrap().as_ref()).unwrap();
+    let formatted_uri = Uri::from_str(
+        Url::from_file_path(&formatted_path)
+            .map_err(|()| "path converts to a URI")?
+            .as_ref(),
+    )?;
     let formatted_params = WillSaveTextDocumentParams {
         text_document: TextDocumentIdentifier {
             uri: formatted_uri.clone(),
@@ -110,4 +117,5 @@ fn main() {
             elapsed / requests
         );
     }
+    Ok(())
 }

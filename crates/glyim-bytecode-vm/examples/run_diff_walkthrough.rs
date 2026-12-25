@@ -50,25 +50,26 @@ fn call_double(delta: i64) -> Module {
 }
 
 /// Capture a module's transcript through the trace hook.
-fn transcript(module: &Module) -> Vec<glyim_bytecode_vm::VmStep> {
+fn transcript(
+    module: &Module,
+) -> Result<Vec<glyim_bytecode_vm::VmStep>, Box<dyn std::error::Error>> {
     let collector = TraceCollector::new();
     let mut vm = Vm::new().with_trace(Box::new(collector));
     let _ = vm.run_module(module);
-    let mut boxed = vm.take_trace().expect("sink still attached");
-    boxed
+    let mut boxed = vm.take_trace().ok_or("sink still attached")?;
+    Ok(boxed
         .as_any()
         .downcast_ref::<TraceCollector>()
-        .expect("the collector came back")
+        .ok_or("the collector came back")?
         .steps()
-        .to_vec()
+        .to_vec())
 }
-
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. The no-op gate: two runs of the same module are step-for-step
     //    identical — the diff renders the explicit line, never silence.
     let base = call_double(21);
-    let a = transcript(&base);
-    let b = transcript(&base);
+    let a = transcript(&base)?;
+    let b = transcript(&base)?;
     println!("two runs of the same module:");
     println!("{}", render_run_diff(&a, &b));
 
@@ -76,27 +77,29 @@ fn main() {
     //    shape is identical, the behavior is not, and the diff names the
     //    dispatch where the two builds part ways.
     let tweaked = call_double(20);
-    let c = transcript(&tweaked);
+    let c = transcript(&tweaked)?;
     println!("same program, one constant changed (21 -> 20):");
     println!("{}", render_run_diff(&a, &c));
 
     // 3. The honest end: two fuel budgets over the same module produce a
     //    prefix pair — the shorter run ended (a refused dispatch never
     //    reaches the trace hook), the longer continues.
-    let collect_fuel = |fuel: u64| -> Vec<glyim_bytecode_vm::VmStep> {
-        let collector = TraceCollector::new();
-        let mut vm = Vm::new().with_fuel(fuel).with_trace(Box::new(collector));
-        let _ = vm.run_module(&base);
-        let mut boxed = vm.take_trace().expect("sink still attached");
-        boxed
-            .as_any()
-            .downcast_ref::<TraceCollector>()
-            .expect("the collector came back")
-            .steps()
-            .to_vec()
-    };
-    let short = collect_fuel(4);
-    let long = collect_fuel(9);
+    let collect_fuel =
+        |fuel: u64| -> Result<Vec<glyim_bytecode_vm::VmStep>, Box<dyn std::error::Error>> {
+            let collector = TraceCollector::new();
+            let mut vm = Vm::new().with_fuel(fuel).with_trace(Box::new(collector));
+            let _ = vm.run_module(&base);
+            let mut boxed = vm.take_trace().ok_or("sink still attached")?;
+            Ok(boxed
+                .as_any()
+                .downcast_ref::<TraceCollector>()
+                .ok_or("the collector came back")?
+                .steps()
+                .to_vec())
+        };
+    let short = collect_fuel(4)?;
+    let long = collect_fuel(9)?;
     println!("same module under two fuel budgets (4 vs 9):");
     println!("{}", render_run_diff(&short, &long));
+    Ok(())
 }

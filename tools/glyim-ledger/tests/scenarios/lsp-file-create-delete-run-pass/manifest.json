@@ -1,0 +1,9 @@
+{
+  "name": "lsp-file-create-delete-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-FILE-CREATE-DELETE"
+  ],
+  "fixture": "crates/glyim-lsp/src/file_operations.rs"
+}

@@ -184,6 +184,8 @@ pub mod gates;
 pub mod handoff;
 pub mod inventory;
 pub mod mutation;
+pub mod mutation_run;
+pub mod mutation_evidence;
 pub mod next;
 pub mod release;
 pub mod render;
@@ -208,10 +210,11 @@ pub use inventory::{
 
 pub use compute::{
     CODE_EVIDENCE_INVALID, CODE_EVIDENCE_IO, CODE_EVIDENCE_SCHEMA, CODE_EVIDENCE_UNKNOWN_FEATURE,
-    COMPUTE_SCHEMA, ComputeOutcome, EVIDENCE_WIRE_SCHEMA, EvidenceBatch, EvidenceOutcome,
-    EvidenceSource, FeatureLevel, HARDENING_FUZZ_HOURS, HARDENING_MUTATION_RATE,
-    InMemoryEvidenceSource, JsonlEvidenceSource, LedgerEvidence, ProjectEvidenceSource,
-    compute_levels, format_compute_json, format_compute_report, run_compute,
+    CODE_HARDENING_INVALID, COMPUTE_SCHEMA, ComputeOutcome, EVIDENCE_WIRE_SCHEMA, EvidenceBatch,
+    EvidenceOutcome, EvidenceSource, FeatureLevel, HARDENING_FUZZ_HOURS, HARDENING_MUTATION_RATE,
+    HardeningEvidence, InMemoryEvidenceSource, JsonlEvidenceSource, LedgerEvidence,
+    ProjectEvidenceSource, compute_levels, compute_levels_with_hardening, format_compute_json,
+    format_compute_report, load_hardening_evidence, run_compute,
 };
 pub use diff::DEFAULT_WAIVER_DAYS;
 pub use diff::{
@@ -275,6 +278,17 @@ pub use handoff::{
 pub use mutation::{
     MUTATION_SCHEMA, MutantVerdict, MutationOutcome, PolicyMutant, format_mutation_json,
     format_mutation_text, policy_mutants, run_policy_mutation,
+};
+pub use mutation_run::{
+    CORE_MUTATION_CRATES, MUTATION_RUN_FILE_NAME, MUTATION_RUN_REL_PATH, MUTATION_RUN_SCHEMA,
+    MutationRunLoad, MutationRunRecord, is_mutation_run_file, load_mutation_runs,
+    mutation_run_path, parse_mutation_run_line, validate_mutation_run,
+};
+pub use mutation_evidence::{
+    MUTATION_EVIDENCE_FILE_NAME, MUTATION_EVIDENCE_REL_PATH, MUTATION_EVIDENCE_SCHEMA,
+    MutationEvidenceLoad, MutationEvidenceRecord, aggregate_kill_rate, is_mutation_evidence_file,
+    load_mutation_evidence, mutation_evidence_path, parse_mutation_evidence_line,
+    validate_mutation_evidence,
 };
 pub use next::{
     FeatureSource, GapSource, NEXT_SCHEMA, NextOutcome, WorkItem, WorkItemSource, WorkKind,

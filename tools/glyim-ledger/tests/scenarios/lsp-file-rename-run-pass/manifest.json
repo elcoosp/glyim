@@ -1,0 +1,9 @@
+{
+  "name": "lsp-file-rename-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-FILE-RENAME"
+  ],
+  "fixture": "crates/glyim-lsp/src/file_rename.rs"
+}

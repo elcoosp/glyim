@@ -1,0 +1,9 @@
+{
+  "name": "lsp-goto-type-def-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-GOTO-TYPE-DEF"
+  ],
+  "fixture": "crates/glyim-lsp/src/type_definition.rs"
+}

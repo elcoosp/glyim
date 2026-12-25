@@ -57,14 +57,14 @@ fn assert_loop() -> Module {
     Module::new(vec![Function::new(main, 1, 0)], 0)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const ROUNDS: u32 = 20;
     let module = assert_loop();
 
     let start = Instant::now();
     for _ in 0..ROUNDS {
         let mut vm = Vm::new();
-        let _ = black_box(vm.run_module(&module).expect("untraced run"));
+        let _ = black_box(vm.run_module(&module)?);
     }
     let untraced = start.elapsed();
 
@@ -72,8 +72,8 @@ fn main() {
     let mut evaluated = 0u64;
     for _ in 0..ROUNDS {
         let mut vm = Vm::new().with_asserts(Box::new(AssertCollector::new()));
-        let _ = black_box(vm.run_module(&module).expect("assert run"));
-        let mut boxed = vm.take_asserts().expect("attached");
+        let _ = black_box(vm.run_module(&module)?);
+        let mut boxed = vm.take_asserts().ok_or("attached")?;
         evaluated += boxed
             .as_any()
             .downcast_ref::<AssertCollector>()
@@ -83,8 +83,8 @@ fn main() {
     let captured = start.elapsed();
 
     let mut vm = Vm::new().with_asserts(Box::new(AssertCollector::new()));
-    let _ = vm.run_module(&module).expect("render run");
-    let mut boxed = vm.take_asserts().expect("attached");
+    let _ = vm.run_module(&module)?;
+    let mut boxed = vm.take_asserts().ok_or("attached")?;
     let events = boxed
         .as_any()
         .downcast_ref::<AssertCollector>()
@@ -99,4 +99,5 @@ fn main() {
         "assert-loop runs (20 x 10k asserts): untraced {untraced:?} | per-assert hook {captured:?} ({evaluated} assertions captured) | render {render:?} ({rendered} bytes over {} events)",
         events.len(),
     );
+    Ok(())
 }

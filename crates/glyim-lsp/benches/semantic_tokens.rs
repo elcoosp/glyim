@@ -38,7 +38,7 @@ const UNIT_SOURCE: &str = "// unit\n\
                            }\n";
 const UNITS: usize = 64;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build the corpus: `units` struct/functions, parsed once, the
     // database populated exactly like the analysis driver does (the
     // semantic-tokens path needs the parse tree + source map only).
@@ -71,7 +71,7 @@ fn main() {
     // starts from a lock-free database.
     {
         let syntaxes = db.syntaxes.read();
-        let green = syntaxes.get(&file_id).expect("bench file has a tree");
+        let green = syntaxes.get(&file_id).ok_or("bench file has a tree")?;
         let source_impl = ParseTreeTokenSource::new(green);
         let t0 = Instant::now();
         let mut tokens = 0usize;
@@ -94,7 +94,7 @@ fn main() {
             uri: Url::from_file_path(&path)
                 .ok()
                 .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-                .expect("bench fixture path converts to a URI"),
+                .ok_or("bench fixture path converts to a URI")?,
         },
         work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
         partial_result_params: lsp_types::PartialResultParams::default(),
@@ -121,7 +121,7 @@ fn main() {
             uri: Url::from_file_path(&path)
                 .ok()
                 .and_then(|u| lsp_types::Uri::from_str(u.as_str()).ok())
-                .expect("bench fixture path converts to a URI"),
+                .ok_or("bench fixture path converts to a URI")?,
         },
         // A four-line window starting one unit into the corpus.
         range: lsp_types::Range {
@@ -150,4 +150,5 @@ fn main() {
         "range request : {:>9.1?}/call (1,000 calls, {range_tokens} wire tokens total)",
         t2.elapsed() / 1_000
     );
+    Ok(())
 }

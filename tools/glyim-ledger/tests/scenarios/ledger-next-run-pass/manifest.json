@@ -1,0 +1,9 @@
+{
+  "name": "ledger-next-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LEDGER-NEXT"
+  ],
+  "fixture": "tools/glyim-ledger/src/next.rs"
+}

@@ -2,132 +2,132 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1729** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1796** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
 | L0 | 0 |
 | L1 | 0 |
-| L2 | 66 |
-| L3 | 13 |
-| L4 | 174 |
+| L2 | 2 |
+| L3 | 71 |
+| L4 | 180 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
 |---|---|---|---|---|---|
 | `CODEGEN-BC-EMIT` | tooling | L3 | L2 | - | - |
 | `CODEGEN-BC-VM` | tooling | L3 | L2 | - | - |
-| `CODEGEN-LLVM-ASM` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-CDYLIB` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-CROSS-AARCH64` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-DEBUGINFO` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-EXEC` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-IR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-LTO` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-OBJ` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `CODEGEN-LLVM-VTABLES` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-BCK-DROP-FLAGS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-BCK-LIVENESS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-BCK-MOVE-ANALYSIS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-BCK-NLL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-BCK-TWO-PHASE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-FRONT-CST-ROUNDTRIP` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-FRONT-DEFTABLE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-FRONT-HIR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-FRONT-LEX` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-FRONT-PARSE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-INCR-FINGERPRINT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-INTERP-CONST-EVAL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-INTERP-TEST-EXEC` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-LAYOUT-ABI-PASSING` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-LAYOUT-SIZE-ALIGN` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-MONO-CGU` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-MONO-MONOMORPHIZE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-MONO-POLYMORPHIZE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-OPT-CFG-SIMPLIFY` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-OPT-CONST-PROP` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-OPT-DCE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-OPT-DROP-ELAB` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-OPT-SLICE-DEGUGAR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-OPT-UNREACHABLE-ELIM` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-PROC-MACRO-ABI` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-PROC-MACRO-EXPANSION` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-PROC-MACRO-LOADER` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-SOLVE-AUTO-TRAITS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-SOLVE-FULFILLMENT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-SOLVE-HRTB` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-TI-BIDI` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-TI-OCCURS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `COMPILER-TI-UNIFICATION` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-ASYNC-AWAIT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-BOX` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-OPTION` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-PHANTOMDATA` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-RESULT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-STRING` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-UNSAFECELL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-BUILTIN-VEC` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-CLOSURE-CAPTURE-BYREF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-CLOSURE-CAPTURE-BYVALUE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-CLOSURE-EXPR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-CLOSURE-FN-TRAITS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-CLOSURE-MOVE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-ERR-TRY-OPTION` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-ERR-TRY-RESULT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-FOR-SLICE-ITER` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-GENERIC-WHERE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `CODEGEN-LLVM-ASM` | core | L5 | L4 | - | - |
+| `CODEGEN-LLVM-CDYLIB` | core | L5 | L4 | - | - |
+| `CODEGEN-LLVM-CROSS-AARCH64` | core | L5 | L4 | - | - |
+| `CODEGEN-LLVM-DEBUGINFO` | core | L5 | L4 | - | - |
+| `CODEGEN-LLVM-EXEC` | core | L5 | L4 | - | - |
+| `CODEGEN-LLVM-IR` | core | L5 | L4 | - | - |
+| `CODEGEN-LLVM-LTO` | core | L5 | L4 | - | - |
+| `CODEGEN-LLVM-OBJ` | core | L5 | L4 | - | - |
+| `CODEGEN-LLVM-VTABLES` | core | L5 | L4 | - | - |
+| `COMPILER-BCK-DROP-FLAGS` | core | L5 | L4 | - | - |
+| `COMPILER-BCK-LIVENESS` | core | L5 | L4 | - | - |
+| `COMPILER-BCK-MOVE-ANALYSIS` | core | L5 | L4 | - | - |
+| `COMPILER-BCK-NLL` | core | L5 | L4 | - | - |
+| `COMPILER-BCK-TWO-PHASE` | core | L5 | L4 | - | - |
+| `COMPILER-FRONT-CST-ROUNDTRIP` | core | L5 | L4 | - | - |
+| `COMPILER-FRONT-DEFTABLE` | core | L5 | L4 | - | - |
+| `COMPILER-FRONT-HIR` | core | L5 | L4 | - | - |
+| `COMPILER-FRONT-LEX` | core | L5 | L4 | - | - |
+| `COMPILER-FRONT-PARSE` | core | L5 | L4 | - | - |
+| `COMPILER-INCR-FINGERPRINT` | core | L5 | L4 | - | - |
+| `COMPILER-INTERP-CONST-EVAL` | core | L5 | L4 | - | - |
+| `COMPILER-INTERP-TEST-EXEC` | core | L5 | L4 | - | - |
+| `COMPILER-LAYOUT-ABI-PASSING` | core | L5 | L4 | - | - |
+| `COMPILER-LAYOUT-SIZE-ALIGN` | core | L5 | L4 | - | - |
+| `COMPILER-MONO-CGU` | core | L5 | L4 | - | - |
+| `COMPILER-MONO-MONOMORPHIZE` | core | L5 | L4 | - | - |
+| `COMPILER-MONO-POLYMORPHIZE` | core | L5 | L4 | - | - |
+| `COMPILER-OPT-CFG-SIMPLIFY` | core | L5 | L4 | - | - |
+| `COMPILER-OPT-CONST-PROP` | core | L5 | L4 | - | - |
+| `COMPILER-OPT-DCE` | core | L5 | L4 | - | - |
+| `COMPILER-OPT-DROP-ELAB` | core | L5 | L4 | - | - |
+| `COMPILER-OPT-SLICE-DEGUGAR` | core | L5 | L4 | - | - |
+| `COMPILER-OPT-UNREACHABLE-ELIM` | core | L5 | L4 | - | - |
+| `COMPILER-PROC-MACRO-ABI` | core | L5 | L4 | - | - |
+| `COMPILER-PROC-MACRO-EXPANSION` | core | L5 | L4 | - | - |
+| `COMPILER-PROC-MACRO-LOADER` | core | L5 | L4 | - | - |
+| `COMPILER-SOLVE-AUTO-TRAITS` | core | L5 | L4 | - | - |
+| `COMPILER-SOLVE-FULFILLMENT` | core | L5 | L4 | - | - |
+| `COMPILER-SOLVE-HRTB` | core | L5 | L4 | - | - |
+| `COMPILER-TI-BIDI` | core | L5 | L4 | - | - |
+| `COMPILER-TI-OCCURS` | core | L5 | L4 | - | - |
+| `COMPILER-TI-UNIFICATION` | core | L5 | L4 | - | - |
+| `LANG-ASYNC-AWAIT` | core | L5 | L4 | - | - |
+| `LANG-BUILTIN-BOX` | core | L5 | L4 | - | - |
+| `LANG-BUILTIN-OPTION` | core | L5 | L4 | - | - |
+| `LANG-BUILTIN-PHANTOMDATA` | core | L5 | L4 | - | - |
+| `LANG-BUILTIN-RESULT` | core | L5 | L4 | - | - |
+| `LANG-BUILTIN-STRING` | core | L5 | L4 | - | - |
+| `LANG-BUILTIN-UNSAFECELL` | core | L5 | L4 | - | - |
+| `LANG-BUILTIN-VEC` | core | L5 | L4 | - | - |
+| `LANG-CLOSURE-CAPTURE-BYREF` | core | L5 | L4 | - | - |
+| `LANG-CLOSURE-CAPTURE-BYVALUE` | core | L5 | L4 | - | - |
+| `LANG-CLOSURE-EXPR` | core | L5 | L4 | - | - |
+| `LANG-CLOSURE-FN-TRAITS` | core | L5 | L4 | - | - |
+| `LANG-CLOSURE-MOVE` | core | L5 | L4 | - | - |
+| `LANG-ERR-TRY-OPTION` | core | L5 | L4 | - | - |
+| `LANG-ERR-TRY-RESULT` | core | L5 | L4 | - | - |
+| `LANG-FOR-SLICE-ITER` | core | L5 | L4 | - | - |
+| `LANG-GENERIC-WHERE` | core | L5 | L4 | - | - |
 | `LANG-GSX-VIEWS` | experimental | L4 | L4 | - | - |
-| `LANG-MACRO-BUILTIN-ENV` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-MACRO-BUILTIN-INCLUDE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-MACRO-BUILTIN-SRC` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-MACRO-BUILTIN-STR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-MACRO-PROC-DECL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-MACRO-RULES` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-MATCH-GUARDS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SCOPE-ATTR-ALLOW` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SCOPE-MOD-DECL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SCOPE-SHADOWING` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SCOPE-STATIC-ITEM` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SCOPE-VIS-PUB` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-ARRAY-LITERAL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-COMPOUND-ASSIGN` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-CONST-ITEM` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-ENUM` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-EXTERN-BLOCK` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-FIELD-ACCESS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-FN-DEF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-IF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-IF-LET` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-IMPL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-INDEX` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-LET` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-LOOP-BREAK` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-MUT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-NESTED-FN` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-OPERATORS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-RETURN` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-SELF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-STRUCT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-STRUCT-UPDATE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-TUPLE-EXPR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-TUPLE-STRUCT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-UNSAFE-BLOCK` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-SYN-WHILE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TRAIT-ASSOC-TYPES` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TRAIT-DEF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TRAIT-DEFAULT-METHODS` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TRAIT-DYN-OBJ` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TRAIT-IMPL` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TRAIT-STATIC-DISP` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-ARRAY` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-FN-PTR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-PRIMITIVES` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-RAW-PTR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-REF` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-REF-MUT` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-SLICE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-STR` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
-| `LANG-TY-TUPLE` | core | L5 | L4 | - | fuzz_cpu_hours, mutation_kill_rate_pct |
+| `LANG-MACRO-BUILTIN-ENV` | core | L5 | L4 | - | - |
+| `LANG-MACRO-BUILTIN-INCLUDE` | core | L5 | L4 | - | - |
+| `LANG-MACRO-BUILTIN-SRC` | core | L5 | L4 | - | - |
+| `LANG-MACRO-BUILTIN-STR` | core | L5 | L4 | - | - |
+| `LANG-MACRO-PROC-DECL` | core | L5 | L4 | - | - |
+| `LANG-MACRO-RULES` | core | L5 | L4 | - | - |
+| `LANG-MATCH-GUARDS` | core | L5 | L4 | - | - |
+| `LANG-SCOPE-ATTR-ALLOW` | core | L5 | L4 | - | - |
+| `LANG-SCOPE-MOD-DECL` | core | L5 | L4 | - | - |
+| `LANG-SCOPE-SHADOWING` | core | L5 | L4 | - | - |
+| `LANG-SCOPE-STATIC-ITEM` | core | L5 | L4 | - | - |
+| `LANG-SCOPE-VIS-PUB` | core | L5 | L4 | - | - |
+| `LANG-SYN-ARRAY-LITERAL` | core | L5 | L4 | - | - |
+| `LANG-SYN-COMPOUND-ASSIGN` | core | L5 | L4 | - | - |
+| `LANG-SYN-CONST-ITEM` | core | L5 | L4 | - | - |
+| `LANG-SYN-ENUM` | core | L5 | L4 | - | - |
+| `LANG-SYN-EXTERN-BLOCK` | core | L5 | L4 | - | - |
+| `LANG-SYN-FIELD-ACCESS` | core | L5 | L4 | - | - |
+| `LANG-SYN-FN-DEF` | core | L5 | L4 | - | - |
+| `LANG-SYN-IF` | core | L5 | L4 | - | - |
+| `LANG-SYN-IF-LET` | core | L5 | L4 | - | - |
+| `LANG-SYN-IMPL` | core | L5 | L4 | - | - |
+| `LANG-SYN-INDEX` | core | L5 | L4 | - | - |
+| `LANG-SYN-LET` | core | L5 | L4 | - | - |
+| `LANG-SYN-LOOP-BREAK` | core | L5 | L4 | - | - |
+| `LANG-SYN-MUT` | core | L5 | L4 | - | - |
+| `LANG-SYN-NESTED-FN` | core | L5 | L4 | - | - |
+| `LANG-SYN-OPERATORS` | core | L5 | L4 | - | - |
+| `LANG-SYN-RETURN` | core | L5 | L4 | - | - |
+| `LANG-SYN-SELF` | core | L5 | L4 | - | - |
+| `LANG-SYN-STRUCT` | core | L5 | L4 | - | - |
+| `LANG-SYN-STRUCT-UPDATE` | core | L5 | L4 | - | - |
+| `LANG-SYN-TUPLE-EXPR` | core | L5 | L4 | - | - |
+| `LANG-SYN-TUPLE-STRUCT` | core | L5 | L4 | - | - |
+| `LANG-SYN-UNSAFE-BLOCK` | core | L5 | L4 | - | - |
+| `LANG-SYN-WHILE` | core | L5 | L4 | - | - |
+| `LANG-TRAIT-ASSOC-TYPES` | core | L5 | L4 | - | - |
+| `LANG-TRAIT-DEF` | core | L5 | L4 | - | - |
+| `LANG-TRAIT-DEFAULT-METHODS` | core | L5 | L4 | - | - |
+| `LANG-TRAIT-DYN-OBJ` | core | L5 | L4 | - | - |
+| `LANG-TRAIT-IMPL` | core | L5 | L4 | - | - |
+| `LANG-TRAIT-STATIC-DISP` | core | L5 | L4 | - | - |
+| `LANG-TY-ARRAY` | core | L5 | L4 | - | - |
+| `LANG-TY-FN-PTR` | core | L5 | L4 | - | - |
+| `LANG-TY-PRIMITIVES` | core | L5 | L4 | - | - |
+| `LANG-TY-RAW-PTR` | core | L5 | L4 | - | - |
+| `LANG-TY-REF` | core | L5 | L4 | - | - |
+| `LANG-TY-REF-MUT` | core | L5 | L4 | - | - |
+| `LANG-TY-SLICE` | core | L5 | L4 | - | - |
+| `LANG-TY-STR` | core | L5 | L4 | - | - |
+| `LANG-TY-TUPLE` | core | L5 | L4 | - | - |
 | `LANG-VIEW-BLUEPRINTS` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-DIRECTIVES` | experimental | L3 | L4 | - | - |
 | `LANG-VIEW-ELEMENTS` | experimental | L3 | L4 | - | - |
@@ -186,87 +186,87 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `STD-STD-TASK` | std | L4 | L4 | - | - |
 | `STD-STD-THREAD` | std | L4 | L4 | - | - |
 | `STD-STD-TIME` | std | L4 | L4 | - | - |
-| `TOOL-BENCH-CORPUS-GEN` | tooling | L4 | L2 | - | - |
-| `TOOL-BENCH-COUNTING-ALLOC` | tooling | L4 | L2 | - | - |
-| `TOOL-BENCH-HARNESS` | tooling | L3 | L2 | - | - |
-| `TOOL-BENCH-RUN` | tooling | L4 | L2 | - | - |
-| `TOOL-BENCH-STABILITY-GATE` | tooling | L4 | L2 | - | - |
-| `TOOL-CLI-BACKEND-FLAG` | tooling | L4 | L2 | - | - |
+| `TOOL-BENCH-CORPUS-GEN` | tooling | L4 | L3 | - | - |
+| `TOOL-BENCH-COUNTING-ALLOC` | tooling | L4 | L3 | - | - |
+| `TOOL-BENCH-HARNESS` | tooling | L3 | L3 | - | - |
+| `TOOL-BENCH-RUN` | tooling | L4 | L3 | - | - |
+| `TOOL-BENCH-STABILITY-GATE` | tooling | L4 | L3 | - | - |
+| `TOOL-CLI-BACKEND-FLAG` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-CGU` | tooling | L4 | L4 | - | - |
-| `TOOL-CLI-DEBUG-INFO` | tooling | L4 | L2 | - | - |
+| `TOOL-CLI-DEBUG-INFO` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-DIAG-JSON` | tooling | L4 | L4 | - | - |
-| `TOOL-CLI-EMIT-FLAGS` | tooling | L4 | L2 | - | - |
+| `TOOL-CLI-EMIT-FLAGS` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-LTO` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-OPT-BISECT` | tooling | L4 | L4 | - | - |
-| `TOOL-CLI-OPT-LEVEL` | tooling | L4 | L2 | - | - |
-| `TOOL-CLI-TARGET` | tooling | L4 | L2 | - | - |
-| `TOOL-GLYIP-BUILD` | tooling | L4 | L2 | - | - |
-| `TOOL-GLYIP-DEP-GIT` | tooling | L4 | L2 | - | - |
-| `TOOL-GLYIP-DEP-PATH` | tooling | L4 | L2 | - | - |
-| `TOOL-GLYIP-DEP-SEMVER` | tooling | L4 | L2 | - | - |
-| `TOOL-GLYIP-LOCKFILE` | tooling | L4 | L2 | - | - |
-| `TOOL-GLYIP-MANIFEST` | tooling | L4 | L2 | - | - |
-| `TOOL-GLYIP-NEW` | tooling | L4 | L2 | - | - |
-| `TOOL-GLYIP-REGISTRY` | tooling | L4 | L2 | - | - |
-| `TOOL-GLYIP-RUN` | tooling | L4 | L2 | - | - |
-| `TOOL-GLYIP-TEST` | tooling | L4 | L2 | - | - |
-| `TOOL-LEDGER-CHECK` | tooling | L3 | L2 | - | - |
-| `TOOL-LEDGER-COMPUTE` | tooling | L3 | L2 | - | - |
-| `TOOL-LEDGER-EXPLAIN` | tooling | L3 | L2 | - | - |
+| `TOOL-CLI-OPT-LEVEL` | tooling | L4 | L4 | - | - |
+| `TOOL-CLI-TARGET` | tooling | L4 | L4 | - | - |
+| `TOOL-GLYIP-BUILD` | tooling | L4 | L3 | - | - |
+| `TOOL-GLYIP-DEP-GIT` | tooling | L4 | L3 | - | - |
+| `TOOL-GLYIP-DEP-PATH` | tooling | L4 | L3 | - | - |
+| `TOOL-GLYIP-DEP-SEMVER` | tooling | L4 | L3 | - | - |
+| `TOOL-GLYIP-LOCKFILE` | tooling | L4 | L3 | - | - |
+| `TOOL-GLYIP-MANIFEST` | tooling | L4 | L3 | - | - |
+| `TOOL-GLYIP-NEW` | tooling | L4 | L3 | - | - |
+| `TOOL-GLYIP-REGISTRY` | tooling | L4 | L3 | - | - |
+| `TOOL-GLYIP-RUN` | tooling | L4 | L3 | - | - |
+| `TOOL-GLYIP-TEST` | tooling | L4 | L4 | - | - |
+| `TOOL-LEDGER-CHECK` | tooling | L3 | L3 | - | - |
+| `TOOL-LEDGER-COMPUTE` | tooling | L3 | L3 | - | - |
+| `TOOL-LEDGER-EXPLAIN` | tooling | L3 | L3 | - | - |
 | `TOOL-LEDGER-GAPS` | tooling | L3 | L3 | - | - |
-| `TOOL-LEDGER-NEXT` | tooling | L3 | L2 | - | - |
+| `TOOL-LEDGER-NEXT` | tooling | L3 | L3 | - | - |
 | `TOOL-LEDGER-REGISTRY` | tooling | L3 | L3 | - | - |
-| `TOOL-LEDGER-SCHEMA` | tooling | L3 | L2 | - | - |
-| `TOOL-LEDGER-STATUS` | tooling | L3 | L2 | - | - |
-| `TOOL-LEDGER-TAXONOMY` | tooling | L3 | L2 | - | - |
-| `TOOL-LSP-CALL-HIERARCHY` | tooling | L4 | L2 | - | - |
+| `TOOL-LEDGER-SCHEMA` | tooling | L3 | L3 | - | - |
+| `TOOL-LEDGER-STATUS` | tooling | L3 | L3 | - | - |
+| `TOOL-LEDGER-TAXONOMY` | tooling | L3 | L3 | - | - |
+| `TOOL-LSP-CALL-HIERARCHY` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-CODE-ACTIONS` | tooling | L4 | L3 | - | - |
-| `TOOL-LSP-CODE-LENS` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-COLOR` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-CODE-LENS` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-COLOR` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-COMPLETION` | tooling | L4 | L3 | - | - |
-| `TOOL-LSP-DECLARATION` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-DIAG` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-DOC-LINK` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-EXEC-CMD` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-FILE-CREATE-DELETE` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-FILE-RENAME` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-DECLARATION` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-DIAG` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-DOC-LINK` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-EXEC-CMD` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-FILE-CREATE-DELETE` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-FILE-RENAME` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-FOLDING` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-FORMAT` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-GOTO-DEF` | tooling | L4 | L3 | - | - |
-| `TOOL-LSP-GOTO-TYPE-DEF` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-HIGHLIGHT` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-GOTO-TYPE-DEF` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-HIGHLIGHT` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-HOVER` | tooling | L4 | L3 | - | - |
-| `TOOL-LSP-IMPLEMENTATION` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-INLAY-HINT` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-INLINE-VALUE` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-LINKED-EDIT` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-LOG-FILE` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-MONIKER` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-ON-TYPE-FORMAT` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-PULL-DIAG` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-RANGE-FORMAT` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-IMPLEMENTATION` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-INLAY-HINT` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-INLINE-VALUE` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-LINKED-EDIT` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-LOG-FILE` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-MONIKER` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-ON-TYPE-FORMAT` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-PULL-DIAG` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-RANGE-FORMAT` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-REFERENCES` | tooling | L4 | L3 | - | - |
-| `TOOL-LSP-RELATED-DIAG` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-RENAME` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-SELECTION` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-SEMANTIC-TOKENS` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-SIGNATURE-HELP` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-RELATED-DIAG` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-RENAME` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-SELECTION` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-SEMANTIC-TOKENS` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-SIGNATURE-HELP` | tooling | L4 | L3 | - | - |
 | `TOOL-LSP-SYMBOLS` | tooling | L4 | L3 | - | - |
-| `TOOL-LSP-TYPE-HIERARCHY` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-WATCHED-FILES` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-WILL-SAVE` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-WORKSPACE-DIAG` | tooling | L4 | L2 | - | - |
-| `TOOL-LSP-WORKSPACE-FOLDERS` | tooling | L4 | L2 | - | - |
+| `TOOL-LSP-TYPE-HIERARCHY` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-WATCHED-FILES` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-WILL-SAVE` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-WORKSPACE-DIAG` | tooling | L4 | L3 | - | - |
+| `TOOL-LSP-WORKSPACE-FOLDERS` | tooling | L4 | L3 | - | - |
 | `TOOL-METRICS-RATCHET` | tooling | L3 | L3 | - | - |
-| `TOOL-TEST-COMPILE-FAIL` | tooling | L4 | L2 | - | - |
-| `TOOL-TEST-COMPILE-PASS` | tooling | L4 | L2 | - | - |
+| `TOOL-TEST-COMPILE-FAIL` | tooling | L4 | L3 | - | - |
+| `TOOL-TEST-COMPILE-PASS` | tooling | L4 | L3 | - | - |
 | `TOOL-TEST-DIFFERENTIAL` | tooling | L4 | L4 | - | - |
 | `TOOL-TEST-MOCKS` | tooling | L4 | L3 | - | - |
-| `TOOL-TEST-NO-ICE` | tooling | L4 | L2 | - | - |
-| `TOOL-TEST-PROP` | tooling | L4 | L2 | - | - |
-| `TOOL-TEST-RUN-FAIL` | tooling | L4 | L2 | - | - |
+| `TOOL-TEST-NO-ICE` | tooling | L4 | L3 | - | - |
+| `TOOL-TEST-PROP` | tooling | L4 | L3 | - | - |
+| `TOOL-TEST-RUN-FAIL` | tooling | L4 | L3 | - | - |
 | `TOOL-TEST-RUN-PASS` | tooling | L4 | L4 | - | - |
-| `TOOL-TEST-SNAPSHOT` | tooling | L4 | L2 | - | - |
-| `TOOL-TEST-UI` | tooling | L4 | L2 | - | - |
+| `TOOL-TEST-SNAPSHOT` | tooling | L4 | L3 | - | - |
+| `TOOL-TEST-UI` | tooling | L4 | L3 | - | - |
 
 <!-- ledger:status:end -->

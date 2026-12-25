@@ -1,0 +1,9 @@
+{
+  "name": "lsp-document-link-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-LSP-DOC-LINK"
+  ],
+  "fixture": "crates/glyim-lsp/src/document_link.rs"
+}

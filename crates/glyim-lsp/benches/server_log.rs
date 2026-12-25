@@ -19,15 +19,15 @@ use glyim_lsp::server_log::{FileLog, install_global};
 
 const EVENTS: usize = 1_000;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The bench runs as its own process: the global install is
     // uncontended, and the log file is a throwaway in the temp dir.
     let path = std::env::temp_dir().join(format!(
         "glyim-lsp-server-log-bench-{}.log",
         std::process::id()
     ));
-    let log = FileLog::open(&path).expect("the temp-dir log file opens");
-    install_global(log).expect("the bench process has no default subscriber");
+    let log = FileLog::open(&path)?;
+    install_global(log)?;
 
     // Warmup: the first event pays the subscriber's lazy setup.
     for i in 0..8 {
@@ -53,4 +53,5 @@ fn main() {
     // The bench's own footprint is throwaway; leave no temp litter.
     let _ = std::fs::remove_file(&path);
     black_box(path);
+    Ok(())
 }

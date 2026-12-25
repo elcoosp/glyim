@@ -60,7 +60,7 @@ fn main_fn() -> Function {
     Function::with_blocks(code, 1, 0, vec![0, 40])
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. IEEE arithmetic and the typed float constant opcode.
     let mut arith = Vec::new();
     arith.push(Opcode::LoadConstF64 as u8);
@@ -69,9 +69,7 @@ fn main() {
     arith.extend_from_slice(&0.0f64.to_le_bytes());
     arith.push(Opcode::Div as u8);
     arith.push(Opcode::Return as u8);
-    let inf = Module::new(vec![Function::new(arith, 1, 0)], 0)
-        .run()
-        .expect("float division must run");
+    let inf = Module::new(vec![Function::new(arith, 1, 0)], 0).run()?;
     println!("1.0 / 0.0 = {inf:?} (IEEE +inf, like LLVM fdiv and the interpreter)");
 
     // 2. A float comparison feeding the VM's Int bool encoding.
@@ -82,9 +80,7 @@ fn main() {
     cmp.extend_from_slice(&3.5f64.to_le_bytes());
     cmp.push(Opcode::Lt as u8);
     cmp.push(Opcode::Return as u8);
-    let bool_val = Module::new(vec![Function::new(cmp, 1, 0)], 0)
-        .run()
-        .expect("float comparison must run");
+    let bool_val = Module::new(vec![Function::new(cmp, 1, 0)], 0).run()?;
     println!("2.5 < 3.5 -> {bool_val:?} (the VM's bool encoding, JumpIf is jump-if-nonzero)");
 
     // 3. The width-aware cast semantics (MIR-14): (-1i32) as u8 == 255.
@@ -95,15 +91,13 @@ fn main() {
     trunc.push(0u8); // IntToInt
     trunc.push(CastTarget::U8 as u8);
     trunc.push(Opcode::Return as u8);
-    let u8_val = Module::new(vec![Function::new(trunc, 1, 0)], 0)
-        .run()
-        .expect("int truncation must run");
+    let u8_val = Module::new(vec![Function::new(trunc, 1, 0)], 0).run()?;
     println!("(-1i32) as u8 -> {u8_val:?} (a real truncation, not an identity)");
 
     // 4. Cross-function floats through the whole entry point: the helper's
     //    float result is cast to Int(6) before the entry returns.
     let module = Module::new(vec![helper(), main_fn()], 1);
-    let value = module.run().expect("float module must run");
+    let value = module.run()?;
     println!("(1.25 + 2.0) * 2.0 as i64 -> {value:?} (Float(6.5) cast through FloatToInt)");
 
     assert_eq!(inf, Value::Float(f64::INFINITY));
@@ -111,4 +105,5 @@ fn main() {
     assert_eq!(u8_val, Value::Int(255));
     assert_eq!(value, Value::Int(6));
     println!("all walkthrough values match");
+    Ok(())
 }
