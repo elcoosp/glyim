@@ -397,7 +397,7 @@ impl<'tcx> Interpreter<'tcx> {
                 if !p.projection.is_empty() {
                     return None;
                 }
-                let decl = self.local_decls.as_slice().get(p.local.to_raw() as usize)?;
+                let decl = self.local_decls.get(p.local.to_raw() as usize)?;
                 decl.ty
             }
             Operand::Constant(c) => c.ty,
