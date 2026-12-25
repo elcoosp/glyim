@@ -271,11 +271,13 @@ pub fn count_workspace_members(root: &Path) -> usize {
     rest[..end].matches('"').count() / 2
 }
 
-/// A file whose path carries a `tests` component is test-only (`tests/`
-/// integration targets and the `src/tests/` unit-test layout this repo
-/// uses): the non-test panic/unsafe ratchets exclude it entirely.
+/// A file whose path carries a `tests` component or a `tests.rs` file name
+/// is test-only (`tests/` integration targets and the `src/tests/` /
+/// `mod tests;` unit-test layouts this repo uses): the non-test panic/unsafe
+/// ratchets exclude it entirely.
 fn is_test_file(path: &Path) -> bool {
     path.components().any(|c| c.as_os_str() == "tests")
+        || path.file_name().is_some_and(|n| n == "tests.rs")
 }
 
 /// Whether `name` is a `.rs` source file, compared case-insensitively so
@@ -309,13 +311,14 @@ fn is_compiler_crate_file(path: &Path) -> bool {
 fn brace_delta(line: &str, in_string: &mut bool) -> (i32, i32) {
     let mut delta = 0;
     let mut opens = 0;
-    let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
+    let mut skip_until = 0usize;
+    for (i, c) in line.char_indices() {
+        if i < skip_until {
+            continue;
+        }
         if *in_string {
             match c {
-                '\\' => {
-                    chars.next();
-                }
+                '\\' => skip_until = i + 2,
                 '"' => *in_string = false,
                 _ => {}
             }
@@ -323,6 +326,11 @@ fn brace_delta(line: &str, in_string: &mut bool) -> (i32, i32) {
         }
         match c {
             '"' => *in_string = true,
+            '\'' => {
+                if let Some(end) = char_literal_end(line, i) {
+                    skip_until = end;
+                }
+            }
             '{' => {
                 delta += 1;
                 opens += 1;
@@ -332,6 +340,64 @@ fn brace_delta(line: &str, in_string: &mut bool) -> (i32, i32) {
         }
     }
     (delta, opens)
+}
+
+/// Exclusive end offset of a Rust char literal (or escape sequence) that
+/// starts at `start`, or `None` when the apostrophe is a lifetime/label.
+/// A char literal such as `'"'` would otherwise open a bogus string that
+/// persists to the end of the file.
+fn char_literal_end(line: &str, start: usize) -> Option<usize> {
+    let mut chars = line[start + 1..].char_indices();
+    let (_, first) = chars.next()?;
+    if first == '\\' {
+        for (i, c) in chars {
+            if c == '\'' {
+                return Some(start + 1 + i + 1);
+            }
+        }
+        None
+    } else {
+        let (i, c) = chars.next()?;
+        (c == '\'').then_some(start + 1 + i + 1)
+    }
+}
+
+/// Whether `trimmed` starts a `mod` or `fn` item once visibility
+/// (`pub`, `pub(crate)`, `pub(super)`, …) and item modifiers (`const`,
+/// `async`, `unsafe`, `extern`, `default`) are stripped. A `#[cfg(test)]`
+/// helper is often `pub(crate) fn`, so a fixed prefix list misses it and
+/// leaves test-only bodies in the non-test counters.
+fn is_mod_or_fn_decl(trimmed: &str) -> bool {
+    let mut rest = trimmed;
+    loop {
+        if let Some(after) = rest.strip_prefix("pub") {
+            let after_trim = after.trim_start();
+            if let Some(inner) = after_trim.strip_prefix('(') {
+                let Some(close) = inner.find(')') else {
+                    return false;
+                };
+                rest = inner[close + 1..].trim_start();
+                continue;
+            }
+            if after_trim.len() != after.len() {
+                rest = after_trim;
+                continue;
+            }
+        }
+        let mut progressed = false;
+        for kw in ["const", "async", "unsafe", "extern", "default"] {
+            if let Some(after) = rest.strip_prefix(kw) {
+                if after.starts_with(|c: char| c.is_whitespace()) {
+                    rest = after.trim_start();
+                    progressed = true;
+                }
+            }
+        }
+        if !progressed {
+            break;
+        }
+    }
+    rest.starts_with("mod ") || rest.starts_with("fn ")
 }
 
 /// Remove test-only regions from `source` so the non-test counters see
@@ -403,18 +469,8 @@ fn strip_test_regions(source: &str) -> String {
             continue;
         }
 
-        let decl = pending_cfg_test
-            && (trimmed.starts_with("mod ")
-                || trimmed.starts_with("pub mod ")
-                || trimmed.starts_with("fn ")
-                || trimmed.starts_with("async fn ")
-                || trimmed.starts_with("pub fn ")
-                || trimmed.starts_with("pub async fn "));
-        let test_fn = pending_test_fn
-            && (trimmed.starts_with("fn ")
-                || trimmed.starts_with("async fn ")
-                || trimmed.starts_with("pub fn ")
-                || trimmed.starts_with("pub async fn "));
+        let decl = pending_cfg_test && is_mod_or_fn_decl(trimmed);
+        let test_fn = pending_test_fn && is_mod_or_fn_decl(trimmed);
         pending_cfg_test = false;
         pending_test_fn = false;
 
@@ -1101,10 +1157,42 @@ fn is_item_line(trimmed: &str) -> bool {
 fn strip_line_comments(source: &str) -> String {
     let mut out = String::with_capacity(source.len());
     for line in source.lines() {
-        match line.find("//") {
-            Some(i) => out.push_str(&line[..i]),
-            None => out.push_str(line),
+        // A `//` inside a string literal is content, not a comment; cutting
+        // there would also orphan the closing quote and leave the string
+        // state of `brace_delta` stuck for the rest of the file.
+        let mut in_string = false;
+        let mut escaped = false;
+        let mut skip_until = 0usize;
+        let mut cut = line.len();
+        for (i, c) in line.char_indices() {
+            if i < skip_until {
+                continue;
+            }
+            if in_string {
+                if escaped {
+                    escaped = false;
+                } else if c == '\\' {
+                    escaped = true;
+                } else if c == '"' {
+                    in_string = false;
+                }
+                continue;
+            }
+            match c {
+                '"' => in_string = true,
+                '\'' => {
+                    if let Some(end) = char_literal_end(line, i) {
+                        skip_until = end;
+                    }
+                }
+                '/' if line[i..].starts_with("//") => {
+                    cut = i;
+                    break;
+                }
+                _ => {}
+            }
         }
+        out.push_str(&line[..cut]);
         out.push('\n');
     }
     out
@@ -1481,6 +1569,44 @@ mod tests {
     #[test]
     fn bodyless_cfg_test_mod_declaration_is_dropped_alone() {
         let src = "#[cfg(test)]\nmod tests;\npub fn prod() { x.unwrap(); }\n";
+        assert_eq!(count_unwrap_calls(src), 1);
+    }
+
+    #[test]
+    fn cfg_test_visibility_qualified_items_are_stripped() {
+        let src = concat!(
+            "#[cfg(test)]\n",
+            "pub(crate) fn helper() { x.unwrap(); }\n",
+            "#[cfg(test)]\n",
+            "pub(super) const fn other() { y.unwrap(); }\n",
+            "pub(crate) fn prod() { z.unwrap(); }\n",
+        );
+        assert_eq!(count_unwrap_calls(src), 1);
+    }
+
+    #[test]
+    fn char_literal_quote_does_not_orphan_the_string_state() {
+        let src = concat!(
+            "fn prod(c: char) -> bool { c == '\"' || c == '/' }\n",
+            "#[cfg(test)]\n",
+            "mod tests {\n",
+            "    fn t() { x.unwrap(); }\n",
+            "}\n",
+            "pub fn after() { y.unwrap(); }\n",
+        );
+        assert_eq!(count_unwrap_calls(src), 1);
+    }
+
+    #[test]
+    fn double_slash_inside_a_string_does_not_orphan_the_string_state() {
+        let src = concat!(
+            "const URL: &str = \"https://example.test//path\";\n",
+            "#[cfg(test)]\n",
+            "mod tests {\n",
+            "    fn t() { x.unwrap(); }\n",
+            "}\n",
+            "pub fn prod() { y.unwrap(); }\n",
+        );
         assert_eq!(count_unwrap_calls(src), 1);
     }
 

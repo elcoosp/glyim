@@ -19,6 +19,7 @@ mod coherence;
 mod deref_impl;
 mod env;
 pub mod thir;
+pub mod thir_fingerprint;
 /// tyconv.
 pub mod tyconv;
 mod typed_body;

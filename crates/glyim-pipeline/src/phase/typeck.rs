@@ -37,6 +37,7 @@
 //! `MonoPhase` / `EmitPhase` can never observe a missing `TyCtx` from this
 //! phase's success path.
 use crate::Phase;
+use crate::body_queries::BodyQueries;
 use crate::phase::{CompilerPhase, PhaseCtx, extract_diagnostics};
 use crate::register_builtin_traits;
 use glyim_core::interner::Name;
@@ -233,6 +234,13 @@ impl CompilerPhase for TypeckPhase<'_> {
             .extend(typeck_result.diagnostics.clone());
         if ctx.sink.borrow().has_errors() {
             return Err(extract_diagnostics(ctx));
+        }
+        // M6 wiring: feed every type-checked body into the `thir_body` query
+        // cache. The cache is what drives per-body early cutoff downstream:
+        // an unchanged body backdates (keeping its cached MIR check result),
+        // while a changed body invalidates its downstream entry.
+        for (owner, typed_body) in &typeck_result.typed_bodies {
+            ctx.db.thir_body_query(*owner, || typed_body.get().clone());
         }
         // Publish the frozen TyCtx to the Database so every successor phase
         // (`LowerPhase` / `MonoPhase` / `EmitPhase`) reads it via
