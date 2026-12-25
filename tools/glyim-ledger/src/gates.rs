@@ -506,9 +506,12 @@ fn determinism_gate_verdict(evidence: Option<&DeterminismEvidence>) -> (GateVerd
 /// Rule arm for the `budgets` evidence source (plan RG-11: "all benchmarks
 /// within budget (instruction count)").
 ///
-/// Instruction counts are the gated quantity: a wall-only host (no `perf` /
-/// `callgrind`) reports `unmeasured`, naming why, instead of comparing a
-/// wall-clock number against an instruction budget.
+/// Instruction counts are the gated quantity. `llvm-ir` is the
+/// deterministic host-independent proxy (emitted LLVM IR instruction count);
+/// `perf` / `callgrind` are accepted retired-instruction counters. A
+/// wall-only host reports `unmeasured`, naming why, instead of comparing a
+/// wall-clock number against an instruction budget, and an unknown source
+/// label cannot pass as an instruction count.
 fn budgets_gate_verdict(evidence: Option<&CompileTimeEvidence>) -> (GateVerdict, String) {
     let Some(evidence) = evidence else {
         return (
@@ -534,6 +537,15 @@ fn budgets_gate_verdict(evidence: Option<&CompileTimeEvidence>) -> (GateVerdict,
                 "instruction counts not measured (source `{}`); {unmeasured} of {} benchmark(s) have no instruction count",
                 evidence.source,
                 evidence.entries.len()
+            ),
+        );
+    }
+    if !matches!(evidence.source.as_str(), "llvm-ir" | "perf" | "callgrind") {
+        return (
+            GateVerdict::Unmeasured,
+            format!(
+                "unknown instruction-count source `{}` (expected `llvm-ir`, `perf`, or `callgrind`)",
+                evidence.source
             ),
         );
     }
@@ -3560,6 +3572,51 @@ mod tests {
             eval_measurements(GateEvidence::Budgets, &doc).verdict,
             GateVerdict::Fail
         );
+    }
+
+    #[test]
+    fn rg11_accepts_the_llvm_ir_proxy_and_fails_above_budget() {
+        let mut doc = measurements_with(None);
+        doc.compile_time = Some(CompileTimeEvidence {
+            source: "llvm-ir".to_string(),
+            entries: vec![CompileTimeEntry {
+                program: "./bench".to_string(),
+                instructions_mean: Some(227),
+                budget_instructions: Some(454),
+            }],
+        });
+        assert_eq!(
+            eval_measurements(GateEvidence::Budgets, &doc).verdict,
+            GateVerdict::Pass
+        );
+        doc.compile_time = Some(CompileTimeEvidence {
+            source: "llvm-ir".to_string(),
+            entries: vec![CompileTimeEntry {
+                program: "./bench".to_string(),
+                instructions_mean: Some(455),
+                budget_instructions: Some(454),
+            }],
+        });
+        assert_eq!(
+            eval_measurements(GateEvidence::Budgets, &doc).verdict,
+            GateVerdict::Fail
+        );
+    }
+
+    #[test]
+    fn rg11_is_unmeasured_for_an_unknown_instruction_source() {
+        let mut doc = measurements_with(None);
+        doc.compile_time = Some(CompileTimeEvidence {
+            source: "magic".to_string(),
+            entries: vec![CompileTimeEntry {
+                program: "./bench".to_string(),
+                instructions_mean: Some(90),
+                budget_instructions: Some(100),
+            }],
+        });
+        let row = eval_measurements(GateEvidence::Budgets, &doc);
+        assert_eq!(row.verdict, GateVerdict::Unmeasured);
+        assert!(row.detail.contains("unknown"), "{}", row.detail);
     }
 
     #[test]
