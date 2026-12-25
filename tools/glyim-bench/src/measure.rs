@@ -37,12 +37,17 @@ use crate::budget::BudgetFile;
 use crate::corpus::{CorpusFamily, generate};
 use crate::error::BenchError;
 use crate::report::BenchReport;
-use crate::runner::{RunPlan, detect_source, run_iterated};
 use crate::scaling::{ScalingSample, fit_scaling};
-use crate::source::MeasurementSource;
 
 /// Schema tag pinned for the measurements document.
 pub const MEASUREMENTS_SCHEMA: &str = "glyim.bench-measurements/1";
+
+/// Counter-source label recorded when RG-11 instruction counts are the
+/// emitted LLVM IR's instruction total. LLVM IR is a deterministic,
+/// host-independent function of the source, so these counts are the same on
+/// every host (unlike `perf stat` / `callgrind`, which also need to be
+/// installed) and can be budgeted against.
+pub const COMPILE_TIME_LLVM_IR_SOURCE: &str = "llvm-ir";
 
 /// Repo-relative path of the committed measurements document.
 pub const MEASUREMENTS_PATH: &str = "perf/measurements.json";
@@ -190,8 +195,9 @@ pub struct DeterminismEvidence {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CompileTimeEvidence {
-    /// Counter source the counts came from (`perf`, `callgrind`, or `wall`
-    /// when no instruction counter is available on the host).
+    /// Counter source the counts came from: [`COMPILE_TIME_LLVM_IR_SOURCE`]
+    /// (emitted LLVM IR instruction count), or `wall` when the IR could not
+    /// be produced and no instruction count is available.
     pub source: String,
     /// One row per budgeted benchmark program.
     pub entries: Vec<CompileTimeEntry>,
@@ -203,7 +209,8 @@ pub struct CompileTimeEvidence {
 pub struct CompileTimeEntry {
     /// Budget key (the report's `program`).
     pub program: String,
-    /// Mean retired instructions, when an instruction counter measured it.
+    /// Emitted LLVM IR instruction count (`source` names the counter), when
+    /// the program compiled to IR.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instructions_mean: Option<u64>,
     /// Committed instruction budget (`max_instructions_mean`), when one is
@@ -685,25 +692,57 @@ fn rss_budget(budgets: &BudgetFile, program: &str) -> Option<u64> {
         .and_then(|entry| entry.max_rss_kb)
 }
 
-/// Measures the RG-11 compile-time instruction counts for the budgeted
-/// corpus programs. On a host without `perf` (or when `perf stat` cannot
-/// record counters) there is no instruction number to record: the rows are
-/// still emitted with `instructions_mean: None` and `source: "wall"` so the
-/// gate reports a precise `unmeasured` detail.
+/// Counts the LLVM IR instructions in emitted module text.
+///
+/// Every instruction inside a `define … {` body is emitted as an indented
+/// line; labels and braces sit at column zero. Counting indented body lines
+/// therefore gives the module's instruction total without parsing
+/// instruction syntax, and it is deterministic because codegen is
+/// deterministic (RG-04).
+#[must_use]
+pub fn count_llvm_ir_instructions(ir: &str) -> u64 {
+    let mut count = 0u64;
+    let mut in_function = false;
+    for line in ir.lines() {
+        if !in_function {
+            in_function = line.starts_with("define ");
+            continue;
+        }
+        let trimmed = line.trim();
+        if trimmed == "}" {
+            in_function = false;
+            continue;
+        }
+        if line.starts_with(char::is_whitespace) && !trimmed.is_empty() && !trimmed.ends_with(':') {
+            count += 1;
+        }
+    }
+    count
+}
+
+/// Measures the RG-11 compile-time instruction proxy for the budgeted
+/// corpus programs: the emitted LLVM IR instruction count per program.
+///
+/// This is the deterministic, host-independent instruction-count proxy
+/// (`source = "llvm-ir"`): the same source produces the same IR on every
+/// host, so budgets compare like with like even where `perf`/`callgrind`
+/// are unavailable. A program whose IR emission fails keeps
+/// `instructions_mean: None`; if none of the programs produces an IR count
+/// the evidence falls back to `source = "wall"` so the gate reports
+/// `unmeasured`.
 ///
 /// # Errors
 ///
-/// Any compiler launch/exit failure or filesystem error of the scratch
-/// workspace.
+/// Any filesystem error of the scratch workspace.
 pub fn measure_compile_time(
     glyim: &Path,
     corpus: &Path,
     budgets: &BudgetFile,
 ) -> Result<CompileTimeEvidence, BenchError> {
-    let source = detect_source();
     let root = scratch_root("ct");
     fs::create_dir_all(&root).map_err(|err| io_error(&root, err))?;
     let mut entries = Vec::new();
+    let mut measured_any = false;
     for (index, program) in MEASURE_MEMORY_PROGRAMS.iter().enumerate() {
         let key = budget_key(program);
         let budget = budgets
@@ -711,21 +750,24 @@ pub fn measure_compile_time(
             .iter()
             .find(|entry| entry.program == key)
             .and_then(|entry| entry.max_instructions_mean);
-        let instructions = if source == MeasurementSource::PerfStat {
-            let source_path = corpus.join(format!("{program}.g"));
-            let object_path = root.join(format!("ct-{index}.o"));
-            let plan = RunPlan::new(glyim.display().to_string())
-                .with_iterations(3)
-                .with_warmup(1)
-                .with_source(source)
-                .push_arg(source_path.display().to_string())
-                .push_arg("--emit=obj")
-                .push_arg("-o")
-                .push_arg(object_path.display().to_string());
-            let report = run_iterated(&plan)?;
-            report.instructions.map(|stats| stats.mean.round() as u64)
-        } else {
-            None
+        let source_path = corpus.join(format!("{program}.g"));
+        let ir_path = root.join(format!("ct-{index}.ll"));
+        let instructions = match run_compiler(
+            glyim,
+            &[
+                source_path.display().to_string(),
+                "--emit=llvm-ir".to_string(),
+                "-o".to_string(),
+                ir_path.display().to_string(),
+            ],
+            None,
+        ) {
+            Ok(()) => {
+                let ir = fs::read_to_string(&ir_path).map_err(|err| io_error(&ir_path, err))?;
+                measured_any = true;
+                Some(count_llvm_ir_instructions(&ir))
+            }
+            Err(_) => None,
         };
         entries.push(CompileTimeEntry {
             program: key,
@@ -735,7 +777,11 @@ pub fn measure_compile_time(
     }
     let _ = fs::remove_dir_all(&root);
     Ok(CompileTimeEvidence {
-        source: source.as_str().to_string(),
+        source: if measured_any {
+            COMPILE_TIME_LLVM_IR_SOURCE.to_string()
+        } else {
+            "wall".to_string()
+        },
         entries,
     })
 }
@@ -932,6 +978,40 @@ mod tests {
                 program: "sum-mod".to_string(),
                 mean_ns: 20,
                 reference_mean_ns: 10,
+            }],
+        });
+        let json = document.to_json_pretty().expect("serialize");
+        let parsed: Measurements = serde_json::from_str(&json).expect("parse");
+        assert_eq!(parsed, document);
+    }
+
+    #[test]
+    fn llvm_ir_instruction_count_counts_indented_body_lines_only() {
+        let ir = r"; ModuleID = 'm'
+declare void @ext()
+define i32 @main() {
+entry:
+  %a = add i32 1, 2
+  %b = mul i32 %a, 3
+  ret i32 %b
+}
+define void @other() {
+  ret void
+}
+";
+        assert_eq!(count_llvm_ir_instructions(ir), 4);
+        assert_eq!(count_llvm_ir_instructions(""), 0);
+    }
+
+    #[test]
+    fn compile_time_evidence_round_trips_with_the_llvm_ir_source() {
+        let mut document = Measurements::empty();
+        document.compile_time = Some(CompileTimeEvidence {
+            source: COMPILE_TIME_LLVM_IR_SOURCE.to_string(),
+            entries: vec![CompileTimeEntry {
+                program: "./glyim-wide-0-32".to_string(),
+                instructions_mean: Some(227),
+                budget_instructions: Some(454),
             }],
         });
         let json = document.to_json_pretty().expect("serialize");

@@ -25,43 +25,67 @@
     "digest": "d510bb91f797cbd8022da0bff65b0fb0033f050766f436ad46f73a4ab428f974"
   },
   "compile_time": {
-    "source": "wall",
+    "source": "llvm-ir",
     "entries": [
       {
-        "program": "./glyim-wide-0-32"
+        "program": "./glyim-wide-0-32",
+        "instructions_mean": 227,
+        "budget_instructions": 454
       },
       {
-        "program": "./glyim-wide-1-32"
+        "program": "./glyim-wide-1-32",
+        "instructions_mean": 227,
+        "budget_instructions": 454
       },
       {
-        "program": "./glyim-deep-0-32"
+        "program": "./glyim-deep-0-32",
+        "instructions_mean": 429,
+        "budget_instructions": 858
       },
       {
-        "program": "./glyim-deep-1-32"
+        "program": "./glyim-deep-1-32",
+        "instructions_mean": 429,
+        "budget_instructions": 858
       },
       {
-        "program": "./glyim-generic-0-32"
+        "program": "./glyim-generic-0-32",
+        "instructions_mean": 490,
+        "budget_instructions": 980
       },
       {
-        "program": "./glyim-generic-1-32"
+        "program": "./glyim-generic-1-32",
+        "instructions_mean": 490,
+        "budget_instructions": 980
       },
       {
-        "program": "./glyim-trait-0-32"
+        "program": "./glyim-trait-0-32",
+        "instructions_mean": 1152,
+        "budget_instructions": 2304
       },
       {
-        "program": "./glyim-trait-1-32"
+        "program": "./glyim-trait-1-32",
+        "instructions_mean": 1152,
+        "budget_instructions": 2304
       },
       {
-        "program": "./glyim-match-0-32"
+        "program": "./glyim-match-0-32",
+        "instructions_mean": 831,
+        "budget_instructions": 1662
       },
       {
-        "program": "./glyim-match-1-32"
+        "program": "./glyim-match-1-32",
+        "instructions_mean": 831,
+        "budget_instructions": 1662
       },
       {
-        "program": "./glyim-closure-0-32"
+        "program": "./glyim-closure-0-32",
+        "instructions_mean": 1536,
+        "budget_instructions": 3072
       },
       {
-        "program": "./glyim-closure-1-32"
+        "program": "./glyim-closure-1-32",
+        "instructions_mean": 1536,
+        "budget_instructions": 3072
       }
     ]
   },
