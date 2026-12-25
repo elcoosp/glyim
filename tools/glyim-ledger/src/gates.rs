@@ -1676,8 +1676,8 @@ fn backend_agreement_gate_verdict(
         return (
             GateVerdict::Fail,
             format!(
-                "0 disagreement(s) over {compared_total} fixture comparison(s) \
-                 (run-pass + run-fail at -O0 and -O2), but {generated} generated program(s) \
+                "0 disagreement(s) over {compared_total} compared program(s) \
+                 (fixtures + generated, run-pass + run-fail at -O0 and -O2), but {generated} generated program(s) \
                  compared < {MIN_GENERATED_PROGRAMS} required per release candidate"
             ),
         );
@@ -1685,8 +1685,8 @@ fn backend_agreement_gate_verdict(
     (
         GateVerdict::Pass,
         format!(
-            "0 disagreement(s) over {compared_total} fixture comparison(s) \
-             (run-pass + run-fail at -O0 and -O2) and {generated} generated program(s) \
+            "0 disagreement(s) over {compared_total} compared program(s) \
+             (fixtures + generated, run-pass + run-fail at -O0 and -O2) and {generated} generated program(s) \
              (>= {MIN_GENERATED_PROGRAMS})"
         ),
     )
@@ -3300,7 +3300,7 @@ mod tests {
         let (verdict, detail) = backend_agreement_gate_verdict(&records, &[]);
         assert_eq!(verdict, GateVerdict::Pass, "{detail}");
         assert!(detail.contains("0 disagreement(s)"), "{detail}");
-        assert!(detail.contains("200 fixture comparison(s)"), "{detail}");
+        assert!(detail.contains("200 compared program(s)"), "{detail}");
         assert!(detail.contains("1000000 generated program(s)"), "{detail}");
     }
 
