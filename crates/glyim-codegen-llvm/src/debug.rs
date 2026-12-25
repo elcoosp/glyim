@@ -171,7 +171,7 @@ impl<'ctx> DebugInfoCtx<'ctx> {
             *span
         };
         let (line, col) = self.span_to_line_col(&resolved_span)?;
-        let scope = self.subprogram.unwrap().as_debug_info_scope();
+        let scope = self.subprogram?.as_debug_info_scope();
         Some(
             self.builder
                 .create_debug_location(context, line, col, scope, None),
@@ -650,7 +650,10 @@ impl<'ctx> DebugInfoCtx<'ctx> {
             return;
         }
 
-        let scope = self.subprogram.unwrap().as_debug_info_scope();
+        let Some(subprogram) = self.subprogram else {
+            return;
+        };
+        let scope = subprogram.as_debug_info_scope();
         let basic_ty = self.debug_type_for_ty(context, ty, ty_ctx);
         let name = ty_ctx.name_str(var_info.name);
         let (line, col) = self.span_to_line_col(&span).unwrap_or((1, 1));

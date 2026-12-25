@@ -143,20 +143,18 @@ impl crate::Database {
             return out;
         }
         let count = events.len();
-        writeln!(
+        let _ = writeln!(
             out,
             "--explain-rebuild: {count} queries recorded\n  kind        id                  outcome"
-        )
-        .expect("writing to a String never fails");
+        );
         for ev in events {
-            writeln!(
+            let _ = writeln!(
                 out,
                 "  {:<11} 0x{:016x} {}",
                 query_kind_label(ev.kind),
                 ev.id,
                 ev.outcome.as_str()
-            )
-            .expect("writing to a String never fails");
+            );
         }
         out
     }

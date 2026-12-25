@@ -208,15 +208,21 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year + i64::from(month <= 2), month, day)
 }
 
-/// Today's date in the `YYYY-MM-DD` ISO spelling (wall clock, UTC day).
+/// Today's date on the wall clock (UTC day).
 #[must_use]
-pub fn today_iso() -> String {
+pub fn today() -> NaiveDate {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| i64::try_from(d.as_secs()).unwrap_or(0))
         .unwrap_or(0);
     // Floor-division by the day length: UTC days since the epoch.
-    NaiveDate::from_days(seconds.div_euclid(86_400)).to_iso()
+    NaiveDate::from_days(seconds.div_euclid(86_400))
+}
+
+/// Today's date in the `YYYY-MM-DD` ISO spelling (wall clock, UTC day).
+#[must_use]
+pub fn today_iso() -> String {
+    today().to_iso()
 }
 
 // -- snapshot wire ----------------------------------------------------------
@@ -937,11 +943,7 @@ pub fn run_diff(root: &Path, baseline_path: &Path, current_path: &Path) -> Ledge
     );
     let _enter = span.enter();
 
-    let today = NaiveDate::parse_iso(&today_iso()).unwrap_or_else(|| {
-        // The clock cannot produce an unparseable ISO date; the fallback
-        // keeps the engine total without a panic arm.
-        NaiveDate::new_unchecked(1970, 1, 1)
-    });
+    let today = today();
     let waivers = load_waivers(&root.join("ledger/waivers.toml"), today);
     let outcome = execute_diff(
         &FileSnapshotStore,

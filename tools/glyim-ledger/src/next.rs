@@ -284,14 +284,17 @@ pub fn feature_depths(features: &[Sourced<FeatureEntry>]) -> HashMap<&str, u32> 
         for sourced in features {
             let id = sourced.id();
             // Unknown require IDs (rejected by validation) count as roots.
-            let candidate = requires_of
-                .get(id)
-                .expect("keyed by feature id")
+            let Some(requires) = requires_of.get(id) else {
+                continue;
+            };
+            let candidate = requires
                 .iter()
                 .map(|r| depths.get(r.as_str()).copied().unwrap_or(0) + 1)
                 .max()
                 .unwrap_or(0);
-            let slot = depths.get_mut(id).expect("keyed by feature id");
+            let Some(slot) = depths.get_mut(id) else {
+                continue;
+            };
             if candidate > *slot {
                 *slot = candidate;
                 changed = true;

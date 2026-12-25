@@ -359,10 +359,12 @@ fn rename_idents(source: &str) -> Option<String> {
             && !preceded_by_accessor
             && !followed_by_call
         {
-            let rank = renameable
+            let Some(rank) = renameable
                 .iter()
                 .position(|name| *name == token.text.as_str())
-                .expect("name came from this set");
+            else {
+                continue;
+            };
             replacements.push((
                 token.span.lo().to_raw() as usize,
                 token.span.hi().to_raw() as usize,
@@ -433,17 +435,18 @@ fn reverse_items(source: &str) -> Option<String> {
             }
             b'}' => {
                 depth = depth.saturating_sub(1);
-                if depth == 0 && item_start.is_some() {
-                    // Absorb the trailing newline so chunks re-join
-                    // losslessly.
-                    let start = item_start.take().expect("checked above");
-                    let end = if bytes.get(index + 1) == Some(&b'\n') {
-                        index + 2
-                    } else {
-                        index + 1
-                    };
-                    items.push(&source[start..end]);
-                    last_item_end = end;
+                if depth == 0 {
+                    if let Some(start) = item_start.take() {
+                        // Absorb the trailing newline so chunks re-join
+                        // losslessly.
+                        let end = if bytes.get(index + 1) == Some(&b'\n') {
+                            index + 2
+                        } else {
+                            index + 1
+                        };
+                        items.push(&source[start..end]);
+                        last_item_end = end;
+                    }
                 }
                 index += 1;
             }
