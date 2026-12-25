@@ -24,6 +24,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -48,9 +49,16 @@ def run(args: list[str]) -> tuple[int, str, str]:
     return proc.returncode, proc.stdout, proc.stderr
 
 
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+
+
 def deny_results() -> dict:
     code, stdout, stderr = run(["cargo", "deny", "check"])
-    lines = [line.strip() for line in (stdout + "\n" + stderr).splitlines() if line.strip()]
+    lines = [
+        ANSI_RE.sub("", line).strip()
+        for line in (stdout + "\n" + stderr).splitlines()
+        if line.strip()
+    ]
     summary = next(
         (line for line in reversed(lines) if line.startswith("advisories ")),
         lines[-1] if lines else "",
