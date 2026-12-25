@@ -10,7 +10,9 @@ Artifacts written under `supply-chain/`:
 Every check is actually executed here; `clean` is set only from the tool's
 exit code (and the parsed audit report). The signed-artifact half of RG-18 is
 recorded separately by the release pipeline in
-`supply-chain/signed-artifacts.json`; this script never fabricates it.
+`supply-chain/signed-artifacts.json` (`scripts/sign-artifacts.py`): the
+SBOM is signed with the repo-local Ed25519 test key and the record is only
+written when the signature verifies.
 
 Usage:
   scripts/supply-chain-evidence.py [--check]
@@ -30,6 +32,8 @@ SC_DIR = ROOT / "supply-chain"
 SBOM_PATH = SC_DIR / "sbom.cdx.json"
 EVIDENCE_PATH = SC_DIR / "evidence.json"
 GEN_SBOM = ROOT / "scripts" / "gen-sbom.py"
+SIGN_ARTIFACTS = ROOT / "scripts" / "sign-artifacts.py"
+SIGNED_PATH = SC_DIR / "signed-artifacts.json"
 SCHEMA = "glyim.supply-chain/1"
 
 
@@ -121,6 +125,11 @@ def main(argv: list[str]) -> int:
         code, _, _ = run([sys.executable, str(GEN_SBOM), "--check", str(SBOM_PATH)])
         if code != 0:
             stale.append(str(SBOM_PATH.relative_to(ROOT)))
+        code, _, _ = run(
+            [sys.executable, str(SIGN_ARTIFACTS), "--check", "--out", str(SIGNED_PATH)]
+        )
+        if code != 0:
+            stale.append(str(SIGNED_PATH.relative_to(ROOT)))
         text = render(build_evidence(write_sbom=False))
         try:
             if EVIDENCE_PATH.read_text(encoding="utf-8") != text:
@@ -135,11 +144,18 @@ def main(argv: list[str]) -> int:
     document = build_evidence()
     text = render(document)
     EVIDENCE_PATH.write_text(text, encoding="utf-8")
+    sign_code, sign_stdout, sign_stderr = run(
+        [sys.executable, str(SIGN_ARTIFACTS), "--out", str(SIGNED_PATH)]
+    )
+    if sign_code != 0:
+        detail = (sign_stderr or sign_stdout).strip()
+        print(f"supply-chain: signing failed: {detail}", file=sys.stderr)
     clean = (
         document["deny"]["clean"]
         and document["audit"]["clean"]
         and "error" not in document["sbom"]
         and document["sbom"].get("components", 0) > 0
+        and sign_code == 0
     )
     return 0 if clean else 1
 

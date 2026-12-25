@@ -27,7 +27,7 @@
       },
       {
         "name": "glyim:lockfile-sha256",
-        "value": "1f96726d377925bfaef9bbbae630251928cf52e0e579cb4022a29d2e19ae611b"
+        "value": "a875f9775fd6a3fff53ee4041df9fa1126850130fddc0859905ba59cdb6ce84a"
       }
     ]
   },
@@ -6349,9 +6349,14 @@
       "ref": "pkg:cargo/glyim-ledger@0.10.0",
       "dependsOn": [
         "pkg:cargo/glyim-bench@0.10.0",
+        "pkg:cargo/glyim-diag@0.10.0",
+        "pkg:cargo/glyim-frontend@0.10.0",
         "pkg:cargo/glyim-metrics@0.10.0",
+        "pkg:cargo/glyim-span@0.10.0",
+        "pkg:cargo/glyim-syntax@0.10.0",
         "pkg:cargo/ledger-schema@0.10.0",
         "pkg:cargo/miette@7.6.0",
+        "pkg:cargo/ring@0.17.14",
         "pkg:cargo/serde@1.0.229",
         "pkg:cargo/serde_json@1.0.157",
         "pkg:cargo/sha2@0.11.1",
