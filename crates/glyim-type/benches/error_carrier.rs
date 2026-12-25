@@ -37,7 +37,7 @@ fn mint_token() -> glyim_diag::ErrorGuaranteed {
     )
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let token = mint_token();
     let mut ctx = TyCtxMut::new(Interner::default());
 
@@ -74,7 +74,7 @@ fn main() {
 
     // 4. Codegen-boundary validation (CT-4 scaffold).
     let frozen = ctx.freeze();
-    let normalized = NormalizedTy::new(&frozen, err_ty).expect("error type is normalized");
+    let normalized = NormalizedTy::new(&frozen, err_ty).ok_or("error type is normalized")?;
     let start = Instant::now();
     for _ in 0..100_000 {
         let _ = black_box(MonoTy::from_normalized(&frozen, black_box(normalized)));
@@ -86,4 +86,5 @@ fn main() {
     println!("error_guar extract  : {extract:?} / 100k");
     println!("guard faces         : {guards:?} / 100k");
     println!("mono boundary check : {mono_check:?} / 100k");
+    Ok(())
 }

@@ -19,8 +19,8 @@
 
 use std::path::Path;
 
-fn main() {
-    let scratch = tempfile::tempdir().expect("scratch dir");
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let scratch = tempfile::tempdir()?;
     let cache = glyim_db::cache::CompileCache::open(scratch.path());
 
     // 1. Key computation: every input that can change the object is in
@@ -36,9 +36,9 @@ fn main() {
 
     // 3. Store (atomic temp-file + rename) and hit.
     let fake_object = scratch.path().join("fake.o");
-    std::fs::write(&fake_object, b"FAKE-OBJ").expect("write fake object");
+    std::fs::write(&fake_object, b"FAKE-OBJ")?;
     cache.store(&key, &fake_object);
-    let hit = cache.lookup(&key).expect("stored object hits");
+    let hit = cache.lookup(&key).ok_or("stored object hits")?;
     assert_eq!(hit, cache.object_path(&key));
     println!("lookup: HIT at {}", hit.display());
 
@@ -66,13 +66,10 @@ fn main() {
         target_triple: "x86_64-unknown-linux-gnu".to_string(),
         opt_level: 0,
     });
-    let file_id = database
-        .vfs()
-        .add_file_content(
-            Path::new("walkthrough/main.g"),
-            std::sync::Arc::from(source),
-        )
-        .expect("fixture sources are far below the VFS length gate");
+    let file_id = database.vfs().add_file_content(
+        Path::new("walkthrough/main.g"),
+        std::sync::Arc::from(source),
+    )?;
     // M6: the `QueryContext` trait is the interface frontend queries resolve
     // against. Today `Database` is the only impl; reading source text through
     // `file_text` (rather than `vfs().file_content`) means the later
@@ -81,7 +78,7 @@ fn main() {
     use glyim_db::query::QueryContext;
     let fetched = database
         .file_text(file_id)
-        .expect("source was just registered");
+        .ok_or("source was just registered")?;
     println!(
         "query: file_text -> {} byte(s) via QueryContext, {} symbol(s) interned",
         fetched.len(),
@@ -94,4 +91,5 @@ fn main() {
         database.vfs().len(),
     );
     assert!(cache.lookup(&key).is_some(), "cache unaffected by sessions");
+    Ok(())
 }

@@ -19,13 +19,13 @@
 
 use glyim_layout::{Align, Offset, Size};
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // A scalar field: i32, 4 bytes, 4-aligned. Alignments are minted
     // through `Align::from_bytes`, which refuses non-power-of-two values
     // with `None` — an illegal alignment is unrepresentable.
     let scalar = LayoutSample {
         size: Size::bytes(4),
-        align: Align::from_bytes(4).expect("4 is a power of two"),
+        align: Align::from_bytes(4).ok_or("4 is a power of two")?,
     };
     println!(
         "scalar field: size={} align={}",
@@ -42,9 +42,9 @@ fn main() {
     for (name, field) in [("a", &scalar), ("b", &scalar)] {
         cursor = cursor
             .checked_align_to(field.align)
-            .expect("cursor padding fits u64")
+            .ok_or("cursor padding fits u64")?
             .checked_add(field.size)
-            .expect("field advance fits u64");
+            .ok_or("field advance fits u64")?;
         layout.push((name, cursor.as_u64()));
     }
     println!("field cursors: {layout:?}");
@@ -53,7 +53,7 @@ fn main() {
     // sample shows the refusal arm: the product past `u64::MAX` returns
     // `None` instead of a wrapped (wrong) total size.
     let count = 1_000_u64;
-    let total = scalar.size.checked_mul(count).expect("array total fits");
+    let total = scalar.size.checked_mul(count).ok_or("array total fits")?;
     let absurd = Size::MAX.checked_mul(count);
     println!(
         "array[{count}]: total={} bytes; Size::MAX * {count} = {:?}",
@@ -64,7 +64,7 @@ fn main() {
     // The `Align` lattice: the struct alignment is the strictest field
     // alignment — `Align::max`, commutative and idempotent (pinned by
     // proptests).
-    let wider = Align::from_bytes(16).expect("16 is a power of two");
+    let wider = Align::from_bytes(16).ok_or("16 is a power of two")?;
     let struct_align = scalar.align.max(wider);
     println!(
         "struct align: max({}, {}) = {}",
@@ -79,12 +79,13 @@ fn main() {
     let total_size = cursor
         .to_size()
         .checked_align_to(struct_align)
-        .expect("final padding fits");
+        .ok_or("final padding fits")?;
     println!(
         "final: cursor={} -> aligned size={} bytes",
         cursor.as_u64(),
         total_size.as_u64()
     );
+    Ok(())
 }
 
 /// One field's layout facts (size + alignment), the input the cursor

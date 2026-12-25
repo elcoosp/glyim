@@ -40,13 +40,13 @@ fn main() -> i32 {
 }
 ";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. Materialise the program in a scratch dir (the pipeline reads
     //    from the VFS, which the `Database` loads from disk).
     let dir = std::env::temp_dir().join("glyim-run-interp-example");
-    std::fs::create_dir_all(&dir).expect("scratch dir must be creatable");
+    std::fs::create_dir_all(&dir)?;
     let source = dir.join("run_interp.g");
-    std::fs::write(&source, PROGRAM).expect("scratch source must be writable");
+    std::fs::write(&source, PROGRAM)?;
 
     // 2. Compile to MIR through the registry-threaded entry point — the
     //    same one `--emit=run` uses, so a proc-macro-dependent program
@@ -61,7 +61,7 @@ fn main() {
     });
     let compilation =
         glyim_pipeline::compile_file_to_mir_with_proc_registry(&mut db, &source, None, 0, None)
-            .expect("the toy program must compile");
+            .map_err(|diags| format!("compile failed: {diags:?}"))?;
     for warning in &compilation.warnings {
         eprintln!("warning: {}", warning.message);
     }
@@ -70,7 +70,7 @@ fn main() {
     //    `LocalDefId` the `--emit=exec` path hands to the backend for
     //    the C-ABI `main` wrapper).
     let entry_main = glyim_pipeline::Pipeline::entry_main_local_id(&mut db, &source)
-        .expect("program has a main");
+        .ok_or("program has a main")?;
 
     // 4. Execute. The process contract is canonical: exit code masked to
     //    `0xff`, panics exit 101 with a `thread 'main' panicked:` stderr
@@ -86,4 +86,5 @@ fn main() {
     // fib(10) == 55; the OS masks `main`'s 55 to 55 (still < 256).
     assert_eq!(outcome.exit_code, 55);
     println!("fib(10) executed in-process — exit code 55, no linker involved");
+    Ok(())
 }

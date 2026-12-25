@@ -46,7 +46,7 @@ fn build_def_map(db: &Database, src: &str, file: FileId) -> glyim_def_map::Crate
     glyim_def_map::build_def_map(&expanded, db.krate(), db.interner().clone()).0
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = Database::new(CrateConfig {
         name: "demo".to_string(),
         target_triple: "x86_64-unknown-linux-gnu".to_string(),
@@ -54,10 +54,7 @@ fn main() {
     });
     let path = Path::new("demo.g");
     let src: Arc<str> = Arc::from("fn foo() -> i32 { 1 }\nfn bar() -> i32 { 2 }\n");
-    let file = db
-        .vfs()
-        .add_file_content(path, src.clone())
-        .expect("fixture sources are far below the VFS length gate");
+    let file = db.vfs().add_file_content(path, src.clone())?;
 
     // First query: cache miss → compute runs → recorded `miss`.
     db.clear_rebuild_trace();
@@ -78,7 +75,8 @@ fn main() {
     // Signature change: rename `bar` → `baz`. The fingerprint moves → miss.
     db.clear_rebuild_trace();
     let src2: Arc<str> = Arc::from("fn foo() -> i32 { 1 }\nfn baz() -> i32 { 2 }\n");
-    db.vfs().set_file_content(file, src2.clone()).expect("set");
+    db.vfs().set_file_content(file, src2.clone())?;
     db.def_map_query(file, || build_def_map(&db, &src2, file));
     print!("{}", db.render_rebuild_report());
+    Ok(())
 }

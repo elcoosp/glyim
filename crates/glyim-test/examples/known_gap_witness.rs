@@ -84,16 +84,15 @@ fn witness_fixture(open: bool) -> DiscoveredTest {
 /// the run modes; only compile-pass / ui pin no outcome the inversion can
 /// sharpen, so a witness there is annotation drift, rejected at discovery
 /// with a `Display` that explains why.
-fn scenario_discovery_contract() {
-    let dir = tempfile::tempdir().expect("tempdir");
+fn scenario_discovery_contract() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
     let fixture = dir.path().join("compile-pass");
-    std::fs::create_dir(&fixture).expect("create mode dir");
+    std::fs::create_dir(&fixture)?;
     let witness = fixture.join("witness.g");
     std::fs::write(
         &witness,
         "//@ mode: compile-pass\n//@ known-gap: GAP-0001\nfn main() {}\n",
-    )
-    .expect("write fixture");
+    )?;
 
     let err = TestCollector::new(dir.path())
         .collect(None, None)
@@ -102,6 +101,7 @@ fn scenario_discovery_contract() {
     println!("scenario 1 — discovery contract");
     println!("{err}");
     println!();
+    Ok(())
 }
 
 /// Scenario 2 + 3: run one witness through the executor and print the
@@ -122,14 +122,14 @@ fn outcome_reason(outcome: &TestOutcome) -> Option<&FailureReason> {
     }
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
         .with_max_level(tracing::Level::INFO)
         .without_time()
         .with_target(false)
         .init();
 
-    scenario_discovery_contract();
+    scenario_discovery_contract()?;
 
     println!("scenario 2 — gap open: the compiler still rejects the witness");
     match run_witness(true) {
@@ -155,4 +155,5 @@ fn main() {
         println!("rendered failure:");
         println!("{reason}");
     }
+    Ok(())
 }

@@ -59,7 +59,7 @@ fn synthetic_transcript() -> (Vec<CacheEvent>, u64, u64, u64, u64) {
     (events, misses, hits, stores, evictions)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (transcript, misses, hits, stores, evictions) = synthetic_transcript();
 
     // Fold throughput: the O(1) aggregate over a long session, pinned to
@@ -93,9 +93,9 @@ fn main() {
     // Per-lookup overhead: a real scratch cache driven 2,000 lookups, with
     // and without a sink attached. The delta is the seam's cost on the hot
     // path (one lock-and-check per transition).
-    let scratch = tempfile::tempdir().expect("scratch dir");
+    let scratch = tempfile::tempdir()?;
     let object = scratch.path().join("object.bin");
-    std::fs::write(&object, b"OBJECT-BYTES").expect("write object");
+    std::fs::write(&object, b"OBJECT-BYTES")?;
     let bare = CompileCache::open(scratch.path());
     let key = "benchkey";
     bare.store(key, &object);
@@ -127,4 +127,5 @@ fn main() {
     println!(
         "  lookup overhead: bare {bare_elapsed:?} vs sink-attached {watched_elapsed:?} (2,000 hits each)"
     );
+    Ok(())
 }

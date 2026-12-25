@@ -56,10 +56,10 @@ const CURATED: &str = "# Curated header prose the rewriter must preserve byte-fo
      opened_in = \"v0.3.0\"\n\
      status    = \"unwitnessed\"\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The witness face always rewrites, so the walkthrough uses a
     // throwaway registry instead of the repository's live gap files.
-    let dir = tempfile::tempdir().expect("walkthrough tmp");
+    let dir = tempfile::tempdir()?;
     let root = PathBuf::from(dir.path());
     for (rel, contents) in [
         ("docs/specs/v0.1.0.md", "# spec fixture\n"),
@@ -98,8 +98,8 @@ fn main() {
         ),
     ] {
         let path = root.join(rel);
-        std::fs::create_dir_all(path.parent().expect("mkdir")).expect("mkdir");
-        std::fs::write(path, contents).expect("write seed");
+        std::fs::create_dir_all(path.parent().ok_or("seeded path has a parent")?)?;
+        std::fs::write(path, contents)?;
     }
 
     // The rejections write nothing — each one is a typed CLI error with a
@@ -140,8 +140,7 @@ fn main() {
         id: "GAP-0002".to_string(),
         witness: "fixtures/cleanup-known-gap.g".to_string(),
     };
-    let outcome =
-        run_gaps_witness(&root, &request, &FileGapWitnessRewriter).expect("the witness lands");
+    let outcome = run_gaps_witness(&root, &request, &FileGapWitnessRewriter)?;
     print!("{}", format_gaps_witness_text(&outcome));
     println!();
 
@@ -166,14 +165,13 @@ fn main() {
         .iter()
         .map(|sourced| &sourced.entry)
         .find(|gap| gap.id == "GAP-0002")
-        .expect("GAP-0002 still present");
+        .ok_or("GAP-0002 must exist")?;
     println!(
         "re-loaded registry: GAP-0002 status={}, witness={:?}",
         gap.status.as_str(),
         gap.witness,
     );
-    let on_disk = std::fs::read_to_string(root.join("ledger/gaps/known/0001-seed.toml"))
-        .expect("read the rewritten registry");
+    let on_disk = std::fs::read_to_string(root.join("ledger/gaps/known/0001-seed.toml"))?;
     let kept = on_disk.lines().filter(|line| line.starts_with('#')).count();
     println!("curated comment lines preserved: {kept}\n");
 
@@ -185,13 +183,12 @@ fn main() {
         .doc
         .borrow_mut()
         .insert(PathBuf::from("memory.toml"), CURATED.to_string());
-    let edited = in_memory
-        .witness(
-            std::path::Path::new("memory.toml"),
-            "GAP-0002",
-            "fixtures/cleanup-known-gap.g",
-        )
-        .expect("the in-memory edit lands");
+    let edited = in_memory.witness(
+        std::path::Path::new("memory.toml"),
+        "GAP-0002",
+        "fixtures/cleanup-known-gap.g",
+    )?;
     println!("in-memory twin edit landed: {edited}");
     println!("audit trail: {:?}", in_memory.edits.borrow().len());
+    Ok(())
 }

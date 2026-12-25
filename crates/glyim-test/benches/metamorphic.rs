@@ -17,16 +17,20 @@ use glyim_test::metamorphic::{MetamorphicRunner, all_relations};
 use std::hint::black_box;
 use std::time::Instant;
 
-fn main() {
-    let workdir = tempfile::tempdir().expect("tempdir");
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let workdir = tempfile::tempdir()?;
     let runner = MetamorphicRunner::new(workdir.path().to_path_buf());
     let relations = all_relations();
-    let programs: Vec<String> = GeneratorProfile::ALL
-        .iter()
-        .flat_map(|profile| {
-            (0..4u64).map(move |seed| generate(*profile, seed, 16).expect("in-bounds").source)
-        })
-        .collect();
+    let mut programs = Vec::new();
+    for profile in GeneratorProfile::ALL {
+        for seed in 0..4u64 {
+            programs.push(
+                generate(*profile, seed, 16)
+                    .map_err(|err| format!("generate failed: {err:?}"))?
+                    .source,
+            );
+        }
+    }
 
     for relation in &relations {
         let started = Instant::now();
@@ -46,4 +50,5 @@ fn main() {
         let per_second = f64::from(cases) / started.elapsed().as_secs_f64();
         println!("{:>22}: {per_second:>8.1} cases/second", relation.name());
     }
+    Ok(())
 }

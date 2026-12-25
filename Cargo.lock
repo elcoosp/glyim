@@ -1141,6 +1141,7 @@ dependencies = [
  "glyim-syntax",
  "ledger-schema",
  "miette",
+ "ring",
  "serde",
  "serde_json",
  "sha2",

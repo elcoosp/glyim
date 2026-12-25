@@ -40,13 +40,13 @@ fn main() -> i32 {
 }
 ";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. Stage the program in a scratch directory (the pipeline reads
     //    from the VFS/disk like every real compile).
     let dir = std::env::temp_dir().join("glyim-phase-profile-example");
-    std::fs::create_dir_all(&dir).expect("scratch dir must be creatable");
+    std::fs::create_dir_all(&dir)?;
     let source = dir.join("measured.g");
-    std::fs::write(&source, PROGRAM).expect("scratch source must be writable");
+    std::fs::write(&source, PROGRAM)?;
 
     // 2. The compiler session.
     let mut db = Database::new(CrateConfig {
@@ -90,4 +90,5 @@ fn main() {
 
     // 7. Clean the scratch files so repeated runs stay tidy.
     let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
 }

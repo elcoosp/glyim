@@ -23,7 +23,7 @@ use std::path::PathBuf;
 
 use glyim_pilot::queue::{head_task, LedgerQueueSource, QueuedTask, TaskQueueSource};
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = std::env::args()
         .nth(1)
         .map(PathBuf::from)
@@ -31,16 +31,13 @@ fn main() {
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .parent()
                 .and_then(std::path::Path::parent)
-                .expect("pilot crate lives under <repo>/tools/")
-                .to_path_buf()
+                .map_or_else(|| PathBuf::from("."), std::path::Path::to_path_buf)
         });
 
     let source = LedgerQueueSource::new(&root);
 
     // 1. The ranked queue (the `queue show` table face).
-    let tasks: Vec<QueuedTask> = source
-        .fetch(None, Some(5))
-        .expect("the repository registry loads and ranks");
+    let tasks: Vec<QueuedTask> = source.fetch(None, Some(5))?;
     println!(
         "Ledger-ranked task queue (top {} of the registry):\n",
         tasks.len()
@@ -49,19 +46,16 @@ fn main() {
 
     // 2. The dispatch prompt for the head item (the
     //    `session start --from-queue` seam).
-    let head = head_task(&source, None)
-        .expect("queue fetch")
-        .expect("the repository queue is non-empty");
+    let head = head_task(&source, None)?.ok_or("no head task")?;
     println!("\nWould dispatch as the head task (rank {}):\n", head.rank);
     println!("{}", head.prompt);
 
     // 3. The JSON face — the `glyim.ledger-next/1` contract, the same
     //    document `ledger next` prints and the LedgerGate consumes.
-    let outcome = source
-        .fetch_outcome(None, Some(1))
-        .expect("queue outcome fetch");
+    let outcome = source.fetch_outcome(None, Some(1))?;
     println!("\nJSON contract face (glyim.ledger-next/1, head item):");
     println!("{}", glyim_ledger::format_next_json(&outcome));
+    Ok(())
 }
 
 /// Renders the queue as a fixed-width ranked listing (the same rows the

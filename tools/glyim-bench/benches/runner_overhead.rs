@@ -35,7 +35,7 @@ fn synthetic_samples() -> Vec<u64> {
     (0..SAMPLES).map(|i| 1_000_000 + (i % 3) as u64).collect()
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let samples = synthetic_samples();
 
     // Component 1: statistics (summarize + CoV) over a 10-sample report.
@@ -65,7 +65,7 @@ fn main() {
     let alloc_events = alloc_snapshot().count;
 
     // Component 4: report text rendering (the CI-log table path).
-    let stats = summarize(&samples).expect("samples are non-empty");
+    let stats = summarize(&samples).ok_or("samples are non-empty")?;
     let report = BenchReport::new(
         "synthetic",
         vec![],
@@ -102,4 +102,6 @@ fn main() {
     println!("  cov (gate path)     {cov_us:8.3} µs/call");
     println!("  counted alloc+drop  {alloc_us:8.3} µs/call  ({alloc_events} events counted)");
     println!("  render_text         {render_us:8.3} µs/call");
+
+    Ok(())
 }

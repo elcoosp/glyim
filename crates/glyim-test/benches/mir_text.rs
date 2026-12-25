@@ -25,7 +25,7 @@ fn owner() -> DefId {
     DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0))
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut ctx: TyCtxMut = test_ty_ctx();
     let int_ty = ctx.mk_ty(TyKind::Int(IntTy::I32));
     let bodies: Vec<_> = (0..32)
@@ -34,21 +34,19 @@ fn main() {
 
     let start = Instant::now();
     let mut total_bytes = 0usize;
-    let texts: Vec<String> = bodies
-        .iter()
-        .map(|body| {
-            let text = render_body(body, &ctx).expect("render");
-            total_bytes += text.len();
-            text
-        })
-        .collect();
+    let mut texts = Vec::new();
+    for body in &bodies {
+        let text = render_body(body, &ctx).map_err(|err| format!("render failed: {err:?}"))?;
+        total_bytes += text.len();
+        texts.push(text);
+    }
     let render = start.elapsed();
 
     let start = Instant::now();
-    let parsed: Vec<glyim_mir::Body> = texts
-        .iter()
-        .map(|text| parse_body(text, &mut ctx).expect("parse"))
-        .collect();
+    let mut parsed = Vec::new();
+    for text in &texts {
+        parsed.push(parse_body(text, &mut ctx).map_err(|err| format!("parse failed: {err:?}"))?);
+    }
     let parse = start.elapsed();
 
     let mut equal = 0usize;
@@ -66,4 +64,5 @@ fn main() {
     println!("  round-trip agreement: {equal}/{}", bodies.len());
     assert_eq!(equal, bodies.len(), "bench corpus must round-trip");
     black_box((texts, parsed));
+    Ok(())
 }

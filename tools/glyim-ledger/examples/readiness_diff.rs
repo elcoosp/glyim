@@ -26,7 +26,7 @@ use glyim_ledger::{
 };
 use ledger_schema::Level;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let root = args
         .next()
@@ -51,25 +51,24 @@ fn main() {
     // 2. Head: the same snapshot with one feature dropped one level — the
     //    shape of a readiness regression a CI run must catch.
     let mut head = baseline.clone();
-    let regressed = head
-        .entries
-        .first_mut()
-        .expect("the registry is never empty");
+    let regressed = head.entries.first_mut().ok_or("snapshot has an entry")?;
     let regressed_id = regressed.id.clone();
     regressed.computed_level = Level::L0;
     println!("head snapshot: {regressed_id} dropped from its computed level to L0");
 
-    let scratch = tempfile::tempdir().expect("scratch dir");
+    let scratch = tempfile::tempdir()?;
     let baseline_path = scratch.path().join("baseline.json");
     let head_path = scratch.path().join("head.json");
     let store = FileSnapshotStore;
     store
         .save(&baseline_path, &baseline)
-        .expect("save baseline");
-    store.save(&head_path, &head).expect("save head");
+        .map_err(|err| err.to_string())?;
+    store
+        .save(&head_path, &head)
+        .map_err(|err| err.to_string())?;
 
     // 3. Unwaived diff: the gate fails and names the regression.
-    let today = NaiveDate::parse_iso(&today_iso()).expect("the clock renders ISO dates");
+    let today = NaiveDate::parse_iso(&today_iso()).ok_or("today must parse")?;
     let unwaived = execute_diff(
         &store,
         &WaiverSet::empty(),
@@ -100,4 +99,5 @@ fn main() {
     } else {
         std::process::exit(1);
     }
+    Ok(())
 }

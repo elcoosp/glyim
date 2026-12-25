@@ -44,15 +44,15 @@ mutation_kill_rate_pct = 75
 /// Writes a synthetic project under `root`: 500 features with run-pass
 /// gam+llvm evidence for even indices and compile-pass evidence for all,
 /// so every level rule is load-bearing and every catalogue mutant kills.
-fn write_project(root: &std::path::Path, count: usize) {
+fn write_project(root: &std::path::Path, count: usize) -> Result<(), Box<dyn std::error::Error>> {
     let ledger = root.join("ledger");
     let features = ledger.join("features");
     let evidence = ledger.join("evidence");
-    std::fs::create_dir_all(&features).expect("mkdir features");
-    std::fs::create_dir_all(&evidence).expect("mkdir evidence");
-    std::fs::create_dir_all(root.join("docs/specs")).expect("mkdir specs");
-    std::fs::write(root.join("docs/specs/v0.1.0.md"), "# spec fixture\n").expect("write spec");
-    std::fs::write(ledger.join("policy.toml"), POLICY).expect("write policy");
+    std::fs::create_dir_all(&features)?;
+    std::fs::create_dir_all(&evidence)?;
+    std::fs::create_dir_all(root.join("docs/specs"))?;
+    std::fs::write(root.join("docs/specs/v0.1.0.md"), "# spec fixture\n")?;
+    std::fs::write(ledger.join("policy.toml"), POLICY)?;
 
     let mut feature = String::new();
     for i in 0..count {
@@ -69,7 +69,7 @@ fn write_project(root: &std::path::Path, count: usize) {
              owner_lane = \"M\"\n\n"
         );
     }
-    std::fs::write(features.join("bench.toml"), feature).expect("write features");
+    std::fs::write(features.join("bench.toml"), feature)?;
 
     let mut records = String::new();
     for i in 0..count {
@@ -102,12 +102,13 @@ fn write_project(root: &std::path::Path, count: usize) {
             );
         }
     }
-    std::fs::write(evidence.join("bench.jsonl"), records).expect("write evidence");
+    std::fs::write(evidence.join("bench.jsonl"), records)?;
+    Ok(())
 }
 
-fn main() {
-    let dir = tempfile::tempdir().expect("tmp");
-    write_project(dir.path(), 500);
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    write_project(dir.path(), 500)?;
     let root: PathBuf = dir.path().to_path_buf();
 
     let started = Instant::now();
@@ -134,4 +135,5 @@ fn main() {
     println!(
         "policy-mutation bench: 9 mutants x 500 features (baseline + 9 computes)\n  run_policy_mutation : {run:.1?}\n  json                : {json_elapsed:.1?}\n  text                : {text_elapsed:.1?}"
     );
+    Ok(())
 }

@@ -131,7 +131,7 @@ fn loop_sum_body(owner_raw: u32, n: i128, ty: Ty) -> Body {
 /// Run `body` `iter` times, returning mean µs/run. `make_interp` builds a
 /// fresh interpreter each iteration so observer state never leaks between
 /// runs (the trace collector would otherwise grow unboundedly).
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut tcx_mut = test_ty_ctx();
     let i32t = tcx_mut.mk_ty(TyKind::Int(IntTy::I32));
     let tcx = tcx_mut.freeze();
@@ -144,16 +144,16 @@ fn main() {
     // re-entry per iteration + the entry/exit blocks).
     {
         let mut interp = Interpreter::new(&tcx).with_trace_collector();
-        interp.run_body(&body).unwrap();
+        interp.run_body(&body)?;
         let val = interp
             .get_local_value(LocalIdx::from_usize(0))
-            .expect("return place");
+            .ok_or("return place")?;
         assert_eq!(
             val,
             &InterpValue::Int(n * (n - 1) / 2),
             "loop_sum(10_000) must be exact"
         );
-        let events = interp.take_trace().expect("trace collector installed");
+        let events = interp.take_trace().ok_or("trace collector installed")?;
         // bb0 (1) + head (N+1: the loop condition re-enters head for i=0..=N)
         // + body (N) + exit (1) = 2N + 3 BbEnter events. The entry body's
         // final `Return` fires `on_call_return`, not `on_bb_enter`.
@@ -205,4 +205,5 @@ fn main() {
     println!("  loop_sum(10_000)  {baseline_us:9.2} µs/run  (no observer — baseline)");
     println!("  loop_sum(10_000)  {noop_us:9.2} µs/run  (NoopObserver — vtable only)");
     println!("  loop_sum(10_000)  {trace_us:9.2} µs/run  (TraceCollector — vtable + Vec push)");
+    Ok(())
 }

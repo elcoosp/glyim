@@ -23,7 +23,7 @@ use glyim_type::Ty;
 
 const ITERATIONS: u32 = 200;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ctx = test_ty_ctx().freeze();
     let owner = DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(1));
 
@@ -32,8 +32,7 @@ fn main() {
     {
         let mut generator = MirBodyGenerator::new(0);
         let body = generator.generate_multi_block_body(owner, Ty::I32);
-        drive_body_through_passes(&ctx, black_box(body))
-            .expect("the benched chain must accept generated bodies");
+        drive_body_through_passes(&ctx, black_box(body))?;
     }
 
     let start = Instant::now();
@@ -41,8 +40,7 @@ fn main() {
     for seed in 0..u64::from(ITERATIONS) {
         let mut generator = MirBodyGenerator::new(seed);
         let body = generator.generate_multi_block_body(owner, Ty::I32);
-        let outcome =
-            drive_body_through_passes(&ctx, black_box(body)).expect("generated body must drive");
+        let outcome = drive_body_through_passes(&ctx, black_box(body))?;
         acc = acc.wrapping_add(outcome.statements_after as u64);
     }
     let elapsed = start.elapsed();
@@ -56,4 +54,5 @@ fn main() {
         u64::from(ITERATIONS) * 1_000_000_000 / elapsed.as_nanos() as u64
     );
     println!("post-opt statement acc: {acc}");
+    Ok(())
 }

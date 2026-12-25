@@ -19,13 +19,16 @@
 
 use glyim_bench::budget::{FileBudgetStore, execute_budget};
 use glyim_bench::diff::{FileReportStore, ReportStore};
-use glyim_bench::error::BenchError;
 use glyim_bench::report::{BenchReport, BenchSample, GateOutcome};
 use glyim_bench::source::MeasurementSource;
 use glyim_bench::stats::summarize;
 
 /// A report with constant samples so the means are exact.
-fn report(program: &str, mean_ns: u64, instructions: u64) -> BenchReport {
+fn report(
+    program: &str,
+    mean_ns: u64,
+    instructions: u64,
+) -> Result<BenchReport, Box<dyn std::error::Error>> {
     let samples = vec![
         BenchSample {
             wall_ns: mean_ns,
@@ -37,25 +40,25 @@ fn report(program: &str, mean_ns: u64, instructions: u64) -> BenchReport {
         };
         10
     ];
-    BenchReport::new(
+    Ok(BenchReport::new(
         program,
         Vec::new(),
         MeasurementSource::PerfStat,
         10,
         samples,
-        Some(summarize(&[instructions; 10]).expect("non-empty")),
-        summarize(&[mean_ns; 10]).expect("non-empty"),
+        Some(summarize(&[instructions; 10]).ok_or("non-empty")?),
+        summarize(&[mean_ns; 10]).ok_or("non-empty")?,
         GateOutcome {
             metric: "instructions".to_string(),
             cov_pct: 0.0,
             max_cov_pct: glyim_bench::stats::DEFAULT_MAX_COV_PCT,
             passed: true,
         },
-    )
+    ))
 }
 
-fn main() -> Result<(), BenchError> {
-    let dir = tempfile::tempdir().expect("tempdir");
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
     let budgets_path = dir.path().join("budgets.toml");
     let within_path = dir.path().join("within.json");
     let over_path = dir.path().join("over.json");
@@ -74,18 +77,17 @@ max_instructions_mean = 3_000_000
 program = "glyim --emit=run corpus/deep.g"
 max_wall_mean_ns = 2_000_000
 "#,
-    )
-    .expect("write budgets");
+    )?;
 
     let budgets_store = FileBudgetStore;
     let reports_store = FileReportStore;
     reports_store.save(
         &within_path,
-        &report("glyim --emit=run corpus/wide.g", 1_900_000, 2_900_000),
+        &report("glyim --emit=run corpus/wide.g", 1_900_000, 2_900_000)?,
     )?;
     reports_store.save(
         &over_path,
-        &report("glyim --emit=run corpus/deep.g", 2_400_000, 900_000),
+        &report("glyim --emit=run corpus/deep.g", 2_400_000, 900_000)?,
     )?;
 
     let outcome = execute_budget(

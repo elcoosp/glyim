@@ -22,7 +22,7 @@ use glyim_db::{CrateConfig, Database, IncrVerifyOutcome, QueryKind};
 use glyim_mir::Body;
 use glyim_pipeline::body_queries::BodyQueries;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = Database::new(CrateConfig {
         name: "demo".to_string(),
         target_triple: "x86_64-unknown-linux-gnu".to_string(),
@@ -39,7 +39,7 @@ fn main() {
     // Fresh: cache miss → compute + validate + cache. Verify does not run on
     // a miss (there is no cached entry to compare against).
     db.mir_build_query_with_diags(owner, &ty_ctx, || Ok((Body::dummy(owner), Vec::new())))
-        .expect("compute succeeds");
+        .map_err(|diags| format!("compute failed: {diags:?}"))?;
     let report = db.incr_verify_snapshot();
     println!(
         "fresh compute: verify events = {} (expect 0: miss does not verify)",
@@ -51,7 +51,7 @@ fn main() {
     // matches the cached entry's → `Verified`.
     db.clear_incr_verify();
     db.mir_build_query_with_diags(owner, &ty_ctx, || Ok((Body::dummy(owner), Vec::new())))
-        .expect("cache hit returns Ok");
+        .map_err(|diags| format!("compute failed: {diags:?}"))?;
     let report = db.incr_verify_snapshot();
     println!(
         "cache hit (verify enabled): {} event(s), outcome = {:?} (expect Verified)",
@@ -86,7 +86,7 @@ fn main() {
         });
         Ok((body, Vec::new()))
     })
-    .expect("cache hit still returns Ok (seam is observational)");
+    .map_err(|diags| format!("diverging compute failed: {diags:?}"))?;
     let report = db.incr_verify_snapshot();
     println!(
         "diverging compute: outcome = {:?} (expect Mismatch), mismatch_count = {} (expect 1)",
@@ -98,4 +98,5 @@ fn main() {
     // `--explain-rebuild` rendering (RG-04 / RG-06).
     let _ = QueryKind::MirBuild;
     let _ = IncrVerifyOutcome::Mismatch;
+    Ok(())
 }

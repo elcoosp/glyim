@@ -27,7 +27,7 @@ use std::rc::Rc;
 
 const VIEW: &str = r#"<section><output>"{s.count}"</output><button on:click={|s, _| s.count += s.step}>"+"</button></section>"#;
 
-fn build_vir(src: &str) -> Vir {
+fn build_vir(src: &str) -> Result<Vir, Box<dyn std::error::Error>> {
     let wrapped = format!("fn V(s: &S) -> View {{ {src} }}");
     let parsed = glyim_frontend::parse_to_syntax(&wrapped, glyim_span::FileId::from_usize(0));
     assert!(
@@ -42,7 +42,8 @@ fn build_vir(src: &str) -> Vir {
         g.diagnostics
     );
     let schemas = SchemaRegistry::standard();
-    VirBuilder::new(VirOptions::default(), &schemas).build(g.root.as_ref().unwrap())
+    let root = g.root.as_ref().ok_or("parsed view must have a root node")?;
+    Ok(VirBuilder::new(VirOptions::default(), &schemas).build(root))
 }
 
 fn record(mode: &str, fixture: &str, sha: &str) -> String {
@@ -65,9 +66,9 @@ fn record(mode: &str, fixture: &str, sha: &str) -> String {
     .to_string()
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let fixture_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/counter.rs");
-    let fixture_bytes = std::fs::read(&fixture_path).expect("counter.rs fixture readable");
+    let fixture_bytes = std::fs::read(&fixture_path)?;
     let mut hasher = Sha256::new();
     hasher.update(&fixture_bytes);
     let mut sha = String::with_capacity(64);
@@ -80,7 +81,7 @@ fn main() {
     let mut records = Vec::new();
 
     // compile-pass: the view builds to VIR with zero diagnostics.
-    let vir = build_vir(VIEW);
+    let vir = build_vir(VIEW)?;
     assert!(
         vir.diagnostics.is_empty(),
         "valid view must produce no VIR diagnostics: {:?}",
@@ -89,12 +90,12 @@ fn main() {
     records.push(record("compile-pass", fixture_rel, &sha));
 
     // compile-fail: untrackable read rejected with G0201 + Signal fix-it.
-    let bad = build_vir("<output>\"{s.cell.borrow().v}\"</output>");
+    let bad = build_vir("<output>\"{s.cell.borrow().v}\"</output>")?;
     let diag = bad
         .diagnostics
         .iter()
         .find(|d| d.code == GsxCode::UntrackableRead)
-        .expect("untrackable read must be diagnosed (G0201)");
+        .ok_or("untrackable read must be diagnosed (G0201)")?;
     assert!(
         diag.render().starts_with("error[G0201]"),
         "{}",
@@ -130,7 +131,7 @@ fn main() {
             )
         })
         .map(|d| d.handler_id)
-        .expect("click handler registered");
+        .ok_or("click handler registered")?;
     let before = host.ops.len();
     rt.dispatch_id(&mut host, &state, "click", &Value::Null, plus_id);
     let ops = &host.ops[before..];
@@ -150,11 +151,12 @@ fn main() {
     assert_eq!(invalidates, 1, "one terminal invalidate per patch (G5)");
     match &state {
         Value::Obj(f) => assert_eq!(f.borrow().get("count"), Some(&Value::Int(9))),
-        _ => panic!("state must be an object"),
+        _ => return Err("state must be an object".into()),
     }
     records.push(record("run-pass", fixture_rel, &sha));
 
     for line in records {
         println!("{line}");
     }
+    Ok(())
 }

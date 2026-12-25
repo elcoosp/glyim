@@ -24,15 +24,14 @@ use std::path::PathBuf;
 
 use glyim_ledger::{JsonGapRenderer, KnownGapsRenderer, MarkdownGapRenderer, run_render_gaps};
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = std::env::args()
         .nth(1)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
 
     // Face 1: the committed Markdown document (stdout here).
-    let markdown = run_render_gaps(&root, glyim_ledger::RenderGapsFormat::Markdown, None, false)
-        .expect("the registry at the repository root must load");
+    let markdown = run_render_gaps(&root, glyim_ledger::RenderGapsFormat::Markdown, None, false)?;
     print!("{}", markdown.rendered);
 
     // Face 2: the glyim.known-gaps/1 JSON contract (the Astro readiness
@@ -45,8 +44,7 @@ fn main() {
     }
 
     // The gate: the committed KNOWN_GAPS.md must match the render.
-    let committed = run_render_gaps(&root, glyim_ledger::RenderGapsFormat::Markdown, None, true)
-        .expect("the committed document must be readable");
+    let committed = run_render_gaps(&root, glyim_ledger::RenderGapsFormat::Markdown, None, true)?;
     println!();
     println!(
         "render-gaps --check: committed KNOWN_GAPS.md matches the registry ({} gap(s), {} witnessed, {} debt)",
@@ -59,4 +57,5 @@ fn main() {
         MarkdownGapRenderer.render(&committed.outcome).len(),
         json.len(),
     );
+    Ok(())
 }

@@ -51,7 +51,7 @@ impl Waker {
     /// Wake the associated task: mark it ready and release the executor's wait.
     pub fn wake(&self) {
         let (lock, cvar) = &*self.pair;
-        *lock.lock().unwrap() = true;
+        *crate::lock_recover(lock) = true;
         cvar.notify_one();
     }
     /// Wake by reference. Identical to [`Waker::wake`] for this executor.
@@ -110,9 +110,11 @@ pub fn block_on<F: Future>(mut future: F) -> F::Output {
             Poll::Ready(value) => return value,
             Poll::Pending => {
                 let (lock, cvar) = &*cx.waker.pair;
-                let mut ready = lock.lock().unwrap();
+                let mut ready = crate::lock_recover(lock);
                 while !*ready {
-                    ready = cvar.wait(ready).unwrap();
+                    ready = cvar
+                        .wait(ready)
+                        .unwrap_or_else(|poison| poison.into_inner());
                 }
                 *ready = false;
             }

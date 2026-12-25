@@ -42,7 +42,7 @@ fn synthetic_profile() -> PhaseProfile {
     profile
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let profile = synthetic_profile();
     let report = StatsReport {
         profile: profile.clone(),
@@ -85,4 +85,5 @@ fn main() {
         "Total profiled compile in the synthetic profile: {} µs",
         profile.total_micros()
     );
+    Ok(())
 }

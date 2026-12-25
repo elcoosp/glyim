@@ -22,7 +22,7 @@ use glyim_core::primitives::IntTy;
 
 use glyim_type::{TyCtxMut, TyKind};
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // One compilation, one canonical arena: every `TyCtx`/`TyCtxMut` view
     // holds the same `Arc<TypeArena>`, so handles minted by any view are
     // valid in every other (the fix for the cross-context aliasing class).
@@ -51,7 +51,7 @@ fn main() {
     // sound arena still hands every racer the same canonical handle.
     let frozen = std::sync::Arc::new(frozen);
     let barrier = std::sync::Arc::new(std::sync::Barrier::new(3));
-    let handles: Vec<glyim_type::Ty> = std::thread::scope(|scope| {
+    let handles: Vec<glyim_type::Ty> = std::thread::scope(|scope| -> Result<Vec<_>, &str> {
         let mut racers = Vec::new();
         for _ in 0..3 {
             let barrier = std::sync::Arc::clone(&barrier);
@@ -65,9 +65,9 @@ fn main() {
         }
         racers
             .into_iter()
-            .map(|r| r.join().expect("racer joined"))
+            .map(|r| r.join().map_err(|_| "racer joined"))
             .collect()
-    });
+    })?;
     let canonical = handles[0];
     let unanimous = handles.iter().all(|h| h == &canonical);
     println!("concurrent alloc: 3 racers -> canonical={canonical:?} unanimous={unanimous}");
@@ -81,4 +81,5 @@ fn main() {
         frozen.ty_kind(i32_a)
     );
     let _ = canonical;
+    Ok(())
 }

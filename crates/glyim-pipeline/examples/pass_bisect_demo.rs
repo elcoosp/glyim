@@ -33,9 +33,13 @@ fn main() -> i32 {
 }
 ";
 
-fn compile(db: &mut Database, path: &std::path::Path, limit: Option<usize>) {
+fn compile(
+    db: &mut Database,
+    path: &std::path::Path,
+    limit: Option<usize>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let mir = compile_file_to_mir_with_proc_registry(db, path, None, 2, limit)
-        .expect("the demo program must compile");
+        .map_err(|diags| format!("compile failed: {diags:?}"))?;
     let limit_note = match limit {
         Some(n) => format!("--opt-bisect-limit={n}"),
         None => "no limit".to_string(),
@@ -53,7 +57,7 @@ fn compile(db: &mut Database, path: &std::path::Path, limit: Option<usize>) {
     println!("compile ({limit_note}): {stmts} statements");
     if mir.pass_stats.is_empty() {
         println!("  (un-bisected path: no per-pass rows collected)");
-        return;
+        return Ok(());
     }
     println!(
         "  {:<16} {:>5} {:>8} {:>8} {:>8}",
@@ -69,15 +73,16 @@ fn compile(db: &mut Database, path: &std::path::Path, limit: Option<usize>) {
             s.block_delta,
         );
     }
+    Ok(())
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. Materialise the program in a scratch dir (the pipeline reads from
     //    the VFS, which the `Database` loads from disk).
     let dir = std::env::temp_dir().join("glyim-pass-bisect-example");
-    std::fs::create_dir_all(&dir).expect("scratch dir must be creatable");
+    std::fs::create_dir_all(&dir)?;
     let source = dir.join("pass_bisect_demo.g");
-    std::fs::write(&source, PROGRAM).expect("scratch source must be writable");
+    std::fs::write(&source, PROGRAM)?;
 
     // 2. Compile the same program twice through the registry-threaded MIR
     //    entry (`--emit=run`'s entry point): once un-bisected, once at
@@ -87,6 +92,7 @@ fn main() {
         target_triple: "x86_64-unknown-linux-gnu".to_string(),
         opt_level: 2,
     });
-    compile(&mut db, &source, None);
-    compile(&mut db, &source, Some(2));
+    compile(&mut db, &source, None)?;
+    compile(&mut db, &source, Some(2))?;
+    Ok(())
 }

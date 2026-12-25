@@ -16,7 +16,7 @@
 
 use std::path::PathBuf;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let id = std::env::args().nth(1).unwrap_or_else(|| {
         eprintln!("usage: cargo run -p glyim-ledger --example explain_entry -- <ID> [ROOT]");
         std::process::exit(2);
@@ -34,4 +34,5 @@ fn main() {
     if !outcome.is_ok() || outcome.entry.is_none() {
         std::process::exit(1);
     }
+    Ok(())
 }

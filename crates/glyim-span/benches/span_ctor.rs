@@ -18,7 +18,7 @@ use glyim_span::{ByteIdx, FileId, Span, SyntaxContext};
 
 const ITERATIONS: u32 = 1 << 20;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let file = FileId::from_usize(0);
     let ctx = SyntaxContext::ROOT;
 
@@ -27,8 +27,7 @@ fn main() {
     let start = Instant::now();
     for i in 0..ITERATIONS {
         let len = (i & 0xff) + 1;
-        let span = Span::new(file, ByteIdx::from_usize(i as usize), len, ctx)
-            .expect("1 MiB of iterations stay inside the span range");
+        let span = Span::new(file, ByteIdx::from_usize(i as usize), len, ctx)?;
         black_box(span);
     }
     let checked_new = start.elapsed();
@@ -88,4 +87,5 @@ fn main() {
     println!("Contract: the checked-constructor overhead over the point");
     println!("constructor stays in the low single-digit nanoseconds — the");
     println!("CT-3 invariant checks are negligible next to parsing.");
+    Ok(())
 }

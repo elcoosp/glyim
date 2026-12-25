@@ -30,7 +30,7 @@ use glyim_ledger::{
     JsonHandoffRenderer, TextHandoffRenderer, render_handoff, run_handoff,
 };
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = std::env::args()
         .nth(1)
         .map(PathBuf::from)
@@ -82,4 +82,5 @@ fn main() {
     if !outcome.is_ok() {
         std::process::exit(1);
     }
+    Ok(())
 }

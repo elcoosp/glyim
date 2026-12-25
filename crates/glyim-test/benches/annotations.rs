@@ -40,13 +40,14 @@ const LEGACY_FIXTURE: &str = "\
 // compile-flags: --with-stdlib\n\
 fn main() -> i32 { 42 }\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let full = format!("{RICH_HEADER}fn main() -> i32 {{ 42 }}\n");
 
     let t = Instant::now();
     let mut parsed = 0usize;
     for _ in 0..FIXTURES {
-        let a = parse_directives(black_box(&full)).expect("synthetic header must parse");
+        let a = parse_directives(black_box(&full))
+            .map_err(|(line, message)| format!("line {line}: {message}"))?;
         parsed += a.features.len();
     }
     let parse_total = t.elapsed();
@@ -61,12 +62,12 @@ fn main() {
             black_box("run-pass/behavior/atomic_usize_fetch_add.g"),
             black_box("run-pass"),
             black_box(LEGACY_FIXTURE),
-        )
-        .expect("synthetic legacy fixture must rewrite");
+        )?;
         rewritten += out.matches("//@").count();
     }
     let rewrite_total = t.elapsed();
     println!(
         "rewrite_fixture:  {FIXTURES} legacy fixtures in {rewrite_total:.2?} ({rewritten} directives emitted)"
     );
+    Ok(())
 }

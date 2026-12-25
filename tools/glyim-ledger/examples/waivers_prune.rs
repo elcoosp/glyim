@@ -30,13 +30,13 @@ use glyim_ledger::{
     run_waivers_prune,
 };
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The prune face rewrites on success, so the walkthrough uses a
     // throwaway registry instead of the repository's live
     // `ledger/waivers.toml`.
-    let dir = tempfile::tempdir().expect("walkthrough tmp");
+    let dir = tempfile::tempdir()?;
     let root = PathBuf::from(dir.path());
-    std::fs::create_dir_all(root.join("ledger")).expect("mkdir ledger");
+    std::fs::create_dir_all(root.join("ledger"))?;
 
     let entry = |id: &str, feature: &str, expires: &str| WaiverEntry {
         id: id.to_string(),
@@ -64,7 +64,7 @@ fn main() {
         );
     }
     let path = root.join("ledger/waivers.toml");
-    std::fs::write(&path, &seed).expect("seed waivers");
+    std::fs::write(&path, &seed)?;
 
     // Face 1: the health face — two expired waivers fail per C9 even when
     // no regression needs covering; the batch retirement path is how the
@@ -83,19 +83,18 @@ fn main() {
     // (the refusal path is the typed `WaiversPruneLoad` error the CLI
     // reports with its help line).
     let broken = "{ not a waiver document";
-    std::fs::write(&path, broken).expect("break the document");
+    std::fs::write(&path, broken)?;
     let refused = run_waivers_prune(&root, &FileWaiverSource, &FileWaiverPruner);
     assert!(
         refused.is_err(),
         "a non-clean document must not be rewritten"
     );
     println!("refused: the document does not load cleanly (nothing written)");
-    std::fs::write(&path, &seed).expect("restore the document");
+    std::fs::write(&path, &seed)?;
 
     // Face 3: prune the expired half — the canonical rewrite keeps the
     // valid entries, and the outcome rows report ID order.
-    let pruned = run_waivers_prune(&root, &FileWaiverSource, &FileWaiverPruner)
-        .expect("prune of a clean document succeeds");
+    let pruned = run_waivers_prune(&root, &FileWaiverSource, &FileWaiverPruner)?;
     print!("{}", format_waivers_prune_text(&pruned));
     assert_eq!(pruned.removed.len(), 2, "both expired entries pruned");
     assert_eq!(
@@ -111,13 +110,12 @@ fn main() {
 
     // Face 4: re-running the prune on the now-clean document is a no-op —
     // the seam is not invoked and the file bytes stay untouched.
-    let bytes_before = std::fs::read_to_string(&path).expect("read back");
-    let clean = run_waivers_prune(&root, &FileWaiverSource, &FileWaiverPruner)
-        .expect("clean prune succeeds");
+    let bytes_before = std::fs::read_to_string(&path)?;
+    let clean = run_waivers_prune(&root, &FileWaiverSource, &FileWaiverPruner)?;
     assert!(clean.removed.is_empty(), "nothing expired: nothing pruned");
     assert_eq!(clean.remaining, 2);
     assert_eq!(
-        std::fs::read_to_string(&path).expect("read back"),
+        std::fs::read_to_string(&path)?,
         bytes_before,
         "a clean document is never rewritten"
     );
@@ -129,4 +127,5 @@ fn main() {
         "after: {} valid, {} expired (C9 OK)",
         after.valid, after.expired
     );
+    Ok(())
 }

@@ -24,21 +24,19 @@ use glyim_ledger::{
     format_evidence_audit_text, run_evidence_audit,
 };
 
-fn main() {
-    let dir = tempfile::tempdir().expect("walkthrough tmp");
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
     let root = PathBuf::from(dir.path());
-    std::fs::create_dir_all(root.join("ledger/features")).expect("mkdir features");
-    std::fs::create_dir_all(root.join("docs/specs")).expect("mkdir specs");
+    std::fs::create_dir_all(root.join("ledger/features"))?;
+    std::fs::create_dir_all(root.join("docs/specs"))?;
     std::fs::write(
         root.join("docs/specs/v0.1.0.md"),
         "# spec fixture\n\n## evidence\n",
-    )
-    .expect("write spec");
+    )?;
     std::fs::write(
         root.join("ledger/policy.toml"),
         "[levels]\nL1 = { min_pass = 1, require_evidence = false }\n[gap_caps]\nenabled = true\n[hardening]\nfuzz_cpu_hours = 24\nmutation_kill_rate_pct = 75\n",
-    )
-    .expect("write policy");
+    )?;
     std::fs::write(
         root.join("ledger/features/audit.toml"),
         "[[feature]]\n\
@@ -50,8 +48,7 @@ fn main() {
          target_level = \"L5\"\n\
          backends = [\"gam\"]\n\
          owner_lane = \"M\"\n",
-    )
-    .expect("write feature");
+    )?;
 
     // Two real fixtures, recorded with their true digests (the harness
     // emitter computes `fixture_sha256` over the fixture bytes).
@@ -61,8 +58,8 @@ fn main() {
     ];
     let mut records = Vec::new();
     for (name, body) in fixtures {
-        std::fs::create_dir_all(root.join("tests")).expect("mkdir tests");
-        std::fs::write(root.join("tests").join(name), body).expect("write fixture");
+        std::fs::create_dir_all(root.join("tests"))?;
+        std::fs::write(root.join("tests").join(name), body)?;
         records.push(glyim_ledger::LedgerEvidence {
             schema: "glyim.evidence/1".to_string(),
             name: name.trim_end_matches(".g").to_string(),
@@ -83,7 +80,7 @@ fn main() {
     let store = root.join("ledger/evidence/test.jsonl");
     FileEvidenceStore
         .save(&store, &records)
-        .expect("commit the store");
+        .map_err(|err| err.to_string())?;
 
     // Face 1: the store matches the tree — every verdict is `ok` and the
     // gate passes.
@@ -103,9 +100,8 @@ fn main() {
 
     // Face 2: the tree moves on — one fixture edited, one deleted — and
     // the store now lies about the world.
-    std::fs::write(root.join("tests/alpha.g"), "// alpha fixture, edited\n")
-        .expect("drift the fixture");
-    std::fs::remove_file(root.join("tests/bravo.g")).expect("remove the fixture");
+    std::fs::write(root.join("tests/alpha.g"), "// alpha fixture, edited\n")?;
+    std::fs::remove_file(root.join("tests/bravo.g"))?;
     let after = run_evidence_audit(
         &root,
         &glyim_ledger::ProjectEvidenceSource::new(&root, None),
@@ -121,6 +117,7 @@ fn main() {
     // CI dashboards consume).
     let json = glyim_ledger::format_evidence_audit_json(&after);
     assert!(json.contains(&format!("\"schema\": \"{EVIDENCE_AUDIT_SCHEMA}\"")));
+    Ok(())
 }
 
 /// sha256 over the fixture bytes (the harness emitter's digest spelling).

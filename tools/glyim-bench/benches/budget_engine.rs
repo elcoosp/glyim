@@ -25,7 +25,11 @@ const SAMPLES: usize = 128;
 
 /// One `glyim.bench/1` report over a constant sample set (mean equals the
 /// per-iteration wall so the budget boundary is exact).
-fn report(program: &str, wall_mean: u64, instructions_mean: u64) -> BenchReport {
+fn report(
+    program: &str,
+    wall_mean: u64,
+    instructions_mean: u64,
+) -> Result<BenchReport, Box<dyn std::error::Error>> {
     let samples = vec![
         BenchSample {
             wall_ns: wall_mean,
@@ -39,42 +43,42 @@ fn report(program: &str, wall_mean: u64, instructions_mean: u64) -> BenchReport 
     ];
     let walls: Vec<u64> = vec![wall_mean; SAMPLES];
     let instructions: Vec<u64> = vec![instructions_mean; SAMPLES];
-    BenchReport::new(
+    Ok(BenchReport::new(
         program,
         vec!["--emit=obj".to_string(), "fib.g".to_string()],
         MeasurementSource::PerfStat,
         SAMPLES,
         samples,
         summarize(&instructions),
-        summarize(&walls).expect("non-empty"),
+        summarize(&walls).ok_or("non-empty")?,
         GateOutcome {
             metric: "instructions".to_string(),
             cov_pct: 0.0,
             max_cov_pct: DEFAULT_MAX_COV_PCT,
             passed: true,
         },
-    )
+    ))
 }
 
 /// The synthetic fixtures: `PROGRAMS` reports (one deliberately over
 /// budget) and a matching budgets file.
-fn fixtures() -> (Vec<(PathBuf, BenchReport)>, BudgetFile) {
+fn fixtures() -> Result<(Vec<(PathBuf, BenchReport)>, BudgetFile), Box<dyn std::error::Error>> {
     let reports: Vec<(PathBuf, BenchReport)> = (0..PROGRAMS)
-        .map(|i| {
+        .map(|i| -> Result<_, Box<dyn std::error::Error>> {
             let program = format!("bench_{i}");
             // Program 0 exceeds its instruction budget; everything else is
             // exactly at the (inclusive) boundary.
             let over = i == 0;
-            (
+            Ok((
                 PathBuf::from(format!("{program}.json")),
                 report(
                     &program,
                     1_000_000 + i as u64 * 1_000,
                     if over { 999_999 } else { 100_000 },
-                ),
-            )
+                )?,
+            ))
         })
-        .collect();
+        .collect::<Result<Vec<_>, _>>()?;
     let budgets = BudgetFile {
         schema: BENCH_BUDGETS_SCHEMA.to_string(),
         entries: (0..PROGRAMS)
@@ -87,11 +91,11 @@ fn fixtures() -> (Vec<(PathBuf, BenchReport)>, BudgetFile) {
             .collect(),
         runtime: None,
     };
-    (reports, budgets)
+    Ok((reports, budgets))
 }
 
-fn main() {
-    let (reports, budgets) = fixtures();
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let (reports, budgets) = fixtures()?;
 
     let started = Instant::now();
     let outcome = black_box(check_budgets(black_box(&reports), black_box(&budgets)));
@@ -102,7 +106,7 @@ fn main() {
     let text_elapsed = started.elapsed();
 
     let started = Instant::now();
-    let json = black_box(outcome.to_json_pretty().expect("serializes"));
+    let json = black_box(outcome.to_json_pretty()?);
     let json_elapsed = started.elapsed();
 
     // Contract asserts: the over-budget program is caught, the boundary
@@ -121,10 +125,12 @@ fn main() {
     );
     assert_eq!(outcome.checks.len(), PROGRAMS);
     assert_eq!(text, outcome.render_text());
-    assert_eq!(outcome.to_json_pretty().unwrap(), json);
+    assert_eq!(outcome.to_json_pretty()?, json);
 
     println!("budget bench: {PROGRAMS} programs x {SAMPLES} samples vs {PROGRAMS} budget rows");
     println!("  check: {check_elapsed:?}");
     println!("  text:  {text_elapsed:?}");
     println!("  json:  {json_elapsed:?}");
+
+    Ok(())
 }
