@@ -42,14 +42,14 @@ mutation_kill_rate_pct = 75
 /// Writes a synthetic project under `root` (same shape as the `compute`
 /// bench: `count` features, one L2-capped gap per even index, the spec
 /// anchor, and the policy).
-fn write_project(root: &std::path::Path, count: usize) {
+fn write_project(root: &std::path::Path, count: usize) -> Result<(), Box<dyn std::error::Error>> {
     let features = root.join("ledger/features");
     let gaps = root.join("ledger/gaps");
-    std::fs::create_dir_all(&features).expect("mkdir features");
-    std::fs::create_dir_all(&gaps).expect("mkdir gaps");
-    std::fs::create_dir_all(root.join("docs/specs")).expect("mkdir specs");
-    std::fs::write(root.join("docs/specs/v0.1.0.md"), "# spec fixture\n").expect("write spec");
-    std::fs::write(root.join("ledger/policy.toml"), POLICY).expect("write policy");
+    std::fs::create_dir_all(&features)?;
+    std::fs::create_dir_all(&gaps)?;
+    std::fs::create_dir_all(root.join("docs/specs"))?;
+    std::fs::write(root.join("docs/specs/v0.1.0.md"), "# spec fixture\n")?;
+    std::fs::write(root.join("ledger/policy.toml"), POLICY)?;
 
     let mut feature = String::new();
     let mut gap = String::new();
@@ -80,14 +80,19 @@ fn write_project(root: &std::path::Path, count: usize) {
             );
         }
     }
-    std::fs::write(features.join("bench.toml"), feature).expect("write features");
-    std::fs::write(gaps.join("bench.toml"), gap).expect("write gaps");
+    std::fs::write(features.join("bench.toml"), feature)?;
+    std::fs::write(gaps.join("bench.toml"), gap)?;
+    Ok(())
 }
 
 /// Writes `per_feature` evidence records for each of `count` features.
-fn write_evidence(root: &std::path::Path, count: usize, per_feature: usize) {
+fn write_evidence(
+    root: &std::path::Path,
+    count: usize,
+    per_feature: usize,
+) -> Result<(), Box<dyn std::error::Error>> {
     let dir = root.join("ledger/evidence");
-    std::fs::create_dir_all(&dir).expect("mkdir evidence");
+    std::fs::create_dir_all(&dir)?;
     let modes = ["compile-pass", "compile-fail", "run-pass", "run-pass"];
     let backends = ["gam", "gam", "gam", "llvm"];
     let mut text = String::new();
@@ -107,13 +112,14 @@ fn write_evidence(root: &std::path::Path, count: usize, per_feature: usize) {
             );
         }
     }
-    std::fs::write(dir.join("bench.jsonl"), text).expect("write evidence");
+    std::fs::write(dir.join("bench.jsonl"), text)?;
+    Ok(())
 }
 
-fn main() {
-    let dir = tempfile::tempdir().expect("tmp");
-    write_project(dir.path(), 500);
-    write_evidence(dir.path(), 500, 4);
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    write_project(dir.path(), 500)?;
+    write_evidence(dir.path(), 500, 4)?;
 
     let started = Instant::now();
     let outcome = black_box(glyim_ledger::run_status(dir.path(), None));
@@ -148,4 +154,5 @@ fn main() {
     println!("  run:      {run:?}");
     println!("  json:     {json_elapsed:?}");
     println!("  markdown: {markdown_elapsed:?}");
+    Ok(())
 }

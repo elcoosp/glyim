@@ -19,7 +19,7 @@ use glyim_core::interner::Interner;
 use glyim_solve::solver::TraitContext;
 use glyim_type::builtin_traits::BuiltinTraitDef;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "builtin trait registry ({} entries, reserved ids 2001..3000):",
         BuiltinTraitDef::ALL.len()
@@ -43,7 +43,7 @@ fn main() {
 
     println!("\nsolver bootstrap parity check:");
     for name in ["Default", "Any", "Copy"] {
-        let t = BuiltinTraitDef::from_name(name).expect("registry name must resolve");
+        let t = BuiltinTraitDef::from_name(name).ok_or("registry name must resolve")?;
         let solver_name = trait_ctx
             .trait_name(TraitDefId::from_usize(t.trait_id() as usize))
             .map(|n| interner.resolve(n));
@@ -53,4 +53,5 @@ fn main() {
             t.is_lang_trait(),
         );
     }
+    Ok(())
 }

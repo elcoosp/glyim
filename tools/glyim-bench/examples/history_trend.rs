@@ -15,7 +15,6 @@
 //! a stable program is trended alongside to show the pass side of the same
 //! gate.
 
-use glyim_bench::error::BenchError;
 use glyim_bench::history::{HistoryRecord, HistoryStore, JsonlHistoryStore};
 use glyim_bench::report::{BenchReport, BenchSample, GateOutcome};
 use glyim_bench::source::MeasurementSource;
@@ -23,7 +22,7 @@ use glyim_bench::stats::{DEFAULT_MAX_COV_PCT, summarize};
 use glyim_bench::trend::{TrendThresholds, execute_trend_from_history};
 
 /// A report with constant samples so the means are exact.
-fn report(program: &str, mean_ns: u64) -> BenchReport {
+fn report(program: &str, mean_ns: u64) -> Result<BenchReport, Box<dyn std::error::Error>> {
     let samples = vec![
         BenchSample {
             wall_ns: mean_ns,
@@ -35,27 +34,27 @@ fn report(program: &str, mean_ns: u64) -> BenchReport {
         };
         10
     ];
-    BenchReport::new(
+    Ok(BenchReport::new(
         program,
         Vec::new(),
         MeasurementSource::PerfStat,
         10,
         samples,
-        Some(summarize(&[mean_ns * 2; 10]).expect("non-empty")),
-        summarize(&[mean_ns; 10]).expect("non-empty"),
+        Some(summarize(&[mean_ns * 2; 10]).ok_or("non-empty")?),
+        summarize(&[mean_ns; 10]).ok_or("non-empty")?,
         GateOutcome {
             metric: "instructions".to_string(),
             cov_pct: 0.0,
             max_cov_pct: DEFAULT_MAX_COV_PCT,
             passed: true,
         },
-    )
+    ))
 }
 
-fn main() -> Result<(), BenchError> {
-    let dir = tempfile::tempdir().expect("tempdir");
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
     let history_path = dir.path().join("perf/history.jsonl");
-    std::fs::create_dir_all(history_path.parent().expect("parent")).expect("mkdir");
+    std::fs::create_dir_all(history_path.parent().ok_or("history has a parent")?)?;
 
     // Ten recorded runs on `main`: each is a perfectly stable, gate-passing
     // measurement, and each is exactly +1% slower than the last — the
@@ -64,11 +63,11 @@ fn main() -> Result<(), BenchError> {
     for i in 0..10 {
         history.append(
             &history_path,
-            &HistoryRecord::new(report("ratcheting", 1_000_000 + i * 10_000)),
+            &HistoryRecord::new(report("ratcheting", 1_000_000 + i * 10_000)?),
         )?;
         history.append(
             &history_path,
-            &HistoryRecord::new(report("stable", 2_000_000)),
+            &HistoryRecord::new(report("stable", 2_000_000)?),
         )?;
     }
 

@@ -5,12 +5,12 @@
 //! etc. without explicit `use` statements. Interim mechanism until
 //! `glyim-cli` grows a native `--with-stdlib` flag.
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let src = glyim_lang_std::std_source_assembled();
     let src_path = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "/tmp/glyim_assembled_stdlib.g".to_string());
-    std::fs::write(&src_path, &src).expect("write assembled source");
+    std::fs::write(&src_path, &src)?;
     eprintln!("wrote {} bytes to {}", src.len(), src_path);
 
     let mut mods: Vec<String> = Vec::new();
@@ -31,6 +31,7 @@ fn main() {
     let mods_path = std::env::args()
         .nth(2)
         .unwrap_or_else(|| "/tmp/glyim_assembled_modules.txt".to_string());
-    std::fs::write(&mods_path, mods.join("\n")).expect("write module list");
+    std::fs::write(&mods_path, mods.join("\n"))?;
     eprintln!("top-level modules: {}", mods.join(", "));
+    Ok(())
 }

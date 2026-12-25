@@ -22,8 +22,8 @@ use glyim_test::metamorphic::MetamorphicRunner;
 use std::hint::black_box;
 use std::time::Instant;
 
-fn main() {
-    let dir = tempfile::tempdir().expect("tempdir");
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
     let runner = MetamorphicRunner::new(dir.path().to_path_buf());
 
     // Full exhaustive sweeps: 65536 pairs per op per opt level, both
@@ -65,4 +65,5 @@ fn main() {
             pairs.len()
         );
     }
+    Ok(())
 }

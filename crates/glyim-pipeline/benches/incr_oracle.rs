@@ -96,13 +96,13 @@ impl Model {
     }
 }
 
-fn set_source(db: &Database, src: &str) -> glyim_span::FileId {
-    db.vfs()
-        .add_file_content(std::path::Path::new("oracle.g"), Arc::from(src))
-        .expect("fixture sources are far below the VFS length gate")
+fn set_source(db: &Database, src: &str) -> Result<glyim_span::FileId, Box<dyn std::error::Error>> {
+    Ok(db
+        .vfs()
+        .add_file_content(std::path::Path::new("oracle.g"), Arc::from(src))?)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("== M6.8 incremental ≡ clean oracle: per-edit overhead bench ==");
     println!();
     println!("{N_EDITS} edits × {N_ITEMS} items; incremental DB vs clean DB per edit.");
@@ -121,7 +121,7 @@ fn main() {
 
         // Incremental: set source, run def_map + thir_body queries (cache
         // hits on body-only edits; misses on signature/reorder).
-        let incr_file = set_source(&incr_db, &src);
+        let incr_file = set_source(&incr_db, &src)?;
         let _ = incr_file;
         let incr_def_fp = glyim_db::QueryContext::item_tree_fingerprint(&incr_db, incr_file);
         for local in 0..N_ITEMS {
@@ -132,7 +132,7 @@ fn main() {
 
         // Clean: fresh DB, same source. Every query is a miss.
         let clean_db = Database::default();
-        let clean_file = set_source(&clean_db, &src);
+        let clean_file = set_source(&clean_db, &src)?;
         let clean_def_fp = glyim_db::QueryContext::item_tree_fingerprint(&clean_db, clean_file);
         for local in 0..N_ITEMS {
             let _ = clean_db.thir_body_query(LocalDefId::from_usize(local as usize), || {
@@ -158,4 +158,5 @@ fn main() {
         incr_db.incr_verify_mismatch_count()
     );
     black_box(());
+    Ok(())
 }

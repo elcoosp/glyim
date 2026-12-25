@@ -46,12 +46,12 @@ mutation_kill_rate_pct = 75
 
 /// Writes a synthetic project under `root` (same shape as the `status`
 /// bench: 500 features over the spec anchor and the seed policy).
-fn write_project(root: &Path) {
+fn write_project(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let features = root.join("ledger/features");
-    std::fs::create_dir_all(&features).expect("mkdir features");
-    std::fs::create_dir_all(root.join("docs/specs")).expect("mkdir specs");
-    std::fs::write(root.join("docs/specs/v0.1.0.md"), "# spec fixture\n").expect("write spec");
-    std::fs::write(root.join("ledger/policy.toml"), POLICY).expect("write policy");
+    std::fs::create_dir_all(&features)?;
+    std::fs::create_dir_all(root.join("docs/specs"))?;
+    std::fs::write(root.join("docs/specs/v0.1.0.md"), "# spec fixture\n")?;
+    std::fs::write(root.join("ledger/policy.toml"), POLICY)?;
 
     let mut feature = String::new();
     for i in 0..500 {
@@ -68,7 +68,8 @@ fn write_project(root: &Path) {
              owner_lane = \"M\"\n\n"
         );
     }
-    std::fs::write(features.join("bench.toml"), feature).expect("write features");
+    std::fs::write(features.join("bench.toml"), feature)?;
+    Ok(())
 }
 
 /// Writes one `glyim.evidence/1` record as a JSONL line.
@@ -88,9 +89,9 @@ fn record_line(feature_index: usize, batch: usize, face: usize) -> String {
     )
 }
 
-fn main() {
-    let dir = tempfile::tempdir().expect("tmp");
-    write_project(dir.path());
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    write_project(dir.path())?;
 
     // Seed the committed store: 2000 records (4 faces per feature).
     let store = dir.path().join("ledger/evidence/test.jsonl");
@@ -100,8 +101,8 @@ fn main() {
             seed.push_str(&record_line(i, 0, face));
         }
     }
-    std::fs::create_dir_all(store.parent().expect("parent")).expect("mkdir evidence");
-    std::fs::write(&store, &seed).expect("write seed store");
+    std::fs::create_dir_all(store.parent().ok_or("store path has a parent")?)?;
+    std::fs::write(&store, &seed)?;
 
     // Incoming run: 2000 fresh records (batch 1, distinct fixtures).
     let incoming = dir.path().join("run.jsonl");
@@ -111,7 +112,7 @@ fn main() {
             run.push_str(&record_line(i, 1, face));
         }
     }
-    std::fs::write(&incoming, &run).expect("write incoming run");
+    std::fs::write(&incoming, &run)?;
 
     let started = Instant::now();
     let outcome = black_box(glyim_ledger::run_evidence_record(
@@ -119,8 +120,7 @@ fn main() {
         black_box(&[incoming]),
         &store,
         &glyim_ledger::FileEvidenceStore,
-    ))
-    .expect("record run");
+    ))?;
     let record_elapsed = started.elapsed();
     assert!(outcome.is_ok(), "{:?}", outcome.diagnostics);
     assert_eq!(outcome.stats.merged, 4000);
@@ -134,20 +134,19 @@ fn main() {
 
     // Determinism: re-recording the same run is a byte-identical no-op
     // (plan C1/M1.13, measured — the idempotence check IS the bench).
-    let committed = std::fs::read_to_string(&store).expect("read store");
+    let committed = std::fs::read_to_string(&store)?;
     let started = Instant::now();
     let rerun = black_box(glyim_ledger::run_evidence_record(
         dir.path(),
         black_box(&[dir.path().join("run.jsonl")]),
         &store,
         &glyim_ledger::FileEvidenceStore,
-    ))
-    .expect("re-record run");
+    ))?;
     let rerun_elapsed = started.elapsed();
     assert_eq!(rerun.stats.merged, 4000);
     assert_eq!(rerun.stats.duplicates_dropped, 2000);
     assert_eq!(
-        std::fs::read_to_string(&store).expect("reread store"),
+        std::fs::read_to_string(&store)?,
         committed,
         "idempotent re-record leaves the store byte-identical"
     );
@@ -169,12 +168,11 @@ fn main() {
                     .path()
                     .join("bench")
                     .join(format!("fixture_{i}_{batch}_{face}.g"));
-                std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir bench");
+                std::fs::create_dir_all(path.parent().ok_or("fixture path has a parent")?)?;
                 std::fs::write(
                     &path,
                     format!("// bench fixture {i} batch {batch} face {face}\n"),
-                )
-                .expect("write fixture");
+                )?;
             }
         }
     }
@@ -182,19 +180,18 @@ fn main() {
     // the store with real digests over the same 4000 records (the audit
     // compares recomputed bytes), keeping the honest all-`ok` pass.
     use glyim_ledger::FixtureFingerprint as _;
-    let committed_store = std::fs::read_to_string(&store).expect("read store");
+    let committed_store = std::fs::read_to_string(&store)?;
     let mut rehashed = String::with_capacity(committed_store.len());
     for record_line_text in committed_store.lines() {
-        let mut record =
-            glyim_ledger::LedgerEvidence::from_jsonl_line(record_line_text).expect("parse record");
+        let mut record = glyim_ledger::LedgerEvidence::from_jsonl_line(record_line_text)?;
         let path = dir.path().join(&record.fixture);
         record.fixture_sha256 = glyim_ledger::FileFixtureFingerprint
             .sha256_hex(&path)
-            .expect("fixture exists");
-        rehashed.push_str(&serde_json::to_string(&record).expect("serialize"));
+            .map_err(|err| format!("{err:?}"))?;
+        rehashed.push_str(&serde_json::to_string(&record)?);
         rehashed.push('\n');
     }
-    std::fs::write(&store, &rehashed).expect("write rehashed store");
+    std::fs::write(&store, &rehashed)?;
 
     let started = Instant::now();
     let audit = black_box(glyim_ledger::run_evidence_audit(
@@ -223,8 +220,7 @@ fn main() {
         }),
         black_box(&glyim_ledger::FileEvidenceStore),
         black_box(&glyim_ledger::FileFixtureFingerprint),
-    ))
-    .expect("the retraction lands");
+    ))?;
     let retract_elapsed = started.elapsed();
     assert_eq!(retraction.schema, glyim_ledger::EVIDENCE_RETRACT_SCHEMA);
     assert_eq!(retraction.removed, 1, "one fixture, one record");
@@ -234,4 +230,5 @@ fn main() {
         "  retract (load+sha256+rewrite)     : {retract_elapsed:?} ({} removed, {} remain)",
         retraction.removed, retraction.remaining
     );
+    Ok(())
 }

@@ -27,13 +27,13 @@ use glyim_ledger::{
     WaiversRevokeRequest, format_waivers_revoke_text, run_waivers, run_waivers_revoke,
 };
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The revoke face always rewrites, so the walkthrough uses a
     // throwaway registry instead of the repository's live
     // `ledger/waivers.toml`.
-    let dir = tempfile::tempdir().expect("walkthrough tmp");
+    let dir = tempfile::tempdir()?;
     let root = PathBuf::from(dir.path());
-    std::fs::create_dir_all(root.join("ledger")).expect("mkdir ledger");
+    std::fs::create_dir_all(root.join("ledger"))?;
 
     let valid = WaiverEntry {
         id: "WVR-20261113-lang-demo".to_string(),
@@ -73,7 +73,7 @@ fn main() {
         expired.issue,
         expired.expires,
     );
-    std::fs::write(root.join("ledger/waivers.toml"), &seed).expect("seed waivers");
+    std::fs::write(root.join("ledger/waivers.toml"), &seed)?;
 
     // Face 1: the health face — an expired waiver fails per C9 even when
     // no regression needs covering; the retirement path is how the
@@ -105,8 +105,7 @@ fn main() {
         },
         &FileWaiverSource,
         &FileWaiverRewriter,
-    )
-    .expect("revoke of a present ID succeeds");
+    )?;
     print!("{}", format_waivers_revoke_text(&revoked));
     assert_eq!(revoked.remaining, 1);
 
@@ -119,8 +118,7 @@ fn main() {
         },
         &FileWaiverSource,
         &FileWaiverRewriter,
-    )
-    .expect("revoke of the last ID succeeds");
+    )?;
     assert_eq!(last.remaining, 0);
     let after = run_waivers(&root, &FileWaiverSource);
     assert!(
@@ -136,4 +134,5 @@ fn main() {
     // face CI dashboards consume).
     let json = JsonWaiversRenderer.render(&before);
     assert!(json.contains("\"glyim.ledger-waivers/1\""));
+    Ok(())
 }

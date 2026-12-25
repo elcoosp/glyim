@@ -33,7 +33,7 @@ fn dummy_body(owner: DefId) -> Body {
     Body::dummy(owner)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = Database::new(CrateConfig {
         name: "demo".to_string(),
         target_triple: "x86_64-unknown-linux-gnu".to_string(),
@@ -58,7 +58,7 @@ fn main() {
                 ],
             ))
         })
-        .expect("first compute succeeds and validates");
+        .map_err(|diags| format!("query failed: {diags:?}"))?;
     println!(
         "initial mir_build cached ({} diagnostics, stable-sorted)",
         diags1.len()
@@ -71,10 +71,11 @@ fn main() {
     // the replayed diagnostics are the SAME allocation the first run cached.
     let (arc2, diags2) = db
         .mir_build_query_with_diags(owner, &ty_ctx, || panic!("cache hit must not recompute"))
-        .expect("cache hit returns Ok");
+        .map_err(|diags| format!("cache hit failed: {diags:?}"))?;
     println!(
         "after cache hit: same body Arc = {}, same diagnostics Arc = {} (compute not called)",
         Arc::ptr_eq(&arc1, &arc2),
         Arc::ptr_eq(&diags1, &diags2),
     );
+    Ok(())
 }

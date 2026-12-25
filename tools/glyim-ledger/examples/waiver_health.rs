@@ -28,7 +28,7 @@ use glyim_ledger::{
     WaiverEntry, WaiverSet, WaiversRenderer, assess_waivers, run_waivers,
 };
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = std::env::args()
         .nth(1)
         .map(PathBuf::from)
@@ -82,6 +82,7 @@ fn main() {
         "the expired WVR-2026-11-01-DROPFLAGS entry must fail the gate"
     );
     let _ = InMemoryWaiverSource { set };
+    Ok(())
 }
 
 /// One synthetic `[[waiver]]` entry (the `waivers.toml` document shape).

@@ -16,16 +16,16 @@
 //! asserts the round-trip (`alloc_source` of every indexed name
 //! succeeds; the assembled source contains every module header).
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let modules = glyim_lang_alloc::alloc_modules();
     println!("alloc library: {} module(s)", modules.len());
     for name in modules {
-        let source = glyim_lang_alloc::alloc_source(name).expect("indexed module must resolve");
+        let source = glyim_lang_alloc::alloc_source(name).ok_or("missing module source")?;
         println!("  {name:<8} {} line(s)", source.lines().count());
     }
 
     // One module's head, verbatim from the embedded `.g` source.
-    let boxed = glyim_lang_alloc::alloc_source("boxed").expect("boxed module must resolve");
+    let boxed = glyim_lang_alloc::alloc_source("boxed").ok_or("missing boxed module")?;
     let head: Vec<&str> = boxed.lines().take(6).collect();
     println!("\n--- alloc/boxed.g (first {} lines) ---", head.len());
     for line in &head {
@@ -45,4 +45,5 @@ fn main() {
         assembled.len(),
         modules.len()
     );
+    Ok(())
 }

@@ -102,19 +102,19 @@ fn append_unmeasured_gates(text: &mut String) {
 /// Writes a synthetic project under `root` (same shape as the `status`
 /// bench: `count` features, one L2-capped unwitnessed class-b gap per even
 /// index, the spec anchor, and the policy), plus the 24-gate declaration.
-fn write_project(root: &std::path::Path, count: usize) {
+fn write_project(root: &std::path::Path, count: usize) -> Result<(), Box<dyn std::error::Error>> {
     let ledger = root.join("ledger");
     let features = ledger.join("features");
     let gaps = ledger.join("gaps");
-    std::fs::create_dir_all(&features).expect("mkdir features");
-    std::fs::create_dir_all(&gaps).expect("mkdir gaps");
-    std::fs::create_dir_all(root.join("docs/specs")).expect("mkdir specs");
-    std::fs::write(root.join("docs/specs/v0.1.0.md"), "# spec fixture\n").expect("write spec");
-    std::fs::write(root.join("ledger/policy.toml"), POLICY).expect("write policy");
+    std::fs::create_dir_all(&features)?;
+    std::fs::create_dir_all(&gaps)?;
+    std::fs::create_dir_all(root.join("docs/specs"))?;
+    std::fs::write(root.join("docs/specs/v0.1.0.md"), "# spec fixture\n")?;
+    std::fs::write(root.join("ledger/policy.toml"), POLICY)?;
 
     let mut gates = String::from(GATES);
     append_unmeasured_gates(&mut gates);
-    std::fs::write(ledger.join("gates.toml"), gates).expect("write gates.toml");
+    std::fs::write(ledger.join("gates.toml"), gates)?;
 
     let mut feature = String::new();
     let mut gap = String::new();
@@ -145,13 +145,14 @@ fn write_project(root: &std::path::Path, count: usize) {
             );
         }
     }
-    std::fs::write(features.join("bench.toml"), feature).expect("write features");
-    std::fs::write(gaps.join("bench.toml"), gap).expect("write gaps");
+    std::fs::write(features.join("bench.toml"), feature)?;
+    std::fs::write(gaps.join("bench.toml"), gap)?;
+    Ok(())
 }
 
-fn main() {
-    let dir = tempfile::tempdir().expect("tmp");
-    write_project(dir.path(), 500);
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    write_project(dir.path(), 500)?;
 
     let started = Instant::now();
     let outcome = black_box(glyim_ledger::run_gates(dir.path(), None));
@@ -179,4 +180,5 @@ fn main() {
     println!(
         "gates bench: 24 gates over 500 features + gaps\n  run_gates : {run:.1?}\n  json      : {json_elapsed:.1?}\n  text      : {text_elapsed:.1?}"
     );
+    Ok(())
 }

@@ -39,25 +39,23 @@ fn seeded_ignore_text(count: usize) -> String {
     text
 }
 
-fn main() {
-    let dir = tempfile::tempdir().expect("bench tmp");
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
     let root = dir.path();
     // The registry layout the load pass requires, and one extractable
     // runtime FFI symbol (the extractor walk cost is the fixture's, not
     // the ignore set's).
-    std::fs::create_dir_all(root.join("ledger/features")).expect("mkdir features");
-    std::fs::create_dir_all(root.join("ledger/gaps")).expect("mkdir gaps");
-    std::fs::create_dir_all(root.join("crates/glyim-runtime/src")).expect("mkdir src");
+    std::fs::create_dir_all(root.join("ledger/features"))?;
+    std::fs::create_dir_all(root.join("ledger/gaps"))?;
+    std::fs::create_dir_all(root.join("crates/glyim-runtime/src"))?;
     std::fs::write(
         root.join("crates/glyim-runtime/src/lib.rs"),
         "#[unsafe(no_mangle)]\npub extern \"C\" fn glyim_bench(size: usize) -> usize { size }\n",
-    )
-    .expect("write fixture symbol");
+    )?;
     std::fs::write(
         root.join("ledger/inventory-ignore.toml"),
         seeded_ignore_text(500),
-    )
-    .expect("seed ignore registry");
+    )?;
 
     // The add face: the full validation path (extractor walk, registry
     // load, exact-key membership over the extraction, claim scan over the
@@ -73,8 +71,7 @@ fn main() {
         black_box(root),
         black_box(&add),
         black_box(&sink),
-    ))
-    .expect("the bench add must pass");
+    ))?;
     let add_elapsed = started.elapsed();
     assert_eq!(added.remaining, 501);
     assert_eq!(sink.written.borrow().len(), 1);
@@ -103,8 +100,7 @@ fn main() {
         black_box(root),
         black_box(&unignore),
         black_box(&rewriter),
-    ))
-    .expect("the bench unignore must pass");
+    ))?;
     let unignore_elapsed = started.elapsed();
     assert_eq!(removed.remaining, 499);
     assert_eq!(
@@ -116,4 +112,5 @@ fn main() {
     println!(
         "inventory-ignore bench: 500-entry ignore set (1 extractable symbol)\n  add     (extractor walk + registry + claim + dup scan, in-memory sink): {add_elapsed:.1?}\n  unignore (registry load + exact-key scan, in-memory rewrite): {unignore_elapsed:.1?}"
     );
+    Ok(())
 }

@@ -65,7 +65,7 @@ fn synthetic_outcome(count: usize) -> GapOutcome {
     }
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let outcome = synthetic_outcome(500);
     assert_eq!(outcome.gaps.len(), 500);
     assert_eq!(outcome.unwitnessed.len(), 250);
@@ -91,4 +91,5 @@ fn main() {
         markdown.len(),
         json.len(),
     );
+    Ok(())
 }

@@ -53,7 +53,7 @@ fn mint_aggregate(ctx: &mut glyim_type::TyCtxMut, sizes: &[Ty], union: bool) -> 
     }
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     fn by_size(c: &mut glyim_type::TyCtxMut, bytes: u64) -> Ty {
         match bytes {
             1 => c.mk_ty(TyKind::Uint(UintTy::U8)),
@@ -117,7 +117,7 @@ fn main() {
     for (name, ty, fields, is_union) in &corpus {
         let layout = SimpleLayoutComputer::new(&ctx, TargetInfo::x86_64())
             .layout_of(*ty)
-            .expect("corpus layout");
+            .map_err(|err| format!("corpus layout: {err:?}"))?;
         let prod_size = layout.size.as_u64();
         // Unions keep their members (size = member max, all offsets 0);
         // aggregates are judged by the sequential fixed-order contract.
@@ -144,7 +144,9 @@ fn main() {
         if let FieldsShape::Arbitrary { offsets } = &layout.fields {
             let offs: Vec<u64> = offsets.iter().map(|o| o.as_u64()).collect();
             validate_aggregate_layout(prod_size, layout.align.as_u64(), fields, &offs, *is_union)
-                .expect("production layout must satisfy the brute-force invariants");
+                .map_err(|err| {
+                format!("production layout must satisfy the brute-force invariants: {err:?}")
+            })?;
         }
     }
 
@@ -160,4 +162,5 @@ fn main() {
         "plan M4.11 DoD: production layouts must match the brute-force contracts"
     );
     println!("plan M4.11 differential: production == sequential minimum on every corpus shape");
+    Ok(())
 }

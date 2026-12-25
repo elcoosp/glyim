@@ -16,7 +16,6 @@
 //! what a CI perf job maps to a non-zero exit.
 
 use glyim_bench::diff::{DiffThresholds, FileReportStore, ReportStore};
-use glyim_bench::error::BenchError;
 use glyim_bench::history::{
     HistoryStore, JsonlHistoryStore, execute_diff_from_history, latest_baseline, program_slug,
 };
@@ -25,7 +24,11 @@ use glyim_bench::source::MeasurementSource;
 use glyim_bench::stats::{DEFAULT_MAX_COV_PCT, summarize};
 
 /// A report with constant samples so the means are exact.
-fn report(program: &str, mean_ns: u64, instructions: u64) -> BenchReport {
+fn report(
+    program: &str,
+    mean_ns: u64,
+    instructions: u64,
+) -> Result<BenchReport, Box<dyn std::error::Error>> {
     let samples = vec![
         BenchSample {
             wall_ns: mean_ns,
@@ -37,38 +40,38 @@ fn report(program: &str, mean_ns: u64, instructions: u64) -> BenchReport {
         };
         10
     ];
-    BenchReport::new(
+    Ok(BenchReport::new(
         program,
         Vec::new(),
         MeasurementSource::PerfStat,
         10,
         samples,
-        Some(summarize(&[instructions; 10]).expect("non-empty")),
-        summarize(&[mean_ns; 10]).expect("non-empty"),
+        Some(summarize(&[instructions; 10]).ok_or("non-empty")?),
+        summarize(&[mean_ns; 10]).ok_or("non-empty")?,
         GateOutcome {
             metric: "instructions".to_string(),
             cov_pct: 0.0,
             max_cov_pct: DEFAULT_MAX_COV_PCT,
             passed: true,
         },
-    )
+    ))
 }
 
-fn main() -> Result<(), BenchError> {
-    let dir = tempfile::tempdir().expect("tempdir");
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
     let program = "glyim --emit=run corpus/large.g";
     let history_path = dir
         .path()
         .join(format!("perf/history/{}.jsonl", program_slug(program)));
-    std::fs::create_dir_all(history_path.parent().expect("parent")).expect("mkdir");
+    std::fs::create_dir_all(history_path.parent().ok_or("history has a parent")?)?;
     let current_path = dir.path().join("current.json");
 
     let reports = FileReportStore;
     let history = JsonlHistoryStore;
 
     // Commit two runs on `main`: an older one and the latest baseline.
-    let older = report(program, 1_000_000, 2_000_000);
-    let latest = report(program, 1_100_000, 2_100_000);
+    let older = report(program, 1_000_000, 2_000_000)?;
+    let latest = report(program, 1_100_000, 2_100_000)?;
     history.append(
         &history_path,
         &glyim_bench::history::HistoryRecord::new(older),
@@ -77,7 +80,7 @@ fn main() -> Result<(), BenchError> {
         &history_path,
         &glyim_bench::history::HistoryRecord::new(latest),
     )?;
-    reports.save(&current_path, &report(program, 1_240_000, 2_050_000))?;
+    reports.save(&current_path, &report(program, 1_240_000, 2_050_000)?)?;
 
     // The pure selection: the latest record wins (file order = append order).
     let records = history.load_all(&history_path)?;

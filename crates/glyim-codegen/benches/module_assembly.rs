@@ -85,7 +85,7 @@ fn measured_bodies(count: u32) -> Vec<glyim_codegen::CodegenItem> {
     bodies
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let backend =
         BytecodeBackend::with_ty_ctx(Arc::new(test_ty_ctx().freeze()), TargetInfo::default())
             .with_opt_level(OptLevel::O0);
@@ -101,7 +101,7 @@ fn main() {
             black_box(
                 backend
                     .generate_module_image(black_box(&bodies))
-                    .expect("corpus must assemble"),
+                    .map_err(|diags| format!("assemble failed: {diags:?}"))?,
             );
         }
         best_assemble =
@@ -111,8 +111,11 @@ fn main() {
         for _ in 0..ITERATIONS {
             let image = backend
                 .generate_module_image(black_box(&bodies))
-                .expect("corpus must assemble");
-            black_box(decode_module(black_box(&image)).expect("corpus must load"));
+                .map_err(|diags| format!("assemble failed: {diags:?}"))?;
+            black_box(
+                decode_module(black_box(&image))
+                    .map_err(|err| format!("decode failed: {err:?}"))?,
+            );
         }
         best_assemble_load =
             best_assemble_load.min(start.elapsed().as_nanos() as u64 / u64::from(ITERATIONS));
@@ -121,4 +124,5 @@ fn main() {
     println!("corpus: {} bodies", bodies.len());
     println!("best assemble: {best_assemble} ns/op");
     println!("best assemble+load: {best_assemble_load} ns/op");
+    Ok(())
 }

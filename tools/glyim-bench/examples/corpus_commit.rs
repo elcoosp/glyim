@@ -20,7 +20,7 @@ use std::path::PathBuf;
 
 use glyim_bench::corpus_dir::{CorpusDirPlan, DirCorpusSink, check_corpus_dir, write_corpus_dir};
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = std::env::args()
         .nth(1)
         .map(PathBuf::from)
@@ -28,9 +28,8 @@ fn main() {
 
     // Commit: all seven families, two seeds, size 32 (26 programs —
     // small enough for a walkthrough, big enough to show the shape).
-    let plan = CorpusDirPlan::from_flags(None, Some("0,1"), 32).expect("plan");
-    let manifest = write_corpus_dir(&mut DirCorpusSink::new(&dir), &plan)
-        .expect("the corpus must materialize");
+    let plan = CorpusDirPlan::from_flags(None, Some("0,1"), 32)?;
+    let manifest = write_corpus_dir(&mut DirCorpusSink::new(&dir), &plan)?;
     println!(
         "committed {} program(s) into {}\n",
         manifest.programs.len(),
@@ -39,7 +38,7 @@ fn main() {
     print!("{}", manifest.render_text());
 
     // Gate: every committed byte must still hash to its identity.
-    let check = check_corpus_dir(&dir).expect("the manifest must load");
+    let check = check_corpus_dir(&dir)?;
     println!(
         "\ncorpus check: ok = {} ({} entries)",
         check.is_ok(),
@@ -48,8 +47,8 @@ fn main() {
 
     // Demonstrate the drift catch: hand-edit one program and re-check.
     let victim = dir.join("wide-0-32.g");
-    std::fs::write(&victim, "// hand edit after commit\n").expect("tamper");
-    let check = check_corpus_dir(&dir).expect("the manifest still loads");
+    std::fs::write(&victim, "// hand edit after commit\n")?;
+    let check = check_corpus_dir(&dir)?;
     println!(
         "after a hand edit: ok = {}, mismatched = {:?}",
         check.is_ok(),
@@ -59,4 +58,6 @@ fn main() {
         "restore with: glyim-bench corpus write --dir {}",
         dir.display()
     );
+
+    Ok(())
 }

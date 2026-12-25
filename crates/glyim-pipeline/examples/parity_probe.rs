@@ -41,9 +41,9 @@ fn normalized_hash(
     hasher.finish()
 }
 
-fn hash_of(src: &str) -> String {
+fn hash_of(src: &str) -> Result<String, Box<dyn std::error::Error>> {
     let path = std::env::temp_dir().join("glyim_parity_probe.g");
-    std::fs::write(&path, src).expect("write fixture");
+    std::fs::write(&path, src)?;
     let mut db = Database::new(CrateConfig {
         name: "parity".to_string(),
         target_triple: "x86_64-unknown-linux-gnu".to_string(),
@@ -55,18 +55,19 @@ fn hash_of(src: &str) -> String {
         use std::fmt::Write as _;
         let _ = write!(hex, "{b:02x}");
     }
-    hex
+    Ok(hex)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "simple_main {}",
-        hash_of("fn main() -> i32 {\n    let a = 3;\n    a * 2\n}\n")
+        hash_of("fn main() -> i32 {\n    let a = 3;\n    a * 2\n}\n")?
     );
     println!(
         "struct_impl {}",
         hash_of(
             "struct Point { x: i32, y: i32 }\nimpl Point {\n    fn new(x: i32, y: i32) -> Point {\n        Point { x, y }\n    }\n}\nfn main() -> i32 {\n    let p = Point::new(1, 2);\n    p.x + p.y\n}\n"
-        )
+        )?
     );
+    Ok(())
 }

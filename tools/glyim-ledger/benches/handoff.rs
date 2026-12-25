@@ -117,7 +117,7 @@ fn synthetic_state(features: usize, queue: usize, waivers: usize) -> HandoffStat
     }
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Part 1 — the pure engine over the synthetic stress state.
     let state = synthetic_state(300, 2000, 20);
     let expired = state.waivers.expired;
@@ -162,23 +162,21 @@ fn main() {
 
     // Part 2 — the file-composition path: a seeded 200-feature registry
     // (compute + next + waivers loads, render, write, and --check).
-    let dir = tempfile::tempdir().expect("bench tmp");
+    let dir = tempfile::tempdir()?;
     let root = dir.path();
-    std::fs::create_dir_all(root.join("ledger/features")).expect("mkdir features");
-    std::fs::create_dir_all(root.join("docs/specs")).expect("mkdir specs");
+    std::fs::create_dir_all(root.join("ledger/features"))?;
+    std::fs::create_dir_all(root.join("docs/specs"))?;
     std::fs::write(
         root.join("docs/specs/v0.1.0.md"),
         "# spec fixture\n\n## evidence\n",
-    )
-    .expect("write spec");
+    )?;
     std::fs::write(
         root.join("ledger/policy.toml"),
         "schema = \"glyim.ledger-policy/1\"\n\n\
          [levels.L1]\nrules = [{ mode = \"compile-pass\", outcome = \"passed\", count = 1 }]\n\n\
          [gap_caps]\nenabled = true\n\n\
          [hardening]\nfuzz_cpu_hours = 24\nmutation_kill_rate_pct = 75\n",
-    )
-    .expect("write policy");
+    )?;
     let mut registry = String::new();
     for i in 0..200 {
         let _ = write!(
@@ -194,7 +192,7 @@ fn main() {
              owner_lane = \"M\"\n\n"
         );
     }
-    std::fs::write(root.join("ledger/features/handoff.toml"), &registry).expect("write features");
+    std::fs::write(root.join("ledger/features/handoff.toml"), &registry)?;
 
     let started = Instant::now();
     let written = black_box(run_handoff_out(
@@ -204,8 +202,7 @@ fn main() {
         black_box(HandoffFormat::Markdown),
         black_box(Some(root.join("HANDOFF.md").as_path())),
         black_box(false),
-    ))
-    .expect("the bench write face must pass");
+    ))?;
     let compose_elapsed = started.elapsed();
     assert_eq!(written.outcome.features, 200);
     assert_eq!(written.outcome.queue_total, 200);
@@ -218,8 +215,7 @@ fn main() {
         black_box(HandoffFormat::Markdown),
         black_box(None),
         black_box(true),
-    ))
-    .expect("the bench check face must pass");
+    ))?;
     let check_elapsed = started.elapsed();
     assert!(checked.checked);
 
@@ -234,6 +230,7 @@ fn main() {
         text.len(),
         json.len(),
     );
+    Ok(())
 }
 
 /// The generated-content marker the text face must open with (asserted

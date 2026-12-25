@@ -41,7 +41,7 @@ fn token_soup() -> String {
         .join(" ")
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. Token-level parse face: no panic, lossless round-trip.
     let soup = token_soup();
     let parsed = glyim_frontend::parse_to_syntax(&soup, glyim_span::FileId::from_usize(0));
@@ -61,7 +61,7 @@ fn main() {
             )
         };
         let outcome = drive_body_through_passes(&ctx, body)
-            .unwrap_or_else(|e| panic!("seed {seed}: pipeline rejected generated MIR: {e}"));
+            .map_err(|e| format!("seed {seed}: pipeline rejected generated MIR: {e}"))?;
         println!(
             "   seed {seed:>4}: {} stmts -> {} stmts, {} blocks, interp {}",
             outcome.statements_before,
@@ -78,7 +78,7 @@ fn main() {
     //    mutated, compiled to MIR (the pipeline returns diagnostics for
     //    mutated, type-broken programs — a panic would be the bug).
     let program = glyim_smith::generate(GeneratorProfile::Scalars, 1234, 6)
-        .expect("smith profile/seed/size are in range");
+        .map_err(|e| format!("smith profile/seed/size are in range: {e}"))?;
     println!(
         "3. smith program (profile {:?}, seed {}, size {}): {} lines",
         program.profile,
@@ -91,7 +91,7 @@ fn main() {
         program.source, "\nfn extra_mutated_fn() -> i32 { 1 }"
     );
     let scratch = std::env::temp_dir().join("glyim-walkthrough-smith-mutated.g");
-    std::fs::write(&scratch, mutated).expect("scratch write");
+    std::fs::write(&scratch, mutated)?;
     let config = CrateConfig {
         name: "walkthrough".to_string(),
         target_triple: "x86_64-unknown-linux-gnu".to_string(),
@@ -109,4 +109,5 @@ fn main() {
             diags.len()
         ),
     }
+    Ok(())
 }

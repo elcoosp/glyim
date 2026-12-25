@@ -20,7 +20,7 @@ use glyim_type::{Instance, ParsedSymbol, Symbol, TyCtxMut, TyKind};
 
 const ITERATIONS: u32 = 1 << 16;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. The mangle face: the empty-substitution legacy form and the
     //    substituted form (the shape every generic instantiation pays).
     //    The substitution handle is minted through the public `TyCtxMut`
@@ -74,4 +74,5 @@ fn main() {
         "parse: {ITERATIONS} in {elapsed:?} ({:.2} ns/parse)",
         elapsed.as_nanos() as f64 / f64::from(ITERATIONS)
     );
+    Ok(())
 }

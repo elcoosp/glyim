@@ -40,12 +40,12 @@ use ledger_schema::GateEvidence;
 use glyim_ledger::gates::{GateVerdict, GateVerdictRow};
 use glyim_ledger::verify::DeterminismCheck;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = std::env::args()
         .nth(1)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
-    let version = ReleaseVersion::parse("v1.0.0").expect("walkthrough version parses");
+    let version = ReleaseVersion::parse("v1.0.0").ok_or("version must parse")?;
 
     // Face 1: the CLI-equivalent run over the real registry — the full
     // report (verdict honest, debt rendered, never silent), printed and
@@ -160,4 +160,5 @@ fn main() {
         json_a.len(),
         outcome.schema,
     );
+    Ok(())
 }

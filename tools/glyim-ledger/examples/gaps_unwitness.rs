@@ -61,10 +61,10 @@ const CURATED: &str = "# Curated header prose the detacher must preserve byte-fo
      opened_in = \"v0.3.0\"\n\
      status    = \"unwitnessed\"\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The detach face always rewrites, so the walkthrough uses a
     // throwaway registry instead of the repository's live gap files.
-    let dir = tempfile::tempdir().expect("walkthrough tmp");
+    let dir = tempfile::tempdir()?;
     let root = PathBuf::from(dir.path());
     for (rel, contents) in [
         ("docs/specs/v0.1.0.md", "# spec fixture\n"),
@@ -103,8 +103,8 @@ fn main() {
         ),
     ] {
         let path = root.join(rel);
-        std::fs::create_dir_all(path.parent().expect("mkdir")).expect("mkdir");
-        std::fs::write(path, contents).expect("write seed");
+        std::fs::create_dir_all(path.parent().ok_or("seeded path has a parent")?)?;
+        std::fs::write(path, contents)?;
     }
 
     // The rejections write nothing — each one is a typed CLI error with a
@@ -141,8 +141,7 @@ fn main() {
     let request = GapsUnwitnessRequest {
         id: "GAP-0001".to_string(),
     };
-    let outcome =
-        run_gaps_unwitness(&root, &request, &FileGapWitnessDetacher).expect("the detach lands");
+    let outcome = run_gaps_unwitness(&root, &request, &FileGapWitnessDetacher)?;
     print!("{}", format_gaps_unwitness_text(&outcome));
     println!(
         "outcome: witness={:?} (the detached path, retired to git history)",
@@ -171,14 +170,13 @@ fn main() {
         .iter()
         .map(|sourced| &sourced.entry)
         .find(|gap| gap.id == "GAP-0001")
-        .expect("GAP-0001 still present");
+        .ok_or("GAP-0001 must exist")?;
     println!(
         "re-loaded registry: GAP-0001 status={}, witness={:?}",
         gap.status.as_str(),
         gap.witness,
     );
-    let on_disk = std::fs::read_to_string(root.join("ledger/gaps/known/0001-seed.toml"))
-        .expect("read the rewritten registry");
+    let on_disk = std::fs::read_to_string(root.join("ledger/gaps/known/0001-seed.toml"))?;
     let kept = on_disk.lines().filter(|line| line.starts_with('#')).count();
     println!("curated comment lines preserved: {kept}\n");
 
@@ -194,17 +192,14 @@ fn main() {
             witness: "fixtures/await-loop-known-gap.g".to_string(),
         },
         &FileGapWitnessRewriter,
-    )
-    .expect("the re-witness lands");
-    let re_witnessed = std::fs::read_to_string(root.join("ledger/gaps/known/0001-seed.toml"))
-        .expect("read the re-witnessed registry");
+    )?;
+    let re_witnessed = std::fs::read_to_string(root.join("ledger/gaps/known/0001-seed.toml"))?;
     println!(
         "re-witness restored the curated seed bytes: {}",
         re_witnessed == CURATED,
     );
-    run_gaps_unwitness(&root, &request, &FileGapWitnessDetacher).expect("the re-detach lands");
-    let re_detached = std::fs::read_to_string(root.join("ledger/gaps/known/0001-seed.toml"))
-        .expect("read the re-detached registry");
+    run_gaps_unwitness(&root, &request, &FileGapWitnessDetacher)?;
+    let re_detached = std::fs::read_to_string(root.join("ledger/gaps/known/0001-seed.toml"))?;
     println!(
         "re-detach flipped GAP-0001 back to unwitnessed: {}",
         re_detached.contains("id        = \"GAP-0001\"")
@@ -223,9 +218,8 @@ fn main() {
         .doc
         .borrow_mut()
         .insert(PathBuf::from("memory.toml"), CURATED.to_string());
-    let edited = in_memory
-        .detach(std::path::Path::new("memory.toml"), "GAP-0001")
-        .expect("the in-memory edit lands");
+    let edited = in_memory.detach(std::path::Path::new("memory.toml"), "GAP-0001")?;
     println!("in-memory twin edit landed: {edited}");
     println!("audit trail: {:?}", in_memory.edits.borrow().len());
+    Ok(())
 }

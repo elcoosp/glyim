@@ -30,13 +30,13 @@ use glyim_ledger::{
     run_waivers_extend, run_waivers_revoke,
 };
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The extend face always rewrites, so the walkthrough uses a
     // throwaway registry instead of the repository's live
     // `ledger/waivers.toml`.
-    let dir = tempfile::tempdir().expect("walkthrough tmp");
+    let dir = tempfile::tempdir()?;
     let root = PathBuf::from(dir.path());
-    std::fs::create_dir_all(root.join("ledger")).expect("mkdir ledger");
+    std::fs::create_dir_all(root.join("ledger"))?;
 
     let expiring = WaiverEntry {
         id: "WVR-20261113-lang-demo".to_string(),
@@ -54,7 +54,7 @@ fn main() {
          expires = \"{}\"\n",
         expiring.id, expiring.feature, expiring.reason, expiring.issue, expiring.expires,
     );
-    std::fs::write(root.join("ledger/waivers.toml"), &seed).expect("seed waivers");
+    std::fs::write(root.join("ledger/waivers.toml"), &seed)?;
 
     // Face 1: the health face — the seeded waiver still passes today (one
     // day left), but the remaining-days column is the operator's
@@ -98,8 +98,7 @@ fn main() {
         },
         &FileWaiverSource,
         &FileWaiverExtender,
-    )
-    .expect("extend of a present ID succeeds");
+    )?;
     print!("{}", format_waivers_extend_text(&extended));
     assert_eq!(extended.id, expiring.id);
     assert_eq!(extended.previous_expires, expiring.expires);
@@ -129,11 +128,11 @@ fn main() {
         },
         &FileWaiverSource,
         &glyim_ledger::FileWaiverRewriter,
-    )
-    .expect("revoke of the extended ID succeeds");
+    )?;
     assert_eq!(revoked.remaining, 0);
     println!(
         "retired: {} (the full grant → extend → revoke loop)",
         revoked.id
     );
+    Ok(())
 }

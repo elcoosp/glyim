@@ -39,7 +39,7 @@ fn workload() -> usize {
     total
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Warm-up (also sanity: the workload is deterministic).
     assert_eq!(workload(), 288, "workload allocation shape is pinned");
 
@@ -68,8 +68,8 @@ fn main() {
         .last()
         .and_then(|s| s.alloc_bytes)
         .unwrap_or_default();
-    let wall_stats = summarize(&walls).expect("runs > 0");
-    let alloc_stats = summarize(&allocs).expect("runs > 0");
+    let wall_stats = summarize(&walls).ok_or("runs > 0")?;
+    let alloc_stats = summarize(&allocs).ok_or("runs > 0")?;
     let cov_pct = coefficient_of_variation(&allocs).unwrap_or(f64::NAN);
     // The primary counter for an in-process run is the allocation count:
     // deterministic for a deterministic workload, so the gate must pass.
@@ -111,4 +111,6 @@ fn main() {
         );
         std::process::exit(1);
     }
+
+    Ok(())
 }

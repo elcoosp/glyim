@@ -63,13 +63,13 @@ fn parse_args() -> Args {
     args
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = parse_args();
     if args.list_passes {
         for pass in BuiltinMirPass::ALL {
             println!("{}", pass.id());
         }
-        return;
+        return Ok(());
     }
     let input = args.input.clone().unwrap_or_else(|| {
         eprintln!("usage: glyim-mir-opt [--passes LIST] [--out FILE] <input.gmir>");
@@ -86,29 +86,28 @@ fn main() {
             .filter(|id| !id.is_empty())
             .map(|id| {
                 BuiltinMirPass::from_id(id)
-                    .unwrap_or_else(|| panic!("unknown pass id `{id}` (see --list-passes)"))
+                    .ok_or_else(|| format!("unknown pass id `{id}` (see --list-passes)"))
             })
-            .collect();
+            .collect::<Result<Vec<_>, _>>()?;
         PassPlan::from_passes(&ids)
     }
-    .unwrap_or_else(|| panic!("empty pass plan"));
+    .ok_or("empty pass plan")?;
 
-    let source = std::fs::read_to_string(&input)
-        .unwrap_or_else(|e| panic!("cannot read {}: {e}", input.display()));
+    let source = std::fs::read_to_string(&input)?;
     let mut ctx = TyCtxMut::new(Interner::default());
-    let body = parse_body(&source, &mut ctx).unwrap_or_else(|e| panic!("{e}"));
+    let body = parse_body(&source, &mut ctx).map_err(|err| format!("{err}"))?;
     let frozen = ctx.freeze();
     let outcome = optimize_with_plan(&frozen, Arc::new(body), &plan);
     let text = match outcome {
-        Ok(optimized) => render_body(&optimized.body, &ctx).unwrap_or_else(|e| panic!("{e}")),
+        Ok(optimized) => render_body(&optimized.body, &ctx).map_err(|err| format!("{err}"))?,
         Err(err) => format!("; optimization failed: {err}\n"),
     };
     match &args.out {
         Some(path) => {
-            std::fs::write(path, &text)
-                .unwrap_or_else(|e| panic!("cannot write {}: {e}", path.display()));
+            std::fs::write(path, &text)?;
             println!("wrote {}", path.display());
         }
         None => print!("{text}"),
     }
+    Ok(())
 }

@@ -28,7 +28,7 @@ const PROGRAMS: usize = 8;
 const RECORDS: usize = 256;
 
 /// One `glyim.bench/1` report over a constant sample set.
-fn report(program: &str, mean_ns: u64) -> BenchReport {
+fn report(program: &str, mean_ns: u64) -> Result<BenchReport, Box<dyn std::error::Error>> {
     let samples = vec![
         BenchSample {
             wall_ns: mean_ns,
@@ -40,24 +40,24 @@ fn report(program: &str, mean_ns: u64) -> BenchReport {
         };
         16
     ];
-    BenchReport::new(
+    Ok(BenchReport::new(
         program,
         Vec::new(),
         MeasurementSource::PerfStat,
         16,
         samples,
         summarize(&[mean_ns * 2; 16]),
-        summarize(&[mean_ns; 16]).expect("non-empty"),
+        summarize(&[mean_ns; 16]).ok_or("non-empty")?,
         GateOutcome {
             metric: "instructions".to_string(),
             cov_pct: 0.0,
             max_cov_pct: DEFAULT_MAX_COV_PCT,
             passed: true,
         },
-    )
+    ))
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The committed history: 256 runs per program with slowly drifting
     // means (file order is append order, plan C6). The latest record's
     // mean is 1_000_000 + (RECORDS - 1) * 100 = 1_025_500.
@@ -66,11 +66,11 @@ fn main() {
     for i in 0..RECORDS {
         for p in 0..PROGRAMS {
             let program = format!("bench-{p}");
-            let record = HistoryRecord::new(report(&program, 1_000_000 + i as u64 * 100));
-            history.append(history_path, &record).expect("appends");
+            let record = HistoryRecord::new(report(&program, 1_000_000 + i as u64 * 100)?);
+            history.append(history_path, &record)?;
         }
     }
-    let stored = history.load_all(history_path).expect("loads");
+    let stored = history.load_all(history_path)?;
     assert_eq!(stored.len(), PROGRAMS * RECORDS);
 
     // The current matrix: one report per program, uniformly +1% against
@@ -78,36 +78,31 @@ fn main() {
     // u64) — the plan's uniform-drift scenario: within every
     // per-benchmark budget, over the geo-mean budget.
     let current: Vec<(PathBuf, BenchReport)> = (0..PROGRAMS)
-        .map(|p| {
+        .map(|p| -> Result<_, Box<dyn std::error::Error>> {
             let program = format!("bench-{p}");
-            (
+            Ok((
                 PathBuf::from(format!("{program}.json")),
-                report(&program, 1_025_500 * 101 / 100),
-            )
+                report(&program, 1_025_500 * 101 / 100)?,
+            ))
         })
-        .collect();
+        .collect::<Result<Vec<_>, _>>()?;
 
     // Baseline selection per program through the seam (cached load).
     let started = Instant::now();
     let baselines = HistoryBaselineSource::new(&history, history_path);
     for (_, bench_report) in black_box(&current) {
-        let baseline = baselines
-            .baseline_for(&bench_report.program)
-            .expect("baseline");
+        let baseline = baselines.baseline_for(&bench_report.program)?;
         black_box(baseline);
     }
     let select_elapsed = started.elapsed();
 
     // The full matrix gate: rows, verdicts, both geo-means.
     let started = Instant::now();
-    let outcome = black_box(
-        diff_matrix(
-            black_box(&current),
-            &baselines,
-            &MatrixThresholds::new(2.0, 0.5),
-        )
-        .expect("matrix diffs"),
-    );
+    let outcome = black_box(diff_matrix(
+        black_box(&current),
+        &baselines,
+        &MatrixThresholds::new(2.0, 0.5),
+    )?);
     let matrix_elapsed = started.elapsed();
 
     // The aggregate math in isolation.
@@ -144,4 +139,6 @@ fn main() {
     println!("  baseline select: {select_elapsed:?}");
     println!("  matrix diff:     {matrix_elapsed:?}");
     println!("  geo-mean:        {geo_elapsed:?}");
+
+    Ok(())
 }

@@ -48,7 +48,7 @@ fn synthetic_test(index: usize) -> Arc<DiscoveredTest> {
     })
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let tests: Vec<_> = (0..FIXTURES).map(synthetic_test).collect();
     let backend = EvidenceBackend::Gam;
 
@@ -91,8 +91,7 @@ fn main() {
     // once-per-run tail cost.
     let out = std::env::temp_dir().join("glyim-evidence-bench.jsonl");
     let t = Instant::now();
-    let written = write_evidence(black_box(&out), black_box(&records))
-        .expect("bench write into the system temp dir must succeed");
+    let written = write_evidence(black_box(&out), black_box(&records))?;
     let write = t.elapsed();
     let _ = std::fs::remove_file(&out);
 
@@ -101,6 +100,7 @@ fn main() {
     println!("  to_jsonl    : {serialise:?} ({bytes} bytes)");
     println!("  write_evidence: {write:?} ({written} bytes)");
     let _ = hashed;
+    Ok(())
 }
 
 /// Wraps a discovered fixture in a passing `TestResult` (the bench does

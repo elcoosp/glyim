@@ -61,7 +61,7 @@ fn dummy_body(owner: DefId) -> Body {
     Body::dummy(owner)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (db, owner, ty_ctx) = setup();
     let id = {
         let krate = owner.krate;
@@ -79,7 +79,7 @@ fn main() {
     for _ in 0..ITERS {
         let (arc, diags) = db
             .mir_build_query_with_diags(owner, &ty_ctx, || panic!("hit must not recompute"))
-            .expect("hit");
+            .map_err(|diags| format!("hit failed: {diags:?}"))?;
         black_box(arc);
         black_box(diags);
     }
@@ -97,7 +97,7 @@ fn main() {
         db.query_cache_invalidate(QueryKind::MirBuild, id);
         let (arc, diags) = db
             .mir_build_query_with_diags(owner, &ty_ctx, || Ok((dummy_body(owner), emitted_diags())))
-            .expect("miss");
+            .map_err(|diags| format!("miss failed: {diags:?}"))?;
         black_box(arc);
         black_box(diags);
     }
@@ -113,4 +113,5 @@ fn main() {
         hit_ns,
         100.0 * hit_ns / miss_ns,
     );
+    Ok(())
 }

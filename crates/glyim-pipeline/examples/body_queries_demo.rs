@@ -35,7 +35,7 @@ fn build_def_map(db: &Database, src: &str, file: FileId) -> glyim_def_map::Crate
     glyim_def_map::build_def_map(&expanded, db.krate(), db.interner().clone()).0
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = Database::new(CrateConfig {
         name: "demo".to_string(),
         target_triple: "x86_64-unknown-linux-gnu".to_string(),
@@ -43,10 +43,7 @@ fn main() {
     });
     let path = Path::new("demo.g");
     let v1: Arc<str> = Arc::from("fn foo() -> i32 { 1 }\nfn bar() -> i32 { 2 }\n");
-    let file = db
-        .vfs()
-        .add_file_content(path, v1.clone())
-        .expect("fixture sources are far below the VFS length gate");
+    let file = db.vfs().add_file_content(path, v1.clone())?;
 
     // Initial query: cache miss → compute → cache.
     let arc1 = db.def_map_query(file, || build_def_map(&db, &v1, file));
@@ -57,7 +54,7 @@ fn main() {
     // `item_tree_fingerprint` is body-agnostic, so the query cache-hits and
     // returns the SAME Arc — the compute closure (which would panic) never runs.
     let v2: Arc<str> = Arc::from("fn foo() -> i32 { 1 }\nfn bar() -> i32 { 999 }\n");
-    db.vfs().set_file_content(file, v2).expect("set content");
+    db.vfs().set_file_content(file, v2)?;
     let arc2 = db.def_map_query(file, || panic!("body-only edit must cache-hit"));
     let fp2 = QueryContext::item_tree_fingerprint(&db, file);
     println!(
@@ -69,9 +66,7 @@ fn main() {
     // Signature change: rename `bar` → `baz`. The fingerprint moves → cache miss
     // → compute runs → fresh Arc.
     let v3: Arc<str> = Arc::from("fn foo() -> i32 { 1 }\nfn baz() -> i32 { 999 }\n");
-    db.vfs()
-        .set_file_content(file, v3.clone())
-        .expect("set content");
+    db.vfs().set_file_content(file, v3.clone())?;
     let arc3 = db.def_map_query(file, || build_def_map(&db, &v3, file));
     let fp3 = QueryContext::item_tree_fingerprint(&db, file);
     println!(
@@ -79,4 +74,5 @@ fn main() {
         Arc::ptr_eq(&arc1, &arc3),
         fp1 != fp3,
     );
+    Ok(())
 }
