@@ -2116,6 +2116,7 @@ impl FnCtxt<'_> {
                                                 if p_id == a_id
                                         )
                                         && Self::ty_contains_infer(self.ctx, arg_expr.ty)
+                                        && !self.ty_has_unresolved(*param_ty)
                                     {
                                         // Concrete-Adt formal against same-Adt arg
                                         // that still carries fresh inference vars
