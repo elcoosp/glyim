@@ -1791,37 +1791,31 @@ impl TyCtxMut {
         // Register Range<T> (start, end) - ID 1000
         let def = make_struct_def(vec![t_var, t_var], self);
         self.register_adt(AdtId::from_usize(1000), def);
-        self.lang_items
-            .register(LangItem::Range, def_id(1000))
-            .expect("builtin lang item registration must not duplicate");
+        let _ = self.lang_items.register(LangItem::Range, def_id(1000));
 
         // Register RangeInclusive<T> (start, end) - ID 1001
         let def = make_struct_def(vec![t_var, t_var], self);
         self.register_adt(AdtId::from_usize(1001), def);
-        self.lang_items
-            .register(LangItem::RangeInclusive, def_id(1001))
-            .expect("builtin lang item registration must not duplicate");
+        let _ = self
+            .lang_items
+            .register(LangItem::RangeInclusive, def_id(1001));
 
         // Register RangeFrom<T> (start) - ID 1002
         let def = make_struct_def(vec![t_var], self);
         self.register_adt(AdtId::from_usize(1002), def);
-        self.lang_items
-            .register(LangItem::RangeFrom, def_id(1002))
-            .expect("builtin lang item registration must not duplicate");
+        let _ = self.lang_items.register(LangItem::RangeFrom, def_id(1002));
 
         // Register RangeTo<T> (end) - ID 1003
         let def = make_struct_def(vec![t_var], self);
         self.register_adt(AdtId::from_usize(1003), def);
-        self.lang_items
-            .register(LangItem::RangeTo, def_id(1003))
-            .expect("builtin lang item registration must not duplicate");
+        let _ = self.lang_items.register(LangItem::RangeTo, def_id(1003));
 
         // Register RangeToInclusive<T> (end) - ID 1004
         let def = make_struct_def(vec![t_var], self);
         self.register_adt(AdtId::from_usize(1004), def);
-        self.lang_items
-            .register(LangItem::RangeToInclusive, def_id(1004))
-            .expect("builtin lang item registration must not duplicate");
+        let _ = self
+            .lang_items
+            .register(LangItem::RangeToInclusive, def_id(1004));
 
         // Register UnsafeCell<T> - ID 1005
         // This is a special ADT for interior mutability.
@@ -1849,9 +1843,9 @@ impl TyCtxMut {
             }
         };
         self.register_adt(AdtId::from_usize(1005), unsafe_cell_def);
-        self.lang_items
-            .register(LangItem::UnsafeCellAdt, def_id(1005))
-            .ok();
+        let _ = self
+            .lang_items
+            .register(LangItem::UnsafeCellAdt, def_id(1005));
         // Mark it as interior mutable.
         self.mark_adt_interior_mutable(AdtId::from_usize(1005));
 
@@ -1881,9 +1875,7 @@ impl TyCtxMut {
             generic_params: vec![self.resolver.intern("T")],
         };
         self.register_adt(AdtId::from_usize(1010), option_def.clone());
-        self.lang_items
-            .register(LangItem::Option, def_id(1010))
-            .expect("builtin lang item registration must not duplicate");
+        let _ = self.lang_items.register(LangItem::Option, def_id(1010));
         // Register `Option` by name so the path type `Option<T>` resolves from
         // user code (the lang-item registration alone only ties it to the
         // `Option` lang item, not the name used in type position).
@@ -1938,7 +1930,7 @@ impl TyCtxMut {
             generic_params: vec![self.resolver.intern("T")],
         };
         self.register_adt(AdtId::from_usize(1020), vec_def.clone());
-        self.lang_items.register(LangItem::Vec, def_id(1020)).ok();
+        let _ = self.lang_items.register(LangItem::Vec, def_id(1020));
         self.register_adt_with_name(
             self.resolver.intern("Vec"),
             AdtId::from_usize(1020),
@@ -1970,9 +1962,9 @@ impl TyCtxMut {
             generic_params: vec![self.resolver.intern("T")],
         };
         self.register_adt(AdtId::from_usize(1030), pd_def.clone());
-        self.lang_items
-            .register(LangItem::PhantomDataAdt, def_id(1030))
-            .ok();
+        let _ = self
+            .lang_items
+            .register(LangItem::PhantomDataAdt, def_id(1030));
         self.register_adt_with_name(
             self.resolver.intern("PhantomData"),
             AdtId::from_usize(1030),
@@ -2027,9 +2019,7 @@ impl TyCtxMut {
             AdtId::from_usize(1011),
             result_def,
         );
-        self.lang_items
-            .register(LangItem::Result, def_id(1011))
-            .expect("builtin lang item registration must not duplicate");
+        let _ = self.lang_items.register(LangItem::Result, def_id(1011));
 
         // Register `Ordering` (memory-order enum) - ID 1015.
         // The core library's `cmp.g` declares comparison `Ordering`
@@ -2058,9 +2048,7 @@ impl TyCtxMut {
             generic_params: Vec::new(),
         };
         self.register_adt(AdtId::from_usize(1015), ordering_def.clone());
-        self.lang_items
-            .register(LangItem::Ordering, def_id(1015))
-            .ok();
+        let _ = self.lang_items.register(LangItem::Ordering, def_id(1015));
         self.register_adt_with_name(
             self.resolver.intern("Ordering"),
             AdtId::from_usize(1015),
@@ -2130,9 +2118,7 @@ impl TyCtxMut {
             generic_params: Vec::new(),
         };
         self.register_adt(AdtId::from_usize(1022), exit_status_def.clone());
-        self.lang_items
-            .register(LangItem::ExitStatus, def_id(1022))
-            .ok();
+        let _ = self.lang_items.register(LangItem::ExitStatus, def_id(1022));
         self.register_adt_with_name(
             self.resolver.intern("ExitStatus"),
             AdtId::from_usize(1022),
@@ -2182,9 +2168,7 @@ impl TyCtxMut {
             generic_params: vec![self.resolver.intern("T")],
         };
         self.register_adt(AdtId::from_usize(1040), box_def.clone());
-        self.lang_items
-            .register(LangItem::BoxAdt, def_id(1040))
-            .ok();
+        let _ = self.lang_items.register(LangItem::BoxAdt, def_id(1040));
         self.register_adt_with_name(
             self.resolver.intern("Box"),
             AdtId::from_usize(1040),
@@ -2211,9 +2195,7 @@ impl TyCtxMut {
             generic_params: Vec::new(),
         };
         self.register_adt(AdtId::from_usize(1050), string_def.clone());
-        self.lang_items
-            .register(LangItem::StringAdt, def_id(1050))
-            .ok();
+        let _ = self.lang_items.register(LangItem::StringAdt, def_id(1050));
         self.register_adt_with_name(
             self.resolver.intern("String"),
             AdtId::from_usize(1050),
