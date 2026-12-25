@@ -1794,3 +1794,466 @@ fn test_resolve_preserve_int_cycle_terminates() {
     let _ = infer.resolve_ty_shallow_preserve_int(&frozen, a_ty);
     let _ = infer.resolve_ty_shallow_preserve_int(&frozen, b_ty);
 }
+
+#[cfg(test)]
+mod mutation_private_tests {
+    use super::*;
+    use glyim_core::def_id::{AdtId, ClosureId, FnDefId, OpaqueTyId, TraitDefId};
+    use glyim_core::primitives::{FloatTy, IntTy, Mutability};
+    use glyim_test::test_ty_ctx;
+
+    fn fresh() -> (TyCtxMut, InferenceTable) {
+        (test_ty_ctx(), InferenceTable::new())
+    }
+
+    fn i32_ty(c: &mut TyCtxMut) -> Ty {
+        c.mk_ty(TyKind::Int(IntTy::I32))
+    }
+
+    fn error_ty(c: &mut TyCtxMut) -> Ty {
+        let mut sink = Vec::new();
+        let token = glyim_diag::emit_diag(
+            &mut sink,
+            glyim_diag::GlyimDiagnostic::type_error(glyim_span::Span::DUMMY, "t"),
+        )
+        .unwrap();
+        c.alloc_error_ty(token)
+    }
+
+    #[test]
+    fn is_unresolved_output_recognizes_error_and_unknown() {
+        let mut c = test_ty_ctx();
+        let i32 = i32_ty(&mut c);
+        let e = error_ty(&mut c);
+        let ctx = c.freeze();
+        assert!(is_unresolved_output(&ctx, e));
+        assert!(is_unresolved_output(&ctx, Ty::UNKNOWN));
+        assert!(!is_unresolved_output(&ctx, i32));
+    }
+
+    #[test]
+    fn diagnostics_take_clears() {
+        let (mut c, mut inf) = fresh();
+        let a = inf.new_ty_var(&mut c);
+        let b = inf.new_ty_var(&mut c);
+        let at = c.mk_ty(TyKind::Infer(InferVar::Ty(a)));
+        let bt = c.mk_ty(TyKind::Infer(InferVar::Ty(b)));
+        inf.set_ty_var_value(a, bt);
+        inf.set_ty_var_value(b, at);
+        let ctx = c.freeze();
+        let _ = inf.resolve_ty_shallow(&ctx, at);
+        let first = inf.take_diagnostics();
+        assert!(!first.is_empty(), "cycle resolution must emit a diagnostic");
+        assert!(inf.take_diagnostics().is_empty());
+    }
+
+    #[test]
+    fn snapshot_and_rollback_restore_values_without_shrinking() {
+        let (mut c, mut inf) = fresh();
+        let v = inf.new_ty_var(&mut c);
+        let i32v = i32_ty(&mut c);
+        let snap = inf.snapshot();
+        inf.set_ty_var_value(v, i32v);
+        assert!(inf.probe_ty_var(v).is_some());
+        inf.rollback_to(snap);
+        assert!(inf.probe_ty_var(v).is_none());
+
+        // A var allocated after the snapshot must remain addressable.
+        let snap = inf.snapshot();
+        let w = inf.new_ty_var(&mut c);
+        let wt = c.mk_ty(TyKind::Infer(InferVar::Ty(w)));
+        let _ = wt;
+        inf.rollback_to(snap);
+        assert!(inf.probe_ty_var(w).is_none());
+        assert!(inf.ty_vars.get(w).is_some());
+    }
+
+    #[test]
+    fn probes_and_new_vars() {
+        let (mut c, mut inf) = fresh();
+        let t = inf.new_ty_var(&mut c);
+        let i = inf.new_int_var(&mut c);
+        let f = inf.new_float_var(&mut c);
+        let r = inf.new_region_var(&mut c);
+        assert!(inf.probe_ty_var(t).is_none());
+        assert!(inf.probe_int_var(i).is_none());
+        assert!(inf.probe_float_var(f).is_none());
+        let _ = r;
+        let iv = i32_ty(&mut c);
+        inf.set_int_var_value(i, iv);
+        assert_eq!(inf.probe_int_var(i), Some(iv));
+        let fv = c.mk_ty(TyKind::Float(FloatTy::F64));
+        inf.set_float_var_value(f, fv);
+        assert_eq!(inf.probe_float_var(f), Some(fv));
+        let tv = i32_ty(&mut c);
+        inf.set_ty_var_value(t, tv);
+        assert_eq!(inf.probe_ty_var(t), Some(tv));
+
+        let u0 = inf.universe();
+        let u1 = inf.create_universe();
+        assert!(u1.0 > u0.0);
+        assert_eq!(inf.universe(), u1);
+        let u2 = inf.create_universe();
+        assert_ne!(u2, u1);
+    }
+
+    #[test]
+    fn occurs_walks_every_structural_arm() {
+        let (mut c, mut inf) = fresh();
+        let var = inf.new_ty_var(&mut c);
+        let vt = c.mk_ty(TyKind::Infer(InferVar::Ty(var)));
+        let i32v = i32_ty(&mut c);
+        let other_var = inf.new_ty_var(&mut c);
+        let ovt = c.mk_ty(TyKind::Infer(InferVar::Ty(other_var)));
+
+        let ref_ty = c.mk_ref(Region::Erased, vt, Mutability::Not);
+        let raw_ty = c.mk_ty(TyKind::RawPtr(vt, Mutability::Not));
+        let slice_ty = c.mk_ty(TyKind::Slice(vt));
+        let len = Const {
+            kind: ConstKind::Uint(1),
+            ty: i32v,
+        };
+        let arr_ty = c.mk_ty(TyKind::Array(vt, len));
+        let sub_vt = c.intern_substitution(vec![GenericArg::Ty(vt)]);
+        let tuple_ty = c.mk_ty(TyKind::Tuple(sub_vt));
+        let adt_ty = c.mk_ty(TyKind::Adt(AdtId::from_usize(1), sub_vt));
+        let fndef_ty = c.mk_ty(TyKind::FnDef(FnDefId::from_usize(1), sub_vt));
+        let closure_ty = c.mk_ty(TyKind::Closure(ClosureId::from_usize(1), sub_vt));
+        let opaque_ty = c.mk_ty(TyKind::Opaque(OpaqueTyId::from_usize(1), sub_vt));
+        let sig_in = FnSig {
+            inputs: c.intern_substitution(vec![GenericArg::Ty(vt)]),
+            output: i32v,
+            c_variadic: false,
+            unsafety: glyim_core::primitives::Safety::Safe,
+            abi: glyim_core::primitives::Abi::Glyim,
+        };
+        let fnptr_in = c.mk_ty(TyKind::FnPtr(sig_in));
+        let sig_out = FnSig {
+            inputs: c.intern_substitution(vec![GenericArg::Ty(i32v)]),
+            output: vt,
+            c_variadic: false,
+            unsafety: glyim_core::primitives::Safety::Safe,
+            abi: glyim_core::primitives::Abi::Glyim,
+        };
+        let fnptr_out = c.mk_ty(TyKind::FnPtr(sig_out));
+        let item = c.resolver().intern("Item");
+        let proj_sub = c.intern_substitution(vec![GenericArg::Ty(vt)]);
+        let proj_ty = c.mk_ty(TyKind::Projection(ProjectionTy {
+            trait_ref: TraitRef {
+                def_id: TraitDefId::from_usize(1),
+                substs: proj_sub,
+            },
+            item_name: item,
+        }));
+        let dyn_sub = c.intern_substitution(vec![GenericArg::Ty(vt)]);
+        let pred = Predicate::Trait(TraitPredicate {
+            trait_ref: TraitRef {
+                def_id: TraitDefId::from_usize(1),
+                substs: dyn_sub,
+            },
+            polarity: ImplPolarity::Positive,
+        });
+        let dyn_binder = Binder::bind(
+            Box::new([pred]) as Box<[Predicate]>,
+            Box::new([] as [BoundVariableKind; 0]),
+        );
+        let dyn_ty = c.mk_ty(TyKind::Dynamic(dyn_binder, Region::Static));
+        let no_var_sub = c.intern_substitution(vec![GenericArg::Ty(ovt)]);
+        let no_var_tuple = c.mk_ty(TyKind::Tuple(no_var_sub));
+
+        let ctx = c.freeze();
+        assert!(inf.occurs(&ctx, var, vt));
+        assert!(inf.occurs(&ctx, var, ref_ty));
+        assert!(inf.occurs(&ctx, var, raw_ty));
+        assert!(inf.occurs(&ctx, var, slice_ty));
+        assert!(inf.occurs(&ctx, var, arr_ty));
+        assert!(inf.occurs(&ctx, var, tuple_ty));
+        assert!(inf.occurs(&ctx, var, adt_ty));
+        assert!(inf.occurs(&ctx, var, fndef_ty));
+        assert!(inf.occurs(&ctx, var, closure_ty));
+        assert!(inf.occurs(&ctx, var, opaque_ty));
+        assert!(inf.occurs(&ctx, var, fnptr_in));
+        assert!(inf.occurs(&ctx, var, fnptr_out));
+        assert!(inf.occurs(&ctx, var, proj_ty));
+        assert!(inf.occurs(&ctx, var, dyn_ty));
+        assert!(!inf.occurs(&ctx, var, i32v));
+        assert!(!inf.occurs(&ctx, var, no_var_tuple));
+    }
+
+    #[test]
+    fn resolve_preserve_int_arms_and_depth_guard() {
+        let (mut c, mut inf) = fresh();
+        let i32v = i32_ty(&mut c);
+        let f64v = c.mk_ty(TyKind::Float(FloatTy::F64));
+        let tv = inf.new_ty_var(&mut c);
+        let t = c.mk_ty(TyKind::Infer(InferVar::Ty(tv)));
+        let iv = inf.new_int_var(&mut c);
+        let it = c.mk_ty(TyKind::Infer(InferVar::Int(iv)));
+        let fv = inf.new_float_var(&mut c);
+        let ft = c.mk_ty(TyKind::Infer(InferVar::Float(fv)));
+        inf.set_ty_var_value(tv, i32v);
+        inf.set_int_var_value(iv, i32v);
+        inf.set_float_var_value(fv, f64v);
+
+        let ctx = c.freeze();
+        assert_eq!(inf.resolve_ty_shallow_preserve_int(&ctx, t), i32v);
+        assert_eq!(inf.resolve_ty_shallow_preserve_int(&ctx, it), i32v);
+        assert_eq!(inf.resolve_ty_shallow_preserve_int(&ctx, ft), f64v);
+        assert_eq!(inf.resolve_ty_shallow_preserve_int(&ctx, i32v), i32v);
+
+        let mut seen = rustc_hash::FxHashSet::default();
+        assert_eq!(
+            inf.resolve_preserve_int_inner(&ctx, i32v, &mut seen, MAX_RESOLVE_DEPTH),
+            i32v
+        );
+        assert_eq!(
+            inf.resolve_preserve_int_inner(&ctx, i32v, &mut seen, MAX_RESOLVE_DEPTH + 1),
+            Ty::UNKNOWN
+        );
+
+        // A long var chain exceeds the resolve depth budget.
+        let (mut c2, mut inf2) = fresh();
+        let i32v = i32_ty(&mut c2);
+        let mut prev = i32v;
+        let mut first = Ty::UNKNOWN;
+        for _ in 0..(MAX_RESOLVE_DEPTH as usize + 5) {
+            let v = inf2.new_ty_var(&mut c2);
+            let vt = c2.mk_ty(TyKind::Infer(InferVar::Ty(v)));
+            inf2.set_ty_var_value(v, prev);
+            prev = vt;
+            first = vt;
+        }
+        let ctx2 = c2.freeze();
+        let resolved = inf2.resolve_ty_shallow_preserve_int(&ctx2, first);
+        assert!(matches!(
+            ctx2.ty_kind(resolved),
+            TyKind::Error(_) | TyKind::Unknown
+        ));
+    }
+
+    #[test]
+    fn resolve_shallow_arms_defaults_and_cycle() {
+        let (mut c, mut inf) = fresh();
+        let i32v = i32_ty(&mut c);
+        let f64v = c.mk_ty(TyKind::Float(FloatTy::F64));
+        let tv = inf.new_ty_var(&mut c);
+        let t = c.mk_ty(TyKind::Infer(InferVar::Ty(tv)));
+        let iv = inf.new_int_var(&mut c);
+        let it = c.mk_ty(TyKind::Infer(InferVar::Int(iv)));
+        let fv = inf.new_float_var(&mut c);
+        let ft = c.mk_ty(TyKind::Infer(InferVar::Float(fv)));
+        inf.set_ty_var_value(tv, i32v);
+        inf.set_int_var_value(iv, i32v);
+        inf.set_float_var_value(fv, f64v);
+
+        // Unbound int/float vars default to i32/f64 in reporting resolution.
+        let iv2 = inf.new_int_var(&mut c);
+        let it2 = c.mk_ty(TyKind::Infer(InferVar::Int(iv2)));
+        let fv2 = inf.new_float_var(&mut c);
+        let ft2 = c.mk_ty(TyKind::Infer(InferVar::Float(fv2)));
+
+        let ctx = c.freeze();
+        assert_eq!(inf.resolve_ty_shallow(&ctx, t), i32v);
+        assert_eq!(inf.resolve_ty_shallow(&ctx, it), i32v);
+        assert_eq!(inf.resolve_ty_shallow(&ctx, ft), f64v);
+        assert_eq!(inf.resolve_ty_shallow(&ctx, i32v), i32v);
+        assert_eq!(inf.resolve_ty_shallow(&ctx, it2), Ty::I32);
+        assert_eq!(inf.resolve_ty_shallow(&ctx, ft2), Ty::F64);
+
+        // Depth guard boundary: depth == MAX is allowed, MAX+1 errors.
+        let mut visited = rustc_hash::FxHashSet::default();
+        assert_eq!(
+            inf.resolve_ty_shallow_depth(&ctx, i32v, MAX_RESOLVE_DEPTH, &mut visited),
+            i32v
+        );
+        let mut visited = rustc_hash::FxHashSet::default();
+        let out = inf.resolve_ty_shallow_depth(&ctx, i32v, MAX_RESOLVE_DEPTH + 1, &mut visited);
+        assert!(matches!(ctx.ty_kind(out), TyKind::Error(_)));
+        assert!(!inf.take_diagnostics().is_empty());
+
+        // Cycle detection yields a diagnostic-carrying error type.
+        let (mut c2, mut inf2) = fresh();
+        let a = inf2.new_ty_var(&mut c2);
+        let b = inf2.new_ty_var(&mut c2);
+        let at = c2.mk_ty(TyKind::Infer(InferVar::Ty(a)));
+        let bt = c2.mk_ty(TyKind::Infer(InferVar::Ty(b)));
+        inf2.set_ty_var_value(a, bt);
+        inf2.set_ty_var_value(b, at);
+        let ctx2 = c2.freeze();
+        let out = inf2.resolve_ty_shallow(&ctx2, at);
+        assert!(matches!(ctx2.ty_kind(out), TyKind::Error(_)));
+        assert!(!inf2.take_diagnostics().is_empty());
+    }
+
+    #[test]
+    fn has_unresolved_non_ty_infer_walks_all_arms() {
+        let (mut c, mut inf) = fresh();
+        let i32v = i32_ty(&mut c);
+        let iv = inf.new_int_var(&mut c);
+        let it = c.mk_ty(TyKind::Infer(InferVar::Int(iv)));
+        let fv = inf.new_float_var(&mut c);
+        let ft = c.mk_ty(TyKind::Infer(InferVar::Float(fv)));
+        let tv = inf.new_ty_var(&mut c);
+        let tt = c.mk_ty(TyKind::Infer(InferVar::Ty(tv)));
+
+        let mk = |c: &mut TyCtxMut, inner: Ty| {
+            let ref_ty = c.mk_ref(Region::Erased, inner, Mutability::Not);
+            let raw_ty = c.mk_ty(TyKind::RawPtr(inner, Mutability::Not));
+            let slice_ty = c.mk_ty(TyKind::Slice(inner));
+            let len = Const {
+                kind: ConstKind::Uint(1),
+                ty: i32v,
+            };
+            let arr_ty = c.mk_ty(TyKind::Array(inner, len));
+            let sub = c.intern_substitution(vec![GenericArg::Ty(inner)]);
+            let tuple_ty = c.mk_ty(TyKind::Tuple(sub));
+            let adt_ty = c.mk_ty(TyKind::Adt(AdtId::from_usize(1), sub));
+            let fndef_ty = c.mk_ty(TyKind::FnDef(FnDefId::from_usize(1), sub));
+            let closure_ty = c.mk_ty(TyKind::Closure(ClosureId::from_usize(1), sub));
+            let opaque_ty = c.mk_ty(TyKind::Opaque(OpaqueTyId::from_usize(1), sub));
+            let sig = FnSig {
+                inputs: c.intern_substitution(vec![GenericArg::Ty(inner)]),
+                output: inner,
+                c_variadic: false,
+                unsafety: glyim_core::primitives::Safety::Safe,
+                abi: glyim_core::primitives::Abi::Glyim,
+            };
+            let fnptr_ty = c.mk_ty(TyKind::FnPtr(sig));
+            (
+                ref_ty, raw_ty, slice_ty, arr_ty, tuple_ty, adt_ty, fndef_ty, closure_ty,
+                opaque_ty, fnptr_ty,
+            )
+        };
+        let open = mk(&mut c, it);
+        let open_float = mk(&mut c, ft);
+        let closed = mk(&mut c, i32v);
+        let ctx = c.freeze();
+        for t in [
+            open.0, open.1, open.2, open.3, open.4, open.5, open.6, open.7, open.8, open.9,
+        ] {
+            assert!(inf.has_unresolved_non_ty_infer(&ctx, t));
+        }
+        for t in [
+            open_float.0,
+            open_float.1,
+            open_float.2,
+            open_float.3,
+            open_float.4,
+            open_float.5,
+            open_float.6,
+            open_float.7,
+            open_float.8,
+            open_float.9,
+        ] {
+            assert!(inf.has_unresolved_non_ty_infer(&ctx, t));
+        }
+        for t in [
+            closed.0, closed.1, closed.2, closed.3, closed.4, closed.5, closed.6, closed.7,
+            closed.8, closed.9,
+        ] {
+            assert!(!inf.has_unresolved_non_ty_infer(&ctx, t));
+        }
+        assert!(!inf.has_unresolved_non_ty_infer(&ctx, tt));
+        assert!(inf.has_unresolved_non_ty_infer(&ctx, it));
+        assert!(inf.has_unresolved_non_ty_infer(&ctx, ft));
+        assert!(!inf.has_unresolved_non_ty_infer(&ctx, i32v));
+    }
+
+    #[test]
+    fn collect_unresolved_vars_walks_all_arms() {
+        let (mut c, mut inf) = fresh();
+        let i32v = i32_ty(&mut c);
+        let var = inf.new_ty_var(&mut c);
+        let vt = c.mk_ty(TyKind::Infer(InferVar::Ty(var)));
+        let bound_var = inf.new_ty_var(&mut c);
+        let bvt = c.mk_ty(TyKind::Infer(InferVar::Ty(bound_var)));
+        inf.set_ty_var_value(bound_var, i32v);
+        let iv = inf.new_int_var(&mut c);
+        let it = c.mk_ty(TyKind::Infer(InferVar::Int(iv)));
+        let fv = inf.new_float_var(&mut c);
+        let ft = c.mk_ty(TyKind::Infer(InferVar::Float(fv)));
+
+        let mk = |c: &mut TyCtxMut, inner: Ty| {
+            let ref_ty = c.mk_ref(Region::Erased, inner, Mutability::Not);
+            let raw_ty = c.mk_ty(TyKind::RawPtr(inner, Mutability::Not));
+            let slice_ty = c.mk_ty(TyKind::Slice(inner));
+            let len = Const {
+                kind: ConstKind::Uint(1),
+                ty: i32v,
+            };
+            let arr_ty = c.mk_ty(TyKind::Array(inner, len));
+            let sub = c.intern_substitution(vec![GenericArg::Ty(inner)]);
+            let tuple_ty = c.mk_ty(TyKind::Tuple(sub));
+            let adt_ty = c.mk_ty(TyKind::Adt(AdtId::from_usize(1), sub));
+            let fndef_ty = c.mk_ty(TyKind::FnDef(FnDefId::from_usize(1), sub));
+            let closure_ty = c.mk_ty(TyKind::Closure(ClosureId::from_usize(1), sub));
+            let opaque_ty = c.mk_ty(TyKind::Opaque(OpaqueTyId::from_usize(1), sub));
+            let sig = FnSig {
+                inputs: c.intern_substitution(vec![GenericArg::Ty(inner)]),
+                output: i32v,
+                c_variadic: false,
+                unsafety: glyim_core::primitives::Safety::Safe,
+                abi: glyim_core::primitives::Abi::Glyim,
+            };
+            let fnptr_ty = c.mk_ty(TyKind::FnPtr(sig));
+            [
+                ref_ty, raw_ty, slice_ty, arr_ty, tuple_ty, adt_ty, fndef_ty, closure_ty,
+                opaque_ty, fnptr_ty,
+            ]
+        };
+        let tys = mk(&mut c, vt);
+        let bound_tys = mk(&mut c, bvt);
+        let int_tys = mk(&mut c, it);
+        let float_tys = mk(&mut c, ft);
+        let ctx = c.freeze();
+
+        for t in tys {
+            let mut vars = Vec::new();
+            inf.collect_unresolved_vars(&ctx, t, &mut vars);
+            assert_eq!(vars, vec![var]);
+        }
+        for t in bound_tys {
+            let mut vars = Vec::new();
+            inf.collect_unresolved_vars(&ctx, t, &mut vars);
+            assert!(vars.is_empty());
+        }
+        for t in [int_tys[0], int_tys[9], float_tys[0], float_tys[9]] {
+            let mut vars = Vec::new();
+            inf.collect_unresolved_vars(&ctx, t, &mut vars);
+            assert!(vars.is_empty());
+        }
+        let mut vars = Vec::new();
+        inf.collect_unresolved_vars(&ctx, vt, &mut vars);
+        assert_eq!(vars, vec![var]);
+    }
+
+    #[test]
+    fn fully_resolve_ok_and_err_paths() {
+        let (mut c, mut inf) = fresh();
+        let i32v = i32_ty(&mut c);
+        let iv = inf.new_int_var(&mut c);
+        let it = c.mk_ty(TyKind::Infer(InferVar::Int(iv)));
+        let fv = inf.new_float_var(&mut c);
+        let ft = c.mk_ty(TyKind::Infer(InferVar::Float(fv)));
+        let tv = inf.new_ty_var(&mut c);
+        let tt = c.mk_ty(TyKind::Infer(InferVar::Ty(tv)));
+        let ctx = c.freeze();
+        assert_eq!(inf.fully_resolve(&ctx, i32v).unwrap(), i32v);
+        assert_eq!(inf.fully_resolve(&ctx, it).unwrap(), i32v);
+        assert_eq!(inf.fully_resolve(&ctx, ft).unwrap(), f64_ty());
+        assert!(inf.fully_resolve(&ctx, tt).is_err());
+
+        // A nested unbound non-ty infer causes an Err even though the type var
+        // list is empty (shallow resolution does not descend into Ref).
+        let (mut c2, mut inf2) = fresh();
+        let iv = inf2.new_int_var(&mut c2);
+        let it = c2.mk_ty(TyKind::Infer(InferVar::Int(iv)));
+        let ref_it = c2.mk_ref(Region::Erased, it, Mutability::Not);
+        let ctx2 = c2.freeze();
+        assert!(inf2.fully_resolve(&ctx2, ref_it).is_err());
+    }
+
+    fn f64_ty() -> Ty {
+        Ty::F64
+    }
+}

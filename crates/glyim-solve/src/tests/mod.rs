@@ -5,6 +5,7 @@ mod hrtb;
 mod infer_proptests;
 mod inference_snapshot_tests;
 mod iterator_next_test;
+mod mutation_strength;
 mod naive_unifier_oracle;
 mod projection_occurs_check;
 mod projection_unification;
