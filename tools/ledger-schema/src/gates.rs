@@ -22,6 +22,8 @@
 //!   `stdlib` (the stdlib public-surface docs), `tooling` (the tooling
 //!   feature levels), `stability` (the edition policy + stability tags),
 //!   `fuzz` (the append-only fuzz campaign records in
+//!   `ledger/evidence/fuzz.jsonl`), `differential` (the append-only
+//!   backend-agreement records in `ledger/evidence/differential.jsonl`),
 //!   `ledger/evidence/fuzz.jsonl`), `platform-matrix` (the committed
 //!   per-target CI platform record, `platform-matrix/evidence.json`),
 //!   or one of the performance measurement sections `determinism` /
@@ -138,6 +140,10 @@ pub enum GateEvidence {
     /// The append-only fuzz campaign records (`ledger/evidence/fuzz.jsonl`)
     /// — used by the continuous-fuzzing gate (plan RG-24).
     Fuzz,
+    /// The differential backend-agreement records
+    /// (`ledger/evidence/differential.jsonl`) — used by the backend
+    /// agreement gate (plan RG-02).
+    Differential,
     /// The supply-chain evidence document (`supply-chain/evidence.json`,
     /// SBOM digest + cargo-deny/audit results + signed-artifact record) —
     /// used by the supply-chain gate (plan RG-18).
@@ -175,6 +181,7 @@ impl GateEvidence {
             Self::Tooling => "tooling",
             Self::Stability => "stability",
             Self::Fuzz => "fuzz",
+            Self::Differential => "differential",
             Self::SupplyChain => "supply-chain",
             Self::Mutation => "mutation",
             Self::PlatformMatrix => "platform-matrix",
@@ -396,6 +403,7 @@ evidence = "none"
             (GateEvidence::IdeLatency, "ide-latency"),
             (GateEvidence::Reproducible, "reproducible"),
             (GateEvidence::Fuzz, "fuzz"),
+            (GateEvidence::Differential, "differential"),
             (GateEvidence::Mutation, "mutation"),
             (GateEvidence::PlatformMatrix, "platform-matrix"),
         ] {
@@ -486,6 +494,7 @@ evidence = "none"
             GateEvidence::Tooling,
             GateEvidence::Stability,
             GateEvidence::Fuzz,
+            GateEvidence::Differential,
             GateEvidence::SupplyChain,
             GateEvidence::Mutation,
         ] {
