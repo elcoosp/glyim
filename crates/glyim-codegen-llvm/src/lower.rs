@@ -308,10 +308,8 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
         // still go through the first word only.
         let llvm_ty = if self.is_dyn_fat_ty(ty) {
             // PR2: every dyn-fat form (`dyn T`, `&dyn T` holding a fat
-            // temp, `Box<dyn T>`) needs a two-word `{ptr, ptr}` slot.
-            // `llvm_type_for_ty(Box<dyn T>)` is the 8-byte inline-field
-            // layout — storing the pair there overflowed the slot and
-            // lost the vtable word (native segfault on dyn calls).
+            // temp, `Box<dyn T>`) needs a two-word `{ptr, ptr}` slot so
+            // the pair is never truncated.
             let ptr_ty = self.context.ptr_type(AddressSpace::default());
             self.context
                 .struct_type(&[ptr_ty.into(), ptr_ty.into()], false)
@@ -2485,9 +2483,8 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 vals.len()
             ))]);
         }
-        // Always build the pair as the explicit `{ptr, ptr}` fat type:
-        // `llvm_type_for_ty(Box<dyn T>)` is the 8-byte inline layout,
-        // which truncated the pair to its data word on load.
+        // Build the pair as the explicit `{ptr, ptr}` fat type, matching
+        // `llvm_type_for_ty(Box<dyn T>)`.
         let _ = expected_ty;
         let fat_ty: inkwell::types::BasicTypeEnum<'_> = {
             let ptr_ty = self.context.ptr_type(AddressSpace::default());

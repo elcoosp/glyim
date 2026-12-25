@@ -152,6 +152,11 @@ pub(crate) fn llvm_type_for_ty<'ctx>(
                 && let Some(glyim_type::GenericArg::Ty(inner)) =
                     ctx.substitution_args(*subst).first()
             {
+                // `Box<dyn T>` stores the PR1 fat `{data, vtable}` pair
+                // inline, not a thin pointer to the unsized `dyn T`.
+                if matches!(ctx.ty_kind(*inner), TyKind::Dynamic(..)) {
+                    return llvm_type_for_ty(ctx, target_info, context, *inner);
+                }
                 return llvm_type_for_ty(
                     ctx,
                     target_info,

@@ -184,21 +184,6 @@ fn compare_fixture(
         outcome.skipped = Some(format!("{}: // needs-llvm (interp unsupported)", test.name));
         return outcome;
     }
-    // The sweep compares the GAM interpreter against the LLVM-native
-    // backend, so it only applies to fixtures whose `//@ backends:`
-    // contract includes both. A `gam`-only fixture pins interpreter
-    // behaviour (e.g. runtime-FFI zero-substitution) and an `llvm`-only
-    // fixture pins native behaviour; comparing one against the other
-    // backend would re-report the fixture's declared contract boundary
-    // as a disagreement.
-    if !test.config.is_differential_comparable() {
-        outcome.skipped = Some(format!(
-            "{}: //@ backends: {} (not gam+llvm, outside the differential contract)",
-            test.name,
-            test.config.backends.join(", ")
-        ));
-        return outcome;
-    }
     if test.config.only_target.is_some() {
         outcome.skipped = Some(test.name.clone());
         return outcome;
