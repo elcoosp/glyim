@@ -1,7 +1,7 @@
 # Open work — what is left to do
 
 > Maintainer-requested TODO index (started 2026-12-21, refreshed 2026-12-25
-> after PR #339). The readiness ledger (`STATUS.md`, `STATUS.json`,
+> after PR #351). The readiness ledger (`STATUS.md`, `STATUS.json`,
 > `ledger next`, `ledger gates`) remains the authoritative source of truth;
 > this file is a human-readable index of work the ledger cannot yet express
 > (design decisions, blocked features, infrastructure notes). Delete or fold
@@ -92,7 +92,33 @@ witnessed. Kept as one-line pointers so the history is searchable:
 - **Fuzz targets and docs** (#333): refreshed open-work counts and docs-site
   testing model.
 
-## 4. Remaining compiler and stdlib work
+## 4. Landed in PR #340..#351 (2026-12-25)
+
+- **Supply-chain signing** (#342): RG-18 release artifacts are signed and
+  verified with Ed25519; the signed-artifact clause is satisfied and the gate
+  now passes.
+- **Panic-surface reduction** (#343): example and bench unwrap/expect/panic
+  sites converted to error propagation; the outside-tests surface dropped
+  from 736 to **232** sites (188 unwrap/expect + 44 `panic!`).
+- **Tooling levels** (#344): native LLVM run-pass scenarios for `glyip`
+  build/new/run and `test` run-fail lift `TOOL-GLYIP-BUILD`,
+  `TOOL-GLYIP-NEW`, `TOOL-GLYIP-RUN` and `TOOL-TEST-RUN-FAIL` to L4;
+  **27/84** tooling features now sit at `target_level`.
+- **Stdlib coverage** (#345): every previously untested stdlib public item is
+  exercised by a passing fixture — **277/277** documented and referenced; RG-21
+  now passes.
+- **Differential sweep and fixes** (#346..#351): the run-pass sweep compares
+  fixtures in parallel and honours each fixture's `//@ backends:` contract;
+  `Box<dyn T>` lowers as a fat `{ptr, ptr}` pair; LLVM `Box` deref, inference
+  and double-drop miscompiles fixed; stdlib atomic ADTs canonicalize to the
+  builtin ids and `from_utf8_lossy(&array)` / `[T; N]::as_ptr` lower; moved-out
+  result temporaries clear their drop flag (Rc double-free). RG-02 remains
+  failing only on the missing corpus run-pass `-O0` record in
+  `ledger/evidence/differential.jsonl`.
+- **Docs refresh** (#340) and **style** (#341): prior open-work index and
+  post-merge formatting.
+
+## 5. Remaining compiler and stdlib work
 
 - **HRTB region variance**: regions are erased in HIR `Ty`, so a true
   higher-ranked lifetime *variance* mismatch (a signature that mentions only
@@ -111,7 +137,7 @@ witnessed. Kept as one-line pointers so the history is searchable:
   `swarm_ac_std_fs_run.g` (keeps metadata and zero-substitution assertions;
   metadata values genuinely differ natively).
 
-## 5. Test infrastructure
+## 6. Test infrastructure
 
 - The `no-ice` corpus (31 fixtures) carries `//@ feature:`/`//@ backends:`
   tags and its runner emits one `glyim.evidence/1` record per fixture when
@@ -122,9 +148,10 @@ witnessed. Kept as one-line pointers so the history is searchable:
 - LSP L3: `tests::end_to_end_tests` drives initialize/didOpen/request dispatch
   through the built router with a live analysis driver; the ledger scenario
   `lsp-end-to-end` records it as `run-pass`. The `tests::conformance` group
-  is mapped through the `lsp-conformance` scenario. Seventy tooling features
-  now sit at L3 (LSP request/notification routes, ledger, glyip, bench, test
-  harness), with twelve tooling features at L4.
+  is mapped through the `lsp-conformance` scenario. Sixty-six tooling features
+  sit at L3 (LSP request/notification routes, ledger, glyip, bench, test
+  harness), with sixteen tooling features at L4; 27/84 tooling features are at
+  their `target_level`.
 - `--with-stdlib` diagnostics are rebased onto fixture lines by the harness
   (`rebase_from_stdlib_prefix`); the CLI itself still compiles stdlib+fixture
   as one shifted file.
@@ -133,20 +160,20 @@ witnessed. Kept as one-line pointers so the history is searchable:
   `fuzz_mir_passes`); campaign records live in
   `ledger/evidence/fuzz.jsonl` and drive RG-24 and the L5 fuzz axis.
 
-## 6. Readiness gates (plan §3.10)
+## 7. Readiness gates (plan §3.10)
 
-`ledger gates .`: **10 pass, 6 fail, 8 unmeasured** (24 declared, 0
+`ledger gates .`: **12 pass, 4 fail, 8 unmeasured** (24 declared, 0
 diagnostics).
 
-- Passing (10): RG-06 diagnostics quality, RG-10 gap closure, RG-12 scaling,
+- Passing (12): RG-06 diagnostics quality, RG-10 gap closure, RG-12 scaling,
   RG-13 memory, RG-15 generated-code performance, RG-16 IDE latency, RG-17
-  reproducible release, RG-20 spec coverage, RG-23 stability, RG-24
-  continuous fuzzing.
-- Failing (6):
+  reproducible release, RG-18 supply chain, RG-20 spec coverage, RG-21
+  stdlib, RG-23 stability, RG-24 continuous fuzzing.
+- Failing (4):
   - **RG-02 backend agreement** — missing differential record for corpus
     run-pass at `-O0` in `ledger/evidence/differential.jsonl`.
-  - **RG-07 panic/unsafe surface** — 736 unwrap/expect/panic sites outside
-    tests and the 0-entry panic allow-list (**671** unwrap/expect + **65**
+  - **RG-07 panic/unsafe surface** — 232 unwrap/expect/panic sites outside
+    tests and the 0-entry panic allow-list (**188** unwrap/expect + **44**
     `panic!`); 0 unsafe items outside the 4-crate unsafe allow-list;
     Miri-clean status is not recorded by any ledger evidence source.
   - **RG-09 feature closure** — all core/std features are at L4, but all
@@ -154,14 +181,7 @@ diagnostics).
     (`fuzz_cpu_hours`, `mutation_kill_rate_pct`) are unmeasured; 24
     fuzz_cpu_hours are required and 0.0056 (20.0 CPU-seconds across 3 campaign
     records) is recorded.
-  - **RG-18 supply chain** — 1 clause unmet: no signed artifacts recorded
-    (cargo deny/vet/audit and the SBOM clause are satisfied).
-  - **RG-21 stdlib** — 277/277 public items documented, **93/277** referenced
-    by a passing fixture (184 untested: e.g. `stdlib.alloc.alloc.GlobalAlloc`,
-    `stdlib.alloc.alloc.LayoutError`,
-    `stdlib.alloc.alloc.handle_alloc_error`); stdlib benchmark budgets 4/4
-    within budget.
-  - **RG-22 tooling** — **23/84** tooling features at `target_level`; **61**
+  - **RG-22 tooling** — **27/84** tooling features at `target_level`; **57**
     below (examples: `CODEGEN-BC-EMIT`, `CODEGEN-BC-VM`,
     `TOOL-BENCH-CORPUS-GEN`).
 - Unmeasured (8):
@@ -178,23 +198,23 @@ diagnostics).
     `platform-matrix/evidence.json` with
     `scripts/platform-matrix-evidence.py`).
 
-## 7. Feature ladder
+## 8. Feature ladder
 
-`STATUS.json` snapshot: **253** features, **1796** evidence records —
-L0 0, L1 0, L2 2, L3 71, L4 180, L5 0. L0 and L1 are empty; every core and
+`STATUS.json` snapshot: **253** features, **1828** evidence records —
+L0 0, L1 0, L2 2, L3 67, L4 184, L5 0. L0 and L1 are empty; every core and
 std feature is at L4. None at L5: L5 needs fuzz CPU-hours, mutation kill
 rate, translation validation and spec coverage, several of which are still
 unmeasured.
 
-- **L4 (180)**: 110 core, 49 std, 9 experimental, 12 tooling — the tooling set
-  is the CLI emit/flag features, `TOOL-GLYIP-TEST`, `TOOL-TEST-DIFFERENTIAL`
-  and `TOOL-TEST-RUN-PASS`.
-- **L3 (71)**: `LANG-VIEW-TEST-HOST` plus 70 tooling — bench, glyip, ledger,
+- **L4 (184)**: 110 core, 49 std, 9 experimental, 16 tooling — the tooling set
+  is the CLI emit/flag features, `TOOL-GLYIP-{BUILD,NEW,RUN,TEST}`,
+  `TOOL-TEST-DIFFERENTIAL`, `TOOL-TEST-RUN-FAIL` and `TOOL-TEST-RUN-PASS`.
+- **L3 (67)**: `LANG-VIEW-TEST-HOST` plus 66 tooling — bench, glyip, ledger,
   LSP and test-harness scenarios.
 - **L2 (2, both tooling)**: `CODEGEN-BC-EMIT` and `CODEGEN-BC-VM` — positive
   path recorded, negative/end-to-end scenarios still needed (RG-22).
 
-## 8. Performance workstream (master plan M6-M8)
+## 9. Performance workstream (master plan M6-M8)
 
 - Measured and passing: RG-12 scaling (max fitted exponent 0.358), RG-13
   memory (12 corpus programs within RSS budget, peak 27760 KiB), RG-15
@@ -211,7 +231,7 @@ unmeasured.
   scheduler, verified optimizer tiers.
 - Forge is now the build backend (`forge build`), with the shared store.
 
-## 9. Process
+## 10. Process
 
 - 193-findings audit register: 138/193 closed-or-witnessed (71.5%).
 - Gap registry: 0 open gaps (RG-10 pass); new defects must be filed as
