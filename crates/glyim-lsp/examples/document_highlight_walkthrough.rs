@@ -47,17 +47,17 @@ const DOC: &str = "fn foo() -> i32 { 42 }\n\
                    }\n";
 
 /// Byte offset of the first `needle` at or after `from` in DOC.
-fn find_at(from: usize, needle: &str) -> usize {
+fn find_at(from: usize, needle: &str) -> Result<usize, String> {
     DOC[from..]
         .find(needle)
         .map(|i| from + i)
-        .unwrap_or_else(|| panic!("walkthrough fixture drifted: `{needle}` not found after {from}"))
+        .ok_or_else(|| format!("walkthrough fixture drifted: `{needle}` not found after {from}"))
 }
 
 /// Byte offset of the `x` token in the next `let x` statement at/after
 /// `from` (4 bytes after the `let` keyword starts: `let x` → x at +4).
-fn local_x_after(from: usize) -> usize {
-    find_at(from, "let x") + 4
+fn local_x_after(from: usize) -> Result<usize, String> {
+    Ok(find_at(from, "let x")? + 4)
 }
 
 fn span(file_id: FileId, lo: usize, hi: usize) -> Span {
@@ -171,16 +171,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .insert(file_id, SourceMap::new(file_id, DOC.to_string()));
 
     // Derive every occurrence offset from the document (self-verifying).
-    let foo_def = find_at(0, "fn foo") + 3; // the `foo` in `fn foo`
-    let foo_in_first = find_at(0, "let x = foo()") + 8;
-    let foo_in_second = find_at(find_at(0, "fn second"), "let x = foo()") + 8;
-    let first_x_def = local_x_after(0);
-    let first_x_assign = find_at(first_x_def, "x = x + 1");
+    let foo_def = find_at(0, "fn foo")? + 3; // the `foo` in `fn foo`
+    let foo_in_first = find_at(0, "let x = foo()")? + 8;
+    let foo_in_second = find_at(find_at(0, "fn second")?, "let x = foo()")? + 8;
+    let first_x_def = local_x_after(0)?;
+    let first_x_assign = find_at(first_x_def, "x = x + 1")?;
     let first_x_write = first_x_assign;
     let first_x_read_rhs = first_x_assign + 4; // the `x` in `x + 1`
-    let first_x_use = find_at(first_x_read_rhs + 1, "x\n");
-    let second_x_def = local_x_after(find_at(0, "fn second"));
-    let second_x_use = find_at(second_x_def + 1, "x\n");
+    let first_x_use = find_at(first_x_read_rhs + 1, "x\n")?;
+    let second_x_def = local_x_after(find_at(0, "fn second")?)?;
+    let second_x_use = find_at(second_x_def + 1, "x\n")?;
 
     // Occurrence injection — in production the analysis driver builds this
     // graph from the HIR (`ReferenceGraph::build_from_hir`); the test-seam
@@ -342,7 +342,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 range.start.line, range.start.character, range.end.line, range.end.character,
             );
         }
-        other => panic!("expected RangeWithPlaceholder, got {other:?}"),
+        other => return Err(format!("expected RangeWithPlaceholder, got {other:?}").into()),
     }
     let prepare_on_keyword = glyim_lsp::prepare_rename::prepare_rename(
         &db,

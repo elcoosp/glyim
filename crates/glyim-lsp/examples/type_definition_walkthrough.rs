@@ -35,9 +35,9 @@ const DOC: &str =
     "struct Point { x: i32, y: i32 }\nfn main() {\n    let p = Point { x: 1, y: 2 };\n    p.y\n}\n";
 
 /// Byte offset of the first `needle` in DOC.
-fn find(needle: &str) -> usize {
+fn find(needle: &str) -> Result<usize, String> {
     DOC.find(needle)
-        .unwrap_or_else(|| panic!("walkthrough fixture drifted: `{needle}` not found"))
+        .ok_or_else(|| format!("walkthrough fixture drifted: `{needle}` not found"))
 }
 
 /// Byte offset -> (line, utf16 character); the inverse of
@@ -98,8 +98,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .insert(file_id, (Arc::new(ty_ctx), typeck_result));
 
     // Cursor on the field read (`p.y`) and on the integer literal.
-    let field_read_offset = find("p.y");
-    let literal_offset = find("x: 1") + 3;
+    let field_read_offset = find("p.y")?;
+    let literal_offset = find("x: 1")? + 3;
     let params_for =
         |offsets: &[usize]| -> Result<GotoDefinitionParams, Box<dyn std::error::Error>> {
             Ok(GotoDefinitionParams {

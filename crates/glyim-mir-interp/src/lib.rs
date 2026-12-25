@@ -2771,7 +2771,9 @@ impl<'tcx> Interpreter<'tcx> {
     }
 
     fn run_current_function(&mut self) -> InterpResult<()> {
-        let mut body = self.current_body.take().unwrap();
+        let mut body = self.current_body.take().ok_or_else(|| {
+            InterpError::Panic("internal error: function body missing before execution".into())
+        })?;
         let mut bb_idx = self.current_bb;
 
         loop {

@@ -58,7 +58,9 @@ pub struct DifferentialEvidenceRecord {
     pub corpus: String,
     /// LLVM optimization level the LLVM side was compiled at.
     pub opt_level: u8,
-    /// Fixtures compared across both backends.
+    /// Programs compared across both backends: the fixture count for a
+    /// fixture sweep, the generated-program count for a generated-program
+    /// sweep (`glyim-generated-differential`).
     pub compared: u32,
     /// Observed backend disagreements (exit code, stdout, compile, panic,
     /// timeout).

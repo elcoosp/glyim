@@ -178,6 +178,15 @@ differential:
     GLYIM_TEST_REAL_LLVM=1 cargo nextest run -p glyim-test --test differential \
         --features real-llvm --test-threads=2 --no-fail-fast
 
+# M4.4 generated-program differential driver (RG-02 generated axis): generate
+# with glyim-smith, compare interpreter vs LLVM at -O0/-O2, append the
+# `glyim.differential-evidence/1` records with `generated_programs` counts.
+generated-differential programs="1000":
+    cargo build -p glyim-runtime
+    cargo run -p glyim-test --features real-llvm --bin glyim-generated-differential -- \
+        --programs {{programs}} --opt-levels 0,2 \
+        --evidence ledger/evidence/differential.jsonl
+
 # ---- perf (M2 exit gate: corpora + budgets + matrix, plan §6 M2) ----
 
 # M2.3/M2.5/M2.6 exit gate: verify the committed corpora bytes, measure every

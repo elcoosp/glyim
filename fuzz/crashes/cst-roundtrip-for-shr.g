@@ -1,0 +1,1 @@
+fn static for for>=>>
