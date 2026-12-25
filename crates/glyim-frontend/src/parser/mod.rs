@@ -481,18 +481,14 @@ fn is_fragment_vis(src: &str) -> bool {
     if tokens.len() == 1 {
         return true; // `pub`
     }
-    if tokens.len() >= 3
+    tokens.len() >= 3
         && tokens[1].kind == SyntaxKind::LParen
         && tokens[tokens.len() - 1].kind == SyntaxKind::RParen
-    {
-        match tokens[2].kind {
+        && match tokens[2].kind {
             SyntaxKind::KwCrate | SyntaxKind::KwSuper | SyntaxKind::KwSelf => tokens.len() == 4,
             SyntaxKind::KwIn => true, // `pub(in path)` — path tail is permissively accepted
             _ => false,
         }
-    } else {
-        false
-    }
 }
 
 /// De-stubbing plan §5.1: `:tt` fragment — exactly one token tree: a single
