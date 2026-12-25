@@ -1,0 +1,9 @@
+{
+  "name": "glyip-new-run-pass-llvm",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-GLYIP-NEW"
+  ],
+  "fixture": "crates/glyip/src/tests/new_project.rs"
+}

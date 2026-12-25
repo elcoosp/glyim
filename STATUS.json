@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1796,
+  "records": 1800,
   "summary": {
     "L0": 0,
     "L1": 0,
     "L2": 2,
-    "L3": 71,
-    "L4": 180,
+    "L3": 67,
+    "L4": 184,
     "L5": 0
   },
   "entries": [
@@ -1495,7 +1495,7 @@
       "id": "TOOL-GLYIP-BUILD",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1543,7 +1543,7 @@
       "id": "TOOL-GLYIP-NEW",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1559,7 +1559,7 @@
       "id": "TOOL-GLYIP-RUN",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2007,7 +2007,7 @@
       "id": "TOOL-TEST-RUN-FAIL",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },

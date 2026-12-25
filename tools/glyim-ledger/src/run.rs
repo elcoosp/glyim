@@ -142,6 +142,10 @@ enum ScenarioKind {
     /// Real `cargo test` invocation(s) for a feature the `.g`-fixture
     /// harness cannot evidence; see [`CargoInvocation`].
     CargoTest,
+    /// Like [`CargoTest`](Self::CargoTest), but the tests run with the
+    /// `glyim-test/real-llvm` feature and `GLYIM_TEST_REAL_LLVM=1` so the
+    /// fixture harness compiles and links through the real LLVM backend.
+    CargoTestRealLlvm,
 }
 
 impl ScenarioKind {
@@ -155,7 +159,14 @@ impl ScenarioKind {
             Self::RegistryCheckFail(_) => "registry-check-fail",
             Self::RegistryRunPass => "registry-run-pass",
             Self::CargoTest => "cargo-test",
+            Self::CargoTestRealLlvm => "cargo-test-real-llvm",
         }
+    }
+
+    /// Whether the scenario executes `cargo test` invocations (the primary
+    /// fixture is a repo-relative source rather than a scenario tree).
+    fn is_cargo(self) -> bool {
+        matches!(self, Self::CargoTest | Self::CargoTestRealLlvm)
     }
 }
 
@@ -1410,6 +1421,43 @@ const CLI_TOOLING_RUN_PASS_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocat
     min_passed: 5,
 }];
 
+/// LLVM run-pass evidence for `glyip build`: the default backend compiles
+/// and links a native executable, which the test then executes.
+const GLYIP_BUILD_RUN_PASS_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["build_produces_runnable_native_binary"],
+    min_passed: 1,
+}];
+
+/// LLVM run-pass evidence for `glyip new`: the generated template project
+/// builds through the real LLVM backend and its binary runs.
+const GLYIP_NEW_RUN_PASS_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["new_template_builds_and_runs_natively"],
+    min_passed: 1,
+}];
+
+/// LLVM run-pass evidence for `glyip run`: the default backend builds the
+/// project natively and executes the produced binary.
+const GLYIP_RUN_RUN_PASS_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["run_with_project"],
+    min_passed: 1,
+}];
+
+/// LLVM run-pass evidence for the run-fail fixture mode: every run-fail
+/// fixture compiles through the real LLVM backend, links natively, runs
+/// and exits with its declared non-zero code.
+const TEST_RUN_FAIL_RUN_PASS_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: Some("run_fail_corpus"),
+    filters: &[],
+    min_passed: 1,
+}];
+
 const BC_EMIT_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-bytecode-vm",
     test_target: None,
@@ -1819,7 +1867,7 @@ const TEST_COMPILE_FAIL_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 }];
 
 /// The committed scenario catalogue (descriptor order = record order).
-static SCENARIOS: [Scenario; 244] = [
+static SCENARIOS: [Scenario; 248] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -4341,6 +4389,46 @@ static SCENARIOS: [Scenario; 244] = [
         declared_backends: &["gam", "llvm"],
         cargo: Some(TEST_SNAPSHOT_INVOCATIONS),
     },
+    Scenario {
+        name: "glyip-build-run-pass-llvm",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["TOOL-GLYIP-BUILD"],
+        primary: "crates/glyip/src/tests/build.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_BUILD_RUN_PASS_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-new-run-pass-llvm",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["TOOL-GLYIP-NEW"],
+        primary: "crates/glyip/src/tests/new_project.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_NEW_RUN_PASS_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-run-run-pass-llvm",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["TOOL-GLYIP-RUN"],
+        primary: "crates/glyip/src/tests/run_cmd.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_RUN_RUN_PASS_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "tool-test-run-fail-run-pass-llvm",
+        kind: ScenarioKind::CargoTestRealLlvm,
+        mode: "run-pass",
+        features: &["TOOL-TEST-RUN-FAIL"],
+        primary: "crates/glyim-test/tests/run_fail_corpus.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_RUN_FAIL_RUN_PASS_LLVM_INVOCATIONS),
+    },
 ];
 
 /// Locates the committed scenario directory: under `root` (the production
@@ -4364,7 +4452,7 @@ fn execute_scenario(
     scenario: &Scenario,
 ) -> Result<LedgerEvidence, String> {
     let dir = base.join(scenario.name);
-    let is_cargo = scenario.kind == ScenarioKind::CargoTest;
+    let is_cargo = scenario.kind.is_cargo();
     let fixture = if is_cargo {
         scenario.primary.to_string()
     } else {
@@ -4501,7 +4589,7 @@ fn execute_kind(scenario: &Scenario, temp: &Path) -> Result<(), String> {
         }
         // CargoTest scenarios never reach the temp-tree executor:
         // `execute_scenario` dispatches them to `execute_cargo`.
-        ScenarioKind::CargoTest => {
+        ScenarioKind::CargoTest | ScenarioKind::CargoTestRealLlvm => {
             Err("cargo-test scenario reached the temp-tree executor".to_string())
         }
     }
@@ -4534,8 +4622,9 @@ fn execute_cargo(scenario: &Scenario, repo: &Path) -> Result<(), String> {
     if invocations.is_empty() {
         return Err("cargo-test scenario without cargo invocations".to_string());
     }
+    let real_llvm = scenario.kind == ScenarioKind::CargoTestRealLlvm;
     for invocation in invocations {
-        execute_cargo_invocation(invocation, repo).map_err(|detail| {
+        execute_cargo_invocation(invocation, repo, real_llvm).map_err(|detail| {
             format!(
                 "cargo test -p {} ({}): {detail}",
                 invocation.package,
@@ -4551,7 +4640,11 @@ fn execute_cargo(scenario: &Scenario, repo: &Path) -> Result<(), String> {
 /// Runs one `cargo test` invocation and asserts it really executed the
 /// named tests: cargo must succeed, every named filter must appear on a
 /// `... ok` line, and the reported passed count must meet the floor.
-fn execute_cargo_invocation(invocation: &CargoInvocation, repo: &Path) -> Result<(), String> {
+fn execute_cargo_invocation(
+    invocation: &CargoInvocation,
+    repo: &Path,
+    real_llvm: bool,
+) -> Result<(), String> {
     let mut command = std::process::Command::new(cargo_program());
     command
         .current_dir(repo)
@@ -4565,6 +4658,10 @@ fn execute_cargo_invocation(invocation: &CargoInvocation, repo: &Path) -> Result
         None => {
             command.arg("--lib");
         }
+    }
+    if real_llvm {
+        command.arg("--features").arg("glyim-test/real-llvm");
+        command.env("GLYIM_TEST_REAL_LLVM", "1");
     }
     if !invocation.filters.is_empty() {
         command.arg("--");
@@ -5070,6 +5167,10 @@ mod tests {
             "compile-fail",
             "compile-fail",
             "compile-fail",
+            "run-pass",
+            "run-pass",
+            "run-pass",
+            "run-pass",
             "run-pass",
             "run-pass",
             "run-pass",

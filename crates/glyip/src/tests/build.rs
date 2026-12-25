@@ -51,6 +51,30 @@ fn build_detects_project_config() {
 }
 
 #[test]
+fn build_produces_runnable_native_binary() {
+    let dir = TempDir::new().expect("temp dir");
+    let name = unique_name("native-build");
+    let project_path = create_test_project(dir.path(), &name);
+    std::fs::write(
+        project_path.join("src/main.g"),
+        "fn main() -> i32 {\n    42\n}\n",
+    )
+    .expect("write main");
+
+    let result = cmd_build(&project_path, &BuildOptions::default())
+        .expect("the default LLVM build must produce a native binary");
+    assert!(
+        result.output.exists(),
+        "build must write the native executable at {}",
+        result.output.display()
+    );
+    let status = std::process::Command::new(&result.output)
+        .status()
+        .expect("execute the built binary");
+    assert_eq!(status.code(), Some(42), "the native binary must exit 42");
+}
+
+#[test]
 fn build_release_mode() {
     let dir = TempDir::new().expect("temp dir");
     let name = unique_name("release-build");
