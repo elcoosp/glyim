@@ -146,7 +146,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("the collector came back")?;
     println!("--- the fuel gate stops an infinite-ish loop ---");
     let VmError::FuelExhausted { executed } = err else {
-        panic!("expected FuelExhausted");
+        return Err("expected FuelExhausted".into());
     };
     println!(
         "executed={executed}, folded={}: the refused dispatch is not a hit",

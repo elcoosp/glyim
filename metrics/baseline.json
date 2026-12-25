@@ -1,14 +1,14 @@
 {
   "HashMap_hot_sites": 0,
-  "code_lines": 388675,
-  "documented_items": 3920,
+  "code_lines": 408258,
+  "documented_items": 4076,
   "from_raw_count": 0,
   "inline_allows": 0,
   "public_IR_fields": 142,
-  "public_items": 4443,
-  "rust_files": 1451,
-  "test_functions": 6864,
-  "unsafe_count": 206,
-  "unwrap_count": 121,
+  "public_items": 4612,
+  "rust_files": 1469,
+  "test_functions": 7070,
+  "unsafe_count": 204,
+  "unwrap_count": 43,
   "workspace_members": 42
 }
