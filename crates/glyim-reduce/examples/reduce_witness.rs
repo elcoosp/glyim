@@ -46,8 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .join("tests")
         .join("compile-fail")
         .join("match-arm-leading-or-known-gap.g");
-    let source = fs::read_to_string(&witness)
-        .unwrap_or_else(|error| panic!("read witness fixture {}: {error}", witness.display()));
+    let source = fs::read_to_string(&witness)?;
     // The witness carries `//@` header directives; the compiler seam
     // consumes them as comments, so the raw fixture body is what the
     // reducer sees — matching what the corpus harness reads.

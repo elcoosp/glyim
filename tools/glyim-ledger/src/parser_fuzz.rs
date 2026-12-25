@@ -413,19 +413,22 @@ fn fuzz_evidence_surface(seed: u64) {
 /// must surface as diagnostics (or clean passes for genuinely valid
 /// documents) — never a panic, never a silent accept of an inconsistent
 /// registry.
-fn fuzz_check_pipeline(seed: u64) {
+fn fuzz_check_pipeline(seed: u64) -> Result<(), String> {
     let mut rng = FuzzRng::new(seed);
     for iteration in 0..FUZZ_ITERATIONS {
-        let dir = TempDir::new().expect("temp ledger root");
+        let dir = TempDir::new().map_err(|err| format!("temp ledger root: {err}"))?;
         let root = dir.path();
         let ledger = root.join("ledger");
-        std::fs::create_dir_all(ledger.join("features")).expect("mkdir features");
-        std::fs::create_dir_all(ledger.join("gaps")).expect("mkdir gaps");
+        std::fs::create_dir_all(ledger.join("features"))
+            .map_err(|err| format!("mkdir features: {err}"))?;
+        std::fs::create_dir_all(ledger.join("gaps")).map_err(|err| format!("mkdir gaps: {err}"))?;
 
         let features = random_feature_toml(&mut rng, false);
         let gaps = random_gap_toml(&mut rng, false);
-        std::fs::write(ledger.join("features/fuzz.toml"), &features).expect("write features");
-        std::fs::write(ledger.join("gaps/fuzz.toml"), &gaps).expect("write gaps");
+        std::fs::write(ledger.join("features/fuzz.toml"), &features)
+            .map_err(|err| format!("write features: {err}"))?;
+        std::fs::write(ledger.join("gaps/fuzz.toml"), &gaps)
+            .map_err(|err| format!("write gaps: {err}"))?;
 
         // Every 5th iteration writes a cross-referencing pair (a gap
         // affecting a feature that exists) so the consistency checks get
@@ -444,7 +447,7 @@ target_level = \"L1\"\n\
 backends = [\"gam\"]\n\
 owner_lane = \"M\"\n",
             )
-            .expect("write pair feature");
+            .map_err(|err| format!("write pair feature: {err}"))?;
             std::fs::write(
                 ledger.join("gaps/pair.toml"),
                 "\
@@ -457,7 +460,7 @@ caps = \"L0\"\n\
 opened_in = \"v0.0.1\"\n\
 status = \"unwitnessed\"\n",
             )
-            .expect("write pair gap");
+            .map_err(|err| format!("write pair gap: {err}"))?;
         }
 
         // The one pipeline entry point that loads every surface. Panics,
@@ -472,6 +475,7 @@ status = \"unwitnessed\"\n",
     eprintln!(
         "parser_fuzz[check-pipeline]: {FUZZ_ITERATIONS} iterations over generated ledger trees, 0 panics"
     );
+    Ok(())
 }
 
 // -- the DoD tests (`cargo test -p glyim-ledger parser_fuzz`) ----------------
@@ -493,7 +497,7 @@ fn parser_fuzz_evidence_jsonl_survives_1000_lines() {
 
 #[test]
 fn parser_fuzz_check_pipeline_survives_1000_generated_trees() {
-    fuzz_check_pipeline(0x5EED_0004);
+    fuzz_check_pipeline(0x5EED_0004).expect("pipeline fuzz completes");
 }
 
 /// A known-good document must still parse (guards against the fuzz
