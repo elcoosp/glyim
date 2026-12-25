@@ -353,14 +353,14 @@ fn test_emit_llvm_ir_single_module() {
         "IR must be a single merged module:\n{text}"
     );
     assert!(text.contains("define fastcc"), "IR must define glyim fns");
-    // aarch64-apple-darwin passes the 8-byte `{ i32, i32 }` aggregate byval;
-    // x86-64 SysV passes it in two integer registers.
-    #[cfg(target_os = "macos")]
+    // aarch64 (Apple and Linux) passes the 8-byte `{ i32, i32 }` aggregate
+    // byval; x86-64 SysV passes it in two integer registers.
+    #[cfg(target_arch = "aarch64")]
     assert!(
         text.contains("@__glyim_fn_2(ptr byval"),
         "IR must carry the byval composite ABI:\n{text}"
     );
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(target_arch = "aarch64"))]
     assert!(
         text.contains("@__glyim_fn_2({ i32, i32 }"),
         "IR must pass the composite aggregate by value:\n{text}"
