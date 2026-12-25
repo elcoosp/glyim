@@ -344,6 +344,7 @@ impl MirBuilder<'_> {
                             self.alloc_local(*ty, glyim_core::primitives::Mutability::Mut, *span);
                         self.push_stmt(glyim_mir::StatementKind::StorageLive(temp_local), *span);
                         let rvalue = self.lower_expr_to_rvalue(init_expr);
+                        self.note_move_out(&rvalue, *span);
                         self.push_stmt(
                             glyim_mir::StatementKind::Assign(
                                 glyim_mir::Place::new(temp_local),
@@ -384,6 +385,7 @@ impl MirBuilder<'_> {
                 let rvalue = self
                     .lower_dyn_fatten(lhs.ty, rhs, *span)
                     .unwrap_or_else(|| self.lower_expr_to_rvalue(rhs));
+                self.note_move_out(&rvalue, *span);
                 self.push_stmt(glyim_mir::StatementKind::Assign(place, rvalue), *span);
             }
             thir::Stmt::Return { value, span } => {
@@ -397,6 +399,7 @@ impl MirBuilder<'_> {
                     let rvalue = self
                         .lower_dyn_fatten(ret_ty, val_expr, *span)
                         .unwrap_or_else(|| self.lower_expr_to_rvalue(val_expr));
+                    self.note_move_out(&rvalue, *span);
                     let ret_place = glyim_mir::Place::new(LocalIdx::from_usize(0));
                     self.push_stmt(glyim_mir::StatementKind::Assign(ret_place, rvalue), *span);
                 }
@@ -404,6 +407,7 @@ impl MirBuilder<'_> {
             }
             thir::Stmt::Expr { expr } => {
                 let rvalue = self.lower_expr_to_rvalue(expr);
+                self.note_move_out(&rvalue, expr.span);
                 let temp =
                     self.alloc_local(expr.ty, glyim_core::primitives::Mutability::Mut, expr.span);
                 self.push_stmt(glyim_mir::StatementKind::StorageLive(temp), expr.span);
@@ -705,11 +709,15 @@ impl MirBuilder<'_> {
             thir::ExprKind::Unary { op, operand } => {
                 if matches!(op, glyim_core::primitives::UnOp::Deref)
                     && let TyKind::Adt(adt, _) = self.ctx.ty_ctx().ty_kind(operand.ty)
-                    && !matches!(adt.to_raw(), 1020 | 1040)
+                    && adt.to_raw() != 1020
                 {
-                    // Overloaded `Deref` result is a place in the pointee:
-                    // resolve the trait call through `place_deref` rather
-                    // than reading the ADT's first field as a raw value.
+                    // `Box<T>` (1040): field 0 is the owning pointer, so `*b`
+                    // is `b.0` followed by a pointer deref — a place read, not
+                    // a `UnaryOp(Deref)` on the box itself (which codegen
+                    // cannot interpret without the field projection). Any
+                    // other ADT here is an overloaded `Deref`: resolve the
+                    // trait call through `place_deref` rather than reading the
+                    // ADT's first field as a raw value.
                     let base = self.lower_expr_to_place(operand);
                     let place = self.place_deref(base, expr.span, false);
                     return glyim_mir::Rvalue::Use(glyim_mir::Operand::Copy(place));
@@ -1180,6 +1188,7 @@ impl MirBuilder<'_> {
 
                 let result_local =
                     self.alloc_local(tail_ty, glyim_core::primitives::Mutability::Mut, expr.span);
+                self.note_move_out(&tail_rvalue, expr.span);
                 self.push_stmt(
                     glyim_mir::StatementKind::Assign(
                         glyim_mir::Place::new(result_local),

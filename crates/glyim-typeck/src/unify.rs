@@ -11,6 +11,40 @@ use glyim_type::{FieldIdx, FnSig, GenericArg, InferVar, Ty, TyCtxMut, TyKind};
 use crate::check_body::FnCtxt;
 use crate::thir;
 
+/// Collect the indices of every `TyKind::Param` reachable from `ty`.
+fn collect_ty_param_indices(ctx: &TyCtxMut, ty: Ty, out: &mut rustc_hash::FxHashSet<u32>) {
+    let mut stack: Vec<Ty> = vec![ty];
+    while let Some(t) = stack.pop() {
+        match ctx.ty_kind(t) {
+            TyKind::Param(p) => {
+                out.insert(p.index);
+            }
+            TyKind::Adt(_, s)
+            | TyKind::FnDef(_, s)
+            | TyKind::Closure(_, s)
+            | TyKind::Tuple(s)
+            | TyKind::Opaque(_, s) => {
+                for a in ctx.substitution_args(*s) {
+                    if let GenericArg::Ty(tt) = a {
+                        stack.push(*tt);
+                    }
+                }
+            }
+            TyKind::Ref(_, inner, _) | TyKind::RawPtr(inner, _) => stack.push(*inner),
+            TyKind::Slice(e) | TyKind::Array(e, _) => stack.push(*e),
+            TyKind::FnPtr(fsig) => {
+                stack.push(fsig.output);
+                for a in ctx.substitution_args(fsig.inputs) {
+                    if let GenericArg::Ty(tt) = a {
+                        stack.push(*tt);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 impl FnCtxt<'_> {
     pub fn expr_span(&self, expr_id: ExprId) -> Span {
         if (expr_id.to_raw() as usize) < self.body.expr_spans.len() {
@@ -700,6 +734,22 @@ impl FnCtxt<'_> {
                             }
                         }
                     }
+                    // Parameters that appear in the call's *inputs* are filled
+                    // in by the call checker from the argument types (see the
+                    // bare-`Param` formal arm in `check_expr.rs`'s call
+                    // handling), so they must stay as `Param`s here. Freshening
+                    // them into output-only inference vars disconnected the
+                    // return type from the arguments: `let b = Box::new(21)`
+                    // (no annotation) inferred `Box<Unknown>` because `Box::new`'s
+                    // output was `Box<{fresh}>` and the arg-derived substitution
+                    // `T := i32` could no longer reach it.
+                    let mut input_params: rustc_hash::FxHashSet<u32> =
+                        rustc_hash::FxHashSet::default();
+                    for a in self.ctx.substitution_args(sig.inputs) {
+                        if let GenericArg::Ty(t) = a {
+                            collect_ty_param_indices(self.ctx, *t, &mut input_params);
+                        }
+                    }
                     let n_params = self
                         .ctx
                         .adt_def(match self.ctx.ty_kind(adt_ty) {
@@ -708,6 +758,9 @@ impl FnCtxt<'_> {
                         })
                         .map_or(0, |d| d.generic_params.len());
                     for i in 0..(n_params as u32) {
+                        if input_params.contains(&i) {
+                            continue;
+                        }
                         if let std::collections::hash_map::Entry::Vacant(e) = subst.entry(i) {
                             let v = self.infer.new_ty_var(self.ctx);
                             let fresh = self.ctx.mk_ty(TyKind::Infer(InferVar::Ty(v)));
@@ -727,7 +780,10 @@ impl FnCtxt<'_> {
                         while let Some(t) = stack.pop() {
                             match self.ctx.ty_kind(t) {
                                 TyKind::Param(p) => {
-                                    if !subst.contains_key(&p.index) && seen.insert(p.index) {
+                                    if !subst.contains_key(&p.index)
+                                        && !input_params.contains(&p.index)
+                                        && seen.insert(p.index)
+                                    {
                                         missing.push(p.index);
                                     }
                                 }
