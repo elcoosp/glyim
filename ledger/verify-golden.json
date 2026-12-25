@@ -24,13 +24,13 @@
     },
     {
       "name": "gates-text",
-      "bytes": 7001,
-      "sha256": "b2d4b8be46e2690c3dbf13a9beac7332f4cedf69dbf6dc3d8487537197c351f2"
+      "bytes": 7002,
+      "sha256": "9b78dd0230e8d3edf2be98509bb508a3b966d2bffd13791212d70c1c61521c1e"
     },
     {
       "name": "gates-json",
-      "bytes": 8979,
-      "sha256": "e26ee23a7b130a0d238c420ca692a5bd8a3f8630987715ed4e6dfd4b40c497cb"
+      "bytes": 8980,
+      "sha256": "facf2c7c5a82689ce44606920b06333bb8cbd6e92341238a65d85b67497bd65a"
     }
   ]
 }
