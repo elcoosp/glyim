@@ -25,6 +25,8 @@ pub mod phase;
 pub mod property;
 /// snapshot.
 pub mod snapshot;
+/// Translation-validation oracle for the MIR optimizer (plan RG-03).
+pub mod tv;
 
 pub use error::{AssertionFailure, FailureReason, TestDiscoveryError, TimeoutError};
 

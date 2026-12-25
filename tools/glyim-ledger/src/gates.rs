@@ -88,6 +88,11 @@ use crate::fuzz_campaign::{
 use crate::mutation_run::{
     CORE_MUTATION_CRATES, MUTATION_RUN_REL_PATH, MutationRunRecord, load_mutation_runs,
 };
+use crate::translation_validation_evidence::{
+    MAX_TV_UNKNOWN_RATE_PERCENT, MIN_GENERATED_MIR_BODIES, TRANSLATION_VALIDATION_CORPORA,
+    TRANSLATION_VALIDATION_EVIDENCE_REL_PATH, TRANSLATION_VALIDATION_GENERATED_CORPUS,
+    TranslationValidationEvidenceRecord,
+};
 use crate::{GapOutcome, run_gaps};
 
 /// Schema tag of the gates output JSON contract.
@@ -102,6 +107,11 @@ pub const CODE_FUZZ_CAMPAIGN_INVALID: &str = "LEDGER-FUZZ-CAMPAIGN-INVALID";
 /// Diagnostic code for a malformed `ledger/evidence/differential.jsonl`
 /// record.
 pub const CODE_DIFFERENTIAL_EVIDENCE_INVALID: &str = "LEDGER-DIFFERENTIAL-EVIDENCE-INVALID";
+
+/// Diagnostic code for a malformed
+/// `ledger/evidence/translation-validation.jsonl` record.
+pub const CODE_TRANSLATION_VALIDATION_EVIDENCE_INVALID: &str =
+    "LEDGER-TRANSLATION-VALIDATION-EVIDENCE-INVALID";
 
 /// The plan's RG-12 scaling budget (fitted exponent `<= 1.2`).
 pub const MAX_SCALING_EXPONENT: f64 = 1.2;
@@ -254,6 +264,12 @@ pub struct GateInputs<'a> {
     pub differential_records: &'a [DifferentialEvidenceRecord],
     /// Malformed differential-record errors (each one already a diagnostic).
     pub differential_errors: &'a [String],
+    /// Valid translation-validation records read from
+    /// `ledger/evidence/translation-validation.jsonl`.
+    pub translation_validation_records: &'a [TranslationValidationEvidenceRecord],
+    /// Malformed translation-validation-record errors (each one already a
+    /// diagnostic).
+    pub translation_validation_errors: &'a [String],
     /// Reference date the recency windows are evaluated against.
     pub as_of: NaiveDate,
 }
@@ -295,6 +311,10 @@ fn evaluate_gate(gate: &GateEntry, inputs: &GateInputs<'_>) -> GateVerdictRow {
         GateEvidence::Differential => {
             backend_agreement_gate_verdict(inputs.differential_records, inputs.differential_errors)
         }
+        GateEvidence::TranslationValidation => optimizer_validity_gate_verdict(
+            inputs.translation_validation_records,
+            inputs.translation_validation_errors,
+        ),
         GateEvidence::Mutation => mutation_gate_verdict(inputs.root),
         GateEvidence::SupplyChain => supply_chain_gate_verdict(inputs.root),
         GateEvidence::PlatformMatrix => platform_matrix_gate_verdict(inputs.root),
@@ -506,9 +526,12 @@ fn determinism_gate_verdict(evidence: Option<&DeterminismEvidence>) -> (GateVerd
 /// Rule arm for the `budgets` evidence source (plan RG-11: "all benchmarks
 /// within budget (instruction count)").
 ///
-/// Instruction counts are the gated quantity: a wall-only host (no `perf` /
-/// `callgrind`) reports `unmeasured`, naming why, instead of comparing a
-/// wall-clock number against an instruction budget.
+/// Instruction counts are the gated quantity. `llvm-ir` is the
+/// deterministic host-independent proxy (emitted LLVM IR instruction count);
+/// `perf` / `callgrind` are accepted retired-instruction counters. A
+/// wall-only host reports `unmeasured`, naming why, instead of comparing a
+/// wall-clock number against an instruction budget, and an unknown source
+/// label cannot pass as an instruction count.
 fn budgets_gate_verdict(evidence: Option<&CompileTimeEvidence>) -> (GateVerdict, String) {
     let Some(evidence) = evidence else {
         return (
@@ -534,6 +557,15 @@ fn budgets_gate_verdict(evidence: Option<&CompileTimeEvidence>) -> (GateVerdict,
                 "instruction counts not measured (source `{}`); {unmeasured} of {} benchmark(s) have no instruction count",
                 evidence.source,
                 evidence.entries.len()
+            ),
+        );
+    }
+    if !matches!(evidence.source.as_str(), "llvm-ir" | "perf" | "callgrind") {
+        return (
+            GateVerdict::Unmeasured,
+            format!(
+                "unknown instruction-count source `{}` (expected `llvm-ir`, `perf`, or `callgrind`)",
+                evidence.source
             ),
         );
     }
@@ -1678,8 +1710,8 @@ fn backend_agreement_gate_verdict(
         return (
             GateVerdict::Fail,
             format!(
-                "0 disagreement(s) over {compared_total} fixture comparison(s) \
-                 (run-pass + run-fail at -O0 and -O2), but {generated} generated program(s) \
+                "0 disagreement(s) over {compared_total} compared program(s) \
+                 (fixtures + generated, run-pass + run-fail at -O0 and -O2), but {generated} generated program(s) \
                  compared < {MIN_GENERATED_PROGRAMS} required per release candidate"
             ),
         );
@@ -1687,9 +1719,149 @@ fn backend_agreement_gate_verdict(
     (
         GateVerdict::Pass,
         format!(
-            "0 disagreement(s) over {compared_total} fixture comparison(s) \
-             (run-pass + run-fail at -O0 and -O2) and {generated} generated program(s) \
+            "0 disagreement(s) over {compared_total} compared program(s) \
+             (fixtures + generated, run-pass + run-fail at -O0 and -O2) and {generated} generated program(s) \
              (>= {MIN_GENERATED_PROGRAMS})"
+        ),
+    )
+}
+
+/// Rule arm for the `translation-validation` evidence source (plan RG-03:
+/// "0 translation-validation violations on the optimization pipeline over
+/// fixtures + >= 1M generated MIR bodies; TV unknown rate <= cal.").
+///
+/// For every fixture corpus ([`TRANSLATION_VALIDATION_CORPORA`]) the newest
+/// record is selected (by finish date, then body count so ties never depend
+/// on file order). The gate passes only when every corpus exists with zero
+/// violations and an unknown rate within [`MAX_TV_UNKNOWN_RATE_PERCENT`],
+/// and the newest generated-MIR record validated at least
+/// [`MIN_GENERATED_MIR_BODIES`] bodies. An absent store is `unmeasured`; a
+/// malformed record, missing corpus, violation, unknown-rate overrun, or
+/// generated-body shortfall fails with the precise counts.
+fn optimizer_validity_gate_verdict(
+    records: &[TranslationValidationEvidenceRecord],
+    errors: &[String],
+) -> (GateVerdict, String) {
+    if !errors.is_empty() {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{} invalid translation-validation record(s) in \
+                 {TRANSLATION_VALIDATION_EVIDENCE_REL_PATH} (first: {})",
+                errors.len(),
+                errors[0]
+            ),
+        );
+    }
+    if records.is_empty() {
+        return (
+            GateVerdict::Unmeasured,
+            format!(
+                "no translation-validation evidence records in \
+                 {TRANSLATION_VALIDATION_EVIDENCE_REL_PATH}"
+            ),
+        );
+    }
+    let key = |record: &TranslationValidationEvidenceRecord| {
+        (
+            record
+                .finished_date()
+                .map(NaiveDate::to_days)
+                .unwrap_or(i64::MIN),
+            record.bodies,
+        )
+    };
+    let newest_for = |corpus: &str| {
+        records
+            .iter()
+            .filter(|record| record.corpus == corpus)
+            .max_by(|a, b| key(a).cmp(&key(b)))
+    };
+    let mut validated_total: u64 = 0;
+    for corpus in TRANSLATION_VALIDATION_CORPORA {
+        let Some(record) = newest_for(corpus) else {
+            return (
+                GateVerdict::Fail,
+                format!(
+                    "missing translation-validation record for corpus {corpus} in \
+                     {TRANSLATION_VALIDATION_EVIDENCE_REL_PATH}"
+                ),
+            );
+        };
+        if record.violations > 0 {
+            return (
+                GateVerdict::Fail,
+                format!(
+                    "{corpus}: {} translation-validation violation(s) over {} bodies \
+                     (finished {})",
+                    record.violations, record.bodies, record.finished_at
+                ),
+            );
+        }
+        if u128::from(record.unknowns) * 100
+            > u128::from(MAX_TV_UNKNOWN_RATE_PERCENT) * u128::from(record.bodies)
+        {
+            return (
+                GateVerdict::Fail,
+                format!(
+                    "{corpus}: unknown rate {}/{} exceeds {MAX_TV_UNKNOWN_RATE_PERCENT}% \
+                     (finished {})",
+                    record.unknowns, record.bodies, record.finished_at
+                ),
+            );
+        }
+        validated_total = validated_total.saturating_add(record.bodies);
+    }
+    let Some(generated) = newest_for(TRANSLATION_VALIDATION_GENERATED_CORPUS) else {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "missing translation-validation record for corpus \
+                 {TRANSLATION_VALIDATION_GENERATED_CORPUS} in \
+                 {TRANSLATION_VALIDATION_EVIDENCE_REL_PATH}"
+            ),
+        );
+    };
+    if generated.violations > 0 {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{TRANSLATION_VALIDATION_GENERATED_CORPUS}: {} translation-validation \
+                 violation(s) over {} generated bodies (finished {})",
+                generated.violations, generated.bodies, generated.finished_at
+            ),
+        );
+    }
+    if u128::from(generated.unknowns) * 100
+        > u128::from(MAX_TV_UNKNOWN_RATE_PERCENT) * u128::from(generated.bodies)
+    {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{TRANSLATION_VALIDATION_GENERATED_CORPUS}: unknown rate {}/{} exceeds \
+                 {MAX_TV_UNKNOWN_RATE_PERCENT}% (finished {})",
+                generated.unknowns, generated.bodies, generated.finished_at
+            ),
+        );
+    }
+    if generated.generated_bodies < MIN_GENERATED_MIR_BODIES {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "0 translation-validation violation(s) over {validated_total} fixture body/bodies, \
+                 but {} generated MIR body/bodies validated < {MIN_GENERATED_MIR_BODIES} \
+                 required per release candidate",
+                generated.generated_bodies
+            ),
+        );
+    }
+    (
+        GateVerdict::Pass,
+        format!(
+            "0 translation-validation violation(s) over {validated_total} fixture body/bodies \
+             (run-pass + run-fail) and {} generated MIR body/bodies (>= {MIN_GENERATED_MIR_BODIES}), \
+             unknown rate within {MAX_TV_UNKNOWN_RATE_PERCENT}%",
+            generated.generated_bodies
         ),
     )
 }
@@ -2280,6 +2452,16 @@ pub fn run_gates_at(root: &Path, evidence: Option<&Path>, as_of: NaiveDate) -> G
         });
     }
 
+    let translation_validation =
+        crate::translation_validation_evidence::load_translation_validation_evidence(root);
+    for error in &translation_validation.errors {
+        diagnostics.push(Diagnostic {
+            code: CODE_TRANSLATION_VALIDATION_EVIDENCE_INVALID,
+            message: error.clone(),
+            severity: Severity::Error,
+        });
+    }
+
     let measurements = match glyim_bench::measure::load_measurements(root) {
         Ok(measurements) => measurements,
         Err(message) => {
@@ -2316,6 +2498,8 @@ pub fn run_gates_at(root: &Path, evidence: Option<&Path>, as_of: NaiveDate) -> G
             fuzz_errors: &fuzz.errors,
             differential_records: &differential.records,
             differential_errors: &differential.errors,
+            translation_validation_records: &translation_validation.records,
+            translation_validation_errors: &translation_validation.errors,
             as_of,
         },
     );
@@ -2454,6 +2638,8 @@ mod tests {
                 fuzz_errors: &[],
                 differential_records: &[],
                 differential_errors: &[],
+                translation_validation_records: &[],
+                translation_validation_errors: &[],
                 as_of: NaiveDate::new_unchecked(2026, 12, 24),
             },
         )
@@ -2754,6 +2940,8 @@ mod tests {
                 fuzz_errors: &[],
                 differential_records: &[],
                 differential_errors: &[],
+                translation_validation_records: &[],
+                translation_validation_errors: &[],
                 as_of: NaiveDate::new_unchecked(2026, 12, 24),
             },
         );
@@ -3193,6 +3381,8 @@ mod tests {
                 fuzz_errors: &loaded.errors,
                 differential_records: &[],
                 differential_errors: &[],
+                translation_validation_records: &[],
+                translation_validation_errors: &[],
                 as_of: as_of(2026, 12, 24),
             },
         );
@@ -3302,7 +3492,7 @@ mod tests {
         let (verdict, detail) = backend_agreement_gate_verdict(&records, &[]);
         assert_eq!(verdict, GateVerdict::Pass, "{detail}");
         assert!(detail.contains("0 disagreement(s)"), "{detail}");
-        assert!(detail.contains("200 fixture comparison(s)"), "{detail}");
+        assert!(detail.contains("200 compared program(s)"), "{detail}");
         assert!(detail.contains("1000000 generated program(s)"), "{detail}");
     }
 
@@ -3344,11 +3534,189 @@ mod tests {
                 fuzz_errors: &[],
                 differential_records: &loaded.records,
                 differential_errors: &loaded.errors,
+                translation_validation_records: &[],
+                translation_validation_errors: &[],
                 as_of: as_of(2026, 12, 24),
             },
         );
         assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);
         assert_eq!(rows[0].evidence.as_str(), "differential");
+    }
+
+    // -- RG-03 optimizer validity ---------------------------------------
+
+    fn tv_record(
+        corpus: &str,
+        bodies: u64,
+        violations: u64,
+        unknowns: u64,
+        generated: u64,
+        finished: &str,
+    ) -> TranslationValidationEvidenceRecord {
+        TranslationValidationEvidenceRecord {
+            schema: crate::translation_validation_evidence::TRANSLATION_VALIDATION_EVIDENCE_SCHEMA
+                .to_string(),
+            corpus: corpus.to_string(),
+            bodies,
+            changed: bodies / 2,
+            violations,
+            unknowns,
+            generated_bodies: generated,
+            finished_at: finished.to_string(),
+        }
+    }
+
+    fn clean_tv_run(generated: u64) -> Vec<TranslationValidationEvidenceRecord> {
+        vec![
+            tv_record("run-pass", 120, 0, 0, 0, "2026-12-25"),
+            tv_record("run-fail", 16, 0, 0, 0, "2026-12-25"),
+            tv_record("generated-mir", generated, 0, 0, generated, "2026-12-25"),
+        ]
+    }
+
+    #[test]
+    fn rg03_is_unmeasured_without_translation_validation_records() {
+        let (verdict, detail) = optimizer_validity_gate_verdict(&[], &[]);
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(
+            detail.contains("no translation-validation evidence records"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg03_fails_on_invalid_records_and_missing_corpora() {
+        let (verdict, detail) = optimizer_validity_gate_verdict(
+            &clean_tv_run(MIN_GENERATED_MIR_BODIES),
+            &["ledger/evidence/translation-validation.jsonl:1: bad".to_string()],
+        );
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("1 invalid translation-validation record(s)"),
+            "{detail}"
+        );
+
+        let partial = [
+            tv_record("run-pass", 120, 0, 0, 0, "2026-12-25"),
+            tv_record(
+                "generated-mir",
+                MIN_GENERATED_MIR_BODIES,
+                0,
+                0,
+                MIN_GENERATED_MIR_BODIES,
+                "2026-12-25",
+            ),
+        ];
+        let (verdict, detail) = optimizer_validity_gate_verdict(&partial, &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("missing translation-validation record for corpus run-fail"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg03_fails_on_any_violation_and_names_the_corpus() {
+        let mut records = clean_tv_run(MIN_GENERATED_MIR_BODIES);
+        records
+            .iter_mut()
+            .find(|r| r.corpus == "run-pass")
+            .expect("corpus present")
+            .violations = 2;
+        let (verdict, detail) = optimizer_validity_gate_verdict(&records, &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("run-pass: 2 translation-validation violation(s)"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg03_fails_when_the_unknown_rate_exceeds_the_calibration_bound() {
+        let mut records = clean_tv_run(MIN_GENERATED_MIR_BODIES);
+        records
+            .iter_mut()
+            .find(|r| r.corpus == "run-fail")
+            .expect("corpus present")
+            .unknowns = 1;
+        let (verdict, detail) = optimizer_validity_gate_verdict(&records, &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("unknown rate 1/16 exceeds"), "{detail}");
+    }
+
+    #[test]
+    fn rg03_fails_below_the_generated_mir_body_threshold() {
+        let records = clean_tv_run(MIN_GENERATED_MIR_BODIES - 1);
+        let (verdict, detail) = optimizer_validity_gate_verdict(&records, &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("999999 generated MIR body/bodies validated < 1000000"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg03_passes_only_when_every_corpus_is_clean_and_generated_bound_is_met() {
+        let records = clean_tv_run(MIN_GENERATED_MIR_BODIES);
+        let (verdict, detail) = optimizer_validity_gate_verdict(&records, &[]);
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+        assert!(
+            detail.contains("0 translation-validation violation(s)"),
+            "{detail}"
+        );
+        assert!(
+            detail.contains("1000000 generated MIR body/bodies"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg03_judges_the_newest_record_per_corpus() {
+        let mut records = clean_tv_run(MIN_GENERATED_MIR_BODIES);
+        let mut newer = tv_record("run-pass", 120, 1, 0, 0, "2026-12-26");
+        newer.bodies = 130;
+        records.push(newer);
+        let (verdict, detail) = optimizer_validity_gate_verdict(&records, &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("run-pass: 1 translation-validation violation(s)"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg03_arm_reads_records_at_the_input_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let evidence = dir.path().join("ledger/evidence");
+        std::fs::create_dir_all(&evidence).unwrap();
+        let mut lines = String::new();
+        for record in clean_tv_run(MIN_GENERATED_MIR_BODIES) {
+            lines.push_str(&serde_json::to_string(&record).expect("serialize record"));
+            lines.push('\n');
+        }
+        std::fs::write(evidence.join("translation-validation.jsonl"), lines).unwrap();
+        let loaded = crate::translation_validation_evidence::load_translation_validation_evidence(
+            dir.path(),
+        );
+        assert!(loaded.errors.is_empty(), "{:?}", loaded.errors);
+        let rows = evaluate_gates(
+            &registry(&[gate("RG-03", GateEvidence::TranslationValidation)]),
+            &GateInputs {
+                root: dir.path(),
+                levels: &[],
+                gaps: &[],
+                measurements: None,
+                fuzz_campaigns: &[],
+                fuzz_errors: &[],
+                differential_records: &[],
+                differential_errors: &[],
+                translation_validation_records: &loaded.records,
+                translation_validation_errors: &loaded.errors,
+                as_of: as_of(2026, 12, 25),
+            },
+        );
+        assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);
+        assert_eq!(rows[0].evidence.as_str(), "translation-validation");
     }
 
     // -- outcome ---------------------------------------------------------
@@ -3479,6 +3847,8 @@ mod tests {
                 fuzz_errors: &[],
                 differential_records: &[],
                 differential_errors: &[],
+                translation_validation_records: &[],
+                translation_validation_errors: &[],
                 as_of: NaiveDate::new_unchecked(2026, 12, 24),
             },
         );
@@ -3562,6 +3932,51 @@ mod tests {
             eval_measurements(GateEvidence::Budgets, &doc).verdict,
             GateVerdict::Fail
         );
+    }
+
+    #[test]
+    fn rg11_accepts_the_llvm_ir_proxy_and_fails_above_budget() {
+        let mut doc = measurements_with(None);
+        doc.compile_time = Some(CompileTimeEvidence {
+            source: "llvm-ir".to_string(),
+            entries: vec![CompileTimeEntry {
+                program: "./bench".to_string(),
+                instructions_mean: Some(227),
+                budget_instructions: Some(454),
+            }],
+        });
+        assert_eq!(
+            eval_measurements(GateEvidence::Budgets, &doc).verdict,
+            GateVerdict::Pass
+        );
+        doc.compile_time = Some(CompileTimeEvidence {
+            source: "llvm-ir".to_string(),
+            entries: vec![CompileTimeEntry {
+                program: "./bench".to_string(),
+                instructions_mean: Some(455),
+                budget_instructions: Some(454),
+            }],
+        });
+        assert_eq!(
+            eval_measurements(GateEvidence::Budgets, &doc).verdict,
+            GateVerdict::Fail
+        );
+    }
+
+    #[test]
+    fn rg11_is_unmeasured_for_an_unknown_instruction_source() {
+        let mut doc = measurements_with(None);
+        doc.compile_time = Some(CompileTimeEvidence {
+            source: "magic".to_string(),
+            entries: vec![CompileTimeEntry {
+                program: "./bench".to_string(),
+                instructions_mean: Some(90),
+                budget_instructions: Some(100),
+            }],
+        });
+        let row = eval_measurements(GateEvidence::Budgets, &doc);
+        assert_eq!(row.verdict, GateVerdict::Unmeasured);
+        assert!(row.detail.contains("unknown"), "{}", row.detail);
     }
 
     #[test]
@@ -3959,6 +4374,8 @@ mod tests {
                 fuzz_errors: &[],
                 differential_records: &[],
                 differential_errors: &[],
+                translation_validation_records: &[],
+                translation_validation_errors: &[],
                 as_of: NaiveDate::new_unchecked(2026, 12, 24),
             },
         );
@@ -4105,6 +4522,8 @@ mod tests {
                 as_of: NaiveDate::new_unchecked(2026, 12, 24),
                 differential_records: &[],
                 differential_errors: &[],
+                translation_validation_records: &[],
+                translation_validation_errors: &[],
             },
         );
         assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);
@@ -4241,6 +4660,8 @@ mod tests {
                 as_of: NaiveDate::new_unchecked(2026, 12, 24),
                 differential_records: &[],
                 differential_errors: &[],
+                translation_validation_records: &[],
+                translation_validation_errors: &[],
             },
         );
         assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);
