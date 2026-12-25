@@ -873,6 +873,7 @@ Each ADR is created as *proposed* in M0.4 and must be *accepted with evidence* b
 | 014 | Debug-info policy | DWARF/CodeView line tables always; full variable info at `-g` | M11.3 | — |
 | 015 | Platform tiers | Tier-1: linux-x86_64, linux-aarch64, macos-aarch64; Tier-2: windows-x86_64 | M8.8 | CI capacity |
 | 016 | Retire EH/unwind registry features | unwind support wontfix under ADR-0005 abort-only panics | ADR-0005 (accepted) | EH machinery measured unreachable and deleted (GAP-0011) |
+| 017 | Query engine M6.0 spike | Confirm ADR-002 default: adopt Salsa + persist at CGU/object-cache layer; existing query-seam overhead measured 0.002–0.007% of the cold frontend | M6.0 | M6.4 wiring exceeds the ≤ 15% overhead budget, or Salsa cannot grow cancellation/parallel execution |
 
 ---
 
