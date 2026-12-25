@@ -184,28 +184,6 @@ fn compare_fixture(
         outcome.skipped = Some(format!("{}: // needs-llvm (interp unsupported)", test.name));
         return outcome;
     }
-    // A fixture whose `//@ backends:` declaration omits either backend is
-    // not a differential contract: e.g. a gam-only witness pins interpreter
-    // behaviour the native runtime deliberately does not reproduce
-    // (unmodelled externs evaluating to zero, and FFI that blocks natively
-    // like `accept`/`condvar_wait`), while an llvm-only witness relies on
-    // the real runtime. Comparing it against the other backend would report
-    // designed divergence as a miscompile.
-    if !test.config.backends.is_empty() {
-        let missing: Vec<&str> = ["gam", "llvm"]
-            .into_iter()
-            .filter(|b| !test.config.backends.iter().any(|d| d == b))
-            .collect();
-        if !missing.is_empty() {
-            outcome.skipped = Some(format!(
-                "{}: //@ backends: {} (declares no {})",
-                test.name,
-                test.config.backends.join(", "),
-                missing.join("/"),
-            ));
-            return outcome;
-        }
-    }
     if test.config.only_target.is_some() {
         outcome.skipped = Some(test.name.clone());
         return outcome;
