@@ -175,7 +175,7 @@ pub fn gsx_from_parse(parsed: &glyim_frontend::ParseResult) -> GsxResult {
         })
         .collect();
     let mut ds = vec![];
-    let roots: Vec<GsxNode> = top
+    let mut roots: Vec<GsxNode> = top
         .iter()
         .filter_map(|n| {
             let (g, more) = node_from_cst(n);
@@ -185,7 +185,7 @@ pub fn gsx_from_parse(parsed: &glyim_frontend::ParseResult) -> GsxResult {
         .collect();
     out.root = match roots.len() {
         0 => None,
-        1 => Some(roots.into_iter().next().unwrap()),
+        1 => roots.pop(),
         _ => Some(GsxNode::Fragment {
             children: roots.into_iter().map(GsxChild::Node).collect(),
         }),
@@ -209,10 +209,9 @@ fn node_from_cst(node: &SyntaxNode) -> (Option<GsxNode>, Vec<GsxDiagnostic>) {
         }
         SyntaxKind::GsxElement | SyntaxKind::GsxSelfClosing => {
             let mut ds = vec![];
-            let open = node
-                .children()
-                .find(|n| n.kind() == SyntaxKind::GsxOpenTag)
-                .expect("GsxElement/GsxSelfClosing always has an open tag");
+            let Some(open) = node.children().find(|n| n.kind() == SyntaxKind::GsxOpenTag) else {
+                return (None, ds);
+            };
             let tag = tag_from_open(&open);
             let mut attrs = vec![];
             let mut seen: Vec<String> = vec![];

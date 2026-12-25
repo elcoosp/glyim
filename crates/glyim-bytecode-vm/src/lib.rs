@@ -583,6 +583,8 @@ pub enum VmError {
     AssertionFailed,
     /// Call stack exceeded the configured depth limit.
     CallFrameOverflow,
+    /// The dispatch loop popped or borrowed a call frame it did not have.
+    CallFrameUnderflow,
     /// `OP_CALL`/`OP_CALL_INDIRECT` referenced a function index out of range.
     FunctionOutOfBounds(usize),
     /// `OP_SWITCH_INT` discriminant did not match any arm and there is no
@@ -674,6 +676,7 @@ impl std::fmt::Display for VmError {
             VmError::AbnormalTermination => write!(f, "OP_TRAP executed"),
             VmError::AssertionFailed => write!(f, "OP_ASSERT condition did not hold"),
             VmError::CallFrameOverflow => write!(f, "call stack exceeded the depth limit"),
+            VmError::CallFrameUnderflow => write!(f, "call frame stack underflow"),
             VmError::FunctionOutOfBounds(idx) => {
                 write!(f, "call referenced function index {idx} out of range")
             }
@@ -2055,11 +2058,13 @@ impl Vm {
                     // operand) never reaches the hook — the fault stream owns
                     // it.
                     if let (Some(sink), Some(cast_operand)) = (self.casts.as_mut(), cast_operand) {
+                        let Some(cast_kind) = crate::casts::CastKind::from_u8(kind) else {
+                            return Err(VmError::UnknownCastKind(kind));
+                        };
                         sink.cast_evaluated(&crate::casts::CastEvent {
                             func,
                             pc,
-                            kind: crate::casts::CastKind::from_u8(kind)
-                                .expect("the arm validated the cast-kind byte"),
+                            kind: cast_kind,
                             target,
                             operand: cast_operand,
                             result: out.clone(),
@@ -2273,13 +2278,9 @@ impl Vm {
                     // so an empty stack here means "returns Unit", not an
                     // error. Value-returning functions still push their result.
                     let retval = self.pop().unwrap_or(Value::Int(0));
-                    // The dispatch loop only reaches a `Return` dispatch with
-                    // a frame on the stack (the empty check above the loop
-                    // header returns early), so the pop cannot miss.
-                    let finished = self
-                        .frames
-                        .pop()
-                        .expect("the dispatch loop never runs without a frame");
+                    let Some(finished) = self.frames.pop() else {
+                        return Err(VmError::CallFrameUnderflow);
+                    };
                     // The call-state seam's frame-exit event: the frame's
                     // final local state (every mutation the body made),
                     // reported before the frame is discarded. The entry
@@ -2317,10 +2318,9 @@ impl Vm {
                     // non-entry frame always sits under a caller, so the
                     // borrow cannot miss either.
                     let (caller_func, dest, watch_value) = {
-                        let caller = self
-                            .frames
-                            .last_mut()
-                            .expect("a non-entry frame always has a caller");
+                        let Some(caller) = self.frames.last_mut() else {
+                            return Err(VmError::CallFrameUnderflow);
+                        };
                         let dest = finished.dest_local;
                         let caller_func = caller.func;
                         let resume =

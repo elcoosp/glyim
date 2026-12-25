@@ -806,9 +806,7 @@ pub unsafe extern "C" fn glyim_process_spawn(
 
     match command.spawn() {
         Ok(child) => {
-            let mut registry = process_registry()
-                .lock()
-                .expect("process registry lock poisoned");
+            let mut registry = lock_recover(process_registry());
             let handle = registry.next_handle;
             registry.next_handle = registry.next_handle.saturating_add(1);
             registry.children.insert(handle, child);
@@ -840,9 +838,7 @@ pub unsafe extern "C" fn glyim_process_wait(handle: usize, out_exit_code: *mut i
     if out_exit_code.is_null() {
         return -1;
     }
-    let mut registry = process_registry()
-        .lock()
-        .expect("process registry lock poisoned");
+    let mut registry = lock_recover(process_registry());
     let removed_child = registry.children.remove(&handle);
     // T120-PATCHED [RT-35]: release the registry lock before the blocking
     // `child.wait()` below. The registry lock is process-global; holding it
@@ -929,9 +925,7 @@ pub unsafe extern "C" fn glyim_process_wait_output(
     {
         return -1;
     }
-    let mut registry = process_registry()
-        .lock()
-        .expect("process registry lock poisoned");
+    let mut registry = lock_recover(process_registry());
     if let Some(child) = registry.children.remove(&handle) {
         match child.wait_with_output() {
             Ok(output) => {
@@ -995,9 +989,7 @@ pub unsafe extern "C" fn glyim_process_wait_output(
 /// - `handle` must be a valid handle previously returned by `glyim_process_spawn`
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn glyim_process_kill(handle: usize, signal: i32) -> i32 {
-    let mut registry = process_registry()
-        .lock()
-        .expect("process registry lock poisoned");
+    let mut registry = lock_recover(process_registry());
     #[cfg(unix)]
     {
         if let Some(child) = registry.children.get_mut(&handle) {

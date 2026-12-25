@@ -48,9 +48,7 @@ use std::path::{Path, PathBuf};
 use ledger_schema::{Diagnostic, Severity, load_project_registry};
 use serde::Serialize;
 
-use crate::diff::{
-    NaiveDate, WAIVER_MAX_AGE_DAYS, WaiverEntry, WaiverSet, load_waivers, today_iso,
-};
+use crate::diff::{NaiveDate, WAIVER_MAX_AGE_DAYS, WaiverEntry, WaiverSet, load_waivers, today};
 use crate::{LedgerCliError, usage};
 
 /// Schema tag of the waiver-health JSON contract.
@@ -242,12 +240,7 @@ pub fn run_waivers(root: &Path, source: &dyn WaiverSource) -> WaiversOutcome {
     let span = tracing::info_span!("waivers", root = %root.display());
     let _enter = span.enter();
 
-    // `today_iso` renders the `YYYY-MM-DD` spelling `parse_iso` accepts;
-    // the round-trip is pinned by the diff-engine calendar tests, and an
-    // unreachable fallback would silently shift every verdict to the
-    // epoch, so it is a loud bug instead.
-    let today =
-        NaiveDate::parse_iso(&today_iso()).expect("today_iso round-trips through parse_iso");
+    let today = today();
     let set = source.load(root, today);
     let outcome = assess_waivers(&set, today);
     tracing::debug!(
@@ -591,11 +584,7 @@ pub fn run_waivers_grant(
         });
     }
 
-    // `today_iso` renders the `YYYY-MM-DD` spelling `parse_iso` accepts;
-    // the round-trip is pinned by the diff-engine calendar tests (the
-    // same pin the health face relies on).
-    let today =
-        NaiveDate::parse_iso(&today_iso()).expect("today_iso round-trips through parse_iso");
+    let today = today();
     let id = format!(
         "WVR-{}{:02}{:02}-{}",
         today.year,
@@ -820,10 +809,7 @@ pub fn run_waivers_revoke(
         });
     }
 
-    // `today_iso` renders the `YYYY-MM-DD` spelling `parse_iso` accepts;
-    // the same pinned round-trip the grant face relies on.
-    let today =
-        NaiveDate::parse_iso(&today_iso()).expect("today_iso round-trips through parse_iso");
+    let today = today();
     let set = source.load(root, today);
     if set
         .diagnostics
@@ -1081,10 +1067,7 @@ pub fn run_waivers_extend(
         });
     }
 
-    // `today_iso` renders the `YYYY-MM-DD` spelling `parse_iso` accepts;
-    // the same pinned round-trip the grant and revoke faces rely on.
-    let today =
-        NaiveDate::parse_iso(&today_iso()).expect("today_iso round-trips through parse_iso");
+    let today = today();
     let set = source.load(root, today);
     if set
         .diagnostics
@@ -1325,10 +1308,7 @@ pub fn run_waivers_prune(
     let span = tracing::info_span!("waivers_prune", root = %root.display());
     let _enter = span.enter();
 
-    // `today_iso` renders the `YYYY-MM-DD` spelling `parse_iso` accepts;
-    // the same pinned round-trip the grant/revoke/extend faces rely on.
-    let today =
-        NaiveDate::parse_iso(&today_iso()).expect("today_iso round-trips through parse_iso");
+    let today = today();
     let set = source.load(root, today);
     if set
         .diagnostics

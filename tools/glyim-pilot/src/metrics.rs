@@ -99,7 +99,10 @@ pub mod prometheus_impl {
                     .join(",")
             );
 
-            let mut cache = self.counters.lock().unwrap();
+            let mut cache = self
+                .counters
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
 
             if let Some(counter) = cache.get(&key) {
                 counter.inc();
@@ -107,8 +110,10 @@ pub mod prometheus_impl {
             }
 
             let opts = prometheus::Opts::new(name, name).const_labels(make_const_labels(labels));
-            let counter =
-                prometheus::IntCounter::with_opts(opts).expect("failed to create counter opts");
+            let Ok(counter) = prometheus::IntCounter::with_opts(opts) else {
+                tracing::warn!(name, "failed to create counter opts");
+                return;
+            };
 
             let _ = prometheus::default_registry().register(Box::new(counter.clone()));
 
@@ -131,7 +136,10 @@ pub mod prometheus_impl {
                     .collect::<Vec<_>>()
                     .join(",")
             );
-            let mut cache = self.histograms.lock().unwrap();
+            let mut cache = self
+                .histograms
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
 
             if let Some(histo) = cache.get(name) {
                 histo.observe(value);
@@ -140,8 +148,10 @@ pub mod prometheus_impl {
 
             let opts =
                 prometheus::HistogramOpts::new(name, name).const_labels(make_const_labels(labels));
-            let histo =
-                prometheus::Histogram::with_opts(opts).expect("failed to create histogram opts");
+            let Ok(histo) = prometheus::Histogram::with_opts(opts) else {
+                tracing::warn!(name, "failed to create histogram opts");
+                return;
+            };
 
             let _ = prometheus::default_registry().register(Box::new(histo.clone()));
 

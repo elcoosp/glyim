@@ -66,8 +66,7 @@ impl ProgramGenerator for Functions {
                         index - 1
                     ),
                     {
-                        let prev =
-                            Rc::clone(&helpers.last().expect("non-empty by the guard").apply);
+                        let prev = Rc::clone(&helpers[index - 1].apply);
                         Rc::new(move |x| if x == 0 { c } else { prev(x) + c })
                     },
                 ),
@@ -81,8 +80,7 @@ impl ProgramGenerator for Functions {
                         let inner = Rc::clone(
                             &helpers[if index >= 2 { index - 2 } else { index - 1 }].apply,
                         );
-                        let outer =
-                            Rc::clone(&helpers.last().expect("non-empty by the guard").apply);
+                        let outer = Rc::clone(&helpers[index - 1].apply);
                         Rc::new(move |x| outer(inner(x)) + c)
                     },
                 ),

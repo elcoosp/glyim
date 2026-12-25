@@ -378,11 +378,13 @@ impl SsrProgram {
                             });
                         if let Some(i) = chosen {
                             let sub = if i < arms.len() {
-                                &arms[i].1
+                                Some(&arms[i].1)
                             } else {
-                                else_body.as_ref().unwrap()
+                                else_body.as_ref()
                             };
-                            out.push_str(&ssr_program(sub).render_to(interp));
+                            if let Some(sub) = sub {
+                                out.push_str(&ssr_program(sub).render_to(interp));
+                            }
                         }
                     }
                     RegionSsr::Match { scrutinee, arms } => {

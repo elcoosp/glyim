@@ -622,12 +622,16 @@ impl ViewRuntime {
                 // Mount the chosen arm's nodes.
                 if let Some(i) = chosen {
                     let sub = if i < arms.len() {
-                        arms[i].1.clone()
+                        Some(arms[i].1.clone())
                     } else {
-                        else_body.clone().unwrap()
+                        else_body.clone()
                     };
-                    let nodes = self.mount_subvir_nodes(&sub, host, state);
-                    self.region_state.get_mut(&region).unwrap().rows = vec![(Value::Int(0), nodes)];
+                    if let Some(sub) = sub {
+                        let nodes = self.mount_subvir_nodes(&sub, host, state);
+                        if let Some(rs) = self.region_state.get_mut(&region) {
+                            rs.rows = vec![(Value::Int(0), nodes)];
+                        }
+                    }
                 }
             }
             Region::Match { arms, .. } => {
@@ -640,7 +644,9 @@ impl ViewRuntime {
                 );
                 if let Some((_, sub)) = arms.first() {
                     let nodes = self.mount_subvir_nodes(sub, host, state);
-                    self.region_state.get_mut(&region).unwrap().rows = vec![(Value::Int(0), nodes)];
+                    if let Some(rs) = self.region_state.get_mut(&region) {
+                        rs.rows = vec![(Value::Int(0), nodes)];
+                    }
                 }
             }
             Region::Component { inlined, .. } => {
@@ -913,11 +919,9 @@ impl ViewRuntime {
                         let item = l.borrow()[*ni].clone();
                         let key_v = new_keys[*ni].clone();
                         let nodes = self.mount_row(body, host, state, pat, &item, *ni);
-                        self.region_state
-                            .get_mut(&region)
-                            .unwrap()
-                            .rows
-                            .push((key_v, nodes));
+                        if let Some(rs) = self.region_state.get_mut(&region) {
+                            rs.rows.push((key_v, nodes));
+                        }
                     }
                 }
                 // Re-sort row bookkeeping to key order.
@@ -953,13 +957,15 @@ impl ViewRuntime {
                     }
                     if let Some(i) = chosen {
                         let sub = if i < arms.len() {
-                            arms[i].1.clone()
+                            Some(arms[i].1.clone())
                         } else {
-                            else_body.clone().unwrap()
+                            else_body.clone()
                         };
-                        let nodes = self.mount_subvir_nodes(&sub, host, state);
-                        if let Some(rs) = self.region_state.get_mut(&region) {
-                            rs.rows = vec![(Value::Int(0), nodes)];
+                        if let Some(sub) = sub {
+                            let nodes = self.mount_subvir_nodes(&sub, host, state);
+                            if let Some(rs) = self.region_state.get_mut(&region) {
+                                rs.rows = vec![(Value::Int(0), nodes)];
+                            }
                         }
                     }
                 }

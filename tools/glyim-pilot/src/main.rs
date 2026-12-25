@@ -347,7 +347,9 @@ async fn handle_extension_message(
                                 trace_id: Some(trace_id.clone()),
                                 v: PROTOCOL_VERSION,
                             };
-                            let _ = cli_sender.send(serde_json::to_string(&err_msg).unwrap());
+                            if let Ok(json) = serde_json::to_string(&err_msg) {
+                                let _ = cli_sender.send(json);
+                            }
                             return;
                         }
                     };
@@ -406,9 +408,15 @@ async fn handle_extension_message(
                                 action, turn,
                             )
                         {
-                            let json = serde_json::to_string(&cli_msg).unwrap();
-                            if let Err(e) = cli_sender_clone.send(json) {
-                                tracing::warn!("failed to send CLI message: {e}");
+                            match serde_json::to_string(&cli_msg) {
+                                Ok(json) => {
+                                    if let Err(e) = cli_sender_clone.send(json) {
+                                        tracing::warn!("failed to send CLI message: {e}");
+                                    }
+                                }
+                                Err(e) => {
+                                    tracing::warn!("failed to encode CLI message: {e}");
+                                }
                             }
                         } else {
                             tracing::debug!(
@@ -486,7 +494,9 @@ async fn handle_extension_message(
                     trace_id,
                     v: PROTOCOL_VERSION,
                 };
-                let _ = cli_sender.send(serde_json::to_string(&response).unwrap());
+                if let Ok(json) = serde_json::to_string(&response) {
+                    let _ = cli_sender.send(json);
+                }
             }
         }
         ExtensionMessage::Pong { timestamp, .. } => {

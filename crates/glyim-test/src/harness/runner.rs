@@ -172,7 +172,10 @@ fn run_child_with_timeout(child: std::process::Child, timeout: Duration) -> Chil
     let child_for_thread = Arc::clone(&child);
 
     std::thread::spawn(move || {
-        let taken = child_for_thread.lock().unwrap().take();
+        let taken = child_for_thread
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
         if let Some(c) = taken {
             let result = c.wait_with_output();
             let _ = tx.send(result);
@@ -186,7 +189,11 @@ fn run_child_with_timeout(child: std::process::Child, timeout: Duration) -> Chil
             // Timeout: kill the child so it (and its stdout/stderr pipes) is
             // reaped by the waiter thread's `wait_with_output` after SIGKILL.
             // `take()` ensures we don't race the thread if it already finished.
-            if let Some(mut c) = child.lock().unwrap().take() {
+            if let Some(mut c) = child
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take()
+            {
                 let _ = c.kill();
             }
             ChildResult::TimedOut
