@@ -44,7 +44,11 @@
 //! `determinism` / `budgets` / `scaling` / `memory` / `ide-latency` /
 //! `reproducible` sources, plus the committed supply-chain evidence
 //! document (`supply-chain/evidence.json`, schema `glyim.supply-chain/1`)
-//! for the `supply-chain` source. The measurement rules compare the recorded
+//! for the `supply-chain` source, the append-only fuzz campaign records
+//! (`ledger/evidence/fuzz.jsonl`) for the `fuzz` source, and the
+//! differential backend-agreement records
+//! (`ledger/evidence/differential.jsonl`) for the `differential` source.
+//! The measurement rules compare the recorded
 //! numbers against the plan's thresholds and render `unmeasured` when a
 //! section, a coverage dimension, or a budget is absent — an unmeasured
 //! dimension is never a silent pass. New evidence sources plug in as new
@@ -69,6 +73,10 @@ use sha2::{Digest, Sha256};
 
 use crate::compute::{ComputeOutcome, FeatureLevel, run_compute};
 use crate::diff::NaiveDate;
+use crate::differential_evidence::{
+    DIFFERENTIAL_CORPORA, DIFFERENTIAL_EVIDENCE_REL_PATH, DIFFERENTIAL_OPT_LEVELS,
+    DifferentialEvidenceRecord, MIN_GENERATED_PROGRAMS,
+};
 use crate::fuzz_campaign::{
     FUZZ_CAMPAIGN_REL_PATH, FuzzCampaignRecord, MAX_FUZZ_CAMPAIGN_AGE_DAYS,
 };
@@ -82,6 +90,10 @@ pub const CODE_MEASUREMENTS_INVALID: &str = "LEDGER-MEASUREMENTS-INVALID";
 
 /// Diagnostic code for a malformed `ledger/evidence/fuzz.jsonl` record.
 pub const CODE_FUZZ_CAMPAIGN_INVALID: &str = "LEDGER-FUZZ-CAMPAIGN-INVALID";
+
+/// Diagnostic code for a malformed `ledger/evidence/differential.jsonl`
+/// record.
+pub const CODE_DIFFERENTIAL_EVIDENCE_INVALID: &str = "LEDGER-DIFFERENTIAL-EVIDENCE-INVALID";
 
 /// The plan's RG-12 scaling budget (fitted exponent `<= 1.2`).
 pub const MAX_SCALING_EXPONENT: f64 = 1.2;
@@ -209,6 +221,11 @@ pub struct GateInputs<'a> {
     pub fuzz_campaigns: &'a [FuzzCampaignRecord],
     /// Malformed campaign-record errors (each one already a diagnostic).
     pub fuzz_errors: &'a [String],
+    /// Valid differential backend-agreement records read from
+    /// `ledger/evidence/differential.jsonl`.
+    pub differential_records: &'a [DifferentialEvidenceRecord],
+    /// Malformed differential-record errors (each one already a diagnostic).
+    pub differential_errors: &'a [String],
     /// Reference date the recency windows are evaluated against.
     pub as_of: NaiveDate,
 }
@@ -246,6 +263,9 @@ fn evaluate_gate(gate: &GateEntry, inputs: &GateInputs<'_>) -> GateVerdictRow {
         GateEvidence::Stability => stability_gate_verdict(inputs.root),
         GateEvidence::Fuzz => {
             fuzz_gate_verdict(inputs.fuzz_campaigns, inputs.fuzz_errors, inputs.as_of)
+        }
+        GateEvidence::Differential => {
+            backend_agreement_gate_verdict(inputs.differential_records, inputs.differential_errors)
         }
         GateEvidence::SupplyChain => supply_chain_gate_verdict(inputs.root),
         GateEvidence::Determinism => {
@@ -1301,6 +1321,100 @@ fn fuzz_gate_verdict(
     )
 }
 
+/// Rule arm for the `differential` evidence source (plan RG-02: "0
+/// disagreements GAM vs LLVM-O0 vs LLVM-O2 over all fixtures and >= 1M
+/// generated programs per release candidate").
+///
+/// For every corpus × opt-level slice named by the criterion
+/// ([`DIFFERENTIAL_CORPORA`] × [`DIFFERENTIAL_OPT_LEVELS`]) the newest
+/// record is selected (by finish date, then compared count, then opt
+/// level so ties never depend on file order). The gate passes only when
+/// every slice exists, recorded zero disagreements, and the newest run
+/// compared at least [`MIN_GENERATED_PROGRAMS`] generated programs. An
+/// absent store is `unmeasured`; a malformed record, a missing slice, a
+/// disagreement, or a generated-program shortfall fails with the precise
+/// counts.
+fn backend_agreement_gate_verdict(
+    records: &[DifferentialEvidenceRecord],
+    errors: &[String],
+) -> (GateVerdict, String) {
+    if !errors.is_empty() {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{} invalid differential record(s) in {DIFFERENTIAL_EVIDENCE_REL_PATH} (first: {})",
+                errors.len(),
+                errors[0]
+            ),
+        );
+    }
+    if records.is_empty() {
+        return (
+            GateVerdict::Unmeasured,
+            format!("no differential evidence records in {DIFFERENTIAL_EVIDENCE_REL_PATH}"),
+        );
+    }
+    let key = |record: &DifferentialEvidenceRecord| {
+        (
+            record
+                .finished_date()
+                .map(NaiveDate::to_days)
+                .unwrap_or(i64::MIN),
+            record.compared,
+            record.opt_level,
+        )
+    };
+    let mut compared_total: u64 = 0;
+    let mut generated: u64 = 0;
+    for corpus in DIFFERENTIAL_CORPORA {
+        for opt_level in DIFFERENTIAL_OPT_LEVELS {
+            let newest = records
+                .iter()
+                .filter(|r| r.corpus == corpus && r.opt_level == opt_level)
+                .max_by(|a, b| key(a).cmp(&key(b)));
+            let Some(record) = newest else {
+                return (
+                    GateVerdict::Fail,
+                    format!(
+                        "missing differential record for corpus {corpus} at -O{opt_level} in \
+                         {DIFFERENTIAL_EVIDENCE_REL_PATH}"
+                    ),
+                );
+            };
+            if record.disagreements > 0 {
+                return (
+                    GateVerdict::Fail,
+                    format!(
+                        "{corpus} at -O{opt_level}: {} disagreement(s) over {} compared \
+                         fixture(s) (finished {})",
+                        record.disagreements, record.compared, record.finished_at
+                    ),
+                );
+            }
+            compared_total += u64::from(record.compared);
+            generated = generated.max(record.generated_programs);
+        }
+    }
+    if generated < MIN_GENERATED_PROGRAMS {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "0 disagreement(s) over {compared_total} fixture comparison(s) \
+                 (run-pass + run-fail at -O0 and -O2), but {generated} generated program(s) \
+                 compared < {MIN_GENERATED_PROGRAMS} required per release candidate"
+            ),
+        );
+    }
+    (
+        GateVerdict::Pass,
+        format!(
+            "0 disagreement(s) over {compared_total} fixture comparison(s) \
+             (run-pass + run-fail at -O0 and -O2) and {generated} generated program(s) \
+             (>= {MIN_GENERATED_PROGRAMS})"
+        ),
+    )
+}
+
 /// Committed supply-chain evidence document (RG-18).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1564,6 +1678,15 @@ pub fn run_gates_at(root: &Path, evidence: Option<&Path>, as_of: NaiveDate) -> G
         });
     }
 
+    let differential = crate::differential_evidence::load_differential_evidence(root);
+    for error in &differential.errors {
+        diagnostics.push(Diagnostic {
+            code: CODE_DIFFERENTIAL_EVIDENCE_INVALID,
+            message: error.clone(),
+            severity: Severity::Error,
+        });
+    }
+
     let measurements = match glyim_bench::measure::load_measurements(root) {
         Ok(measurements) => measurements,
         Err(message) => {
@@ -1598,6 +1721,8 @@ pub fn run_gates_at(root: &Path, evidence: Option<&Path>, as_of: NaiveDate) -> G
             measurements: measurements.as_ref(),
             fuzz_campaigns: &fuzz.records,
             fuzz_errors: &fuzz.errors,
+            differential_records: &differential.records,
+            differential_errors: &differential.errors,
             as_of,
         },
     );
@@ -1733,6 +1858,8 @@ mod tests {
                 measurements: None,
                 fuzz_campaigns: &[],
                 fuzz_errors: &[],
+                differential_records: &[],
+                differential_errors: &[],
                 as_of: NaiveDate::new_unchecked(2026, 12, 24),
             },
         )
@@ -2031,6 +2158,8 @@ mod tests {
                 measurements: None,
                 fuzz_campaigns: &[],
                 fuzz_errors: &[],
+                differential_records: &[],
+                differential_errors: &[],
                 as_of: NaiveDate::new_unchecked(2026, 12, 24),
             },
         );
@@ -2355,10 +2484,164 @@ mod tests {
                 measurements: None,
                 fuzz_campaigns: &loaded.records,
                 fuzz_errors: &loaded.errors,
+                differential_records: &[],
+                differential_errors: &[],
                 as_of: as_of(2026, 12, 24),
             },
         );
         assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);
+    }
+
+    // -- RG-02 backend agreement ------------------------------------------
+
+    fn diff_record(
+        corpus: &str,
+        opt_level: u8,
+        disagree: u32,
+        generated: u64,
+        finished_at: &str,
+    ) -> DifferentialEvidenceRecord {
+        DifferentialEvidenceRecord {
+            schema: crate::differential_evidence::DIFFERENTIAL_EVIDENCE_SCHEMA.to_string(),
+            corpus: corpus.to_string(),
+            opt_level,
+            compared: 50,
+            disagreements: disagree,
+            interp_only: 0,
+            skipped: 1,
+            generated_programs: generated,
+            finished_at: finished_at.to_string(),
+        }
+    }
+
+    fn clean_differential_run(
+        generated: u64,
+        finished_at: &str,
+    ) -> Vec<DifferentialEvidenceRecord> {
+        DIFFERENTIAL_CORPORA
+            .into_iter()
+            .flat_map(|corpus| {
+                DIFFERENTIAL_OPT_LEVELS
+                    .into_iter()
+                    .map(move |opt| diff_record(corpus, opt, 0, generated, finished_at))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn rg02_is_unmeasured_without_differential_records() {
+        let (verdict, detail) = backend_agreement_gate_verdict(&[], &[]);
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(
+            detail.contains("no differential evidence records"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg02_fails_on_invalid_records_and_missing_slices() {
+        let (verdict, detail) = backend_agreement_gate_verdict(
+            &clean_differential_run(MIN_GENERATED_PROGRAMS, "2026-12-24"),
+            &["ledger/evidence/differential.jsonl:1: bad".to_string()],
+        );
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("1 invalid differential record(s)"),
+            "{detail}"
+        );
+
+        let partial = [
+            diff_record("run-pass", 0, 0, MIN_GENERATED_PROGRAMS, "2026-12-24"),
+            diff_record("run-pass", 2, 0, MIN_GENERATED_PROGRAMS, "2026-12-24"),
+        ];
+        let (verdict, detail) = backend_agreement_gate_verdict(&partial, &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("missing differential record for corpus run-fail at -O0"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg02_fails_on_any_disagreement_and_names_the_slice() {
+        let mut records = clean_differential_run(MIN_GENERATED_PROGRAMS, "2026-12-24");
+        records
+            .iter_mut()
+            .find(|r| r.corpus == "run-fail" && r.opt_level == 2)
+            .expect("slice present")
+            .disagreements = 3;
+        let (verdict, detail) = backend_agreement_gate_verdict(&records, &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("run-fail at -O2: 3 disagreement(s)"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg02_fails_below_the_generated_program_threshold() {
+        let records = clean_differential_run(MIN_GENERATED_PROGRAMS - 1, "2026-12-24");
+        let (verdict, detail) = backend_agreement_gate_verdict(&records, &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("999999 generated program(s) compared < 1000000"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg02_passes_only_when_every_slice_is_clean_and_generated_bound_is_met() {
+        let records = clean_differential_run(MIN_GENERATED_PROGRAMS, "2026-12-24");
+        let (verdict, detail) = backend_agreement_gate_verdict(&records, &[]);
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+        assert!(detail.contains("0 disagreement(s)"), "{detail}");
+        assert!(detail.contains("200 fixture comparison(s)"), "{detail}");
+        assert!(detail.contains("1000000 generated program(s)"), "{detail}");
+    }
+
+    #[test]
+    fn rg02_judges_the_newest_record_per_slice() {
+        let mut records = clean_differential_run(MIN_GENERATED_PROGRAMS, "2026-12-01");
+        let mut newer = diff_record("run-pass", 0, 2, MIN_GENERATED_PROGRAMS, "2026-12-24");
+        newer.compared = 50;
+        records.push(newer);
+        let (verdict, detail) = backend_agreement_gate_verdict(&records, &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("run-pass at -O0: 2 disagreement(s)"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg02_arm_reads_records_at_the_input_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let evidence = dir.path().join("ledger/evidence");
+        std::fs::create_dir_all(&evidence).unwrap();
+        let mut lines = String::new();
+        for record in clean_differential_run(MIN_GENERATED_PROGRAMS, "2026-12-24") {
+            lines.push_str(&serde_json::to_string(&record).expect("serialize record"));
+            lines.push('\n');
+        }
+        std::fs::write(evidence.join("differential.jsonl"), lines).unwrap();
+        let loaded = crate::differential_evidence::load_differential_evidence(dir.path());
+        assert!(loaded.errors.is_empty(), "{:?}", loaded.errors);
+        let rows = evaluate_gates(
+            &registry(&[gate("RG-02", GateEvidence::Differential)]),
+            &GateInputs {
+                root: dir.path(),
+                levels: &[],
+                gaps: &[],
+                measurements: None,
+                fuzz_campaigns: &[],
+                fuzz_errors: &[],
+                differential_records: &loaded.records,
+                differential_errors: &loaded.errors,
+                as_of: as_of(2026, 12, 24),
+            },
+        );
+        assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);
+        assert_eq!(rows[0].evidence.as_str(), "differential");
     }
 
     // -- outcome ---------------------------------------------------------
@@ -2487,6 +2770,8 @@ mod tests {
                 measurements: Some(measurements),
                 fuzz_campaigns: &[],
                 fuzz_errors: &[],
+                differential_records: &[],
+                differential_errors: &[],
                 as_of: NaiveDate::new_unchecked(2026, 12, 24),
             },
         );
@@ -2823,6 +3108,8 @@ mod tests {
                 measurements: None,
                 fuzz_campaigns: &[],
                 fuzz_errors: &[],
+                differential_records: &[],
+                differential_errors: &[],
                 as_of: NaiveDate::new_unchecked(2026, 12, 24),
             },
         );

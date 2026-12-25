@@ -1,0 +1,2 @@
+{"schema":"glyim.differential-evidence/1","corpus":"run-fail","opt_level":0,"compared":16,"disagreements":0,"interp_only":0,"skipped":0,"generated_programs":0,"finished_at":"2026-12-24"}
+{"schema":"glyim.differential-evidence/1","corpus":"run-fail","opt_level":2,"compared":16,"disagreements":0,"interp_only":0,"skipped":0,"generated_programs":0,"finished_at":"2026-12-24"}

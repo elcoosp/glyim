@@ -174,6 +174,7 @@ use ledger_schema::{
 
 pub mod compute;
 pub mod diff;
+pub mod differential_evidence;
 pub mod error_codes;
 pub mod evidence;
 pub mod explain;
@@ -221,6 +222,13 @@ pub use diff::{
     SnapshotStore, WAIVER_MAX_AGE_DAYS, WaiverEntry, WaiverSet, diff_levels, execute_diff,
     format_diff_json, format_diff_text, load_waivers, run_diff, today_iso,
 };
+pub use differential_evidence::{
+    DIFFERENTIAL_CORPORA, DIFFERENTIAL_EVIDENCE_FILE_NAME, DIFFERENTIAL_EVIDENCE_REL_PATH,
+    DIFFERENTIAL_EVIDENCE_SCHEMA, DIFFERENTIAL_OPT_LEVELS, DifferentialEvidenceLoad,
+    DifferentialEvidenceRecord, MIN_GENERATED_PROGRAMS, differential_evidence_path,
+    is_differential_evidence_file, load_differential_evidence, parse_differential_evidence_line,
+    validate_differential_evidence,
+};
 pub use evidence::{
     CODE_EVIDENCE_STORE_IO, CheckReport, DEFAULT_RECORD_TARGET, EVIDENCE_AUDIT_SCHEMA,
     EVIDENCE_CHECK_SCHEMA, EVIDENCE_RECORD_SCHEMA, EVIDENCE_RETRACT_SCHEMA, EvidenceAuditOutcome,
@@ -253,9 +261,9 @@ pub use gaps::{
     run_gaps_retire, run_gaps_unwitness, run_gaps_witness,
 };
 pub use gates::{
-    CODE_FUZZ_CAMPAIGN_INVALID, GATES_REPORT_SCHEMA, GateInputs, GateVerdict, GateVerdictRow,
-    GatesOutcome, evaluate_gates, format_gates_json, format_gates_text, run_gates, run_gates_at,
-    today_date,
+    CODE_DIFFERENTIAL_EVIDENCE_INVALID, CODE_FUZZ_CAMPAIGN_INVALID, GATES_REPORT_SCHEMA,
+    GateInputs, GateVerdict, GateVerdictRow, GatesOutcome, evaluate_gates, format_gates_json,
+    format_gates_text, run_gates, run_gates_at, today_date,
 };
 pub use handoff::{
     FileHandoffSource, HANDOFF_DEFAULT_ITEMS, HANDOFF_JSON_TARGET, HANDOFF_MAX_ITEMS,

@@ -77,6 +77,7 @@ jobs:
       - name: Differential gate (native vs interpreter, release blocker)
         env:
           GLYIM_TEST_REAL_LLVM: "1"
+          GLYIM_DIFFERENTIAL_OPT_LEVELS: "0,2"
         run: cargo nextest run -p glyim-test --test differential --features glyim-test/real-llvm
       - name: Evidence curation dry run (validate against the registry)
         # The nightly store is an artifact, not a commit: the record face

@@ -343,6 +343,9 @@ impl EvidenceSource for ProjectEvidenceSource {
                     .map(|entry| entry.path())
                     .filter(|path| path.extension().is_some_and(|ext| ext == "jsonl"))
                     .filter(|path| !crate::fuzz_campaign::is_fuzz_campaign_file(path))
+                    .filter(|path| {
+                        !crate::differential_evidence::is_differential_evidence_file(path)
+                    })
                     .collect();
                 paths.sort();
                 paths

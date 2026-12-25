@@ -40,8 +40,110 @@ fn corpus_root(name: &str) -> std::path::PathBuf {
         .join(name)
 }
 
-/// Drive both backends over `corpus` and assert they agree on observable
-/// behaviour (exit code + stdout).
+/// Output path the differential harness appends `glyim.differential-evidence/1`
+/// records to when set (the RG-02 gate reads the merged store at
+/// `ledger/evidence/differential.jsonl`). Unset means no evidence is written.
+const EVIDENCE_ENV: &str = "GLYIM_DIFFERENTIAL_EVIDENCE";
+
+/// LLVM optimization levels to compare, comma-separated. Defaults to `0`
+/// (the PR-tier cost); the nightly run and release-candidate evidence runs
+/// set `0,2` to cover the RG-02 criterion's `LLVM-O0` and `LLVM-O2`.
+const OPT_LEVELS_ENV: &str = "GLYIM_DIFFERENTIAL_OPT_LEVELS";
+
+fn opt_levels() -> Vec<u8> {
+    match std::env::var(OPT_LEVELS_ENV) {
+        Ok(value) if !value.trim().is_empty() => {
+            let parsed: Vec<u8> = value
+                .split(',')
+                .filter_map(|part| part.trim().parse().ok())
+                .collect();
+            if parsed.is_empty() { vec![0] } else { parsed }
+        }
+        _ => vec![0],
+    }
+}
+
+#[derive(serde::Serialize)]
+struct DifferentialEvidence<'a> {
+    schema: &'a str,
+    corpus: &'a str,
+    opt_level: u8,
+    compared: u32,
+    disagreements: u32,
+    interp_only: u32,
+    skipped: u32,
+    generated_programs: u64,
+    finished_at: String,
+}
+
+/// Civil date for `days` since 1970-01-01 (Howard Hinnant's algorithm) as
+/// `YYYY-MM-DD`; keeps the harness date conversion dependency-free.
+fn iso_date(days: i64) -> String {
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+fn today_iso() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    iso_date(secs.div_euclid(86_400))
+}
+
+/// Appends one differential-evidence record for a corpus × opt-level slice.
+fn emit_evidence(
+    corpus: &str,
+    opt_level: u8,
+    compared: usize,
+    disagreements: usize,
+    interp_only: usize,
+    skipped: usize,
+) {
+    let Ok(path) = std::env::var(EVIDENCE_ENV) else {
+        return;
+    };
+    if path.trim().is_empty() {
+        return;
+    }
+    let record = DifferentialEvidence {
+        schema: "glyim.differential-evidence/1",
+        corpus,
+        opt_level,
+        compared: u32::try_from(compared).unwrap_or(u32::MAX),
+        disagreements: u32::try_from(disagreements).unwrap_or(u32::MAX),
+        interp_only: u32::try_from(interp_only).unwrap_or(u32::MAX),
+        skipped: u32::try_from(skipped).unwrap_or(u32::MAX),
+        generated_programs: 0,
+        finished_at: today_iso(),
+    };
+    let mut line = serde_json::to_string(&record).expect("serialize differential evidence");
+    line.push('\n');
+    if let Some(parent) = std::path::Path::new(&path).parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let written = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .and_then(|mut file| std::io::Write::write_all(&mut file, line.as_bytes()));
+    if let Err(err) = written {
+        eprintln!("differential[{corpus}]: cannot write evidence to {path}: {err}");
+    }
+}
+
+/// Drive both backends over `corpus` at every LLVM optimization level the
+/// RG-02 criterion names and assert they agree on observable behaviour
+/// (exit code + stdout).
 ///
 /// Run over both `run-pass` and `run-fail`. The `run-fail` half is what
 /// catches backend divergence on *panics*: before it existed, three
@@ -70,190 +172,208 @@ fn check_corpus_agreement(corpus: &str) {
 
     let compiler = PipelineCompiler::new(Arc::new(MockCodegen::new())).with_real_llvm();
 
-    let mut disagreements: Vec<String> = Vec::new();
-    let mut interp_only: Vec<String> = Vec::new();
-    let mut skipped: Vec<String> = Vec::new();
-    let mut compared: usize = 0;
+    let mut all_disagreements: Vec<String> = Vec::new();
+    let mut total_compared: usize = 0;
 
-    for test in &plan.tests {
-        // ---- skip rules: same contract as the executor's `execute_test`. ----
-        if test.config.ignore {
-            skipped.push(test.name.clone());
-            continue;
-        }
-        // Skip `// needs-llvm` fixtures unconditionally in differential:
-        // they declare that the *interpreter cannot run them* (ref-patterns,
-        // slice iteration, filter, etc. panic in mir-interp by design). The
-        // corpus already covers them via run_pass_corpus with
-        // --features glyim-test/real-llvm; comparing against a backend
-        // that is documented as unsupported for these fixtures is
-        // architecturally meaningless.
-        if test.config.needs_llvm {
-            skipped.push(format!("{}: // needs-llvm (interp unsupported)", test.name));
-            continue;
-        }
-        if test.config.only_target.is_some() {
-            skipped.push(test.name.clone());
-            continue;
-        }
-        // M1.7 strict-xfail witnesses (plan §3.3): a fixture carrying a
-        // known-gap tag (pinned `//@ known-gap:` or class-b
-        // `//@ known-gap-backend-divergence:`) is the registered witness
-        // of an open gap (ledger/gaps/known/*.toml). Its disagreement IS
-        // the witnessed debt — for the divergence shape the pinned
-        // contract is literally "gam passes, llvm fails", and a pinned
-        // run witness's behaviour change surfaces through the run corpus
-        // as `known-gap closed`. Comparing the backends here would
-        // re-report filed debt as a release blocker, so record the
-        // witness (naming its declared contract) and skip — exactly like
-        // the ledger's `gaps audit` face, which counts the witnessed
-        // entry instead of failing on it.
-        if let Some(witness) = test.config.known_gap_witness() {
-            skipped.push(format!(
-                "{}: {witness:?} (witnessed debt, contract pins the backend disagreement)",
-                test.name
-            ));
-            continue;
-        }
+    for opt_level in opt_levels() {
+        let mut disagreements: Vec<String> = Vec::new();
+        let mut interp_only: Vec<String> = Vec::new();
+        let mut skipped: Vec<String> = Vec::new();
+        let mut compared: usize = 0;
 
-        let mut flags = test.config.compile_flags.clone();
-        for rev in &test.revisions {
-            if let Some(rf) = test.config.revision_compile_flags.get(rev) {
-                flags.extend(rf.iter().cloned());
+        for test in &plan.tests {
+            // ---- skip rules: same contract as the executor's `execute_test`. ----
+            if test.config.ignore {
+                skipped.push(test.name.clone());
+                continue;
             }
-        }
-
-        let file_id = glyim_span::FileId::from_usize(0);
-        // Per-fixture panic fence: the LLVM backend is currently known to ICE
-        // on some monomorphizations (`fn_abi_of failed: UnknownType(Ty(NNN))`).
-        // Without this, the first ICE aborts the whole test and we can't see
-        // the rest of the disagreement inventory. Capture the panic and record
-        // it as a disagreement so the report is complete.
-        let compile_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            compiler.compile(&test.source, &test.path, file_id, &flags)
-        }));
-        let out = match compile_result {
-            Ok(o) => o,
-            Err(payload) => {
-                let msg = payload
-                    .downcast_ref::<String>()
-                    .cloned()
-                    .or_else(|| {
-                        payload
-                            .downcast_ref::<&'static str>()
-                            .map(|s| s.to_string())
-                    })
-                    .unwrap_or_else(|| "<non-string panic payload>".to_string());
-                // Keep the fixture name + first line of the panic for the
-                // report. Full backtraces go to stderr already.
-                let first_line = msg.lines().next().unwrap_or("").to_string();
-                disagreements.push(format!(
-                    "{}: LLVM backend panicked: {}",
-                    test.name, first_line
+            // Skip `// needs-llvm` fixtures unconditionally in differential:
+            // they declare that the *interpreter cannot run them* (ref-patterns,
+            // slice iteration, filter, etc. panic in mir-interp by design). The
+            // corpus already covers them via run_pass_corpus with
+            // --features glyim-test/real-llvm; comparing against a backend
+            // that is documented as unsupported for these fixtures is
+            // architecturally meaningless.
+            if test.config.needs_llvm {
+                skipped.push(format!("{}: // needs-llvm (interp unsupported)", test.name));
+                continue;
+            }
+            if test.config.only_target.is_some() {
+                skipped.push(test.name.clone());
+                continue;
+            }
+            // M1.7 strict-xfail witnesses (plan §3.3): a fixture carrying a
+            // known-gap tag (pinned `//@ known-gap:` or class-b
+            // `//@ known-gap-backend-divergence:`) is the registered witness
+            // of an open gap (ledger/gaps/known/*.toml). Its disagreement IS
+            // the witnessed debt — for the divergence shape the pinned
+            // contract is literally "gam passes, llvm fails", and a pinned
+            // run witness's behaviour change surfaces through the run corpus
+            // as `known-gap closed`. Comparing the backends here would
+            // re-report filed debt as a release blocker, so record the
+            // witness (naming its declared contract) and skip — exactly like
+            // the ledger's `gaps audit` face, which counts the witnessed
+            // entry instead of failing on it.
+            if let Some(witness) = test.config.known_gap_witness() {
+                skipped.push(format!(
+                    "{}: {witness:?} (witnessed debt, contract pins the backend disagreement)",
+                    test.name
                 ));
                 continue;
             }
-        };
 
-        // A fixture that fails to compile cannot be diffed; the run-pass
-        // corpus already covers "compiles cleanly", so record it here to
-        // keep the output honest rather than silently swallowing it.
-        let errs: Vec<String> = out
-            .diagnostics
-            .iter()
-            .filter(|d| d.is_error())
-            .map(|d| d.message.clone())
-            .collect();
-        if !errs.is_empty() {
-            disagreements.push(format!("{}: compile errors: {:?}", test.name, errs));
-            continue;
-        }
+            let mut flags = test.config.compile_flags.clone();
+            for rev in &test.revisions {
+                if let Some(rf) = test.config.revision_compile_flags.get(rev) {
+                    flags.extend(rf.iter().cloned());
+                }
+            }
+            flags.push(format!("--opt-level={opt_level}"));
 
-        // ---- interp side: always runnable. ----
-        let Some(ty_ctx) = out.ty_ctx.clone() else {
-            disagreements.push(format!("{}: no ty_ctx produced", test.name));
-            continue;
-        };
-        if std::env::var("GLYIM_INTERP_TRACE").is_ok() {
-            eprintln!("[TRACE-FIXTURE] {}", test.name);
-        }
-        let interp = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            InterpRunner::new(out.mir_bodies.clone(), ty_ctx, out.entry_main).run(TIMEOUT)
-        })) {
-            Ok(r) => r,
-            Err(payload) => {
-                let msg = payload
-                    .downcast_ref::<String>()
-                    .cloned()
-                    .or_else(|| {
-                        payload
-                            .downcast_ref::<&'static str>()
-                            .map(|s| s.to_string())
-                    })
-                    .unwrap_or_else(|| "<non-string panic payload>".to_string());
+            let file_id = glyim_span::FileId::from_usize(0);
+            // Per-fixture panic fence: the LLVM backend is currently known to ICE
+            // on some monomorphizations (`fn_abi_of failed: UnknownType(Ty(NNN))`).
+            // Without this, the first ICE aborts the whole test and we can't see
+            // the rest of the disagreement inventory. Capture the panic and record
+            // it as a disagreement so the report is complete.
+            let compile_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                compiler.compile(&test.source, &test.path, file_id, &flags)
+            }));
+            let out = match compile_result {
+                Ok(o) => o,
+                Err(payload) => {
+                    let msg = payload
+                        .downcast_ref::<String>()
+                        .cloned()
+                        .or_else(|| {
+                            payload
+                                .downcast_ref::<&'static str>()
+                                .map(|s| s.to_string())
+                        })
+                        .unwrap_or_else(|| "<non-string panic payload>".to_string());
+                    // Keep the fixture name + first line of the panic for the
+                    // report. Full backtraces go to stderr already.
+                    let first_line = msg.lines().next().unwrap_or("").to_string();
+                    disagreements.push(format!(
+                        "{}: LLVM backend panicked at -O{opt_level}: {}",
+                        test.name, first_line
+                    ));
+                    continue;
+                }
+            };
+
+            // A fixture that fails to compile cannot be diffed; the run-pass
+            // corpus already covers "compiles cleanly", so record it here to
+            // keep the output honest rather than silently swallowing it.
+            let errs: Vec<String> = out
+                .diagnostics
+                .iter()
+                .filter(|d| d.is_error())
+                .map(|d| d.message.clone())
+                .collect();
+            if !errs.is_empty() {
                 disagreements.push(format!(
-                    "{}: interpreter panicked: {}",
-                    test.name,
-                    msg.lines().next().unwrap_or("")
+                    "{}: compile errors at -O{opt_level}: {:?}",
+                    test.name, errs
                 ));
                 continue;
             }
-        };
 
-        // ---- LLVM side: only when the backend produced an executable. ----
-        let Some(exe) = out.executable_path.as_deref() else {
-            // The mock backend (or a host without a linker) doesn't emit an
-            // executable. Record it; do not fail. This is the "no LLVM side
-            // to compare against" bucket, distinct from a real disagreement.
-            interp_only.push(test.name.clone());
-            continue;
-        };
-        let native = ProgramRunner::new(exe).run(TIMEOUT);
+            // ---- interp side: always runnable. ----
+            let Some(ty_ctx) = out.ty_ctx.clone() else {
+                disagreements.push(format!("{}: no ty_ctx produced", test.name));
+                continue;
+            };
+            if std::env::var("GLYIM_INTERP_TRACE").is_ok() {
+                eprintln!("[TRACE-FIXTURE] {}", test.name);
+            }
+            let interp = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                InterpRunner::new(out.mir_bodies.clone(), ty_ctx, out.entry_main).run(TIMEOUT)
+            })) {
+                Ok(r) => r,
+                Err(payload) => {
+                    let msg = payload
+                        .downcast_ref::<String>()
+                        .cloned()
+                        .or_else(|| {
+                            payload
+                                .downcast_ref::<&'static str>()
+                                .map(|s| s.to_string())
+                        })
+                        .unwrap_or_else(|| "<non-string panic payload>".to_string());
+                    disagreements.push(format!(
+                        "{}: interpreter panicked: {}",
+                        test.name,
+                        msg.lines().next().unwrap_or("")
+                    ));
+                    continue;
+                }
+            };
 
-        if native.timed_out || interp.timed_out {
-            disagreements.push(format!(
-                "{}: timeout (interp={}, llvm={})",
-                test.name, interp.timed_out, native.timed_out
-            ));
-            continue;
+            // ---- LLVM side: only when the backend produced an executable. ----
+            let Some(exe) = out.executable_path.as_deref() else {
+                // The mock backend (or a host without a linker) doesn't emit an
+                // executable. Record it; do not fail. This is the "no LLVM side
+                // to compare against" bucket, distinct from a real disagreement.
+                interp_only.push(test.name.clone());
+                continue;
+            };
+            let native = ProgramRunner::new(exe).run(TIMEOUT);
+
+            if native.timed_out || interp.timed_out {
+                disagreements.push(format!(
+                    "{}: timeout at -O{opt_level} (interp={}, llvm={})",
+                    test.name, interp.timed_out, native.timed_out
+                ));
+                continue;
+            }
+
+            // ---- compare observable behaviour. ----
+            compared += 1;
+            if native.exit_code != interp.exit_code {
+                disagreements.push(format!(
+                    "{}: exit mismatch at -O{opt_level} (interp={:?}, llvm={:?})",
+                    test.name, interp.exit_code, native.exit_code
+                ));
+            }
+            if native.stdout != interp.stdout {
+                disagreements.push(format!(
+                    "{}: stdout mismatch at -O{opt_level}\n    interp: {:?}\n    llvm:   {:?}",
+                    test.name, interp.stdout, native.stdout
+                ));
+            }
         }
 
-        // ---- compare observable behaviour. ----
-        compared += 1;
-        if native.exit_code != interp.exit_code {
-            disagreements.push(format!(
-                "{}: exit mismatch (interp={:?}, llvm={:?})",
-                test.name, interp.exit_code, native.exit_code
-            ));
+        eprintln!(
+            "differential[{corpus}][-O{opt_level}]: compared={} disagreements={} interp_only={} skipped={}",
+            compared,
+            disagreements.len(),
+            interp_only.len(),
+            skipped.len()
+        );
+        for d in &interp_only {
+            eprintln!("  interp-only (no exec binary): {d}");
         }
-        if native.stdout != interp.stdout {
-            disagreements.push(format!(
-                "{}: stdout mismatch\n    interp: {:?}\n    llvm:   {:?}",
-                test.name, interp.stdout, native.stdout
-            ));
+        for d in &skipped {
+            eprintln!("  skipped: {d}");
         }
-    }
-
-    eprintln!(
-        "differential[{corpus}]: compared={} disagreements={} interp_only={} skipped={}",
-        compared,
-        disagreements.len(),
-        interp_only.len(),
-        skipped.len()
-    );
-    for d in &interp_only {
-        eprintln!("  interp-only (no exec binary): {d}");
-    }
-    for d in &skipped {
-        eprintln!("  skipped: {d}");
+        emit_evidence(
+            corpus,
+            opt_level,
+            compared,
+            disagreements.len(),
+            interp_only.len(),
+            skipped.len(),
+        );
+        total_compared += compared;
+        all_disagreements.extend(disagreements);
     }
 
     assert!(
-        disagreements.is_empty(),
-        "LLVM/interp disagreement[{corpus}] on {} of {} compared fixture(s):\n  {}",
-        disagreements.len(),
-        compared,
-        disagreements.join("\n  "),
+        all_disagreements.is_empty(),
+        "LLVM/interp disagreement[{corpus}] on {} of {total_compared} compared fixture(s):\n  {}",
+        all_disagreements.len(),
+        all_disagreements.join("\n  "),
     );
 }
 

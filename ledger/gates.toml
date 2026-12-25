@@ -24,7 +24,9 @@
 # - `tooling` — tooling feature levels (RG-22);
 # - `stability` — edition policy + stability tags (RG-23);
 # - `fuzz`   — append-only fuzz campaign records in
-#   `ledger/evidence/fuzz.jsonl` (RG-24).
+#   `ledger/evidence/fuzz.jsonl` (RG-24);
+# - `differential` — append-only differential backend-agreement records in
+#   `ledger/evidence/differential.jsonl` (RG-02).
 # - `supply-chain` — committed supply-chain evidence: cargo-deny + cargo-audit
 #   results, SBOM digest, signed-artifact record (RG-18).
 #
@@ -44,7 +46,7 @@ evidence = "none"
 id = "RG-02"
 title = "Backend agreement"
 criterion = "0 disagreements GAM vs LLVM-O0 vs LLVM-O2 over all fixtures and >= 1M generated programs per release candidate"
-evidence = "none"
+evidence = "differential"
 
 [[gate]]
 id = "RG-03"

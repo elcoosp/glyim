@@ -1,6 +1,6 @@
 {
   "schema": "glyim.ledger-verify-golden/2",
-  "as_of": "2026-12-24",
+  "as_of": "2026-12-25",
   "checks": [
     {
       "name": "compute-text",
@@ -24,13 +24,13 @@
     },
     {
       "name": "gates-text",
-      "bytes": 5944,
-      "sha256": "ac9bf5b1117fc3a566d24eb2b6fe450e06ac824c04c3f1ebb2e0f304a92381f4"
+      "bytes": 6004,
+      "sha256": "2f39a6726c2280dc4d263cfac79a1e5579c4064253b98751c34e36181b4463b6"
     },
     {
       "name": "gates-json",
-      "bytes": 7964,
-      "sha256": "9cd209f6298023e3f9caa067f908d9f350fe8c393cf4d7c91be5049010f61bc8"
+      "bytes": 8018,
+      "sha256": "5520fed151403f106e9bb181e8faddc0bd04a64c398c133b54df536af3e23777"
     }
   ]
 }

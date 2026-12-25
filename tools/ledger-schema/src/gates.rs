@@ -22,7 +22,8 @@
 //!   `stdlib` (the stdlib public-surface docs), `tooling` (the tooling
 //!   feature levels), `stability` (the edition policy + stability tags),
 //!   `fuzz` (the append-only fuzz campaign records in
-//!   `ledger/evidence/fuzz.jsonl`),
+//!   `ledger/evidence/fuzz.jsonl`), `differential` (the append-only
+//!   backend-agreement records in `ledger/evidence/differential.jsonl`),
 //!   or one of the performance measurement sections `determinism` /
 //!   `budgets` / `scaling` / `memory` / `ide-latency` / `reproducible`
 //!   (the committed `perf/measurements.json` document, schema
@@ -131,6 +132,10 @@ pub enum GateEvidence {
     /// The append-only fuzz campaign records (`ledger/evidence/fuzz.jsonl`)
     /// — used by the continuous-fuzzing gate (plan RG-24).
     Fuzz,
+    /// The differential backend-agreement records
+    /// (`ledger/evidence/differential.jsonl`) — used by the backend
+    /// agreement gate (plan RG-02).
+    Differential,
     /// The supply-chain evidence document (`supply-chain/evidence.json`,
     /// SBOM digest + cargo-deny/audit results + signed-artifact record) —
     /// used by the supply-chain gate (plan RG-18).
@@ -159,6 +164,7 @@ impl GateEvidence {
             Self::Tooling => "tooling",
             Self::Stability => "stability",
             Self::Fuzz => "fuzz",
+            Self::Differential => "differential",
             Self::SupplyChain => "supply-chain",
         }
     }
@@ -378,6 +384,7 @@ evidence = "none"
             (GateEvidence::IdeLatency, "ide-latency"),
             (GateEvidence::Reproducible, "reproducible"),
             (GateEvidence::Fuzz, "fuzz"),
+            (GateEvidence::Differential, "differential"),
         ] {
             assert_eq!(evidence.as_str(), spelling);
         }
@@ -466,6 +473,7 @@ evidence = "none"
             GateEvidence::Tooling,
             GateEvidence::Stability,
             GateEvidence::Fuzz,
+            GateEvidence::Differential,
             GateEvidence::SupplyChain,
         ] {
             let text = format!(
