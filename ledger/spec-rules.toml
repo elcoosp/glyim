@@ -34,10 +34,12 @@ negative_fixtures = [
 id = "LANG-BUILTIN-BOX"
 title = "`Box<T>` as a compiler-known builtin type"
 spec = "docs/specs/v0.1.0.md"
-positive = 4
+positive = 6
 negative = 1
 positive_fixtures = [
   "crates/glyim-test/tests/compile-pass/lang_builtin_box.g",
+  "crates/glyim-test/tests/run-pass/behavior/box_heap_slot.g",
+  "crates/glyim-test/tests/run-pass/behavior/box_pointer_recursive.g",
   "crates/glyim-test/tests/run-pass/behavior/lang_builtin_box.g",
   "crates/glyim-test/tests/run-pass/behavior/swarm_ar_box_deref.g",
   "crates/glyim-test/tests/run-pass/behavior/swarm_aw_box_write.g",
