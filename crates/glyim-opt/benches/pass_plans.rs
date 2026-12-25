@@ -135,7 +135,7 @@ fn synthetic_body(ctx: &mut TyCtxMut, blocks: usize) -> Body {
     }
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut ctx_mut = TyCtxMut::new(Interner::default());
 
     // 1. Plan construction — once per compile.
@@ -170,11 +170,11 @@ fn main() {
     let arc = Arc::new(body);
 
     let t2 = Instant::now();
-    let o0 = optimize_at_level(&frozen, Arc::clone(&arc), 0).expect("optimize_at_level failed");
+    let o0 = optimize_at_level(&frozen, Arc::clone(&arc), 0)?;
     let o0_us = t2.elapsed();
 
     let t3 = Instant::now();
-    let o2 = optimize_at_level(&frozen, Arc::clone(&arc), 2).expect("optimize_at_level failed");
+    let o2 = optimize_at_level(&frozen, Arc::clone(&arc), 2)?;
     let o2_us = t3.elapsed();
 
     println!("glyim-opt pass-plan cost (512-block synthetic body)");
@@ -202,13 +202,11 @@ fn main() {
     let full_len = plan.passes().len();
 
     let t4 = Instant::now();
-    let bisected = optimize_with_bisect(&frozen, Arc::clone(&arc), &plan, full_len)
-        .expect("bisect at full limit must succeed");
+    let bisected = optimize_with_bisect(&frozen, Arc::clone(&arc), &plan, full_len)?;
     let bisect_full_us = t4.elapsed();
 
     let t5 = Instant::now();
-    let probe = optimize_with_bisect(&frozen, Arc::clone(&arc), &plan, 1)
-        .expect("bisect at limit 1 must succeed");
+    let probe = optimize_with_bisect(&frozen, Arc::clone(&arc), &plan, 1)?;
     let bisect_probe_us = t5.elapsed();
 
     println!("glyim-opt bisect/stats cost (M5.11, 512-block synthetic body)");
@@ -224,4 +222,5 @@ fn main() {
         "  stats overhead vs optimize_at_level: {:.2}x",
         bisect_full_us.as_secs_f64() / o2_us.as_secs_f64().max(f64::EPSILON)
     );
+    Ok(())
 }

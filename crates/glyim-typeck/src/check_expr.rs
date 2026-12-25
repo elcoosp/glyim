@@ -8175,3 +8175,147 @@ impl FnCtxt<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod mismatch_tests {
+    use super::*;
+    use glyim_core::def_id::AdtId;
+    use glyim_core::primitives::{FloatTy, IntTy, Mutability, UintTy};
+    use glyim_solve::InferenceTable;
+    use glyim_type::{
+        Const, ConstKind, GenericArg, InferVar, ParamTy, Region, Ty, TyCtxMut, TyKind,
+    };
+
+    fn ctx() -> TyCtxMut {
+        TyCtxMut::new(glyim_core::Interner::default())
+    }
+
+    fn param(ctx: &mut TyCtxMut, index: u32) -> Ty {
+        let name = glyim_core::interner::Interner::default().intern("T");
+        ctx.mk_ty(TyKind::Param(ParamTy { index, name }))
+    }
+
+    #[test]
+    fn definitely_mismatched_scalar_categories() {
+        let mut ctx = ctx();
+        let infer = InferenceTable::new();
+        let i = ctx.mk_ty(TyKind::Int(IntTy::I32));
+        let u = ctx.mk_ty(TyKind::Uint(UintTy::U32));
+        let f = ctx.mk_ty(TyKind::Float(FloatTy::F64));
+        let c = ctx.mk_ty(TyKind::Char);
+        let s = ctx.mk_ty(TyKind::String);
+        let b = Ty::BOOL;
+        let check = |a: Ty, b: Ty| FnCtxt::ty_definitely_mismatched(&ctx, &infer, a, b);
+        assert!(!check(i, i));
+        assert!(!check(i, u));
+        assert!(check(i, f));
+        assert!(check(f, i));
+        assert!(check(i, b));
+        assert!(check(b, i));
+        assert!(check(c, i));
+        assert!(check(i, c));
+        assert!(check(s, i));
+        assert!(check(i, s));
+        assert!(check(s, c));
+        assert!(!check(c, c));
+        assert!(!check(b, b));
+        assert!(!check(s, s));
+    }
+
+    #[test]
+    fn definitely_mismatched_never_flags_inference_or_params() {
+        let mut ctx = ctx();
+        let mut infer = InferenceTable::new();
+        let int_var = infer.new_ty_var(&mut ctx);
+        let float_var = infer.new_float_var(&mut ctx);
+        let infer_int = ctx.mk_ty(TyKind::Infer(InferVar::Ty(int_var)));
+        let infer_float = ctx.mk_ty(TyKind::Infer(InferVar::Float(float_var)));
+        let p = param(&mut ctx, 0);
+        let i = ctx.mk_ty(TyKind::Int(IntTy::I32));
+        let b = Ty::BOOL;
+        let check = |a: Ty, b: Ty| FnCtxt::ty_definitely_mismatched(&ctx, &infer, a, b);
+        assert!(!check(infer_int, b));
+        assert!(!check(b, infer_int));
+        assert!(!check(infer_float, b));
+        assert!(!check(infer_int, i));
+        assert!(!check(infer_float, i));
+        assert!(!check(p, i));
+        assert!(!check(p, b));
+    }
+
+    #[test]
+    fn definitely_mismatched_pointers_refs_slices_and_adt() {
+        let mut ctx = ctx();
+        let infer = InferenceTable::new();
+        let i = ctx.mk_ty(TyKind::Int(IntTy::I32));
+        let b = Ty::BOOL;
+        let p = param(&mut ctx, 0);
+        let raw_i = ctx.mk_ty(TyKind::RawPtr(i, Mutability::Not));
+        let raw_b = ctx.mk_ty(TyKind::RawPtr(b, Mutability::Not));
+        let raw_p = ctx.mk_ty(TyKind::RawPtr(p, Mutability::Not));
+        let ref_i = ctx.mk_ref(Region::Static, i, Mutability::Not);
+        let ref_b = ctx.mk_ref(Region::Static, b, Mutability::Not);
+        let slice_i = ctx.mk_ty(TyKind::Slice(i));
+        let array_b = ctx.mk_ty(TyKind::Array(
+            b,
+            Const {
+                kind: ConstKind::Int(3),
+                ty: Ty::USIZE,
+            },
+        ));
+        let adt_id = AdtId::from_usize(0);
+        let sub_i = ctx.intern_substitution(vec![GenericArg::Ty(i)]);
+        let sub_b = ctx.intern_substitution(vec![GenericArg::Ty(b)]);
+        let adt_i = ctx.mk_adt(adt_id, sub_i);
+        let adt_b = ctx.mk_adt(adt_id, sub_b);
+        let other = ctx.mk_adt(AdtId::from_usize(1), sub_i);
+        let tuple_i = ctx.mk_tuple(sub_i);
+        let tuple_b = ctx.mk_tuple(sub_b);
+        let check = |a: Ty, b: Ty| FnCtxt::ty_definitely_mismatched(&ctx, &infer, a, b);
+        assert!(check(raw_i, b));
+        assert!(check(b, raw_i));
+        assert!(check(raw_i, i));
+        assert!(check(i, raw_i));
+        assert!(!check(raw_p, i));
+        assert!(!check(i, raw_p));
+        assert!(check(raw_i, raw_b));
+        assert!(check(ref_i, ref_b));
+        assert!(!check(ref_i, raw_i));
+        assert!(check(slice_i, array_b));
+        assert!(!check(slice_i, slice_i));
+        assert!(check(adt_i, adt_b));
+        assert!(!check(adt_i, adt_i));
+        assert!(check(adt_i, other));
+        assert!(check(tuple_i, tuple_b));
+        assert!(!check(tuple_i, tuple_i));
+    }
+
+    #[test]
+    fn strictly_mismatched_checks_widths_pointers_and_adt() {
+        let mut ctx = ctx();
+        let infer = InferenceTable::new();
+        let i32_ty = ctx.mk_ty(TyKind::Int(IntTy::I32));
+        let i64_ty = ctx.mk_ty(TyKind::Int(IntTy::I64));
+        let u32_ty = ctx.mk_ty(TyKind::Uint(UintTy::U32));
+        let f32_ty = ctx.mk_ty(TyKind::Float(FloatTy::F32));
+        let f64_ty = ctx.mk_ty(TyKind::Float(FloatTy::F64));
+        let raw_i = ctx.mk_ty(TyKind::RawPtr(i32_ty, Mutability::Not));
+        let ref_i = ctx.mk_ref(Region::Static, i32_ty, Mutability::Not);
+        let ref_i64 = ctx.mk_ref(Region::Static, i64_ty, Mutability::Not);
+        let empty = ctx.intern_substitution(vec![]);
+        let adt = ctx.mk_adt(AdtId::from_usize(0), empty);
+        let check = |a: Ty, b: Ty| FnCtxt::ty_strictly_mismatched(&ctx, &infer, a, b);
+        assert!(!check(i32_ty, i32_ty));
+        assert!(check(i32_ty, i64_ty));
+        assert!(check(i32_ty, u32_ty));
+        assert!(check(u32_ty, i32_ty));
+        assert!(!check(f32_ty, f32_ty));
+        assert!(check(f32_ty, f64_ty));
+        assert!(!check(ref_i, raw_i));
+        assert!(check(ref_i, ref_i64));
+        assert!(check(adt, raw_i));
+        assert!(check(raw_i, adt));
+        assert!(check(i32_ty, Ty::BOOL));
+        assert!(!check(i32_ty, i32_ty));
+    }
+}

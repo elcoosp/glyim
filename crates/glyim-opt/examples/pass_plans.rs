@@ -98,7 +98,7 @@ fn assign_count(body: &Body) -> usize {
         .sum()
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut ctx_mut = TyCtxMut::new(Interner::default());
     let body = dead_store_body(&mut ctx_mut);
     let ctx = ctx_mut.freeze();
@@ -124,8 +124,7 @@ fn main() {
             plan.passes().len(),
             plan.ids()
         );
-        let out =
-            optimize_at_level(&ctx, Arc::clone(&arc), level).expect("optimize_at_level failed");
+        let out = optimize_at_level(&ctx, Arc::clone(&arc), level)?;
         println!(
             "  assign statements: {} -> {}",
             assign_count(&arc),
@@ -142,8 +141,7 @@ fn main() {
     ]);
     match custom {
         Some(plan) => {
-            let out = optimize_with_plan(&ctx, Arc::clone(&arc), &plan)
-                .expect("optimize_with_plan failed");
+            let out = optimize_with_plan(&ctx, Arc::clone(&arc), &plan)?;
             println!(
                 "\ncustom plan {:?}: {} assigns after",
                 plan.ids(),
@@ -152,4 +150,5 @@ fn main() {
         }
         None => println!("\ncustom plan rejected: duplicate pass"),
     }
+    Ok(())
 }

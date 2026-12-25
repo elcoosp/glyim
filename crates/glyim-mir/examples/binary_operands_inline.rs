@@ -27,7 +27,7 @@ use glyim_span::Span;
 use glyim_test::TyCtxBuilder;
 use glyim_type::TyKind;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Interned `i32` for the locals involved.
     let mut ctx_mut = TyCtxBuilder::new().build_mut();
     let i32_ty = ctx_mut.mk_ty(TyKind::Int(IntTy::I32));
@@ -45,7 +45,7 @@ fn main() {
 
     // The payload is an inline array: index it, don't deref a box.
     let Rvalue::BinaryOp(op, operands) = &rv else {
-        panic!("expected BinaryOp");
+        return Err("expected BinaryOp".into());
     };
     println!("op = {op:?}, operands.len = {}", operands.len());
 
@@ -87,4 +87,5 @@ fn main() {
         Ok(()) => println!("validator: body with inline BinaryOp is well-formed"),
         Err(violations) => println!("validator: {violations:?}"),
     }
+    Ok(())
 }
