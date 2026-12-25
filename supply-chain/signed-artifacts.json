@@ -1,0 +1,12 @@
+{
+  "artifacts": [
+    {
+      "name": "supply-chain/sbom.cdx.json",
+      "scheme": "ed25519",
+      "sha256": "6aac3f3bff31492170f274d525a1a2d46b9c161ee66219111381287d612c0a78",
+      "signature": "238fa268c9811e84f1db597a6b0e544af667c1a1eea0af4002769a6b688e24cadeb8315549fd9f485d7a3ae572be3d09c1e84bd80e4227878fa501b4e6a4630f",
+      "verified": true
+    }
+  ],
+  "schema": "glyim.signed-artifacts/1"
+}

@@ -62,7 +62,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use glyim_bench::measure::{
     CompileTimeEvidence, DeterminismEvidence, IdeLatencyEvidence, Measurements, MemoryEvidence,
@@ -72,6 +72,7 @@ use ledger_schema::{
     Diagnostic, GapClass, GapEntry, GapStatus, GateEntry, GateEvidence, GateRegistry, Level,
     Severity, Sourced, Tier, load_gates, load_project_registry,
 };
+use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -118,6 +119,13 @@ pub const SUPPLY_CHAIN_SIGNED_PATH: &str = "supply-chain/signed-artifacts.json";
 pub const SUPPLY_CHAIN_SCHEMA: &str = "glyim.supply-chain/1";
 /// Schema tag of the signed-artifact record.
 pub const SIGNED_ARTIFACTS_SCHEMA: &str = "glyim.signed-artifacts/1";
+/// Signature scheme recorded for each signed artifact.
+pub const SIGNED_ARTIFACT_SCHEME: &str = "ed25519";
+/// Repo-local Ed25519 test public key (`scripts/sign-artifacts.py`, the
+/// public RFC 8032 test vector 1 pair). Pinned here so a record cannot
+/// re-point the verifier at a different key without touching the gate.
+pub const RELEASE_SIGNING_PUBLIC_KEY_HEX: &str =
+    "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 
 /// Path of the committed platform-matrix record (RG-19).
 pub const PLATFORM_MATRIX_EVIDENCE_PATH: &str = "platform-matrix/evidence.json";
@@ -1943,32 +1951,25 @@ fn supply_chain_gate_verdict(root: &Path) -> (GateVerdict, String) {
             Ok(document) if document.schema == SIGNED_ARTIFACTS_SCHEMA => Some(document),
             _ => None,
         };
-    let verified_artifacts: Vec<&SignedArtifact> = signed
-        .as_ref()
-        .map(|document| {
-            document
-                .artifacts
-                .iter()
-                .filter(|artifact| {
-                    artifact.verified
-                        && !artifact.name.is_empty()
-                        && !artifact.sha256.is_empty()
-                        && !artifact.signature.is_empty()
-                        && !artifact.scheme.is_empty()
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut verified_artifacts = 0usize;
     let signed_total = signed
         .as_ref()
         .map_or(0, |document| document.artifacts.len());
+    if let Some(document) = &signed {
+        for artifact in &document.artifacts {
+            match verify_signed_artifact(root, artifact) {
+                Ok(()) => verified_artifacts += 1,
+                Err(reason) => {
+                    failures.push(format!("signed artifact `{}`: {reason}", artifact.name));
+                }
+            }
+        }
+    }
     if signed_total == 0 {
         failures.push("no signed artifacts recorded".to_string());
-    } else if verified_artifacts.len() != signed_total {
+    } else if verified_artifacts != signed_total {
         failures.push(format!(
-            "{}/{} signed artifact(s) verified",
-            verified_artifacts.len(),
-            signed_total
+            "{verified_artifacts}/{signed_total} signed artifact(s) verified"
         ));
     }
 
@@ -1977,13 +1978,13 @@ fn supply_chain_gate_verdict(root: &Path) -> (GateVerdict, String) {
             GateVerdict::Pass,
             format!(
                 "cargo deny clean ({}); cargo audit clean ({} vulnerabilities, {} warnings); \
-                 {sbom_state} ({} components, sha256 {}); {} signed artifact(s)",
+                 {sbom_state} ({} components, sha256 {}); {} signed artifact(s) verified (ed25519)",
                 document.deny.summary,
                 document.audit.vulnerabilities,
                 document.audit.warnings,
                 document.sbom.components,
                 document.sbom.sha256,
-                verified_artifacts.len()
+                verified_artifacts
             ),
         )
     } else {
@@ -2143,6 +2144,73 @@ fn platform_matrix_gate_verdict(root: &Path) -> (GateVerdict, String) {
             satisfied.join("; ")
         ),
     )
+}
+
+/// Recompute the digest and Ed25519 signature of one recorded artifact.
+///
+/// The record's `verified` flag is a claim, not evidence: the artifact bytes
+/// under `root` must hash to the recorded `sha256` and the signature must
+/// verify under the pinned release key over those exact bytes.
+fn verify_signed_artifact(root: &Path, artifact: &SignedArtifact) -> Result<(), String> {
+    if !artifact.verified {
+        return Err("record is not marked verified".to_string());
+    }
+    if artifact.scheme != SIGNED_ARTIFACT_SCHEME {
+        return Err(format!("unsupported scheme `{}`", artifact.scheme));
+    }
+    let relative = Path::new(&artifact.name);
+    if artifact.name.is_empty()
+        || relative.is_absolute()
+        || relative
+            .components()
+            .any(|component| !matches!(component, Component::Normal(_)))
+    {
+        return Err("name must be a repo-relative artifact path".to_string());
+    }
+    let bytes = fs::read(root.join(relative))
+        .map_err(|err| format!("cannot read artifact `{}`: {err}", artifact.name))?;
+    let digest = sha256_hex(&bytes);
+    if digest != artifact.sha256 {
+        return Err(format!(
+            "sha256 mismatch (recorded {}, actual {digest})",
+            artifact.sha256
+        ));
+    }
+    let signature = decode_hex(&artifact.signature)
+        .ok_or_else(|| "signature is not lowercase hex".to_string())?;
+    if signature.len() != 64 {
+        return Err(format!(
+            "signature is {} bytes, expected 64",
+            signature.len()
+        ));
+    }
+    let public_key = decode_hex(RELEASE_SIGNING_PUBLIC_KEY_HEX)
+        .ok_or_else(|| "release public key is not hex".to_string())?;
+    UnparsedPublicKey::new(&ED25519, public_key)
+        .verify(&bytes, &signature)
+        .map_err(|_| "ed25519 signature does not match the artifact".to_string())
+}
+
+fn decode_hex(text: &str) -> Option<Vec<u8>> {
+    let (pairs, remainder) = text.as_bytes().as_chunks::<2>();
+    if !remainder.is_empty() {
+        return None;
+    }
+    let mut out = Vec::with_capacity(pairs.len());
+    for [high_byte, low_byte] in pairs {
+        let high = hex_nibble(*high_byte)?;
+        let low = hex_nibble(*low_byte)?;
+        out.push((high << 4) | low);
+    }
+    Some(out)
+}
+
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        _ => None,
+    }
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -3735,6 +3803,29 @@ mod tests {
     const TEST_SBOM: &str =
         r#"{"bomFormat":"CycloneDX","specVersion":"1.5","components":[{"name":"serde"}]}"#;
 
+    const TEST_SIGNING_SEED_HEX: &str =
+        "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
+
+    fn sign_test_artifact(bytes: &[u8]) -> String {
+        let seed = decode_hex(TEST_SIGNING_SEED_HEX).unwrap();
+        let public = decode_hex(RELEASE_SIGNING_PUBLIC_KEY_HEX).unwrap();
+        let key_pair =
+            ring::signature::Ed25519KeyPair::from_seed_and_public_key(&seed, &public).unwrap();
+        let signature = key_pair.sign(bytes);
+        let mut hex = String::with_capacity(signature.as_ref().len() * 2);
+        for byte in signature.as_ref() {
+            let _ = write!(hex, "{byte:02x}");
+        }
+        hex
+    }
+
+    fn write_signed_record(root: &Path, digest: &str, signature: &str, verified: bool) {
+        let document = format!(
+            r#"{{"schema": "{SIGNED_ARTIFACTS_SCHEMA}", "artifacts": [{{"name": "supply-chain/sbom.cdx.json", "sha256": "{digest}", "signature": "{signature}", "scheme": "{SIGNED_ARTIFACT_SCHEME}", "verified": {verified}}}]}}"#
+        );
+        std::fs::write(root.join("supply-chain/signed-artifacts.json"), document).unwrap();
+    }
+
     fn seed_supply_chain(root: &Path, deny_clean: bool, audit_clean: bool, signed: bool) -> String {
         let dir = root.join("supply-chain");
         std::fs::create_dir_all(&dir).unwrap();
@@ -3750,13 +3841,8 @@ mod tests {
         );
         std::fs::write(dir.join("evidence.json"), evidence).unwrap();
         if signed {
-            std::fs::write(
-                dir.join("signed-artifacts.json"),
-                format!(
-                    r#"{{"schema": "{SIGNED_ARTIFACTS_SCHEMA}", "artifacts": [{{"name": "glyip.tar.gz", "sha256": "aa", "signature": "sig", "scheme": "minisign", "verified": true}}]}}"#
-                ),
-            )
-            .unwrap();
+            let signature = sign_test_artifact(TEST_SBOM.as_bytes());
+            write_signed_record(root, &digest, &signature, true);
         }
         digest
     }
@@ -3786,6 +3872,51 @@ mod tests {
         let (verdict, detail) = supply_chain_gate_verdict(dir.path());
         assert_eq!(verdict, GateVerdict::Fail, "{detail}");
         assert!(detail.contains("no signed artifacts recorded"), "{detail}");
+    }
+
+    #[test]
+    fn rg18_fails_when_a_signed_artifact_is_tampered() {
+        let dir = tempfile::tempdir().unwrap();
+        let digest = seed_supply_chain(dir.path(), true, true, true);
+        let signature = sign_test_artifact(TEST_SBOM.as_bytes());
+        let mut tampered = signature.clone();
+        let last = tampered.pop().unwrap();
+        tampered.push(if last == '0' { '1' } else { '0' });
+        write_signed_record(dir.path(), &digest, &tampered, true);
+        let (verdict, detail) = supply_chain_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("ed25519 signature does not match"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg18_fails_when_the_signed_bytes_change() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_supply_chain(dir.path(), true, true, true);
+        std::fs::write(
+            dir.path().join("supply-chain/sbom.cdx.json"),
+            r#"{"tampered":true}"#,
+        )
+        .unwrap();
+        let (verdict, detail) = supply_chain_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("signed artifact `supply-chain/sbom.cdx.json`: sha256 mismatch"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg18_does_not_trust_the_verified_flag() {
+        let dir = tempfile::tempdir().unwrap();
+        let digest = seed_supply_chain(dir.path(), true, true, true);
+        let signature = sign_test_artifact(TEST_SBOM.as_bytes());
+        write_signed_record(dir.path(), &digest, &signature, false);
+        let (verdict, detail) = supply_chain_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("not marked verified"), "{detail}");
     }
 
     #[test]
