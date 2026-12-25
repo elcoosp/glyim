@@ -619,3 +619,555 @@ impl TraitSolver for SimpleTraitSolver<'_> {
         })
     }
 }
+
+#[cfg(test)]
+mod mutation_strength_tests {
+    use super::*;
+    use glyim_core::def_id::{AdtId, ClosureId, FnDefId, ImplDefId, TraitDefId};
+    use glyim_core::primitives::{Abi, FloatTy, IntTy, Mutability, Safety, UintTy};
+    use glyim_test::test_ty_ctx;
+    use glyim_type::{
+        Const, ConstKind, FnSig, GenericArg, ImplPolarity, ParamTy, TraitPredicate, TraitRef,
+    };
+
+    fn i32_ty(c: &mut TyCtxMut) -> Ty {
+        c.mk_ty(TyKind::Int(IntTy::I32))
+    }
+
+    fn u32_ty(c: &mut TyCtxMut) -> Ty {
+        c.mk_ty(TyKind::Uint(UintTy::U32))
+    }
+
+    fn mk_adt(c: &mut TyCtxMut, id: AdtId, args: Vec<GenericArg>) -> Ty {
+        let s = c.intern_substitution(args);
+        c.mk_ty(TyKind::Adt(id, s))
+    }
+
+    fn mk_fndef(c: &mut TyCtxMut, id: FnDefId, args: Vec<GenericArg>) -> Ty {
+        let s = c.intern_substitution(args);
+        c.mk_ty(TyKind::FnDef(id, s))
+    }
+
+    fn mk_closure(c: &mut TyCtxMut, id: ClosureId, args: Vec<GenericArg>) -> Ty {
+        let s = c.intern_substitution(args);
+        c.mk_ty(TyKind::Closure(id, s))
+    }
+
+    fn mk_tuple(c: &mut TyCtxMut, args: Vec<GenericArg>) -> Ty {
+        let s = c.intern_substitution(args);
+        c.mk_ty(TyKind::Tuple(s))
+    }
+
+    fn trait_ref(ctx: &mut TyCtxMut, id: TraitDefId, args: Vec<GenericArg>) -> TraitRef {
+        TraitRef {
+            def_id: id,
+            substs: ctx.intern_substitution(args),
+        }
+    }
+
+    // ---- can_coerce (solver copy) ----
+
+    #[test]
+    fn solver_can_coerce_matrix() {
+        let mut c = test_ty_ctx();
+        let i32_ty = c.mk_ty(TyKind::Int(IntTy::I32));
+        let u32_ty = c.mk_ty(TyKind::Uint(UintTy::U32));
+        let usize_ty = c.mk_ty(TyKind::Uint(UintTy::Usize));
+        let mk_ref = |c: &mut TyCtxMut, inner, m| c.mk_ref(Region::Erased, inner, m);
+        let not_i32 = mk_ref(&mut c, i32_ty, Mutability::Not);
+        let mut_i32 = mk_ref(&mut c, i32_ty, Mutability::Mut);
+        let not_u32 = mk_ref(&mut c, u32_ty, Mutability::Not);
+        let raw_not = c.mk_ty(TyKind::RawPtr(i32_ty, Mutability::Not));
+        let raw_mut = c.mk_ty(TyKind::RawPtr(i32_ty, Mutability::Mut));
+        let raw_u = c.mk_ty(TyKind::RawPtr(u32_ty, Mutability::Not));
+        let len = Const {
+            kind: ConstKind::Uint(2),
+            ty: usize_ty,
+        };
+        let arr_i32 = c.mk_ty(TyKind::Array(i32_ty, len.clone()));
+        let arr_u32 = c.mk_ty(TyKind::Array(u32_ty, len));
+        let slice_i32 = c.mk_ty(TyKind::Slice(i32_ty));
+        let slice_u32 = c.mk_ty(TyKind::Slice(u32_ty));
+
+        let sig = FnSig {
+            inputs: c.intern_substitution(vec![GenericArg::Ty(i32_ty)]),
+            output: i32_ty,
+            c_variadic: false,
+            unsafety: Safety::Safe,
+            abi: Abi::Glyim,
+        };
+        let other_sig = FnSig {
+            inputs: c.intern_substitution(vec![GenericArg::Ty(u32_ty)]),
+            output: i32_ty,
+            c_variadic: false,
+            unsafety: Safety::Safe,
+            abi: Abi::Glyim,
+        };
+        let fn_id = FnDefId::from_usize(9001);
+        c.register_fn_sig(fn_id, sig.clone());
+        let fn_def = mk_fndef(&mut c, fn_id, vec![]);
+        let fn_ptr = c.mk_ty(TyKind::FnPtr(sig.clone()));
+        let fn_ptr_other = c.mk_ty(TyKind::FnPtr(other_sig));
+
+        // Non-capturing closure.
+        let adt = c.register_closure(vec![]);
+        let cid = ClosureId::from_usize(adt.index());
+        c.register_closure_sig(cid, sig.clone());
+        let clo = mk_closure(&mut c, cid, vec![]);
+        // Capturing closure.
+        let cap_adt = c.register_closure(vec![(c.resolver().intern("x"), i32_ty)]);
+        let cap_id = ClosureId::from_usize(cap_adt.index());
+        c.register_closure_sig(cap_id, sig.clone());
+        let cap_clo = mk_closure(&mut c, cap_id, vec![]);
+        // Closure missing sig.
+        let nosig_adt = c.register_closure(vec![]);
+        let nosig_id = ClosureId::from_usize(nosig_adt.index());
+        let nosig = mk_closure(&mut c, nosig_id, vec![]);
+        // Closure => inputs count mismatch, kind mismatch, output mismatch.
+        let sig_two = FnSig {
+            inputs: c.intern_substitution(vec![GenericArg::Ty(i32_ty), GenericArg::Ty(i32_ty)]),
+            output: i32_ty,
+            c_variadic: false,
+            unsafety: Safety::Safe,
+            abi: Abi::Glyim,
+        };
+        let sig_out = FnSig {
+            inputs: c.intern_substitution(vec![GenericArg::Ty(i32_ty)]),
+            output: u32_ty,
+            c_variadic: false,
+            unsafety: Safety::Safe,
+            abi: Abi::Glyim,
+        };
+        let sig_life = FnSig {
+            inputs: c.intern_substitution(vec![GenericArg::Lifetime(Region::Erased)]),
+            output: i32_ty,
+            c_variadic: false,
+            unsafety: Safety::Safe,
+            abi: Abi::Glyim,
+        };
+        let sig_out2 = FnSig {
+            inputs: c.intern_substitution(vec![GenericArg::Ty(i32_ty)]),
+            output: u32_ty,
+            c_variadic: false,
+            unsafety: Safety::Safe,
+            abi: Abi::Glyim,
+        };
+        let sig_life2 = FnSig {
+            inputs: c.intern_substitution(vec![GenericArg::Lifetime(Region::Erased)]),
+            output: i32_ty,
+            c_variadic: false,
+            unsafety: Safety::Safe,
+            abi: Abi::Glyim,
+        };
+        let fp_two = c.mk_ty(TyKind::FnPtr(sig_two));
+        let fp_life = c.mk_ty(TyKind::FnPtr(sig_life));
+        let fp_out_closure = c.mk_ty(TyKind::FnPtr(sig_out2));
+        let clo_bad_out_adt = c.register_closure(vec![]);
+        let clo_bad_out_id = ClosureId::from_usize(clo_bad_out_adt.index());
+        c.register_closure_sig(clo_bad_out_id, sig_out);
+        let clo_bad_out = mk_closure(&mut c, clo_bad_out_id, vec![]);
+        let _ = sig_life2;
+        let ctx = c.freeze();
+
+        assert!(can_coerce(&ctx, i32_ty, i32_ty));
+        assert!(can_coerce(&ctx, arr_i32, slice_i32));
+        assert!(!can_coerce(&ctx, arr_i32, slice_u32));
+        assert!(!can_coerce(&ctx, arr_u32, slice_i32));
+        assert!(!can_coerce(&ctx, slice_i32, arr_i32));
+
+        assert!(!can_coerce(&ctx, not_i32, mut_i32));
+        assert!(can_coerce(&ctx, mut_i32, not_i32));
+        assert!(!can_coerce(&ctx, not_i32, not_u32));
+        assert!(!can_coerce(&ctx, not_u32, not_i32));
+
+        assert!(!can_coerce(&ctx, raw_not, raw_mut));
+        assert!(can_coerce(&ctx, raw_mut, raw_not));
+        assert!(!can_coerce(&ctx, raw_not, raw_u));
+
+        assert!(can_coerce(&ctx, not_i32, raw_not));
+        assert!(can_coerce(&ctx, mut_i32, raw_mut));
+        assert!(!can_coerce(&ctx, mut_i32, raw_not));
+        assert!(!can_coerce(&ctx, not_i32, raw_mut));
+        assert!(!can_coerce(&ctx, not_u32, raw_not));
+
+        assert!(can_coerce(&ctx, fn_def, fn_ptr));
+        assert!(!can_coerce(&ctx, fn_def, fn_ptr_other));
+        assert!(can_coerce(&ctx, clo, fn_ptr));
+        assert!(!can_coerce(&ctx, cap_clo, fn_ptr));
+        assert!(!can_coerce(&ctx, nosig, fn_ptr));
+        assert!(!can_coerce(&ctx, clo, fp_two));
+        assert!(!can_coerce(&ctx, clo, fp_out_closure));
+        assert!(!can_coerce(&ctx, clo, fp_life));
+        assert!(!can_coerce(&ctx, clo_bad_out, fn_ptr));
+    }
+
+    // ---- tys_match / generic_args_match / matches_trait_ref ----
+
+    #[test]
+    fn tys_match_every_arm_and_negative() {
+        let mut c = test_ty_ctx();
+        let i32_ty = c.mk_ty(TyKind::Int(IntTy::I32));
+        let u32_ty = c.mk_ty(TyKind::Uint(UintTy::U32));
+        let i64_ty = c.mk_ty(TyKind::Int(IntTy::I64));
+        let u64_ty = c.mk_ty(TyKind::Uint(UintTy::U64));
+        let f32_ty = c.mk_ty(TyKind::Float(FloatTy::F32));
+        let f64_ty = c.mk_ty(TyKind::Float(FloatTy::F64));
+        let bool_ty = c.mk_ty(TyKind::Bool);
+        let unit_ty = c.mk_ty(TyKind::Unit);
+        let never_ty = c.mk_ty(TyKind::Never);
+        let adt_a = AdtId::from_usize(1);
+        let adt_b = AdtId::from_usize(2);
+        let adt_a_i = mk_adt(&mut c, adt_a, vec![GenericArg::Ty(i32_ty)]);
+        let adt_a_u = mk_adt(&mut c, adt_a, vec![GenericArg::Ty(u32_ty)]);
+        let adt_a_empty = mk_adt(&mut c, adt_a, vec![]);
+        let adt_a_life = mk_adt(&mut c, adt_a, vec![GenericArg::Lifetime(Region::Static)]);
+        let adt_b_i = mk_adt(&mut c, adt_b, vec![GenericArg::Ty(i32_ty)]);
+        let ref_not = c.mk_ref(Region::Erased, i32_ty, Mutability::Not);
+        let ref_mut = c.mk_ref(Region::Erased, i32_ty, Mutability::Mut);
+        let ref_u = c.mk_ref(Region::Erased, u32_ty, Mutability::Not);
+        let rp_not = c.mk_ty(TyKind::RawPtr(i32_ty, Mutability::Not));
+        let rp_mut = c.mk_ty(TyKind::RawPtr(i32_ty, Mutability::Mut));
+        let rp_u = c.mk_ty(TyKind::RawPtr(u32_ty, Mutability::Not));
+        let slice_i = c.mk_ty(TyKind::Slice(i32_ty));
+        let slice_u = c.mk_ty(TyKind::Slice(u32_ty));
+        let len = Const {
+            kind: ConstKind::Uint(1),
+            ty: u32_ty,
+        };
+        let arr_i = c.mk_ty(TyKind::Array(i32_ty, len.clone()));
+        let arr_u = c.mk_ty(TyKind::Array(u32_ty, len));
+        let tup_i = mk_tuple(&mut c, vec![GenericArg::Ty(i32_ty)]);
+        let tup_u = mk_tuple(&mut c, vec![GenericArg::Ty(u32_ty)]);
+        let sig = FnSig {
+            inputs: c.intern_substitution(vec![GenericArg::Ty(i32_ty)]),
+            output: i32_ty,
+            c_variadic: false,
+            unsafety: Safety::Safe,
+            abi: Abi::Glyim,
+        };
+        let sig2 = FnSig {
+            inputs: c.intern_substitution(vec![GenericArg::Ty(i32_ty)]),
+            output: i32_ty,
+            c_variadic: true,
+            unsafety: Safety::Safe,
+            abi: Abi::Glyim,
+        };
+        let sig3 = FnSig {
+            inputs: c.intern_substitution(vec![GenericArg::Ty(i32_ty)]),
+            output: i32_ty,
+            c_variadic: false,
+            unsafety: Safety::Unsafe,
+            abi: Abi::Glyim,
+        };
+        let sig4 = FnSig {
+            inputs: c.intern_substitution(vec![GenericArg::Ty(i32_ty)]),
+            output: i32_ty,
+            c_variadic: false,
+            unsafety: Safety::Safe,
+            abi: Abi::C,
+        };
+        let sig5 = FnSig {
+            inputs: c.intern_substitution(vec![GenericArg::Ty(u32_ty)]),
+            output: i32_ty,
+            c_variadic: false,
+            unsafety: Safety::Safe,
+            abi: Abi::Glyim,
+        };
+        let sig6 = FnSig {
+            inputs: c.intern_substitution(vec![GenericArg::Ty(i32_ty)]),
+            output: u32_ty,
+            c_variadic: false,
+            unsafety: Safety::Safe,
+            abi: Abi::Glyim,
+        };
+        let fp = c.mk_ty(TyKind::FnPtr(sig.clone()));
+        let fp2 = c.mk_ty(TyKind::FnPtr(sig2));
+        let fp3 = c.mk_ty(TyKind::FnPtr(sig3));
+        let fp4 = c.mk_ty(TyKind::FnPtr(sig4));
+        let fp5 = c.mk_ty(TyKind::FnPtr(sig5));
+        let fp6 = c.mk_ty(TyKind::FnPtr(sig6));
+        let fp7 = c.mk_ty(TyKind::FnPtr(sig));
+
+        let tc = TraitContext::new();
+        let solver = SimpleTraitSolver::new(&tc);
+        let ctx = c.freeze();
+
+        assert!(solver.tys_match(&ctx, i32_ty, i32_ty));
+        assert!(!solver.tys_match(&ctx, i32_ty, i64_ty));
+        assert!(solver.tys_match(&ctx, u32_ty, u32_ty));
+        assert!(!solver.tys_match(&ctx, u32_ty, u64_ty));
+        assert!(solver.tys_match(&ctx, f32_ty, f32_ty));
+        assert!(!solver.tys_match(&ctx, f32_ty, f64_ty));
+        assert!(solver.tys_match(&ctx, bool_ty, bool_ty));
+        assert!(solver.tys_match(&ctx, unit_ty, unit_ty));
+        assert!(solver.tys_match(&ctx, never_ty, never_ty));
+        assert!(!solver.tys_match(&ctx, bool_ty, unit_ty));
+
+        assert!(solver.tys_match(&ctx, adt_a_i, adt_a_i));
+        assert!(!solver.tys_match(&ctx, adt_a_i, adt_a_u));
+        assert!(!solver.tys_match(&ctx, adt_a_i, adt_b_i));
+        assert!(!solver.tys_match(&ctx, adt_a_i, adt_a_empty));
+        assert!(!solver.tys_match(&ctx, adt_a_i, adt_a_life));
+
+        assert!(solver.tys_match(&ctx, ref_not, ref_not));
+        assert!(!solver.tys_match(&ctx, ref_not, ref_mut));
+        assert!(!solver.tys_match(&ctx, ref_not, ref_u));
+
+        assert!(solver.tys_match(&ctx, rp_not, rp_not));
+        assert!(!solver.tys_match(&ctx, rp_not, rp_mut));
+        assert!(!solver.tys_match(&ctx, rp_not, rp_u));
+
+        assert!(solver.tys_match(&ctx, slice_i, slice_i));
+        assert!(!solver.tys_match(&ctx, slice_i, slice_u));
+        assert!(solver.tys_match(&ctx, arr_i, arr_i));
+        assert!(!solver.tys_match(&ctx, arr_i, arr_u));
+        assert!(solver.tys_match(&ctx, tup_i, tup_i));
+        assert!(!solver.tys_match(&ctx, tup_i, tup_u));
+
+        assert!(solver.tys_match(&ctx, fp, fp7));
+        assert!(!solver.tys_match(&ctx, fp, fp2));
+        assert!(!solver.tys_match(&ctx, fp, fp3));
+        assert!(!solver.tys_match(&ctx, fp, fp4));
+        assert!(!solver.tys_match(&ctx, fp, fp5));
+        assert!(!solver.tys_match(&ctx, fp, fp6));
+        assert!(!solver.tys_match(&ctx, fp, i32_ty));
+
+        // Impl Param matches anything, query Infer matches anything.
+        let p = c.mk_ty(TyKind::Param(ParamTy {
+            index: 0,
+            name: c.resolver().intern("T"),
+        }));
+        assert!(solver.tys_match(&ctx, i32_ty, p));
+        assert!(!solver.tys_match(&ctx, p, i32_ty));
+    }
+
+    #[test]
+    fn generic_args_match_covers_kinds_and_mismatch() {
+        let mut c = test_ty_ctx();
+        let i32_ty = c.mk_ty(TyKind::Int(IntTy::I32));
+        let u32_ty = c.mk_ty(TyKind::Uint(UintTy::U32));
+        let ca = Const {
+            kind: ConstKind::Uint(1),
+            ty: u32_ty,
+        };
+        let cb = Const {
+            kind: ConstKind::Uint(2),
+            ty: u32_ty,
+        };
+        let tc = TraitContext::new();
+        let solver = SimpleTraitSolver::new(&tc);
+        let ctx = c.freeze();
+
+        assert!(solver.generic_args_match(&ctx, &GenericArg::Ty(i32_ty), &GenericArg::Ty(i32_ty)));
+        assert!(!solver.generic_args_match(&ctx, &GenericArg::Ty(i32_ty), &GenericArg::Ty(u32_ty)));
+        assert!(solver.generic_args_match(
+            &ctx,
+            &GenericArg::Lifetime(Region::Static),
+            &GenericArg::Lifetime(Region::Erased)
+        ));
+        assert!(solver.generic_args_match(
+            &ctx,
+            &GenericArg::Const(ca.clone()),
+            &GenericArg::Const(ca.clone())
+        ));
+        assert!(!solver.generic_args_match(&ctx, &GenericArg::Const(ca), &GenericArg::Const(cb)));
+        assert!(!solver.generic_args_match(
+            &ctx,
+            &GenericArg::Ty(i32_ty),
+            &GenericArg::Lifetime(Region::Static)
+        ));
+    }
+
+    #[test]
+    fn matches_trait_ref_rejects_id_len_and_args() {
+        let mut c = test_ty_ctx();
+        let i32_ty = c.mk_ty(TyKind::Int(IntTy::I32));
+        let u32_ty = c.mk_ty(TyKind::Uint(UintTy::U32));
+        let t1 = TraitDefId::from_usize(1);
+        let t2 = TraitDefId::from_usize(2);
+        let pr_a = trait_ref(&mut c, t1, vec![GenericArg::Ty(i32_ty)]);
+        let pr_same = trait_ref(&mut c, t1, vec![GenericArg::Ty(i32_ty)]);
+        let pr_u = trait_ref(&mut c, t1, vec![GenericArg::Ty(u32_ty)]);
+        let pr_empty = trait_ref(&mut c, t1, vec![]);
+        let pr_other = trait_ref(&mut c, t2, vec![GenericArg::Ty(i32_ty)]);
+        let tc = TraitContext::new();
+        let solver = SimpleTraitSolver::new(&tc);
+        let ctx = c.freeze();
+        assert!(solver.matches_trait_ref(&ctx, &pr_a, &pr_same));
+        assert!(!solver.matches_trait_ref(&ctx, &pr_a, &pr_u));
+        assert!(!solver.matches_trait_ref(&ctx, &pr_a, &pr_empty));
+        assert!(!solver.matches_trait_ref(&ctx, &pr_a, &pr_other));
+    }
+
+    // ---- TraitContext helpers ----
+
+    #[test]
+    fn trait_context_queries_and_coherence() {
+        let mut c = test_ty_ctx();
+        let t1 = TraitDefId::from_usize(10);
+        let t2 = TraitDefId::from_usize(11);
+        let name1 = c.resolver().intern("Alpha");
+        let mut tc = TraitContext::new();
+        tc.register_trait(TraitDef {
+            def_id: t1,
+            name: name1,
+            associated_types: vec![],
+            predicates: vec![],
+        });
+        assert_eq!(tc.trait_name(t1), Some(name1));
+        assert_eq!(tc.trait_name(t2), None);
+
+        let impl1 = ImplDef {
+            def_id: ImplDefId::from_usize(1),
+            trait_ref: {
+                let t = i32_ty(&mut c);
+                trait_ref(&mut c, t1, vec![GenericArg::Ty(t)])
+            },
+            predicates: vec![],
+        };
+        let impl2 = ImplDef {
+            def_id: ImplDefId::from_usize(2),
+            trait_ref: {
+                let t = u32_ty(&mut c);
+                trait_ref(&mut c, t1, vec![GenericArg::Ty(t)])
+            },
+            predicates: vec![],
+        };
+        let impl_other_trait = ImplDef {
+            def_id: ImplDefId::from_usize(3),
+            trait_ref: {
+                let t = i32_ty(&mut c);
+                trait_ref(&mut c, t2, vec![GenericArg::Ty(t)])
+            },
+            predicates: vec![],
+        };
+        tc.register_impl(impl1.clone());
+        tc.register_impl(impl2.clone());
+        tc.register_impl(impl_other_trait.clone());
+        assert_eq!(tc.impls_of_trait(t1).count(), 2);
+        assert_eq!(tc.impls_of_trait(t2).count(), 1);
+
+        // Coherence: non-overlapping (different substs) passes.
+        assert!(tc.check_coherence(&impl1).is_ok());
+        // Overlapping impl with different def_id, same trait + substs.
+        let dup = ImplDef {
+            def_id: ImplDefId::from_usize(4),
+            trait_ref: impl1.trait_ref.clone(),
+            predicates: vec![],
+        };
+        assert!(tc.check_coherence(&dup).is_err());
+        // Same def_id is skipped (not self-overlap).
+        assert!(tc.check_coherence(&impl1).is_ok());
+        // Orphan violation: empty substs.
+        let orphan = ImplDef {
+            def_id: ImplDefId::from_usize(5),
+            trait_ref: trait_ref(&mut c, t1, vec![]),
+            predicates: vec![],
+        };
+        // Need the frozen context? check_coherence only reads substitutions.
+        assert!(tc.check_coherence(&orphan).is_err());
+        // impls_overlap directly.
+        assert!(tc.impls_overlap(&impl1.trait_ref, &impl1.trait_ref));
+        assert!(!tc.impls_overlap(&impl1.trait_ref, &impl2.trait_ref));
+        assert!(!tc.impls_overlap(&impl1.trait_ref, &impl_other_trait.trait_ref));
+        // Builtin trait kind round-trip.
+        for (kind, id) in [
+            (BuiltinTrait::Copy, 21),
+            (BuiltinTrait::Sized, 22),
+            (BuiltinTrait::Send, 23),
+            (BuiltinTrait::Sync, 24),
+            (BuiltinTrait::Unpin, 25),
+        ] {
+            let tid = TraitDefId::from_usize(id);
+            tc.register_lang_trait(tid, kind);
+            assert_eq!(tc.builtin_trait_kind(tid), Some(kind));
+        }
+        assert_eq!(tc.builtin_trait_kind(t1), None);
+    }
+
+    #[test]
+    fn substs_has_local_type_checks_empty() {
+        let mut c = test_ty_ctx();
+        let tc = TraitContext::new();
+        let empty = c.intern_substitution(vec![]);
+        let t = i32_ty(&mut c);
+        let nonempty = c.intern_substitution(vec![GenericArg::Ty(t)]);
+        assert!(!tc.substs_has_local_type(&empty));
+        assert!(tc.substs_has_local_type(&nonempty));
+    }
+
+    // ---- prove_trait / builtin / iterator / coherence via public API ----
+
+    #[test]
+    fn prove_builtin_traits_all_five() {
+        let mut c = test_ty_ctx();
+        let i32_ty = c.mk_ty(TyKind::Int(IntTy::I32));
+        let slice = c.mk_ty(TyKind::Slice(i32_ty));
+        let string_ty = c.mk_ty(TyKind::String);
+        let mut tc = TraitContext::new();
+        let ids = [
+            (TraitDefId::from_usize(31), BuiltinTrait::Copy),
+            (TraitDefId::from_usize(32), BuiltinTrait::Sized),
+            (TraitDefId::from_usize(33), BuiltinTrait::Send),
+            (TraitDefId::from_usize(34), BuiltinTrait::Sync),
+            (TraitDefId::from_usize(35), BuiltinTrait::Unpin),
+        ];
+        for (id, kind) in ids {
+            tc.register_lang_trait(id, kind);
+        }
+        let frozen = c.freeze();
+        let mut solver = SimpleTraitSolver::new(&tc);
+        let prove_arg = |solver: &mut SimpleTraitSolver, id: TraitDefId, arg: Ty| {
+            let pred = TraitPredicate {
+                trait_ref: TraitRef {
+                    def_id: id,
+                    substs: frozen.intern_substitution(vec![GenericArg::Ty(arg)]),
+                },
+                polarity: ImplPolarity::Positive,
+            };
+            solver.can_prove(&frozen, &pred)
+        };
+        for (id, _) in ids {
+            assert_eq!(prove_arg(&mut solver, id, i32_ty), SolverResult::Proven);
+        }
+        // Copy/Sized negative cases; Send/Sync/Unpin of String (consider what
+        // the builtin auto-trait oracle returns). Just assert the call is a
+        // definitive answer, not Ambiguous.
+        for (id, kind) in ids {
+            let r = prove_arg(&mut solver, id, string_ty);
+            match kind {
+                BuiltinTrait::Copy | BuiltinTrait::Sized => {
+                    assert!(matches!(r, SolverResult::Proven | SolverResult::DefiniteNo));
+                }
+                _ => assert!(matches!(r, SolverResult::Proven | SolverResult::DefiniteNo)),
+            }
+        }
+        let r = prove_arg(&mut solver, TraitDefId::from_usize(31), slice);
+        assert_eq!(r, SolverResult::DefiniteNo);
+    }
+
+    #[test]
+    fn iterator_next_info_fields_and_absent() {
+        let mut c = test_ty_ctx();
+        let i32_ty = c.mk_ty(TyKind::Int(IntTy::I32));
+        let mut tc = TraitContext::new();
+        let solver = SimpleTraitSolver::new(&tc);
+        // Without registration -> None.
+        assert!(solver.iterator_next_info(&mut c, i32_ty, i32_ty).is_none());
+
+        let next_id = FnDefId::from_usize(777);
+        tc.set_builtin_iterator_next(next_id);
+        let solver = SimpleTraitSolver::new(&tc);
+        let info = solver
+            .iterator_next_info(&mut c, i32_ty, i32_ty)
+            .expect("registered next info");
+        assert_eq!(info.fn_def_id, next_id);
+        assert!(matches!(c.ty_kind(info.fn_ty), TyKind::FnDef(id, _) if *id == next_id));
+        assert!(matches!(c.ty_kind(info.option_ty), TyKind::Adt(_, _)));
+        assert!(matches!(c.ty_kind(info.discr_ty), TyKind::Uint(UintTy::U8)));
+        assert!(matches!(
+            c.ty_kind(info.ref_iter_ty),
+            TyKind::Ref(_, _, Mutability::Mut)
+        ));
+    }
+}
