@@ -102,9 +102,13 @@ impl Parser<'_> {
                     }
                 }
                 if self.current_kind() == SyntaxKind::Shr {
+                    // `>>` closes the binder with its first `>`; defer the
+                    // second to the next bump (or the end-of-file flush) so
+                    // the CST stays lossless.
                     self.builder
                         .token(GlyimLang::kind_to_raw(SyntaxKind::Gt), ">");
                     self.pos += 1;
+                    self.pending_gt_count += 1;
                 } else if self.current_kind() == SyntaxKind::Gt {
                     self.bump();
                 }

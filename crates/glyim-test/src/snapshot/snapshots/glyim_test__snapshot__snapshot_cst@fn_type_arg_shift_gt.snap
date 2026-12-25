@@ -20,13 +20,13 @@ SourceFile@0..20
       TypeParam@11..12
         Ident@11..12 "C"
       Gt@12..13 ">"
-    ParamList@13..20
-      Param@13..15
-        Gt@13..14 ">"
+    Gt@13..14 ">"
+    ParamList@14..20
+      Param@14..17
         Gt@14..15 ">"
-      Param@15..17
-        LParen@15..16 "("
-        RParen@16..17 ")"
+        TupleType@15..17
+          LParen@15..16 "("
+          RParen@16..17 ")"
       Whitespace@17..18 " "
       Param@18..20
         LBrace@18..19 "{"

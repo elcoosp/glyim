@@ -3,7 +3,7 @@ source: crates/glyim-test/src/snapshot/mod.rs
 expression: tree
 ---
 SourceFile@0..18
-  StructDef@0..15
+  StructDef@0..16
     KwStruct@0..6 "struct"
     Whitespace@6..7 " "
     Ident@7..8 "S"
@@ -20,6 +20,6 @@ SourceFile@0..18
       TypeParam@13..14
         Ident@13..14 "C"
       Gt@14..15 ">"
-  Gt@15..16 ">"
+    Gt@15..16 ">"
   Gt@16..17 ">"
   Semicolon@17..18 ";"

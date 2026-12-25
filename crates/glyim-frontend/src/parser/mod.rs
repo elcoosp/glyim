@@ -81,6 +81,15 @@ impl<'a> Parser<'a> {
     /// trivia-free token stream fed to the parser — made `no method read`
     /// point at `break;`.
     fn flush_trivia(&mut self) {
+        // A `>>` split by a list close defers its second `>` to the next
+        // bump. Emitting it before any following trivia keeps the deferred
+        // `>` at its source position even when the token that consumes it is
+        // never bumped (error recovery at end of input).
+        while self.pending_gt_count > 0 {
+            self.builder
+                .token(GlyimLang::kind_to_raw(SyntaxKind::Gt), ">");
+            self.pending_gt_count -= 1;
+        }
         while let Some(t) = self.tokens.get(self.pos) {
             if t.kind.is_trivia() {
                 let kind = GlyimLang::kind_to_raw(t.kind);
@@ -229,6 +238,14 @@ impl<'a> Parser<'a> {
         self.start_node(SyntaxKind::SourceFile);
         while self.current().is_some() {
             self.parse_item();
+        }
+        // A `>>` split by a nested list defers its second `>` to an outer
+        // bump; at end of file there is no outer consumer, but the tree must
+        // still contain every source byte.
+        while self.pending_gt_count > 0 {
+            self.builder
+                .token(GlyimLang::kind_to_raw(SyntaxKind::Gt), ">");
+            self.pending_gt_count -= 1;
         }
         self.finish_node();
     }
