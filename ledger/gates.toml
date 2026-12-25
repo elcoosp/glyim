@@ -27,7 +27,9 @@
 # - `fuzz`   — append-only fuzz campaign records in
 #   `ledger/evidence/fuzz.jsonl` (RG-24);
 # - `differential` — append-only differential backend-agreement records in
-#   `ledger/evidence/differential.jsonl` (RG-02).
+#   `ledger/evidence/differential.jsonl` (RG-02);
+# - `translation-validation` — append-only optimizer translation-validation
+#   records in `ledger/evidence/translation-validation.jsonl` (RG-03).
 # - `supply-chain` — committed supply-chain evidence: cargo-deny + cargo-audit
 #   results, SBOM digest, signed-artifact record (RG-18).
 # - `platform-matrix` — committed per-target platform record
@@ -58,7 +60,7 @@ evidence = "differential"
 id = "RG-03"
 title = "Optimizer validity"
 criterion = "0 translation-validation violations on the optimization pipeline over fixtures + >= 1M generated MIR bodies; TV unknown rate <= cal."
-evidence = "none"
+evidence = "translation-validation"
 
 [[gate]]
 id = "RG-04"
