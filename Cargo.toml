@@ -130,6 +130,9 @@ num_enum = "0.7.6"
 fixedbitset = "0.5.7"
 toml = "1.2.1"
 sha2 = "0.11.1"
+# RG-18 signed-artifact verification: Ed25519 verify in the supply-chain
+# gate arm (the signer is `scripts/sign-artifacts.py`).
+ring = "0.17.14"
 tempfile = "3.27"
 # M3.10 property tests for foundations (`IndexVec`, interner, `Size/Align`,
 # substitution, unification; spans are covered in glyim-span). One pinned

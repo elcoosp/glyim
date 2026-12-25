@@ -28,6 +28,9 @@ glyim-syntax = { workspace = true }
 # `fixture_sha256` is what the drift verdict compares against (the same
 # hex spelling the harness evidence emitter records).
 sha2 = { workspace = true }
+# RG-18 signed-artifact verification: Ed25519 signatures over the signed
+# supply-chain artifact bytes.
+ring = { workspace = true }
 # Typed CLI errors (`LedgerCliError`) with `help()` — the same diagnostic
 # seam `glyim-test` uses for evidence/fixture-header failures.
 miette = { workspace = true }

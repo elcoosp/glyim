@@ -1,7 +1,7 @@
 # Open work — what is left to do
 
-> Maintainer-requested TODO index (started 2026-12-21, refreshed 2026-12-24
-> after PR #327). The readiness ledger (`STATUS.md`, `STATUS.json`,
+> Maintainer-requested TODO index (started 2026-12-21, refreshed 2026-12-25
+> after PR #339). The readiness ledger (`STATUS.md`, `STATUS.json`,
 > `ledger next`, `ledger gates`) remains the authoritative source of truth;
 > this file is a human-readable index of work the ledger cannot yet express
 > (design decisions, blocked features, infrastructure notes). Delete or fold
@@ -71,7 +71,28 @@ witnessed. Kept as one-line pointers so the history is searchable:
   `swarm_ae_bck_liveness` fixed.
 - **Supply-chain gate** (#324) and **edition/stability policy** (#323).
 
-## 3. Remaining compiler and stdlib work
+## 3. Landed in PR #328..#339 (2026-12-24..25)
+
+- **L5 hardening axes computed** (#328): `ledger compute` derives the L5
+  `fuzz_cpu_hours` and `mutation_kill_rate_pct` axes from fuzz campaign and
+  mutation-run evidence; the axes are measured rather than assumed.
+- **Readiness gates wired** (#329 RG-19 platform matrix, #334 RG-08 mutation,
+  #335 RG-21 stdlib coverage + benchmark budgets, #336 RG-11/13/15
+  performance, #339 RG-02 backend agreement): RG-13 and RG-15 now pass; the
+  rest are wired and fail or stay unmeasured on the clauses below.
+- **Tooling levels** (#337, #338): CLI/glyip/LSP tooling scenarios lifted 61
+  features to L3 and a set to L4 (27 LSP features L2→L3; five CLI emit/flag
+  features and `TOOL-GLYIP-TEST` to L4); `CODEGEN-BC-EMIT`/`CODEGEN-BC-VM`
+  remain the only L2 features.
+- **Panic-surface reduction** (#332): VM/LSP walkthrough and bench panic
+  sites converted to error propagation; the metrics ratchet dropped from
+  1267 to 671 unwrap/expect sites.
+- **Ledger hygiene** (#330, #331): refresh scenario digests and the
+  policy-mutation catalogue for the all-L2+ feature store.
+- **Fuzz targets and docs** (#333): refreshed open-work counts and docs-site
+  testing model.
+
+## 4. Remaining compiler and stdlib work
 
 - **HRTB region variance**: regions are erased in HIR `Ty`, so a true
   higher-ranked lifetime *variance* mismatch (a signature that mentions only
@@ -90,7 +111,7 @@ witnessed. Kept as one-line pointers so the history is searchable:
   `swarm_ac_std_fs_run.g` (keeps metadata and zero-substitution assertions;
   metadata values genuinely differ natively).
 
-## 4. Test infrastructure
+## 5. Test infrastructure
 
 - The `no-ice` corpus (31 fixtures) carries `//@ feature:`/`//@ backends:`
   tags and its runner emits one `glyim.evidence/1` record per fixture when
@@ -101,84 +122,96 @@ witnessed. Kept as one-line pointers so the history is searchable:
 - LSP L3: `tests::end_to_end_tests` drives initialize/didOpen/request dispatch
   through the built router with a live analysis driver; the ledger scenario
   `lsp-end-to-end` records it as `run-pass`. The `tests::conformance` group
-  is mapped through the `lsp-conformance` scenario. Twelve tooling features
-  now sit at L3 (LSP completion/folding/format/goto-def/hover/references/
-  symbols/code-actions, ledger gaps/registry, metrics ratchet, test mocks).
+  is mapped through the `lsp-conformance` scenario. Seventy tooling features
+  now sit at L3 (LSP request/notification routes, ledger, glyip, bench, test
+  harness), with twelve tooling features at L4.
 - `--with-stdlib` diagnostics are rebased onto fixture lines by the harness
   (`rebase_from_stdlib_prefix`); the CLI itself still compiles stdlib+fixture
   as one shifted file.
 - Fuzzing: five cargo-fuzz targets in `fuzz/fuzz_targets/` (`fuzz_parse`,
   `fuzz_parse_tokens`, `fuzz_compile`, `fuzz_compile_smith`,
   `fuzz_mir_passes`); campaign records live in
-  `ledger/evidence/fuzz.jsonl` and drive RG-24.
+  `ledger/evidence/fuzz.jsonl` and drive RG-24 and the L5 fuzz axis.
 
-## 5. Readiness gates (plan §3.10)
+## 6. Readiness gates (plan §3.10)
 
-`ledger gates .`: **8 pass, 4 fail, 12 unmeasured** (24 declared, 0
+`ledger gates .`: **10 pass, 6 fail, 8 unmeasured** (24 declared, 0
 diagnostics).
 
-- Passing (8): RG-06 diagnostics quality, RG-10 gap closure, RG-12 scaling,
-  RG-16 IDE latency, RG-17 reproducible release, RG-20 spec coverage, RG-23
-  stability, RG-24 continuous fuzzing.
-- Failing (4):
-  - **RG-07 panic/unsafe surface** — 1332 unwrap/expect/panic sites outside
-    tests and the 0-entry panic allow-list (**1267** unwrap/expect + **65**
+- Passing (10): RG-06 diagnostics quality, RG-10 gap closure, RG-12 scaling,
+  RG-13 memory, RG-15 generated-code performance, RG-16 IDE latency, RG-17
+  reproducible release, RG-20 spec coverage, RG-23 stability, RG-24
+  continuous fuzzing.
+- Failing (6):
+  - **RG-02 backend agreement** — missing differential record for corpus
+    run-pass at `-O0` in `ledger/evidence/differential.jsonl`.
+  - **RG-07 panic/unsafe surface** — 736 unwrap/expect/panic sites outside
+    tests and the 0-entry panic allow-list (**671** unwrap/expect + **65**
     `panic!`); 0 unsafe items outside the 4-crate unsafe allow-list;
     Miri-clean status is not recorded by any ledger evidence source.
   - **RG-09 feature closure** — all core/std features are at L4, but all
     **110** core features are below L5 because the L5 hardening axes
-    (`fuzz_cpu_hours`, `mutation_kill_rate_pct`) are unmeasured.
+    (`fuzz_cpu_hours`, `mutation_kill_rate_pct`) are unmeasured; 24
+    fuzz_cpu_hours are required and 0.0056 (20.0 CPU-seconds across 3 campaign
+    records) is recorded.
   - **RG-18 supply chain** — 1 clause unmet: no signed artifacts recorded
     (cargo deny/vet/audit and the SBOM clause are satisfied).
-  - **RG-22 tooling** — 9/84 tooling features at `target_level`; **75**
+  - **RG-21 stdlib** — 277/277 public items documented, **93/277** referenced
+    by a passing fixture (184 untested: e.g. `stdlib.alloc.alloc.GlobalAlloc`,
+    `stdlib.alloc.alloc.LayoutError`,
+    `stdlib.alloc.alloc.handle_alloc_error`); stdlib benchmark budgets 4/4
+    within budget.
+  - **RG-22 tooling** — **23/84** tooling features at `target_level`; **61**
     below (examples: `CODEGEN-BC-EMIT`, `CODEGEN-BC-VM`,
     `TOOL-BENCH-CORPUS-GEN`).
-- Unmeasured (12):
-  - RG-01 (no ICE — cumulative fuzz CPU-hours), RG-02 (backend agreement),
-    RG-03 (optimizer validity), RG-05 (incremental soundness), RG-08 (test
-    strength / mutation), RG-14 (incremental latency), RG-15
-    (generated-code performance), RG-19 (platform matrix).
+- Unmeasured (8):
+  - RG-01 (no ICE — no evidence source records cumulative fuzz CPU-hours),
+    RG-03 (optimizer validity), RG-05 (incremental soundness), RG-14
+    (incremental latency) — no evidence source records these gates yet.
   - RG-04 (determinism — measured over 60 cases; missing: two machines).
-  - RG-11 (compile-time budgets — no measurement recorded).
-  - RG-13 (memory — 12 corpus programs measured, peak 27760 KiB; 12 have no
-    RSS budget).
-  - RG-21 (stdlib — 277/277 public items documented; item-level test
-    coverage and benchmark budgets unrecorded).
+  - RG-08 (test strength / mutation — 0/7 core crates have a full unsampled
+    mutation run; missing: glyim-frontend, glyim-solve, glyim-typeck,
+    glyim-lower, glyim-borrowck, glyim-opt, glyim-layout).
+  - RG-11 (compile-time budgets — 12/12 benchmarks have no instruction count;
+    only wall-clock rows exist).
+  - RG-19 (platform matrix — 4/4 required targets have no CI record; produce
+    `platform-matrix/evidence.json` with
+    `scripts/platform-matrix-evidence.py`).
 
-## 6. Feature ladder
+## 7. Feature ladder
 
-`STATUS.json` snapshot: **253** features, **1729** evidence records —
-L0 0, L1 0, L2 66, L3 13, L4 174, L5 0. L0 and L1 are empty; every core and
+`STATUS.json` snapshot: **253** features, **1796** evidence records —
+L0 0, L1 0, L2 2, L3 71, L4 180, L5 0. L0 and L1 are empty; every core and
 std feature is at L4. None at L5: L5 needs fuzz CPU-hours, mutation kill
 rate, translation validation and spec coverage, several of which are still
 unmeasured.
 
-- **L4 (174)**: 110 core, 49 std, 9 experimental, 6 tooling.
-- **L3 (13)**: `LANG-VIEW-TEST-HOST` plus 12 tooling —
-  `TOOL-LEDGER-GAPS`, `TOOL-LEDGER-REGISTRY`, `TOOL-LSP-CODE-ACTIONS`,
-  `TOOL-LSP-COMPLETION`, `TOOL-LSP-FOLDING`, `TOOL-LSP-FORMAT`,
-  `TOOL-LSP-GOTO-DEF`, `TOOL-LSP-HOVER`, `TOOL-LSP-REFERENCES`,
-  `TOOL-LSP-SYMBOLS`, `TOOL-METRICS-RATCHET`, `TOOL-TEST-MOCKS`.
-- **L2 (66, all tooling)**: LSP, glyip, CLI, bench, test-harness and ledger
-  features whose positive-path evidence is recorded but which still need
-  negative/end-to-end scenarios to reach their target level (RG-22).
+- **L4 (180)**: 110 core, 49 std, 9 experimental, 12 tooling — the tooling set
+  is the CLI emit/flag features, `TOOL-GLYIP-TEST`, `TOOL-TEST-DIFFERENTIAL`
+  and `TOOL-TEST-RUN-PASS`.
+- **L3 (71)**: `LANG-VIEW-TEST-HOST` plus 70 tooling — bench, glyip, ledger,
+  LSP and test-harness scenarios.
+- **L2 (2, both tooling)**: `CODEGEN-BC-EMIT` and `CODEGEN-BC-VM` — positive
+  path recorded, negative/end-to-end scenarios still needed (RG-22).
 
-## 7. Performance workstream (master plan M6-M8)
+## 8. Performance workstream (master plan M6-M8)
 
-- Measured: RG-12 scaling passes (max fitted exponent 0.425), RG-16 IDE
-  latency passes (p95 diagnostics 2.1 ms, completion 0.1 ms), RG-17
-  reproducible release passes (2 artifacts bit-identical across 2 builds).
+- Measured and passing: RG-12 scaling (max fitted exponent 0.358), RG-13
+  memory (12 corpus programs within RSS budget, peak 27760 KiB), RG-15
+  generated-code performance (10 runtime benchmarks vs `cc -O2`, geo-mean
+  ratio 1.655 against a 3.400 budget), RG-16 IDE latency (p95 diagnostics
+  2.2 ms, completion 0.1 ms), RG-17 reproducible release (2 artifacts
+  bit-identical across 2 builds).
 - Partially measured: RG-04 determinism over 60 cases (two-machine check
-  missing), RG-13 memory over 12 corpus programs (12 have no RSS budget).
-- Unmeasured: RG-11 compile-time instruction budgets, RG-14 incremental
-  latency, RG-15 generated-code performance, RG-03 optimizer translation
-  validation.
+  missing), RG-11 compile-time instruction counts (12/12 benchmarks wall-only).
+- Unmeasured: RG-03 optimizer translation validation, RG-14 incremental
+  latency, RG-01 cumulative fuzz CPU-hours, RG-08 mutation score.
 - Not started: query-based incremental compiler (`salsa` planned), parallel
   phases, separate compilation, precompiled stdlib, `glyip` v2 DAG
   scheduler, verified optimizer tiers.
 - Forge is now the build backend (`forge build`), with the shared store.
 
-## 8. Process
+## 9. Process
 
 - 193-findings audit register: 138/193 closed-or-witnessed (71.5%).
 - Gap registry: 0 open gaps (RG-10 pass); new defects must be filed as
