@@ -53,25 +53,28 @@ fn gap_toml(id: &str, affects: &str) -> String {
     )
 }
 
-fn write(root: &Path, rel: &str, contents: &str) {
+fn write(root: &Path, rel: &str, contents: &str) -> Result<(), String> {
     let path = root.join(rel);
-    std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-    std::fs::write(path, contents).expect("write");
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("{rel} has no parent directory"))?;
+    std::fs::create_dir_all(parent).map_err(|err| format!("mkdir {}: {err}", parent.display()))?;
+    std::fs::write(&path, contents).map_err(|err| format!("write {}: {err}", path.display()))
 }
 
-fn build_registry(root: &Path) {
+fn build_registry(root: &Path) -> Result<(), String> {
     let ledger = root.join("ledger");
     // The canonical spec file features resolve against (M1.2 spec-path
     // validation) — without it every synthetic feature would report
     // LEDGER-SPEC-MISSING and the diagnostic count would be noise.
-    write(root, "docs/specs/v0.1.0.md", "# synthetic spec\n");
+    write(root, "docs/specs/v0.1.0.md", "# synthetic spec\n")?;
     for i in 0..FEATURES {
         let id = format!("LANG-SYNTH-{i:04}");
         write(
             &ledger,
             &format!("features/lang/synth-{i:04}.toml"),
             &feature_toml(&id),
-        );
+        )?;
     }
     for i in 0..GAPS {
         let id = format!("GAP-9{i:03}");
@@ -80,11 +83,12 @@ fn build_registry(root: &Path) {
             &ledger,
             &format!("gaps/async/gap-{i:04}.toml"),
             &gap_toml(&id, &affected),
-        );
+        )?;
     }
+    Ok(())
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const RUNS: usize = 5;
 
     let scratch = std::env::var_os("GLYIM_LEDGER_BENCH_ROOT").map_or_else(
@@ -95,7 +99,7 @@ fn main() {
         },
         PathBuf::from,
     );
-    build_registry(&scratch);
+    build_registry(&scratch)?;
     let ledger = scratch.join("ledger");
 
     // Warmup (also caches the files in the page cache). Measures the
@@ -140,4 +144,5 @@ fn main() {
     // Leave the synthetic tree in place (GLYIM_LEDGER_BENCH_ROOT owners
     // may want to inspect it); the default temp dir is wiped on rerun.
     let _ = scratch;
+    Ok(())
 }

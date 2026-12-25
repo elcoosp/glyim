@@ -493,6 +493,16 @@ impl TestCompiler for PipelineCompiler {
         let ty_ctx = db.get_ty_ctx();
         let exe_path = output_path.with_extension("");
 
+        // Discover `main`'s LocalDefId the same way the CLI does. Used by the
+        // LLVM backend for the C-ABI entry symbol and by the interpreter
+        // fallback to select which body to run. The lookup parses + expands
+        // the crate, so resolve it once and share the result.
+        let entry_main = glyim_pipeline::Pipeline::entry_main_local_id_with_proc_registry(
+            &mut db,
+            &path,
+            effective_proc_registry.as_deref(),
+        );
+
         // Choose the backend. By default (and when the `real-llvm` feature is
         // not compiled in) we use the injected `MockCodegen`, which emits no
         // object so run-pass fixtures cannot link — keeping the harness
@@ -511,14 +521,9 @@ impl TestCompiler for PipelineCompiler {
         // which is exactly what LLVM requires.
         #[cfg(feature = "real-llvm")]
         let real_backend_local: Option<glyim_codegen_llvm::LlvmBackend> = if self.real_llvm {
-            use glyim_pipeline::Pipeline;
             let mut real =
                 glyim_codegen_llvm::LlvmBackend::with_db(&db).with_target(&target_triple);
-            if let Some(main_id) = Pipeline::entry_main_local_id_with_proc_registry(
-                &mut db,
-                &path,
-                effective_proc_registry.as_deref(),
-            ) {
+            if let Some(main_id) = entry_main {
                 real = real.with_entry_main(main_id);
             }
             Some(real)
@@ -532,14 +537,6 @@ impl TestCompiler for PipelineCompiler {
         };
         #[cfg(not(feature = "real-llvm"))]
         let backend: &dyn glyim_codegen::CodegenBackend = &*self.backend;
-
-        // Discover `main`'s LocalDefId the same way the CLI does. Used by
-        // the interpreter fallback path to select which body to run.
-        let entry_main = glyim_pipeline::Pipeline::entry_main_local_id_with_proc_registry(
-            &mut db,
-            &path,
-            effective_proc_registry.as_deref(),
-        );
 
         // Thread the fixture's parsed `--opt-level` (see the `CrateConfig`
         // above) into the pipeline so the MIR pass plan honors it too —
