@@ -330,7 +330,7 @@ pub(crate) fn borrow_kind_label(kind: &BorrowKind) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use glyim_mir::{LocalIdx, Place, ProjectionElem};
+    use glyim_mir::{LocalIdx, Place, ProjectionElem, VariantIdx};
     use glyim_type::FieldIdx;
 
     fn make_place(local: u32, projections: &[ProjectionElem]) -> Place {
@@ -471,5 +471,103 @@ mod tests {
         let p1 = make_place(0, &[ProjectionElem::Field(FieldIdx::from_usize(0))]);
         let p2 = make_place(0, &[ProjectionElem::Index(LocalIdx::from_usize(1))]);
         assert!(!places_conflict(&p1, &p2));
+    }
+
+    #[test]
+    fn test_deref_then_disjoint_fields_do_not_conflict() {
+        let p1 = make_place(
+            0,
+            &[
+                ProjectionElem::Deref,
+                ProjectionElem::Field(FieldIdx::from_usize(0)),
+            ],
+        );
+        let p2 = make_place(
+            0,
+            &[
+                ProjectionElem::Deref,
+                ProjectionElem::Field(FieldIdx::from_usize(1)),
+            ],
+        );
+        assert!(!places_conflict(&p1, &p2));
+    }
+
+    #[test]
+    fn test_downcast_same_variant_conflicts_different_disjoint() {
+        let same_a = make_place(0, &[ProjectionElem::Downcast(VariantIdx::from_usize(0))]);
+        let same_b = make_place(0, &[ProjectionElem::Downcast(VariantIdx::from_usize(0))]);
+        let other = make_place(0, &[ProjectionElem::Downcast(VariantIdx::from_usize(1))]);
+        assert!(places_conflict(&same_a, &same_b));
+        assert!(!places_conflict(&same_a, &other));
+    }
+
+    #[test]
+    fn test_index_then_disjoint_fields_do_not_conflict() {
+        let p1 = make_place(
+            0,
+            &[
+                ProjectionElem::Index(LocalIdx::from_usize(1)),
+                ProjectionElem::Field(FieldIdx::from_usize(0)),
+            ],
+        );
+        let p2 = make_place(
+            0,
+            &[
+                ProjectionElem::Index(LocalIdx::from_usize(2)),
+                ProjectionElem::Field(FieldIdx::from_usize(1)),
+            ],
+        );
+        assert!(!places_conflict(&p1, &p2));
+    }
+
+    #[test]
+    fn test_subslice_touching_boundaries_are_disjoint() {
+        let a = make_place(
+            0,
+            &[ProjectionElem::Subslice {
+                from: 0,
+                to: 2,
+                from_end: false,
+            }],
+        );
+        let b = make_place(
+            0,
+            &[ProjectionElem::Subslice {
+                from: 2,
+                to: 4,
+                from_end: false,
+            }],
+        );
+        assert!(!places_conflict(&a, &b));
+        assert!(!places_conflict(&b, &a));
+    }
+
+    #[test]
+    fn test_subslice_vs_constant_index_boundaries() {
+        let sub = |from, to| {
+            make_place(
+                0,
+                &[ProjectionElem::Subslice {
+                    from,
+                    to,
+                    from_end: false,
+                }],
+            )
+        };
+        let ci = |offset| {
+            make_place(
+                0,
+                &[ProjectionElem::ConstantIndex {
+                    offset,
+                    min_length: 0,
+                    from_end: false,
+                }],
+            )
+        };
+        let s = sub(2, 4);
+        assert!(places_conflict(&s, &ci(2)), "offset == from is inside");
+        assert!(!places_conflict(&s, &ci(4)), "offset == to is outside");
+        assert!(!places_conflict(&s, &ci(1)), "offset < from is outside");
+        assert!(places_conflict(&ci(3), &s), "inside, reversed order");
     }
 }
