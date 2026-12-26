@@ -63,3 +63,37 @@ fn v25_t04_large_crate_multiple_cgus_limit() {
     let total: usize = cgus.iter().map(|g| g.len()).sum();
     assert_eq!(total, 10);
 }
+
+#[test]
+fn v25_partition_equal_groups_merge_to_limit() {
+    let items = vec![make_item(0, 1), make_item(1, 2)];
+    let cgus = partition(&items, 1);
+    assert_eq!(cgus.len(), 1);
+    assert_eq!(cgus[0], vec![0, 1]);
+}
+
+#[test]
+fn v25_partition_at_limit_no_merge() {
+    let items = vec![make_item(0, 1), make_item(1, 2), make_item(2, 3)];
+    let cgus = partition(&items, 3);
+    assert_eq!(cgus.len(), 3);
+    assert_eq!(cgus, vec![vec![0], vec![1], vec![2]]);
+}
+
+#[test]
+fn v25_partition_merges_smallest_into_largest() {
+    let items = vec![
+        make_item(0, 1),
+        make_item(1, 1),
+        make_item(2, 1),
+        make_item(3, 2),
+        make_item(4, 3),
+        make_item(5, 3),
+    ];
+    let cgus = partition(&items, 2);
+    assert_eq!(cgus.len(), 2);
+    let total: usize = cgus.iter().map(|g| g.len()).sum();
+    assert_eq!(total, 6);
+    // The singleton module 2 must be folded into a larger group.
+    assert!(cgus.iter().any(|g| g.len() >= 2 && g.contains(&3)));
+}

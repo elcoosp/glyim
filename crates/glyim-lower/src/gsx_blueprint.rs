@@ -580,4 +580,46 @@ mod tests {
         };
         assert_eq!(minted_op_words(&other), None);
     }
+    #[test]
+    fn mint_error_display_and_source_are_informative() {
+        let exhausted = BlueprintMintError::SyntheticStaticExhausted;
+        assert_eq!(exhausted.to_string(), "synthetic static id range exhausted");
+        assert!(std::error::Error::source(&exhausted).is_none());
+
+        let bp_err = BlueprintError::StringIdOutOfRange { index: 0, id: 9 };
+        let wrapped = BlueprintMintError::Blueprint(bp_err);
+        let text = wrapped.to_string();
+        assert!(
+            text.starts_with("invalid blueprint:"),
+            "unexpected display: {text}"
+        );
+        assert!(std::error::Error::source(&wrapped).is_some());
+    }
+
+    #[test]
+    fn minted_op_words_accepts_aggregate_constant() {
+        let ctx = test_frozen_ty_ctx();
+        let words = MirConst {
+            kind: MirConstKind::Aggregate(vec![
+                MirConst {
+                    kind: MirConstKind::Uint(1),
+                    ty: ctx.unit_ty(),
+                    span: Span::DUMMY,
+                },
+                MirConst {
+                    kind: MirConstKind::Uint(2),
+                    ty: ctx.unit_ty(),
+                    span: Span::DUMMY,
+                },
+            ]),
+            ty: ctx.unit_ty(),
+            span: Span::DUMMY,
+        };
+        let outer = MirConst {
+            kind: MirConstKind::Aggregate(vec![words]),
+            ty: ctx.unit_ty(),
+            span: Span::DUMMY,
+        };
+        assert_eq!(minted_op_words(&outer), Some(vec![1, 2]));
+    }
 }
