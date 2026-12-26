@@ -14,3 +14,5 @@
 {"schema":"glyim.mutation-run/1","run":"2026-12-26-main","crate":"glyim-frontend","mutants":1141,"caught":872,"missed":100,"timeout":169,"unviable":28,"finished_at":"2026-12-26"}
 {"schema":"glyim.mutation-run/1","run":"2026-12-26-main","crate":"glyim-typeck","mutants":1278,"caught":505,"missed":773,"timeout":0,"unviable":183,"finished_at":"2026-12-26"}
 {"schema":"glyim.mutation-run/1","run":"2026-12-26-main","crate":"glyim-lower","mutants":502,"caught":391,"missed":110,"timeout":1,"unviable":100,"finished_at":"2026-12-26"}
+{"schema":"glyim.mutation-run/1","run":"2026-12-26-rg08-part2","crate":"glyim-typeck","mutants":1277,"caught":595,"missed":681,"timeout":1,"unviable":184,"finished_at":"2026-12-26"}
+{"schema":"glyim.mutation-run/1","run":"2026-12-26-rg08-part2b","crate":"glyim-typeck","mutants":1278,"caught":636,"missed":642,"timeout":0,"unviable":183,"finished_at":"2026-12-26"}

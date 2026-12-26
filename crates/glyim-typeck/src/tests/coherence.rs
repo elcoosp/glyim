@@ -4,7 +4,7 @@ use crate::coherence::{CoherenceChecker, ResolvedImplHeader};
 use glyim_core::arena::IndexVec;
 use glyim_core::def_id::{CrateId, LocalDefId, TraitDefId};
 use glyim_core::interner::Interner;
-use glyim_core::primitives::{FloatTy, IntTy, UintTy, Visibility};
+use glyim_core::primitives::{FloatTy, IntTy, Mutability, UintTy, Visibility};
 use glyim_def_map::{CrateDefMap, ItemScope, ModuleData, ModuleId, ModuleOrigin};
 use glyim_hir::{GenericParam, GenericParamKind, ImplItem, Path, TypeRef};
 use glyim_span::Span;
@@ -570,5 +570,257 @@ fn t12_same_generic_args_do_overlap() {
     assert!(
         r2.is_err(),
         "two impl Foo for Vec<i32> must conflict (overlap)"
+    );
+}
+
+// ---- structural type-shape overlap coverage ----
+
+fn shape_header(interner: &mut Interner, trait_id: TraitDefId, self_ty: Ty) -> ResolvedImplHeader {
+    ResolvedImplHeader {
+        trait_def_id: Some(trait_id),
+        trait_name: Some(interner.intern("Foo")),
+        trait_substs: Substitution::empty(),
+        self_ty,
+        self_type_name: None,
+        generic_param_names: vec![],
+        polarity: ImplPolarity::Positive,
+        span: Span::DUMMY,
+    }
+}
+
+fn register_ty_pair(
+    build: impl FnOnce(&mut TyCtxMut) -> (Ty, Ty),
+) -> (
+    Result<(), Vec<glyim_diag::GlyimDiagnostic>>,
+    Result<(), Vec<glyim_diag::GlyimDiagnostic>>,
+) {
+    let local_krate = CrateId::from_usize(0);
+    let mut interner = global_interner();
+    let def_map = build_def_map(&mut interner, local_krate, &["Foo"]);
+    let mut ctx = make_ty_ctx();
+    let mut infer = glyim_solve::InferenceTable::new();
+    let mut checker = CoherenceChecker::new(&def_map);
+    let trait_id = TraitDefId::from_usize(0);
+    let (a, b) = build(&mut ctx);
+    let h1 = shape_header(&mut interner, trait_id, a);
+    let h2 = shape_header(&mut interner, trait_id, b);
+    let r1 =
+        checker.check_and_register_impl_compat(&h1, ImplPolarity::Positive, &mut ctx, &mut infer);
+    let r2 =
+        checker.check_and_register_impl_compat(&h2, ImplPolarity::Positive, &mut ctx, &mut infer);
+    (r1, r2)
+}
+
+fn mk_ty(ctx: &mut TyCtxMut, kind: TyKind) -> Ty {
+    ctx.mk_ty(kind)
+}
+
+fn mk_tuple(ctx: &mut TyCtxMut, elems: Vec<Ty>) -> Ty {
+    let args: Vec<glyim_type::GenericArg> =
+        elems.into_iter().map(glyim_type::GenericArg::Ty).collect();
+    let s = ctx.intern_substitution(args);
+    ctx.mk_ty(TyKind::Tuple(s))
+}
+
+#[test]
+fn overlap_ref_shared_same_overlaps() {
+    let (r1, r2) = register_ty_pair(|ctx| {
+        let i = mk_ty(ctx, TyKind::Int(IntTy::I32));
+        (
+            mk_ty(
+                ctx,
+                TyKind::Ref(glyim_type::Region::Erased, i, Mutability::Not),
+            ),
+            mk_ty(
+                ctx,
+                TyKind::Ref(glyim_type::Region::Erased, i, Mutability::Not),
+            ),
+        )
+    });
+    assert!(r1.is_ok());
+    assert!(r2.is_err(), "two impls for &i32 must overlap");
+}
+
+#[test]
+fn overlap_ref_shared_vs_mut_distinct() {
+    let (r1, r2) = register_ty_pair(|ctx| {
+        let i = mk_ty(ctx, TyKind::Int(IntTy::I32));
+        (
+            mk_ty(
+                ctx,
+                TyKind::Ref(glyim_type::Region::Erased, i, Mutability::Not),
+            ),
+            mk_ty(
+                ctx,
+                TyKind::Ref(glyim_type::Region::Erased, i, Mutability::Mut),
+            ),
+        )
+    });
+    assert!(r1.is_ok());
+    assert!(r2.is_ok(), "&i32 and &mut i32 must not overlap");
+}
+
+#[test]
+fn overlap_raw_ptr_same_overlaps() {
+    let (r1, r2) = register_ty_pair(|ctx| {
+        let i = mk_ty(ctx, TyKind::Int(IntTy::I32));
+        (
+            mk_ty(ctx, TyKind::RawPtr(i, Mutability::Not)),
+            mk_ty(ctx, TyKind::RawPtr(i, Mutability::Not)),
+        )
+    });
+    assert!(r1.is_ok());
+    assert!(r2.is_err(), "two impls for *const i32 must overlap");
+}
+
+#[test]
+fn overlap_raw_ptr_mutability_distinct() {
+    let (r1, r2) = register_ty_pair(|ctx| {
+        let i = mk_ty(ctx, TyKind::Int(IntTy::I32));
+        (
+            mk_ty(ctx, TyKind::RawPtr(i, Mutability::Not)),
+            mk_ty(ctx, TyKind::RawPtr(i, Mutability::Mut)),
+        )
+    });
+    assert!(r1.is_ok());
+    assert!(r2.is_ok(), "*const i32 and *mut i32 must not overlap");
+}
+
+#[test]
+fn overlap_slice_same_overlaps() {
+    let (r1, r2) = register_ty_pair(|ctx| {
+        let i = mk_ty(ctx, TyKind::Int(IntTy::I32));
+        (mk_ty(ctx, TyKind::Slice(i)), mk_ty(ctx, TyKind::Slice(i)))
+    });
+    assert!(r1.is_ok());
+    assert!(r2.is_err(), "two impls for [i32] must overlap");
+}
+
+#[test]
+fn overlap_array_same_overlaps() {
+    let (r1, r2) = register_ty_pair(|ctx| {
+        let i = mk_ty(ctx, TyKind::Int(IntTy::I32));
+        let len = glyim_type::Const {
+            kind: glyim_type::ConstKind::Int(2),
+            ty: mk_ty(ctx, TyKind::Uint(UintTy::Usize)),
+        };
+        (
+            mk_ty(ctx, TyKind::Array(i, len.clone())),
+            mk_ty(ctx, TyKind::Array(i, len.clone())),
+        )
+    });
+    assert!(r1.is_ok());
+    assert!(r2.is_err(), "two impls for [i32; 2] must overlap");
+}
+
+#[test]
+fn overlap_tuple_same_overlaps() {
+    let (r1, r2) = register_ty_pair(|ctx| {
+        let i = mk_ty(ctx, TyKind::Int(IntTy::I32));
+        let b = Ty::BOOL;
+        (mk_tuple(ctx, vec![i, b]), mk_tuple(ctx, vec![i, b]))
+    });
+    assert!(r1.is_ok());
+    assert!(r2.is_err(), "two impls for (i32, bool) must overlap");
+}
+
+#[test]
+fn overlap_tuple_distinct_elem_distinct() {
+    let (r1, r2) = register_ty_pair(|ctx| {
+        let i = mk_ty(ctx, TyKind::Int(IntTy::I32));
+        let b = Ty::BOOL;
+        (mk_tuple(ctx, vec![i, b]), mk_tuple(ctx, vec![i, i]))
+    });
+    assert!(r1.is_ok());
+    assert!(r2.is_ok(), "(i32, bool) and (i32, i32) must not overlap");
+}
+
+#[test]
+fn overlap_tuple_arity_distinct() {
+    let (r1, r2) = register_ty_pair(|ctx| {
+        let i = mk_ty(ctx, TyKind::Int(IntTy::I32));
+        let b = Ty::BOOL;
+        (mk_tuple(ctx, vec![i, b]), mk_tuple(ctx, vec![i]))
+    });
+    assert!(r1.is_ok());
+    assert!(r2.is_ok(), "tuples of different arity must not overlap");
+}
+
+#[test]
+fn overlap_uint_same_overlaps_distinct_distinct() {
+    let (r1, r2) = register_ty_pair(|ctx| {
+        (
+            mk_ty(ctx, TyKind::Uint(UintTy::U32)),
+            mk_ty(ctx, TyKind::Uint(UintTy::U32)),
+        )
+    });
+    assert!(r1.is_ok());
+    assert!(r2.is_err(), "two impls for u32 must overlap");
+    let (r3, r4) = register_ty_pair(|ctx| {
+        (
+            mk_ty(ctx, TyKind::Uint(UintTy::U32)),
+            mk_ty(ctx, TyKind::Uint(UintTy::U64)),
+        )
+    });
+    assert!(r3.is_ok());
+    assert!(r4.is_ok(), "u32 and u64 impls must not overlap");
+}
+
+#[test]
+fn overlap_float_same_overlaps_distinct_distinct() {
+    let (r1, r2) = register_ty_pair(|ctx| {
+        (
+            mk_ty(ctx, TyKind::Float(FloatTy::F32)),
+            mk_ty(ctx, TyKind::Float(FloatTy::F32)),
+        )
+    });
+    assert!(r1.is_ok());
+    assert!(r2.is_err(), "two impls for f32 must overlap");
+    let (r3, r4) = register_ty_pair(|ctx| {
+        (
+            mk_ty(ctx, TyKind::Float(FloatTy::F32)),
+            mk_ty(ctx, TyKind::Float(FloatTy::F64)),
+        )
+    });
+    assert!(r3.is_ok());
+    assert!(r4.is_ok(), "f32 and f64 impls must not overlap");
+}
+
+#[test]
+fn overlap_bool_same_overlaps() {
+    let (r1, r2) = register_ty_pair(|_ctx| (Ty::BOOL, Ty::BOOL));
+    assert!(r1.is_ok());
+    assert!(r2.is_err(), "two impls for bool must overlap");
+}
+
+#[test]
+fn overlap_char_same_overlaps() {
+    let (r1, r2) = register_ty_pair(|ctx| (mk_ty(ctx, TyKind::Char), mk_ty(ctx, TyKind::Char)));
+    assert!(r1.is_ok());
+    assert!(r2.is_err(), "two impls for char must overlap");
+}
+
+#[test]
+fn negative_impl_then_positive_does_not_overlap() {
+    let local_krate = CrateId::from_usize(0);
+    let mut interner = global_interner();
+    let def_map = build_def_map(&mut interner, local_krate, &["Foo", "MyType"]);
+    let mut ctx = make_ty_ctx();
+    let mut infer = glyim_solve::InferenceTable::new();
+    let mut checker = CoherenceChecker::new(&def_map);
+    let item = make_impl_item(&mut interner, "Foo", "MyType");
+    let header = impl_item_to_header(&item, &mut interner, &mut ctx, &def_map);
+    checker
+        .check_and_register_impl_compat(&header, ImplPolarity::Negative, &mut ctx, &mut infer)
+        .unwrap();
+    let r = checker.check_and_register_impl_compat(
+        &header,
+        ImplPolarity::Positive,
+        &mut ctx,
+        &mut infer,
+    );
+    assert!(
+        r.is_ok(),
+        "negative impl must not conflict with positive impl"
     );
 }
