@@ -115,6 +115,8 @@ ledger gate engine (`ledger gates`):
 
 | Gate | Evidence section | What is measured | Current state |
 |---|---|---|---|
+| RG-05 | `incremental` (`ledger/evidence/incremental.jsonl`) | seeded incremental ≡ clean oracle: diagnostics + LLVM object bytes after every random edit | 10,000 sequences / 10,000 edits, 8,287 object-byte comparisons, 0 diagnostic and 0 object-byte mismatches |
+| RG-14 | `incremental` (`ledger/evidence/incremental.jsonl`) | body-only-edit check latency through a warm query DB and cold debug build-to-exe on a synthetic 51,755-LOC crate | check p95 42,589 ms (budget 85,177 ms), debug build-to-exe 36,638 ms (budget 74 s) |
 | RG-04 | `determinism` | object bytes across `--codegen-units {1,2,4,8,16}` × `GLYIM_CHAOS` seeds × two source path prefixes | matrix identical on one host; still `unmeasured` until a second machine's label is recorded |
 | RG-11 | `compile_time` | emitted LLVM IR instruction counts (`source = "llvm-ir"`) against `perf/budgets.toml` `max_instructions_mean` rows | measured per budgeted program and within the calibrated budgets |
 | RG-12 | `scaling` | log-log wall-time fit at sizes 16/32/64/128 for each generator | all seven generators fitted (`<= 1.2`) |
