@@ -151,17 +151,21 @@ pub fn policy_mutants(baseline: &LevelPolicy) -> Vec<PolicyMutant> {
         });
     };
 
-    // L1 (parses): count and outcome mutations. (Clearing the L1 rule list
-    // is not observable once every feature sits at L2 or higher: an empty
-    // rule list makes the level inapplicable rather than failed, so the
-    // ladder continues. The L2 list drop below covers the "rules dropped"
+    // L1 (parses): count and outcome mutations. (Clearing a rule list is not
+    // observable once every feature sits above that level: an empty rule
+    // list makes the level inapplicable rather than failed, so the ladder
+    // continues. The L3/L4 "rules dropped" mutants cover the "rules dropped"
     // surface.)
     push(
-        "drop-l2-rules",
-        "the L2 rule list is emptied — positive and negative check evidence stop advancing the ladder".to_string(),
+        "flip-l2-pass-outcome",
+        "the L2 compile-pass outcome is flipped passed -> failed — positive check evidence can never count".to_string(),
         &|p| {
             if let Some(rules) = p.levels.get_mut(&Level::L2) {
-                rules.clear();
+                for rule in rules.iter_mut() {
+                    if rule.mode == "compile-pass" {
+                        rule.outcome = "failed".to_string();
+                    }
+                }
             }
         },
     );
@@ -470,7 +474,7 @@ mod tests {
         assert_eq!(
             names,
             [
-                "drop-l2-rules",
+                "flip-l2-pass-outcome",
                 "inflate-l1-count",
                 "flip-l1-outcome",
                 "inflate-l2-count",

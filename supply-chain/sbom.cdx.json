@@ -27,7 +27,7 @@
       },
       {
         "name": "glyim:lockfile-sha256",
-        "value": "a875f9775fd6a3fff53ee4041df9fa1126850130fddc0859905ba59cdb6ce84a"
+        "value": "0ce4c3240808241a8d5a8971222c1fe568e3314bf20d5d2b5b9c463c0ee351e0"
       }
     ]
   },
@@ -6115,6 +6115,8 @@
       "ref": "pkg:cargo/glyim-bench@0.10.0",
       "dependsOn": [
         "pkg:cargo/clap@4.6.7",
+        "pkg:cargo/glyim-span@0.10.0",
+        "pkg:cargo/glyim-test@0.10.0",
         "pkg:cargo/libc@0.2.191",
         "pkg:cargo/miette@7.6.0",
         "pkg:cargo/serde@1.0.229",
