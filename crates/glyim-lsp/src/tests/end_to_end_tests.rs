@@ -604,3 +604,43 @@ async fn capability_sweep_answers_through_the_router() {
         );
     }
 }
+
+/// Native LLVM run-pass proof companion to the router sweep: the fixture
+/// harness compiles a program through the real LLVM backend, links it and
+/// asserts the produced binary's exit code (under `glyim-test/real-llvm` +
+/// `GLYIM_TEST_REAL_LLVM=1`, the configuration the ledger's `cargo-test-real-llvm`
+/// scenario drives). On hosts without that capability the same fixture runs
+/// through the interpreter fallback, so the test stays green everywhere.
+#[test]
+fn native_llvm_run_through_the_harness() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let src = dir.path().join("lsp_native_run.g");
+    std::fs::write(
+        &src,
+        "//@ mode: run-pass\n\
+         //@ expect-exit: 42\n\
+         //@ feature: TOOL-LSP-HOVER\n\
+         //@ backends: gam, llvm\n\
+         fn main() -> i32 {\n    42\n}\n",
+    )
+    .expect("write fixture");
+
+    let plan = glyim_test::harness::TestRunner::new(dir.path())
+        .parallel(false)
+        .build()
+        .expect("fixture collection must succeed");
+    let result = plan.execute();
+    assert_eq!(
+        result.results.len(),
+        1,
+        "the temp fixture must be collected"
+    );
+    assert!(
+        matches!(
+            result.results[0].outcome,
+            glyim_test::harness::executor::TestOutcome::Passed
+        ),
+        "the native run-pass fixture must pass: {:?}",
+        result.results[0].outcome
+    );
+}

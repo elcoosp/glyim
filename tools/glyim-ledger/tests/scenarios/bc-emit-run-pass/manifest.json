@@ -1,0 +1,9 @@
+{
+  "name": "bc-emit-run-pass",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "CODEGEN-BC-EMIT"
+  ],
+  "fixture": "crates/glyim-bytecode-vm/src/lib.rs"
+}
