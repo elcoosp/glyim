@@ -1,0 +1,9 @@
+{
+  "name": "bench-run-run-pass-llvm",
+  "kind": "cargo-test-real-llvm",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-BENCH-RUN"
+  ],
+  "fixture": "tools/glyim-bench/src/tests/native_llvm.rs"
+}

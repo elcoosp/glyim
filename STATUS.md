@@ -2,15 +2,15 @@
 
 # Readiness status
 
-Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1831** evidence record(s) (0 error(s), 0 warning(s)).
+Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml`: **253** features over **1844** evidence record(s) (0 error(s), 0 warning(s)).
 
 | Level | Features |
 |---|---|
 | L0 | 0 |
 | L1 | 0 |
 | L2 | 0 |
-| L3 | 27 |
-| L4 | 226 |
+| L3 | 14 |
+| L4 | 239 |
 | L5 | 0 |
 
 | Feature | Tier | Target | Computed | Capped by | Unmeasured |
@@ -186,11 +186,11 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `STD-STD-TASK` | std | L4 | L4 | - | - |
 | `STD-STD-THREAD` | std | L4 | L4 | - | - |
 | `STD-STD-TIME` | std | L4 | L4 | - | - |
-| `TOOL-BENCH-CORPUS-GEN` | tooling | L4 | L3 | - | - |
-| `TOOL-BENCH-COUNTING-ALLOC` | tooling | L4 | L3 | - | - |
+| `TOOL-BENCH-CORPUS-GEN` | tooling | L4 | L4 | - | - |
+| `TOOL-BENCH-COUNTING-ALLOC` | tooling | L4 | L4 | - | - |
 | `TOOL-BENCH-HARNESS` | tooling | L3 | L3 | - | - |
-| `TOOL-BENCH-RUN` | tooling | L4 | L3 | - | - |
-| `TOOL-BENCH-STABILITY-GATE` | tooling | L4 | L3 | - | - |
+| `TOOL-BENCH-RUN` | tooling | L4 | L4 | - | - |
+| `TOOL-BENCH-STABILITY-GATE` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-BACKEND-FLAG` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-CGU` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-DEBUG-INFO` | tooling | L4 | L4 | - | - |
@@ -201,13 +201,13 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-CLI-OPT-LEVEL` | tooling | L4 | L4 | - | - |
 | `TOOL-CLI-TARGET` | tooling | L4 | L4 | - | - |
 | `TOOL-GLYIP-BUILD` | tooling | L4 | L4 | - | - |
-| `TOOL-GLYIP-DEP-GIT` | tooling | L4 | L3 | - | - |
+| `TOOL-GLYIP-DEP-GIT` | tooling | L4 | L4 | - | - |
 | `TOOL-GLYIP-DEP-PATH` | tooling | L4 | L4 | - | - |
 | `TOOL-GLYIP-DEP-SEMVER` | tooling | L4 | L4 | - | - |
 | `TOOL-GLYIP-LOCKFILE` | tooling | L4 | L4 | - | - |
 | `TOOL-GLYIP-MANIFEST` | tooling | L4 | L4 | - | - |
 | `TOOL-GLYIP-NEW` | tooling | L4 | L4 | - | - |
-| `TOOL-GLYIP-REGISTRY` | tooling | L4 | L3 | - | - |
+| `TOOL-GLYIP-REGISTRY` | tooling | L4 | L4 | - | - |
 | `TOOL-GLYIP-RUN` | tooling | L4 | L4 | - | - |
 | `TOOL-GLYIP-TEST` | tooling | L4 | L4 | - | - |
 | `TOOL-LEDGER-CHECK` | tooling | L3 | L3 | - | - |
@@ -258,15 +258,15 @@ Computed from the registry, `glyim.evidence/1` evidence, and `ledger/policy.toml
 | `TOOL-LSP-WORKSPACE-DIAG` | tooling | L4 | L4 | - | - |
 | `TOOL-LSP-WORKSPACE-FOLDERS` | tooling | L4 | L4 | - | - |
 | `TOOL-METRICS-RATCHET` | tooling | L3 | L3 | - | - |
-| `TOOL-TEST-COMPILE-FAIL` | tooling | L4 | L3 | - | - |
-| `TOOL-TEST-COMPILE-PASS` | tooling | L4 | L3 | - | - |
+| `TOOL-TEST-COMPILE-FAIL` | tooling | L4 | L4 | - | - |
+| `TOOL-TEST-COMPILE-PASS` | tooling | L4 | L4 | - | - |
 | `TOOL-TEST-DIFFERENTIAL` | tooling | L4 | L4 | - | - |
-| `TOOL-TEST-MOCKS` | tooling | L4 | L3 | - | - |
-| `TOOL-TEST-NO-ICE` | tooling | L4 | L3 | - | - |
-| `TOOL-TEST-PROP` | tooling | L4 | L3 | - | - |
+| `TOOL-TEST-MOCKS` | tooling | L4 | L4 | - | - |
+| `TOOL-TEST-NO-ICE` | tooling | L4 | L4 | - | - |
+| `TOOL-TEST-PROP` | tooling | L4 | L4 | - | - |
 | `TOOL-TEST-RUN-FAIL` | tooling | L4 | L4 | - | - |
 | `TOOL-TEST-RUN-PASS` | tooling | L4 | L4 | - | - |
-| `TOOL-TEST-SNAPSHOT` | tooling | L4 | L3 | - | - |
-| `TOOL-TEST-UI` | tooling | L4 | L3 | - | - |
+| `TOOL-TEST-SNAPSHOT` | tooling | L4 | L4 | - | - |
+| `TOOL-TEST-UI` | tooling | L4 | L4 | - | - |
 
 <!-- ledger:status:end -->

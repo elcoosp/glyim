@@ -1,0 +1,9 @@
+{
+  "name": "test-compile-fail-run-pass-llvm",
+  "kind": "cargo-test-real-llvm",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-TEST-COMPILE-FAIL"
+  ],
+  "fixture": "crates/glyim-test/tests/native_llvm_tooling.rs"
+}

@@ -13,5 +13,6 @@ mod diff_tests;
 mod harness_round_trip;
 mod history_tests;
 mod matrix_tests;
+mod native_llvm;
 mod scaling_tests;
 mod trend_tests;

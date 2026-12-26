@@ -1,0 +1,9 @@
+{
+  "name": "glyip-dep-git-run-pass-llvm",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-GLYIP-DEP-GIT"
+  ],
+  "fixture": "crates/glyip/src/tests/dep_native.rs"
+}
