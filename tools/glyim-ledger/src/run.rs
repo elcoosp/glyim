@@ -3479,7 +3479,7 @@ static SCENARIOS: [Scenario; 264] = [
     },
     Scenario {
         name: "test-no-ice-compile-pass",
-        kind: ScenarioKind::CargoTest,
+        kind: ScenarioKind::CargoTestRealLlvm,
         mode: "compile-pass",
         features: &["TOOL-TEST-NO-ICE"],
         primary: "crates/glyim-test/tests/compile_pass_corpus.rs",
@@ -4485,7 +4485,7 @@ static SCENARIOS: [Scenario; 264] = [
     },
     Scenario {
         name: "tool-test-compile-pass-run-pass",
-        kind: ScenarioKind::CargoTest,
+        kind: ScenarioKind::CargoTestRealLlvm,
         mode: "run-pass",
         features: &["TOOL-TEST-COMPILE-PASS"],
         primary: "crates/glyim-test/tests/compile_pass_corpus.rs",

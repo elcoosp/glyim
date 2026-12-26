@@ -1,6 +1,6 @@
 {
   "name": "test-no-ice-compile-pass",
-  "kind": "cargo-test",
+  "kind": "cargo-test-real-llvm",
   "mode": "compile-pass",
   "features": [
     "TOOL-TEST-NO-ICE"

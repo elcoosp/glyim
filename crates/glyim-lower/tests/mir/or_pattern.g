@@ -1,4 +1,4 @@
-// ignore - requires full typeck/frontend (S03)
+//@ ignore
 //@ feature: LANG-MATCH-GUARDS, TOOL-TEST-COMPILE-PASS
 //@ backends: gam
 fn main(x: i32) -> bool {
