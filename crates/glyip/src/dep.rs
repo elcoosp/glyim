@@ -407,47 +407,6 @@ impl RegistryClient for HttpRegistryClient {
     }
 }
 
-#[cfg(test)]
-mod checksum_tests {
-    use super::*;
-
-    fn hex_of(bytes: &[u8]) -> String {
-        Sha256::digest(bytes)
-            .iter()
-            .fold(String::with_capacity(64), |mut acc, b| {
-                use std::fmt::Write;
-                let _ = write!(acc, "{b:02x}");
-                acc
-            })
-    }
-
-    #[test]
-    fn valid_checksum_passes() {
-        let bytes = b"hello, world";
-        let hex = hex_of(bytes);
-        verify_checksum(bytes, Some(&hex), "foo", "1.0.0").unwrap();
-    }
-
-    #[test]
-    fn tampered_tarball_rejects() {
-        // Simulate tampering: the bytes do not match the expected hash.
-        let bytes = b"tampered contents";
-        let hex = hex_of(b"the original contents");
-        let err = verify_checksum(bytes, Some(&hex), "foo", "1.0.0").unwrap_err();
-        let msg = format!("{err}");
-        assert!(msg.contains("checksum mismatch"), "got: {msg}");
-        assert!(msg.contains("foo@1.0.0"), "got: {msg}");
-    }
-
-    #[test]
-    fn missing_checksum_rejects() {
-        let err = verify_checksum(b"anything", None, "foo", "1.0.0").unwrap_err();
-        let msg = format!("{err}");
-        assert!(msg.contains("no checksum"), "got: {msg}");
-        assert!(msg.contains("refusing download"), "got: {msg}");
-    }
-}
-
 /// Build the transitive sub-dependency list for a resolved index version.
 ///
 /// Reads `entry.dependencies[version]` (a `Vec<IndexDependency>`), mapping
@@ -1295,4 +1254,45 @@ pub(crate) fn full_clone_args<'a>(url: &'a str, dest: &'a str) -> Vec<&'a str> {
 /// revision.
 pub(crate) fn shallow_fetch_args(rev: &str) -> Vec<&str> {
     vec!["fetch", "--depth", "1", "origin", rev]
+}
+
+#[cfg(test)]
+mod checksum_tests {
+    use super::*;
+
+    fn hex_of(bytes: &[u8]) -> String {
+        Sha256::digest(bytes)
+            .iter()
+            .fold(String::with_capacity(64), |mut acc, b| {
+                use std::fmt::Write;
+                let _ = write!(acc, "{b:02x}");
+                acc
+            })
+    }
+
+    #[test]
+    fn valid_checksum_passes() {
+        let bytes = b"hello, world";
+        let hex = hex_of(bytes);
+        verify_checksum(bytes, Some(&hex), "foo", "1.0.0").unwrap();
+    }
+
+    #[test]
+    fn tampered_tarball_rejects() {
+        // Simulate tampering: the bytes do not match the expected hash.
+        let bytes = b"tampered contents";
+        let hex = hex_of(b"the original contents");
+        let err = verify_checksum(bytes, Some(&hex), "foo", "1.0.0").unwrap_err();
+        let msg = format!("{err}");
+        assert!(msg.contains("checksum mismatch"), "got: {msg}");
+        assert!(msg.contains("foo@1.0.0"), "got: {msg}");
+    }
+
+    #[test]
+    fn missing_checksum_rejects() {
+        let err = verify_checksum(b"anything", None, "foo", "1.0.0").unwrap_err();
+        let msg = format!("{err}");
+        assert!(msg.contains("no checksum"), "got: {msg}");
+        assert!(msg.contains("refusing download"), "got: {msg}");
+    }
 }
