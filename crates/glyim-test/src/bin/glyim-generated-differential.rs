@@ -280,7 +280,10 @@ fn emit_evidence(
         generated_programs: compared as u64,
         finished_at: today_iso(),
     };
-    let mut line = serde_json::to_string(&record).expect("serialize differential evidence");
+    let Ok(mut line) = serde_json::to_string(&record) else {
+        eprintln!("generated-differential: cannot serialize evidence record");
+        return;
+    };
     line.push('\n');
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
@@ -344,7 +347,7 @@ fn usage() -> String {
         .to_string()
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut programs: u64 = 100;
     let mut seed_start: u64 = 0;
     let mut sizes: Vec<usize> = vec![1, 6, 24, 48];
@@ -372,7 +375,7 @@ fn main() {
             }
             "--help" | "-h" => {
                 println!("{}", usage());
-                return;
+                return Ok(());
             }
             other => {
                 eprintln!("unknown argument: {other}\n{}", usage());
@@ -393,23 +396,35 @@ fn main() {
             .build_global();
     }
 
-    let workdir = tempfile::tempdir().expect("tempdir");
+    let workdir = tempfile::tempdir()?;
     let compiler = PipelineCompiler::new(Arc::new(MockCodegen::new())).with_real_llvm();
 
     for opt_level in opt_levels {
         let started = Instant::now();
-        let outcomes: Vec<Outcome> = (0..programs)
+        let outcomes: Result<Vec<Outcome>, String> = (0..programs)
             .into_par_iter()
             .map(|i| {
                 let profile = GeneratorProfile::ALL[(i % 5) as usize];
                 let size = sizes[(i as usize) % sizes.len()];
                 let seed = seed_start + i;
-                let program = generate(profile, seed, size).expect("size within MAX_SIZE");
+                let program = generate(profile, seed, size).map_err(|err| {
+                    format!(
+                        "generate {} seed={seed} size={size}: {err}",
+                        profile.as_str()
+                    )
+                })?;
                 let label = format!("{} seed={seed} size={size}", profile.as_str());
                 let source_path = workdir.path().join(format!("gen_{opt_level}_{i}.g"));
-                compare_program(&program, &label, opt_level, &compiler, &source_path)
+                Ok(compare_program(
+                    &program,
+                    &label,
+                    opt_level,
+                    &compiler,
+                    &source_path,
+                ))
             })
             .collect();
+        let outcomes = outcomes?;
 
         let mut compared = 0usize;
         let mut interp_only = 0usize;
@@ -460,4 +475,5 @@ fn main() {
             interp_only,
         );
     }
+    Ok(())
 }

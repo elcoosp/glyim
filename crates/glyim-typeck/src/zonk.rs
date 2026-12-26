@@ -1596,3 +1596,400 @@ pub fn check_literal_ranges(
     }
     diags
 }
+
+#[cfg(test)]
+mod literal_range_tests {
+    use super::*;
+    use glyim_core::def_id::{CrateId, DefId, LocalDefId};
+    use glyim_core::primitives::{IntTy, UintTy, UnOp};
+    use glyim_span::Span;
+    use glyim_type::{Ty, TyCtxMut, TyKind};
+
+    fn ctx() -> glyim_type::TyCtx {
+        TyCtxMut::new(glyim_core::Interner::default()).freeze()
+    }
+
+    fn int_ty(t: IntTy) -> Ty {
+        match t {
+            IntTy::I8 => Ty::I8,
+            IntTy::I16 => Ty::I16,
+            IntTy::I32 => Ty::I32,
+            IntTy::I64 => Ty::I64,
+            IntTy::Isize => Ty::ISIZE,
+            IntTy::I128 => Ty::I32,
+        }
+    }
+
+    fn uint_ty(t: UintTy) -> Ty {
+        match t {
+            UintTy::U8 => Ty::U8,
+            UintTy::U16 => Ty::U16,
+            UintTy::U32 => Ty::U32,
+            UintTy::U64 => Ty::U64,
+            UintTy::Usize => Ty::USIZE,
+            UintTy::U128 => Ty::U32,
+        }
+    }
+
+    fn lit(kind: thir::Literal, ty: Ty) -> thir::Expr {
+        thir::Expr {
+            kind: thir::ExprKind::Literal(kind),
+            ty,
+            span: Span::DUMMY,
+        }
+    }
+
+    fn int_lit(v: i128, ty: Ty) -> thir::Expr {
+        lit(thir::Literal::Int(v, None), ty)
+    }
+
+    fn body(expr: thir::Expr) -> thir::Body {
+        thir::Body {
+            owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
+            params: Vec::new(),
+            return_ty: Ty::UNIT,
+            stmts: vec![thir::Stmt::Expr { expr }],
+            span: Span::DUMMY,
+        }
+    }
+
+    fn count(expr: thir::Expr) -> usize {
+        let c = ctx();
+        check_literal_ranges(&c, &[(LocalDefId::from_usize(0), body(expr))]).len()
+    }
+
+    #[test]
+    fn boundaries_for_every_signed_and_unsigned_type() {
+        let cases = [
+            (IntTy::I8, -128i128, 127i128, "i8"),
+            (IntTy::I16, -32768, 32767, "i16"),
+            (IntTy::I32, -2147483648, 2147483647, "i32"),
+            (
+                IntTy::I64,
+                i128::from(i64::MIN),
+                i128::from(i64::MAX),
+                "i64",
+            ),
+            (
+                IntTy::Isize,
+                i128::from(i64::MIN),
+                i128::from(i64::MAX),
+                "isize",
+            ),
+        ];
+        for (kind, min, max, name) in cases {
+            let ty = int_ty(kind);
+            assert_eq!(count(int_lit(min, ty)), 0, "{name} min fits");
+            assert_eq!(count(int_lit(max, ty)), 0, "{name} max fits");
+            assert_eq!(count(int_lit(min - 1, ty)), 1, "{name} below min");
+            assert_eq!(count(int_lit(max + 1, ty)), 1, "{name} above max");
+        }
+        // i128 spans the whole literal_value range, so the extremes fit and
+        // no i128 literal can be out of range.
+        let mut m = TyCtxMut::new(glyim_core::Interner::default());
+        let i128_ty = m.mk_ty(TyKind::Int(IntTy::I128));
+        let u128_ty = m.mk_ty(TyKind::Uint(UintTy::U128));
+        let c = m.freeze();
+        let count_c =
+            |e: thir::Expr| check_literal_ranges(&c, &[(LocalDefId::from_usize(0), body(e))]).len();
+        assert_eq!(count_c(int_lit(i128::MIN, i128_ty)), 0);
+        assert_eq!(count_c(int_lit(i128::MAX, i128_ty)), 0);
+        assert_eq!(count_c(int_lit(0, u128_ty)), 0);
+        assert_eq!(count_c(int_lit(i128::MAX, u128_ty)), 0);
+
+        let ucases = [
+            (UintTy::U8, 255u128, "u8"),
+            (UintTy::U16, 65535, "u16"),
+            (UintTy::U32, u128::from(u32::MAX), "u32"),
+            (UintTy::U64, u128::from(u64::MAX), "u64"),
+            (UintTy::Usize, u128::from(u64::MAX), "usize"),
+        ];
+        for (kind, max, name) in ucases {
+            let ty = uint_ty(kind);
+            assert_eq!(count(int_lit(0, ty)), 0, "{name} min fits");
+            assert_eq!(count(int_lit(max as i128, ty)), 0, "{name} max fits");
+            assert_eq!(count(int_lit(max as i128 + 1, ty)), 1, "{name} above max");
+        }
+        // Non-integer types are never range-checked.
+        assert_eq!(count(int_lit(999_999, Ty::BOOL)), 0);
+        assert_eq!(count(int_lit(999_999, Ty::F32)), 0);
+    }
+
+    #[test]
+    fn unsigned_literals_are_range_checked() {
+        let ty = uint_ty(UintTy::U8);
+        let e = lit(thir::Literal::Uint(255, None), ty);
+        assert_eq!(count(e), 0);
+        let e = lit(thir::Literal::Uint(256, None), ty);
+        assert_eq!(count(e), 1);
+        // Non-integer literal kinds are skipped.
+        let e = lit(thir::Literal::Bool(true), ty);
+        assert_eq!(count(e), 0);
+        let e = lit(thir::Literal::Unit, ty);
+        assert_eq!(count(e), 0);
+        // A u128 raw value above i128::MAX is never a valid bound.
+        let e = lit(thir::Literal::Uint(u128::MAX, None), Ty::U64);
+        assert_eq!(count(e), 0);
+    }
+
+    #[test]
+    fn negated_literal_uses_negated_bound() {
+        let ty = int_ty(IntTy::I8);
+        let neg = |raw: i128| thir::Expr {
+            kind: thir::ExprKind::Unary {
+                op: UnOp::Neg,
+                operand: Box::new(int_lit(raw, Ty::I32)),
+            },
+            ty,
+            span: Span::DUMMY,
+        };
+        // -128 fits in i8 even though its operand literal 128 does not.
+        assert_eq!(count(neg(128)), 0);
+        // -129 is below i8::MIN.
+        assert_eq!(count(neg(129)), 1);
+        // u8 has min 0: `-1u8` negated is below 0.
+        let ty = uint_ty(UintTy::U8);
+        let e = thir::Expr {
+            kind: thir::ExprKind::Unary {
+                op: UnOp::Neg,
+                operand: Box::new(int_lit(1, Ty::I32)),
+            },
+            ty,
+            span: Span::DUMMY,
+        };
+        assert_eq!(count(e), 1);
+        // A non-literal operand descends instead.
+        let inner = int_lit(999, Ty::I8);
+        let e = thir::Expr {
+            kind: thir::ExprKind::Unary {
+                op: UnOp::Neg,
+                operand: Box::new(inner),
+            },
+            ty,
+            span: Span::DUMMY,
+        };
+        assert_eq!(count(e), 1);
+    }
+
+    #[test]
+    fn recursion_reaches_every_compound_expression() {
+        let bad = || int_lit(999, Ty::I8);
+        // The expression's own type is irrelevant to the range check of the
+        // nested literal: only its own type matters.
+        let ok_ty = Ty::UNIT;
+        let arm = |body: thir::Expr| thir::MatchArm {
+            pat: thir::Pattern::wild(Ty::I32, Span::DUMMY),
+            guard: None,
+            body,
+        };
+        let exprs: Vec<thir::Expr> = vec![
+            thir::Expr {
+                kind: thir::ExprKind::Binary {
+                    op: glyim_core::primitives::BinOp::Add,
+                    lhs: Box::new(bad()),
+                    rhs: Box::new(bad()),
+                },
+                ty: Ty::I32,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Call {
+                    func: Box::new(bad()),
+                    args: vec![bad()],
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::If {
+                    cond: Box::new(bad()),
+                    then_branch: Box::new(bad()),
+                    else_branch: Some(Box::new(bad())),
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Match {
+                    scrutinee: Box::new(bad()),
+                    arms: vec![thir::MatchArm {
+                        guard: Some(Box::new(bad())),
+                        ..arm(bad())
+                    }],
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Block {
+                    stmts: vec![
+                        thir::Stmt::Let {
+                            name: glyim_core::interner::Interner::default().intern("x"),
+                            ty: Ty::I32,
+                            pat: thir::Pattern::wild(Ty::I32, Span::DUMMY),
+                            init: Some(bad()),
+                            span: Span::DUMMY,
+                        },
+                        thir::Stmt::Assign {
+                            lhs: bad(),
+                            rhs: bad(),
+                            span: Span::DUMMY,
+                        },
+                        thir::Stmt::Return {
+                            value: Some(bad()),
+                            span: Span::DUMMY,
+                        },
+                        thir::Stmt::Expr { expr: bad() },
+                    ],
+                    tail: Some(Box::new(bad())),
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Ref {
+                    mutability: glyim_core::primitives::Mutability::Not,
+                    operand: Box::new(bad()),
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Field {
+                    receiver: Box::new(bad()),
+                    field: glyim_core::interner::Interner::default().intern("f"),
+                    ty: Ty::I32,
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Index {
+                    base: Box::new(bad()),
+                    index: Box::new(bad()),
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            // A compound operand is descended into; the direct-literal
+            // cast exemption is asserted separately below.
+            thir::Expr {
+                kind: thir::ExprKind::Cast {
+                    expr: Box::new(thir::Expr {
+                        kind: thir::ExprKind::Tuple(vec![bad()]),
+                        ty: ok_ty,
+                        span: Span::DUMMY,
+                    }),
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::While {
+                    cond: Box::new(bad()),
+                    body: Box::new(bad()),
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Loop {
+                    body: Box::new(bad()),
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::For {
+                    pat: Box::new(thir::Pattern::wild(Ty::I32, Span::DUMMY)),
+                    iterable: Box::new(bad()),
+                    body: Box::new(bad()),
+                    next: None,
+                    into_iter: None,
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Array(vec![bad()]),
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Tuple(vec![bad()]),
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Struct {
+                    adt_id: glyim_core::def_id::AdtId::from_usize(0),
+                    variant_idx: 0,
+                    fields: vec![(glyim_core::interner::Interner::default().intern("f"), bad())],
+                    spread: Some(Box::new(bad())),
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Break {
+                    value: Some(Box::new(bad())),
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Return {
+                    value: Some(Box::new(bad())),
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Range {
+                    start: Some(Box::new(bad())),
+                    end: Some(Box::new(bad())),
+                    inclusive: false,
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Try {
+                    expr: Box::new(bad()),
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Closure {
+                    body: Box::new(thir::Body {
+                        owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(1)),
+                        params: Vec::new(),
+                        return_ty: Ty::UNIT,
+                        stmts: vec![thir::Stmt::Expr { expr: bad() }],
+                        span: Span::DUMMY,
+                    }),
+                    captures: Vec::new(),
+                    is_move: false,
+                },
+                ty: ok_ty,
+                span: Span::DUMMY,
+            },
+        ];
+        for (i, e) in exprs.into_iter().enumerate() {
+            assert!(
+                count(e) > 0,
+                "compound expression case {i} must reach the bad literal"
+            );
+        }
+        // A direct literal operand of a cast is exempt.
+        let direct = thir::Expr {
+            kind: thir::ExprKind::Cast {
+                expr: Box::new(int_lit(999, Ty::I8)),
+            },
+            ty: ok_ty,
+            span: Span::DUMMY,
+        };
+        assert_eq!(count(direct), 0);
+    }
+}

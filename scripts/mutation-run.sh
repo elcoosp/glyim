@@ -69,6 +69,12 @@ for crate in "${CRATES[@]}"; do
   if [ -n "$SHARD" ]; then
     args+=(--shard "$SHARD")
   fi
+  if [ -n "${MUTATION_JOBS:-}" ]; then
+    args+=(--jobs "$MUTATION_JOBS")
+  fi
+  if [ -n "${MUTATION_IN_PLACE:-}" ]; then
+    args+=(--in-place)
+  fi
   set +e
   (cd "$ROOT" && cargo mutants "${args[@]}") >/tmp/mutation-run-"$crate".log 2>&1
   status=$?
@@ -87,6 +93,16 @@ for crate in "${CRATES[@]}"; do
   if [ $((caught + missed + timeout)) -eq 0 ]; then
     rm -rf "$out"
     echo "cargo mutants for $crate tested zero mutants; no record written" >&2
+    exit 1
+  fi
+  expected="$(mktemp)"
+  cargo mutants --list -p "$crate" > "$expected" 2>/dev/null || true
+  expected_n="$(grep -c . "$expected" || true)"
+  rm -f "$expected"
+  total=$((caught + missed + timeout + unviable))
+  if [ "$total" -lt "$expected_n" ]; then
+    rm -rf "$out"
+    echo "cargo mutants for $crate tested only $total of $expected_n mutants; no record written" >&2
     exit 1
   fi
   append_record "$crate" "$caught" "$missed" "$timeout" "$unviable"

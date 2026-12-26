@@ -1632,3 +1632,183 @@ fn ty_contains_infer(ctx: &glyim_type::TyCtxMut, ty: Ty) -> bool {
         _ => false,
     }
 }
+
+#[cfg(test)]
+mod mutation_tests {
+    use super::*;
+    use glyim_core::primitives::{FloatTy, IntTy, UintTy};
+    use glyim_type::{Const, ConstKind, GenericArg, ParamTy, Region, Ty, TyCtxMut, TyKind};
+
+    fn ctx() -> TyCtxMut {
+        TyCtxMut::new(glyim_core::Interner::default())
+    }
+
+    fn param(ctx: &mut TyCtxMut, index: u32) -> Ty {
+        let name = glyim_core::interner::Interner::default().intern("T");
+        ctx.mk_ty(TyKind::Param(ParamTy { index, name }))
+    }
+
+    #[test]
+    fn signed_and_unsigned_assoc_consts_for_every_primitive() {
+        let mut ctx = ctx();
+        let signed = [
+            ("i8", IntTy::I8, 127i128, -128i128),
+            ("i16", IntTy::I16, 32767, -32768),
+            ("i32", IntTy::I32, 2147483647, -2147483648),
+            (
+                "i64",
+                IntTy::I64,
+                i128::from(i64::MAX),
+                i128::from(i64::MIN),
+            ),
+            ("i128", IntTy::I128, i128::MAX, i128::MIN),
+            (
+                "isize",
+                IntTy::Isize,
+                i128::from(i64::MAX),
+                i128::from(i64::MIN),
+            ),
+        ];
+        for (name, kind, max, min) in signed {
+            let (ty, lit) = primitive_assoc_const(&mut ctx, name, "MAX").expect("MAX resolves");
+            assert_eq!(ctx.ty_kind(ty), &TyKind::Int(kind), "{name} MAX type");
+            assert!(
+                matches!(lit, thir::Literal::Int(v, Some(k)) if v == max && k == kind),
+                "{name} MAX"
+            );
+            let (_ty, lit) = primitive_assoc_const(&mut ctx, name, "MIN").expect("MIN resolves");
+            assert!(
+                matches!(lit, thir::Literal::Int(v, Some(k)) if v == min && k == kind),
+                "{name} MIN"
+            );
+            assert!(primitive_assoc_const(&mut ctx, name, "NOPE").is_none());
+        }
+        let unsigned = [
+            ("u8", UintTy::U8, u128::from(u8::MAX)),
+            ("u16", UintTy::U16, u128::from(u16::MAX)),
+            ("u32", UintTy::U32, u128::from(u32::MAX)),
+            ("u64", UintTy::U64, u128::from(u64::MAX)),
+            ("u128", UintTy::U128, u128::MAX),
+            ("usize", UintTy::Usize, u128::from(u64::MAX)),
+        ];
+        for (name, kind, max) in unsigned {
+            let (ty, lit) = primitive_assoc_const(&mut ctx, name, "MAX").expect("MAX resolves");
+            assert_eq!(ctx.ty_kind(ty), &TyKind::Uint(kind), "{name} MAX type");
+            assert!(
+                matches!(lit, thir::Literal::Uint(v, Some(k)) if v == max && k == kind),
+                "{name} MAX"
+            );
+            let (_ty, lit) = primitive_assoc_const(&mut ctx, name, "MIN").expect("MIN resolves");
+            assert!(
+                matches!(lit, thir::Literal::Uint(0, Some(k)) if k == kind),
+                "{name} MIN"
+            );
+            assert!(primitive_assoc_const(&mut ctx, name, "NOPE").is_none());
+        }
+    }
+
+    #[test]
+    fn float_assoc_consts_for_both_widths() {
+        let mut ctx = ctx();
+        let cases = [
+            ("f32", FloatTy::F32, "MAX", 0x7f7f_ffffu64),
+            ("f32", FloatTy::F32, "MIN", 0xff7f_ffff),
+            ("f32", FloatTy::F32, "INFINITY", 0x7f80_0000),
+            ("f32", FloatTy::F32, "NEG_INFINITY", 0xff80_0000),
+            ("f32", FloatTy::F32, "NAN", 0x7fc0_0000),
+            ("f64", FloatTy::F64, "MAX", 0x7fef_ffff_ffff_ffff),
+            ("f64", FloatTy::F64, "MIN", 0xffef_ffff_ffff_ffff),
+            ("f64", FloatTy::F64, "INFINITY", 0x7ff0_0000_0000_0000),
+            ("f64", FloatTy::F64, "NEG_INFINITY", 0xfff0_0000_0000_0000),
+            ("f64", FloatTy::F64, "NAN", 0x7ff8_0000_0000_0000),
+        ];
+        for (name, kind, assoc, bits) in cases {
+            let (ty, lit) = primitive_assoc_const(&mut ctx, name, assoc).expect("assoc resolves");
+            assert_eq!(ctx.ty_kind(ty), &TyKind::Float(kind));
+            assert!(matches!(lit, thir::Literal::FloatBits(b, k) if b == bits && k == kind));
+        }
+        assert!(primitive_assoc_const(&mut ctx, "f32", "NOPE").is_none());
+        assert!(primitive_assoc_const(&mut ctx, "bool", "MAX").is_none());
+        assert!(primitive_assoc_const(&mut ctx, "String", "MAX").is_none());
+    }
+
+    #[test]
+    fn ty_contains_infer_walks_every_compound_shape() {
+        let mut ctx = ctx();
+        let var = glyim_solve::InferenceTable::new().new_ty_var(&mut ctx);
+        let infer = ctx.mk_ty(TyKind::Infer(InferVar::Ty(var)));
+        assert!(ty_contains_infer(&ctx, infer));
+        assert!(!ty_contains_infer(&ctx, Ty::I32));
+        assert!(!ty_contains_infer(&ctx, Ty::UNIT));
+        let ref_infer = ctx.mk_ref(
+            Region::Static,
+            infer,
+            glyim_core::primitives::Mutability::Not,
+        );
+        assert!(ty_contains_infer(&ctx, ref_infer));
+        let slice = ctx.mk_ty(TyKind::Slice(infer));
+        assert!(ty_contains_infer(&ctx, slice));
+        let array = ctx.mk_ty(TyKind::Array(
+            infer,
+            Const {
+                kind: ConstKind::Int(2),
+                ty: Ty::USIZE,
+            },
+        ));
+        assert!(ty_contains_infer(&ctx, array));
+        let ground = ctx.intern_substitution(vec![GenericArg::Ty(Ty::I32)]);
+        let ground_tuple = ctx.mk_tuple(ground);
+        let empty = ctx.intern_substitution(vec![]);
+        let empty_tuple = ctx.mk_tuple(empty);
+        let subst = ctx.intern_substitution(vec![GenericArg::Ty(infer)]);
+        let tuple = ctx.mk_tuple(subst);
+        let adt = ctx.mk_adt(AdtId::from_usize(0), subst);
+        assert!(ty_contains_infer(&ctx, tuple));
+        assert!(ty_contains_infer(&ctx, adt));
+        assert!(!ty_contains_infer(&ctx, ground_tuple));
+        assert!(!ty_contains_infer(&ctx, empty_tuple));
+    }
+
+    #[test]
+    fn collect_ty_param_indices_finds_params_through_every_shape() {
+        let mut ctx = ctx();
+        let p1 = param(&mut ctx, 1);
+        let p2 = param(&mut ctx, 2);
+        let mut out = rustc_hash::FxHashSet::default();
+        collect_ty_param_indices(&ctx, p1, &mut out);
+        assert!(out.contains(&1));
+        let mut out = rustc_hash::FxHashSet::default();
+        collect_ty_param_indices(&ctx, Ty::I32, &mut out);
+        assert!(out.is_empty());
+        let ref_p = ctx.mk_ref(Region::Static, p1, glyim_core::primitives::Mutability::Not);
+        let raw = ctx.mk_ty(TyKind::RawPtr(p1, glyim_core::primitives::Mutability::Not));
+        let slice = ctx.mk_ty(TyKind::Slice(p1));
+        let array = ctx.mk_ty(TyKind::Array(
+            p1,
+            Const {
+                kind: ConstKind::Int(4),
+                ty: Ty::USIZE,
+            },
+        ));
+        let subst = ctx.intern_substitution(vec![GenericArg::Ty(p1), GenericArg::Ty(p2)]);
+        let tuple = ctx.mk_tuple(subst);
+        let fn_sig = FnSig {
+            inputs: subst,
+            output: p1,
+            c_variadic: false,
+            unsafety: glyim_core::primitives::Safety::Safe,
+            abi: glyim_core::primitives::Abi::Glyim,
+        };
+        let fn_ptr = ctx.mk_fn_ptr(fn_sig);
+        let adt = ctx.mk_adt(AdtId::from_usize(0), subst);
+        for ty in [ref_p, raw, slice, array, tuple, fn_ptr, adt] {
+            let mut out = rustc_hash::FxHashSet::default();
+            collect_ty_param_indices(&ctx, ty, &mut out);
+            assert!(out.contains(&1), "index 1 must be collected");
+        }
+        let slice2 = ctx.mk_ty(TyKind::Slice(p2));
+        let mut out = rustc_hash::FxHashSet::default();
+        collect_ty_param_indices(&ctx, slice2, &mut out);
+        assert!(out.contains(&2));
+    }
+}

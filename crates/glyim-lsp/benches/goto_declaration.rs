@@ -93,9 +93,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let t0 = Instant::now();
         let mut hits = 0usize;
         for _ in 0..1_000 {
-            let Some(target) = declaration_target(&src, file_id, "Point") else {
-                panic!("the corpus imports Point; the policy must answer");
-            };
+            let target = declaration_target(&src, file_id, "Point")
+                .ok_or("the corpus imports Point; the policy must answer")?;
             hits += target.span.hi().to_usize() - target.span.lo().to_usize();
             black_box(&target);
         }
@@ -137,9 +136,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let t1 = Instant::now();
     let mut wire_hits = 0usize;
     for _ in 0..1_000 {
-        let Some(response) = goto_declaration(&db, &file_map, &params) else {
-            panic!("the corpus imports Point; the request must answer");
-        };
+        let response = goto_declaration(&db, &file_map, &params)
+            .ok_or("the corpus imports Point; the request must answer")?;
         if let lsp_types::GotoDefinitionResponse::Scalar(loc) = response {
             wire_hits += 1;
             black_box(&loc.range);

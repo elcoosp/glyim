@@ -312,6 +312,29 @@ mod tests {
     }
 
     #[test]
+    fn single_suspend_skips_liveness() {
+        let body = synth_body(2, 1);
+        let plan = plan_async_transform(&body);
+        assert!(
+            plan.live_after.is_empty(),
+            "single suspend computes no liveness"
+        );
+    }
+
+    #[test]
+    fn diverging_call_is_not_a_suspend_site() {
+        let mut body = synth_body(2, 1);
+        if let TerminatorKind::Call { target, .. } = &mut body.basic_blocks
+            [BasicBlockIdx::from_usize(0)]
+        .terminator
+        .kind
+        {
+            *target = None;
+        }
+        assert!(split_at_suspend_points(&body).is_empty());
+    }
+
+    #[test]
     fn liveness_after_suspend_is_computed() {
         // 4 locals, 2 suspend sites. Liveness must run without panicking and
         // produce one live-set per site (even if empty for synthetic bodies).

@@ -633,13 +633,23 @@ fn is_elf_triple(triple: &str) -> bool {
 /// as a fallback when no driver is available. Each candidate is probed by
 /// running `<candidate> --version`; the first that responds is returned.
 fn detect_unix_linker() -> String {
-    const CANDIDATES: &[&str] = &["cc", "clang", "gcc", "ld", "ld.lld", "ld.gold", "mold"];
-    for candidate in CANDIDATES {
-        if Command::new(candidate).arg("--version").output().is_ok() {
-            return candidate.to_string();
-        }
-    }
-    "cc".to_string() // Fallback; callers surface the failure if `cc` is absent.
+    use std::sync::OnceLock;
+
+    // The linker choice is stable for the lifetime of a compiler invocation:
+    // probing `<candidate> --version` on every link spawns a process per
+    // program for no benefit. Cache the first probe process-wide.
+    static DETECTED: OnceLock<String> = OnceLock::new();
+    DETECTED
+        .get_or_init(|| {
+            const CANDIDATES: &[&str] = &["cc", "clang", "gcc", "ld", "ld.lld", "ld.gold", "mold"];
+            for candidate in CANDIDATES {
+                if Command::new(candidate).arg("--version").output().is_ok() {
+                    return candidate.to_string();
+                }
+            }
+            "cc".to_string() // Fallback; callers surface the failure if `cc` is absent.
+        })
+        .clone()
 }
 
 /// Locate an LLVM tool (`llvm-lto2`, `llvm-lto`, `opt`, …) from the same LLVM

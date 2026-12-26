@@ -29,16 +29,11 @@ fn main() {
 }
 ";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // A file path argument lexes+parses that file; the built-in program is
     // the default face.
     let (source, name) = match std::env::args().nth(1) {
-        Some(path) => (
-            std::fs::read_to_string(&path).unwrap_or_else(|err| {
-                panic!("cannot read {path}: {err}");
-            }),
-            path,
-        ),
+        Some(path) => (std::fs::read_to_string(&path)?, path),
         None => (PROGRAM.to_string(), "example.g".to_string()),
     };
     let file_id = FileId::from_usize(0);
@@ -75,4 +70,5 @@ fn main() {
     for diagnostic in &parsed.diagnostics {
         println!("  {diagnostic}");
     }
+    Ok(())
 }

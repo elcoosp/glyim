@@ -11,6 +11,7 @@ mod dce_tests;
 mod drop_elaboration;
 mod noop;
 mod pass_manager;
+mod pass_mutation_tests;
 mod pass_plan;
 pub mod testutil;
 mod unreachable_elim;

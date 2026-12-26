@@ -49,6 +49,13 @@ pub enum QueryKind {
     /// A MIR body query (`mir_build`). Downstream of `thir_body`; the unified
     /// MIR validator (M5.5) runs before a `mir_build` result is cached.
     MirBuild,
+    /// The pipeline's per-body check query (M6 wiring): the lowered,
+    /// borrow-checked, and optimized MIR body plus its lowering diagnostics
+    /// and closure bodies. Keyed on the body's span-insensitive THIR
+    /// fingerprint and the optimization level; invalidated by a changed
+    /// upstream `thir_body`. Lets a body-only edit skip lower/borrowck/opt
+    /// for every unchanged item.
+    MirCheck,
     /// A crate def-map query (`def_map`). Keyed on the body-agnostic
     /// `item_tree_fingerprint`, so a body-only edit is a cache hit.
     DefMap,
@@ -171,6 +178,14 @@ impl crate::Database {
     /// `MirBuild` cache for a def whose THIR body changed.
     pub fn query_cache_invalidate(&self, kind: QueryKind, id: u64) {
         self.query_cache.write().remove(&(kind, id));
+    }
+
+    /// Drop every cached entry of one query family. Used when a coarse
+    /// upstream input moves (e.g. the def map's item-tree fingerprint changed,
+    /// so no per-body entry — including one that folded a type or constant —
+    /// may be reused).
+    pub fn query_cache_clear_kind(&self, kind: QueryKind) {
+        self.query_cache.write().retain(|(k, _), _| *k != kind);
     }
 
     /// The number of cached entries (test/diagnostic helper; `--explain-rebuild`

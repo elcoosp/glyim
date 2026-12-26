@@ -1487,3 +1487,120 @@ pub(crate) fn resolve_name_to_adt_ty(
     let final_ty = ctx.mk_ty(TyKind::Adt(adt_id, subst));
     Some(final_ty)
 }
+
+#[cfg(test)]
+mod mutation_tests {
+    use super::*;
+    use glyim_core::primitives::{FloatTy, IntTy, UintTy};
+    use glyim_type::TyCtxMut;
+
+    fn empty_def_map() -> glyim_def_map::CrateDefMap {
+        use glyim_core::arena::IndexVec;
+        use glyim_core::def_id::CrateId;
+        use glyim_def_map::{CrateDefMap, ItemScope, ModuleData, ModuleId, ModuleOrigin};
+        use glyim_span::{ByteIdx, FileId, Span, SyntaxContext};
+        let interner = glyim_core::Interner::default();
+        let root = ModuleId::from_usize(0);
+        let module_data = ModuleData {
+            parent: None,
+            children: vec![],
+            scope: ItemScope::default(),
+            origin: ModuleOrigin::CrateRoot,
+            span: Span::range(
+                FileId::from_usize(0),
+                ByteIdx::from_usize(0),
+                ByteIdx::from_usize(0),
+                SyntaxContext::ROOT,
+            ),
+            def_id: glyim_core::def_id::LocalDefId::from_usize(0),
+            visibility: glyim_core::primitives::Visibility::Public,
+        };
+        CrateDefMap {
+            root,
+            modules: IndexVec::from_vec(vec![module_data]),
+            krate: CrateId::from_usize(0),
+            interner,
+            variant_map: rustc_hash::FxHashMap::default(),
+            max_local_def_id: 0,
+            def_to_module: rustc_hash::FxHashMap::default(),
+        }
+    }
+
+    #[test]
+    fn resolve_primitive_covers_every_name() {
+        let mut ctx = TyCtxMut::new(glyim_core::Interner::default());
+        let cases: [(&str, TyKind); 17] = [
+            ("i8", TyKind::Int(IntTy::I8)),
+            ("i16", TyKind::Int(IntTy::I16)),
+            ("i32", TyKind::Int(IntTy::I32)),
+            ("i64", TyKind::Int(IntTy::I64)),
+            ("i128", TyKind::Int(IntTy::I128)),
+            ("isize", TyKind::Int(IntTy::Isize)),
+            ("u8", TyKind::Uint(UintTy::U8)),
+            ("u16", TyKind::Uint(UintTy::U16)),
+            ("u32", TyKind::Uint(UintTy::U32)),
+            ("u64", TyKind::Uint(UintTy::U64)),
+            ("u128", TyKind::Uint(UintTy::U128)),
+            ("usize", TyKind::Uint(UintTy::Usize)),
+            ("f32", TyKind::Float(FloatTy::F32)),
+            ("f64", TyKind::Float(FloatTy::F64)),
+            ("bool", TyKind::Bool),
+            ("char", TyKind::Char),
+            ("str", TyKind::String),
+        ];
+        for (name, kind) in cases {
+            let interned = ctx.resolver().intern(name);
+            let ty =
+                resolve_primitive(&mut ctx, interned).unwrap_or_else(|| panic!("{name} resolves"));
+            assert_eq!(ctx.ty_kind(ty), &kind, "{name}");
+        }
+        let unknown = ctx.resolver().intern("not_a_primitive");
+        assert!(resolve_primitive(&mut ctx, unknown).is_none());
+    }
+
+    #[test]
+    fn resolve_const_ref_literals() {
+        let mut ctx = TyCtxMut::new(glyim_core::Interner::default());
+        let def_map = empty_def_map();
+        let mut diags = Vec::new();
+        let params = FxHashMap::default();
+        let lit = |l: glyim_hir::Literal| glyim_hir::ConstRef::Literal(l);
+        let cases = [
+            (glyim_hir::Literal::Int(-3, None), ConstKind::Int(-3)),
+            (glyim_hir::Literal::Uint(7, None), ConstKind::Uint(7)),
+            (glyim_hir::Literal::Bool(true), ConstKind::Bool(true)),
+            (glyim_hir::Literal::Char('x'), ConstKind::Char('x')),
+        ];
+        for (input, expected) in cases {
+            let c = resolve_const_ref(
+                &mut ctx,
+                &def_map,
+                &mut diags,
+                &lit(input),
+                &params,
+                Span::DUMMY,
+            );
+            assert_eq!(c.kind, expected);
+        }
+        assert!(diags.is_empty());
+        let bad = resolve_const_ref(
+            &mut ctx,
+            &def_map,
+            &mut diags,
+            &lit(glyim_hir::Literal::Float(0, FloatTy::F32)),
+            &params,
+            Span::DUMMY,
+        );
+        assert_eq!(bad.kind, ConstKind::Error);
+        assert_eq!(diags.len(), 1);
+        let err = resolve_const_ref(
+            &mut ctx,
+            &def_map,
+            &mut diags,
+            &glyim_hir::ConstRef::Error,
+            &params,
+            Span::DUMMY,
+        );
+        assert_eq!(err.kind, ConstKind::Error);
+    }
+}
