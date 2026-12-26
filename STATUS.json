@@ -1,13 +1,13 @@
 {
   "schema": "glyim.status/1",
   "features": 253,
-  "records": 1831,
+  "records": 1844,
   "summary": {
     "L0": 0,
     "L1": 0,
     "L2": 0,
-    "L3": 27,
-    "L4": 226,
+    "L3": 14,
+    "L4": 239,
     "L5": 0
   },
   "entries": [
@@ -1383,7 +1383,7 @@
       "id": "TOOL-BENCH-CORPUS-GEN",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1391,7 +1391,7 @@
       "id": "TOOL-BENCH-COUNTING-ALLOC",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1407,7 +1407,7 @@
       "id": "TOOL-BENCH-RUN",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1415,7 +1415,7 @@
       "id": "TOOL-BENCH-STABILITY-GATE",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1503,7 +1503,7 @@
       "id": "TOOL-GLYIP-DEP-GIT",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1551,7 +1551,7 @@
       "id": "TOOL-GLYIP-REGISTRY",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1959,7 +1959,7 @@
       "id": "TOOL-TEST-COMPILE-FAIL",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1967,7 +1967,7 @@
       "id": "TOOL-TEST-COMPILE-PASS",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1983,7 +1983,7 @@
       "id": "TOOL-TEST-MOCKS",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1991,7 +1991,7 @@
       "id": "TOOL-TEST-NO-ICE",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -1999,7 +1999,7 @@
       "id": "TOOL-TEST-PROP",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2023,7 +2023,7 @@
       "id": "TOOL-TEST-SNAPSHOT",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     },
@@ -2031,7 +2031,7 @@
       "id": "TOOL-TEST-UI",
       "tier": "tooling",
       "target_level": "L4",
-      "computed_level": "L3",
+      "computed_level": "L4",
       "capped_by": [],
       "unmeasured": []
     }

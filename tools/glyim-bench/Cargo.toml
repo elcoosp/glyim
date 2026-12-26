@@ -28,6 +28,11 @@ path = "src/lib.rs"
 
 [dev-dependencies]
 tempfile = { workspace = true }
+# `glyim-test` (with its `real-llvm` feature) supplies the `PipelineCompiler`
+# the native run-pass companions use to compile a Glyim program through the
+# real LLVM backend and produce an executable the harness measures.
+glyim-test = { workspace = true }
+glyim-span = { workspace = true }
 
 [[bin]]
 name = "glyim-bench"

@@ -1897,8 +1897,131 @@ const TEST_COMPILE_FAIL_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 1,
 }];
 
+/// Native LLVM run-pass evidence for `glyip`'s git dependency surface: a
+/// real local git repository is fetched by the production `GitCommandFetcher`,
+/// resolved into `Glyip.lock`, and the project builds through the default
+/// LLVM backend and runs natively.
+const GLYIP_DEP_GIT_RUN_PASS_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["git_dependency_project_builds_and_runs_natively"],
+    min_passed: 1,
+}];
+
+/// Native LLVM run-pass evidence for `glyip`'s registry client: a loopback
+/// HTTP registry serves the index metadata and `.crate` archive, the client
+/// resolves the dependency and downloads it, and the project builds through
+/// the default LLVM backend and runs natively.
+const GLYIP_REGISTRY_RUN_PASS_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &["registry_dependency_project_builds_and_runs_natively"],
+    min_passed: 1,
+}];
+
+/// Native LLVM run-pass evidence for the `glyim-bench` corpus generator: a
+/// generated program compiles through the real LLVM backend and its native
+/// exit status matches the generator's reference exit.
+const BENCH_CORPUS_GEN_NATIVE_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bench",
+    test_target: None,
+    filters: &["tests::native_llvm::corpus_generated_program_runs_natively"],
+    min_passed: 1,
+}];
+
+/// Native LLVM run-pass evidence for `glyim-bench run`: the iterated runner
+/// samples a native LLVM-built executable.
+const BENCH_RUN_NATIVE_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bench",
+    test_target: None,
+    filters: &["tests::native_llvm::bench_run_samples_native_llvm_binary"],
+    min_passed: 1,
+}];
+
+/// Native LLVM run-pass evidence for the `CoV` stability gate: the gate is
+/// driven over samples of a native LLVM-built executable.
+const BENCH_STABILITY_GATE_NATIVE_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bench",
+    test_target: None,
+    filters: &["tests::native_llvm::stability_gate_agrees_with_native_run_samples"],
+    min_passed: 1,
+}];
+
+/// Native LLVM run-pass evidence for the counting allocator: the allocator
+/// observes the allocations of a real LLVM compile on the way to producing
+/// the native executable the test then runs.
+const BENCH_COUNTING_ALLOC_NATIVE_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-bench",
+    test_target: None,
+    filters: &["tests::native_llvm::counting_allocator_counts_the_native_llvm_build"],
+    min_passed: 1,
+}];
+
+const TEST_TOOLING_NATIVE_LLVM_TARGET: Option<&str> = Some("native_llvm_tooling");
+
+/// Native LLVM run-pass evidence for the compile-pass fixture mode.
+const TEST_COMPILE_PASS_NATIVE_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: TEST_TOOLING_NATIVE_LLVM_TARGET,
+    filters: &["compile_pass_mode_compiles_natively"],
+    min_passed: 1,
+}];
+
+/// Native LLVM run-pass evidence for the compile-fail fixture mode.
+const TEST_COMPILE_FAIL_NATIVE_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: TEST_TOOLING_NATIVE_LLVM_TARGET,
+    filters: &["compile_fail_mode_rejects_invalid_program_natively"],
+    min_passed: 1,
+}];
+
+/// Native LLVM run-pass evidence for the UI fixture mode.
+const TEST_UI_NATIVE_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: TEST_TOOLING_NATIVE_LLVM_TARGET,
+    filters: &["ui_mode_matches_snapshot_natively"],
+    min_passed: 1,
+}];
+
+/// Native LLVM run-pass evidence for the snapshot dump mode: the snapshot is
+/// taken from a program compiled natively through the real LLVM backend.
+const TEST_SNAPSHOT_NATIVE_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: TEST_TOOLING_NATIVE_LLVM_TARGET,
+    filters: &["snapshot_mode_dumps_native_compiled_mir"],
+    min_passed: 1,
+}];
+
+/// Native LLVM run-pass evidence for the phase mocking utilities: the mock
+/// codegen seam records the pipeline's call and a native LLVM execution
+/// verifies the same program.
+const TEST_MOCKS_NATIVE_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: TEST_TOOLING_NATIVE_LLVM_TARGET,
+    filters: &["mocks_drive_the_phase_pipeline_alongside_native_llvm"],
+    min_passed: 1,
+}];
+
+/// Native LLVM run-pass evidence for property-based type generation: a
+/// property-generated program runs natively with its expected exit.
+const TEST_PROP_NATIVE_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: TEST_TOOLING_NATIVE_LLVM_TARGET,
+    filters: &["property_generated_program_runs_natively"],
+    min_passed: 1,
+}];
+
+/// Native LLVM run-pass evidence for the no-ICE corpus: hostile inputs are
+/// fed through the real LLVM pipeline without a panic.
+const TEST_NO_ICE_NATIVE_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-test",
+    test_target: TEST_TOOLING_NATIVE_LLVM_TARGET,
+    filters: &["no_ice_hostile_inputs_survive_the_native_llvm_pipeline"],
+    min_passed: 1,
+}];
+
 /// The committed scenario catalogue (descriptor order = record order).
-static SCENARIOS: [Scenario; 251] = [
+static SCENARIOS: [Scenario; 264] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -4534,6 +4657,136 @@ static SCENARIOS: [Scenario; 251] = [
         declared_backends: &["gam", "llvm"],
         cargo: Some(GLYIP_DEPS_RUN_PASS_LLVM_INVOCATIONS),
     },
+    Scenario {
+        name: "glyip-dep-git-run-pass-llvm",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["TOOL-GLYIP-DEP-GIT"],
+        primary: "crates/glyip/src/tests/dep_native.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_DEP_GIT_RUN_PASS_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-registry-run-pass-llvm",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["TOOL-GLYIP-REGISTRY"],
+        primary: "crates/glyip/src/tests/dep_native.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_REGISTRY_RUN_PASS_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "bench-corpus-gen-run-pass-llvm",
+        kind: ScenarioKind::CargoTestRealLlvm,
+        mode: "run-pass",
+        features: &["TOOL-BENCH-CORPUS-GEN"],
+        primary: "tools/glyim-bench/src/tests/native_llvm.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(BENCH_CORPUS_GEN_NATIVE_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "bench-run-run-pass-llvm",
+        kind: ScenarioKind::CargoTestRealLlvm,
+        mode: "run-pass",
+        features: &["TOOL-BENCH-RUN"],
+        primary: "tools/glyim-bench/src/tests/native_llvm.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(BENCH_RUN_NATIVE_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "bench-stability-gate-run-pass-llvm",
+        kind: ScenarioKind::CargoTestRealLlvm,
+        mode: "run-pass",
+        features: &["TOOL-BENCH-STABILITY-GATE"],
+        primary: "tools/glyim-bench/src/tests/native_llvm.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(BENCH_STABILITY_GATE_NATIVE_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "bench-counting-alloc-run-pass-llvm",
+        kind: ScenarioKind::CargoTestRealLlvm,
+        mode: "run-pass",
+        features: &["TOOL-BENCH-COUNTING-ALLOC"],
+        primary: "tools/glyim-bench/src/tests/native_llvm.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(BENCH_COUNTING_ALLOC_NATIVE_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-compile-pass-run-pass-llvm",
+        kind: ScenarioKind::CargoTestRealLlvm,
+        mode: "run-pass",
+        features: &["TOOL-TEST-COMPILE-PASS"],
+        primary: "crates/glyim-test/tests/native_llvm_tooling.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_COMPILE_PASS_NATIVE_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-compile-fail-run-pass-llvm",
+        kind: ScenarioKind::CargoTestRealLlvm,
+        mode: "run-pass",
+        features: &["TOOL-TEST-COMPILE-FAIL"],
+        primary: "crates/glyim-test/tests/native_llvm_tooling.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_COMPILE_FAIL_NATIVE_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-ui-run-pass-llvm",
+        kind: ScenarioKind::CargoTestRealLlvm,
+        mode: "run-pass",
+        features: &["TOOL-TEST-UI"],
+        primary: "crates/glyim-test/tests/native_llvm_tooling.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_UI_NATIVE_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-snapshot-run-pass-llvm",
+        kind: ScenarioKind::CargoTestRealLlvm,
+        mode: "run-pass",
+        features: &["TOOL-TEST-SNAPSHOT"],
+        primary: "crates/glyim-test/tests/native_llvm_tooling.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_SNAPSHOT_NATIVE_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-mocks-run-pass-llvm",
+        kind: ScenarioKind::CargoTestRealLlvm,
+        mode: "run-pass",
+        features: &["TOOL-TEST-MOCKS"],
+        primary: "crates/glyim-test/tests/native_llvm_tooling.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_MOCKS_NATIVE_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-prop-run-pass-llvm",
+        kind: ScenarioKind::CargoTestRealLlvm,
+        mode: "run-pass",
+        features: &["TOOL-TEST-PROP"],
+        primary: "crates/glyim-test/tests/native_llvm_tooling.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_PROP_NATIVE_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "test-no-ice-run-pass-llvm",
+        kind: ScenarioKind::CargoTestRealLlvm,
+        mode: "run-pass",
+        features: &["TOOL-TEST-NO-ICE"],
+        primary: "crates/glyim-test/tests/native_llvm_tooling.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(TEST_NO_ICE_NATIVE_LLVM_INVOCATIONS),
+    },
 ];
 
 /// Locates the committed scenario directory: under `root` (the production
@@ -5272,6 +5525,19 @@ mod tests {
             "compile-fail",
             "compile-fail",
             "compile-fail",
+            "run-pass",
+            "run-pass",
+            "run-pass",
+            "run-pass",
+            "run-pass",
+            "run-pass",
+            "run-pass",
+            "run-pass",
+            "run-pass",
+            "run-pass",
+            "run-pass",
+            "run-pass",
+            "run-pass",
             "run-pass",
             "run-pass",
             "run-pass",
