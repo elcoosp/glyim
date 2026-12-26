@@ -182,6 +182,7 @@ pub mod fuzz_campaign;
 pub mod gaps;
 pub mod gates;
 pub mod handoff;
+pub mod incremental_evidence;
 pub mod inventory;
 pub mod mutation;
 pub mod mutation_evidence;
@@ -200,6 +201,14 @@ pub mod waivers;
 #[cfg(test)]
 mod parser_fuzz;
 
+pub use incremental_evidence::{
+    INCREMENTAL_EVIDENCE_FILE_NAME, INCREMENTAL_EVIDENCE_REL_PATH, INCREMENTAL_LATENCY_SCHEMA,
+    INCREMENTAL_SOUNDNESS_SCHEMA, IncrementalEvidenceLoad, IncrementalEvidenceRecord,
+    IncrementalLatencyRecord, IncrementalSoundnessRecord, MIN_INCREMENTAL_SEQUENCES,
+    incremental_evidence_path, is_incremental_evidence_file, load_incremental_evidence,
+    parse_incremental_evidence_record, validate_incremental_latency,
+    validate_incremental_soundness,
+};
 pub use inventory::{
     FileIgnoreRewriter, FileIgnoreSink, INVENTORY_IGNORE_SCHEMA, INVENTORY_IGNORE_TARGET,
     INVENTORY_UNIGNORE_SCHEMA, IgnoreRewriter, IgnoreSink, InMemoryIgnoreRewriter,

@@ -67,11 +67,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("  - {:?}: {}", d.severity, d.message);
     }
 
-    // Second call: cache hit → compute must NOT run (the closure panics) and
-    // the replayed diagnostics are the SAME allocation the first run cached.
+    // Second call: cache hit → compute must NOT run (the closure flags a
+    // recompute) and the replayed diagnostics are the SAME allocation the
+    // first run cached.
+    let mut recomputed = false;
     let (arc2, diags2) = db
-        .mir_build_query_with_diags(owner, &ty_ctx, || panic!("cache hit must not recompute"))
+        .mir_build_query_with_diags(owner, &ty_ctx, || {
+            recomputed = true;
+            Ok((dummy_body(owner), Vec::new()))
+        })
         .map_err(|diags| format!("cache hit failed: {diags:?}"))?;
+    if recomputed {
+        return Err("cache hit must not recompute".into());
+    }
     println!(
         "after cache hit: same body Arc = {}, same diagnostics Arc = {} (compute not called)",
         Arc::ptr_eq(&arc1, &arc2),

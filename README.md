@@ -399,7 +399,7 @@ cargo run -p glyim-ledger --example compute_levels
 ## Repository Map & Gates
 
 - **[Roadmaps](docs/roadmaps/)** — milestone plans; current: `glyim-master-plan.md`
-- **[Architecture Decision Records](docs/adr/)** — ADR framework (ADR-001..016), indexed in the ADR README
+- **[Architecture Decision Records](docs/adr/)** — ADR framework (ADR-001..017), indexed in the ADR README
 - **[Archive](docs/archive/)** — historical session documents
 - **[Agent Protocol](AGENTS.md)** — agent operating protocol (§7)
 - **[Known Gaps](KNOWN_GAPS.md)** — full per-entry gap audit with verification recipes
