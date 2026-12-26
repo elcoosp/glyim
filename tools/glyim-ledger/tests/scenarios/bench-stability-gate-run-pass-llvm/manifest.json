@@ -1,0 +1,9 @@
+{
+  "name": "bench-stability-gate-run-pass-llvm",
+  "kind": "cargo-test-real-llvm",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-BENCH-STABILITY-GATE"
+  ],
+  "fixture": "tools/glyim-bench/src/tests/native_llvm.rs"
+}
