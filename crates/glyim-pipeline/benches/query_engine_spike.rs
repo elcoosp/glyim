@@ -295,16 +295,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Hit pass: same owners, cache hit (closure must not run).
     let hit_start = Instant::now();
+    let mut recomputed = 0usize;
     for _ in 0..HIT_PASSES {
         for i in 0..N_FUNCS {
             let owner = DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(i + 1));
             db.mir_build_query_with_diags(owner, &ty_ctx, || {
-                panic!("cache hit must not recompute")
+                recomputed += 1;
+                Ok((Body::dummy(owner), Vec::new()))
             })
             .map_err(|diags| format!("mir_build_query hit failed: {diags:?}"))?;
         }
     }
     let hit_total_us = hit_start.elapsed().as_secs_f64() * 1e6;
+    assert_eq!(recomputed, 0, "cache hit must not recompute");
     let hit_per_body_us = hit_total_us / (HIT_PASSES * N_FUNCS) as f64;
     let one_hit_pass_us = hit_per_body_us * N_FUNCS as f64;
 

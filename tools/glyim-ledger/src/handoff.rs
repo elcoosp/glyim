@@ -512,8 +512,7 @@ impl HandoffRenderer for JsonHandoffRenderer {
             error_diagnostics: outcome.error_diagnostics,
             ok: outcome.is_ok(),
         };
-        let mut text = serde_json::to_string_pretty(&document)
-            .expect("the glyim.ledger-handoff/1 document is a serialisation-only struct");
+        let mut text = crate::render::serialize_document(&document);
         text.push('\n');
         text
     }

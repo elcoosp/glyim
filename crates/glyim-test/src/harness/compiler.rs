@@ -430,10 +430,10 @@ impl TestCompiler for PipelineCompiler {
         // and use the VFS-assigned id for parsing so `vfs.file_path(span.file())`
         // resolves — `include!` needs that to find a relative target.
         let caller_file_id = file_id;
-        let vfs_file_id = db
-            .vfs()
-            .add_file_content(&path, Arc::from(source))
-            .expect("fixture sources are far below the VFS length gate");
+        let vfs_file_id = match db.vfs().add_file_content(&path, Arc::from(source)) {
+            Ok(id) => id,
+            Err(err) => unreachable!("fixture sources are far below the VFS length gate: {err}"),
+        };
         let file_id = vfs_file_id;
 
         // Phase 9.2: run macro expansion over the parsed source *before* the
@@ -467,9 +467,9 @@ impl TestCompiler for PipelineCompiler {
             // are preserved) so rowan reparses it faithfully (Phase 9.2).
             let expanded_src = glyim_meta::join_tokens_with_spaces(&expanded);
             expanded_src_for_rebase = Some(expanded_src.clone());
-            db.vfs()
-                .add_file_content(&path, Arc::from(expanded_src))
-                .expect("fixture sources are far below the VFS length gate");
+            if let Err(err) = db.vfs().add_file_content(&path, Arc::from(expanded_src)) {
+                unreachable!("fixture sources are far below the VFS length gate: {err}");
+            }
         }
 
         // Per-compile temp dir. Previously the .o and exe went straight
@@ -480,10 +480,10 @@ impl TestCompiler for PipelineCompiler {
         // `CompileOutput` drops (i.e. after `ProgramRunner::run` returns),
         // the whole tree is removed.
         let workdir = Arc::new(
-            tempfile::Builder::new()
-                .prefix("glyim_test_")
-                .tempdir()
-                .expect("failed to create per-compile temp dir for test artifacts"),
+            match tempfile::Builder::new().prefix("glyim_test_").tempdir() {
+                Ok(dir) => dir,
+                Err(err) => unreachable!("cannot create per-compile temp dir: {err}"),
+            },
         );
         let output_path = workdir.path().join(format!(
             "glyim_test_{}_{}.o",

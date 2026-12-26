@@ -272,7 +272,7 @@ fn test_mir_gen_tester_optimizes_dummy_body() {
         glyim_core::def_id::CrateId::from_usize(0),
         glyim_core::def_id::LocalDefId::from_usize(0),
     )));
-    let optimized = MirGenTester::optimize(&ty_ctx, &body);
+    let optimized = MirGenTester::optimize(&ty_ctx, &body).expect("dummy body optimizes");
     assert_eq!(
         optimized.owner, body.owner,
         "optimizer must preserve the body owner"

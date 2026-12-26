@@ -24,17 +24,18 @@ impl MirGenTester {
         glyim_borrowck::check_borrows(ctx, body)
     }
     /// optimize.
-    #[must_use]
+    /// # Errors
+    ///
+    /// Returns the optimizer's validation error when the body fails
+    /// verification before or after a pass.
     pub fn optimize(
         ctx: &glyim_type::TyCtx,
         body: &std::sync::Arc<glyim_mir::Body>,
-    ) -> glyim_mir::Body {
+    ) -> Result<glyim_mir::Body, glyim_opt::OptError> {
         // The harness keeps its own reference, so the copy-on-write entry
         // deep-copies exactly once here (M2.7: `optimize` mutates in place
         // through `Arc::make_mut`; a shared input pays the copy, a unique
         // one pays nothing).
-        glyim_opt::optimize(ctx, std::sync::Arc::clone(body))
-            .expect("MIR optimization failed: body failed validation")
-            .body
+        Ok(glyim_opt::optimize(ctx, std::sync::Arc::clone(body))?.body)
     }
 }
