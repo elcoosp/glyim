@@ -473,3 +473,244 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod mutation_tests {
+    use super::*;
+    use crate::tests::testutil::build_test_body;
+    use glyim_core::primitives::{BinOp, IntTy, UnOp};
+    use glyim_mir::BorrowKind;
+    use glyim_type::Ty;
+    use glyim_type::{Region, TyCtxMut, TyKind};
+
+    fn fresh_body(ctx: &mut TyCtxMut) -> Body {
+        let elem = ctx.mk_ty(TyKind::Int(IntTy::I32));
+        let slice_ty = ctx.mk_ty(TyKind::Slice(elem));
+        let ref_slice_ty = ctx.mk_ref(Region::Erased, slice_ty, Mutability::Not);
+        let int_ty = ctx.mk_ty(TyKind::Int(IntTy::I32));
+        build_test_body(
+            vec![
+                (ctx.unit_ty(), Mutability::Not),
+                (ref_slice_ty, Mutability::Not),
+                (int_ty, Mutability::Mut),
+            ],
+            vec![BasicBlockData {
+                statements: vec![],
+                terminator: Terminator {
+                    kind: TerminatorKind::Return,
+                    source_info: SourceInfo::new(Span::DUMMY),
+                },
+            }],
+            0,
+            ctx.unit_ty(),
+        )
+    }
+
+    fn subslice_place() -> Place {
+        Place {
+            local: LocalIdx::from_usize(1),
+            projection: Box::new([
+                ProjectionElem::Deref,
+                ProjectionElem::Subslice {
+                    from: 1,
+                    to: 2,
+                    from_end: false,
+                },
+                ProjectionElem::Index(LocalIdx::from_usize(0)),
+            ]),
+        }
+    }
+
+    fn run_with_stmt(stmt: Statement) -> Body {
+        let mut ctx_mut = glyim_test::test_ty_ctx();
+        let mut body = fresh_body(&mut ctx_mut);
+        let ctx = ctx_mut.freeze();
+        body.basic_blocks[BasicBlockIdx::from_usize(0)]
+            .statements
+            .push(stmt);
+        crate::slice_desugar::run(&ctx, &mut body);
+        body
+    }
+
+    fn run_with_term(term: Terminator) -> Body {
+        let mut ctx_mut = glyim_test::test_ty_ctx();
+        let mut body = fresh_body(&mut ctx_mut);
+        let ctx = ctx_mut.freeze();
+        body.basic_blocks[BasicBlockIdx::from_usize(0)].terminator = term;
+        crate::slice_desugar::run(&ctx, &mut body);
+        body
+    }
+
+    fn assign(rvalue: Rvalue, place: Place) -> Statement {
+        Statement {
+            kind: StatementKind::Assign(place, rvalue),
+            source_info: SourceInfo::new(Span::DUMMY),
+        }
+    }
+
+    #[test]
+    fn every_rvalue_with_nonterminal_subslice_is_split() {
+        let cases: Vec<Rvalue> = vec![
+            Rvalue::Use(Operand::Copy(subslice_place())),
+            Rvalue::BinaryOp(
+                BinOp::Add,
+                [
+                    Operand::Copy(subslice_place()),
+                    Operand::Copy(Place::new(LocalIdx::from_usize(2))),
+                ],
+            ),
+            Rvalue::UnaryOp(UnOp::Neg, Operand::Copy(subslice_place())),
+            Rvalue::Ref(subslice_place(), BorrowKind::Shared),
+            Rvalue::Aggregate(AggregateKind::Tuple, vec![Operand::Copy(subslice_place())]),
+            Rvalue::Discriminant(subslice_place()),
+            Rvalue::Len(subslice_place()),
+            Rvalue::Cast(CastKind::IntToInt, Operand::Copy(subslice_place()), Ty::I32),
+            Rvalue::Repeat(
+                Operand::Copy(subslice_place()),
+                MirConst {
+                    kind: MirConstKind::Int(0),
+                    ty: Ty::I32,
+                    span: Span::DUMMY,
+                },
+            ),
+        ];
+        for rv in cases {
+            let body = run_with_stmt(assign(rv, Place::new(LocalIdx::from_usize(2))));
+            assert_eq!(
+                body.locals.len(),
+                4,
+                "non-terminal subslice in rvalue must add one temporary"
+            );
+        }
+        // Constant operands are left alone.
+        let body = run_with_stmt(assign(
+            Rvalue::Use(Operand::Constant(MirConst {
+                kind: MirConstKind::Int(1),
+                ty: Ty::I32,
+                span: Span::DUMMY,
+            })),
+            Place::new(LocalIdx::from_usize(2)),
+        ));
+        assert_eq!(body.locals.len(), 3);
+    }
+
+    #[test]
+    fn destination_place_with_nonterminal_subslice_is_split() {
+        let body = run_with_stmt(assign(
+            Rvalue::Use(Operand::Constant(MirConst {
+                kind: MirConstKind::Int(1),
+                ty: Ty::I32,
+                span: Span::DUMMY,
+            })),
+            subslice_place(),
+        ));
+        assert_eq!(body.locals.len(), 4);
+        // The rewritten destination roots at the new temporary and keeps only
+        // the projections after the split point.
+        let out = &body.basic_blocks[BasicBlockIdx::from_usize(0)].statements;
+        let last = out.last().unwrap();
+        match &last.kind {
+            StatementKind::Assign(place, _) => {
+                assert_eq!(place.local, LocalIdx::from_usize(3));
+                assert_eq!(
+                    &*place.projection,
+                    &[ProjectionElem::Index(LocalIdx::from_usize(0))]
+                );
+            }
+            other => panic!("expected assign, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn non_assign_statements_are_preserved() {
+        let body = run_with_stmt(Statement {
+            kind: StatementKind::StorageLive(LocalIdx::from_usize(2)),
+            source_info: SourceInfo::new(Span::DUMMY),
+        });
+        assert_eq!(body.locals.len(), 3);
+        assert_eq!(
+            body.basic_blocks[BasicBlockIdx::from_usize(0)]
+                .statements
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn every_terminator_with_nonterminal_subslice_is_split() {
+        let switch = Terminator {
+            kind: TerminatorKind::SwitchInt {
+                discr: Operand::Copy(subslice_place()),
+                switch_ty: Ty::BOOL,
+                targets: SwitchTargets::new(
+                    vec![].into_boxed_slice(),
+                    BasicBlockIdx::from_usize(0),
+                ),
+            },
+            source_info: SourceInfo::new(Span::DUMMY),
+        };
+        let call = Terminator {
+            kind: TerminatorKind::Call {
+                func: Operand::Copy(subslice_place()),
+                args: vec![Operand::Copy(subslice_place())],
+                destination: subslice_place(),
+                target: None,
+            },
+            source_info: SourceInfo::new(Span::DUMMY),
+        };
+        let assert_t = Terminator {
+            kind: TerminatorKind::Assert {
+                cond: Operand::Copy(subslice_place()),
+                expected: true,
+                target: BasicBlockIdx::from_usize(0),
+                msg: AssertMessage::BoundsCheck,
+            },
+            source_info: SourceInfo::new(Span::DUMMY),
+        };
+        let drop_t = Terminator {
+            kind: TerminatorKind::Drop {
+                place: subslice_place(),
+                target: BasicBlockIdx::from_usize(0),
+            },
+            source_info: SourceInfo::new(Span::DUMMY),
+        };
+        for (term, expect_extra) in [(switch, 1), (call, 3), (assert_t, 1), (drop_t, 1)] {
+            let body = run_with_term(term);
+            assert_eq!(
+                body.locals.len(),
+                3 + expect_extra,
+                "each non-terminal place in a terminator gets its own temporary"
+            );
+        }
+    }
+
+    #[test]
+    fn multiple_nonterminal_slices_in_one_chain_split_recursively() {
+        let place = Place {
+            local: LocalIdx::from_usize(1),
+            projection: Box::new([
+                ProjectionElem::Deref,
+                ProjectionElem::Subslice {
+                    from: 1,
+                    to: 2,
+                    from_end: false,
+                },
+                ProjectionElem::ConstantIndex {
+                    offset: 0,
+                    min_length: 1,
+                    from_end: false,
+                },
+                ProjectionElem::Index(LocalIdx::from_usize(0)),
+            ]),
+        };
+        let body = run_with_stmt(assign(
+            Rvalue::Use(Operand::Move(place)),
+            Place::new(LocalIdx::from_usize(2)),
+        ));
+        assert_eq!(
+            body.locals.len(),
+            5,
+            "two non-terminal slice projections need two temporaries"
+        );
+    }
+}

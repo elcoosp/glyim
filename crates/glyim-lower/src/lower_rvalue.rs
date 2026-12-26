@@ -5302,6 +5302,116 @@ mod t121_two_phase_tests {
         let args = vec![ref_mut(0), leaf()];
         assert_eq!(compute_two_phase_flags(&args), vec![false, false]);
     }
+
+    fn mk(kind: thir::ExprKind) -> thir::Expr {
+        thir::Expr {
+            kind,
+            ty: Ty::UNKNOWN,
+            span: glyim_span::Span::DUMMY,
+        }
+    }
+
+    fn ref_shared(v: u32) -> thir::Expr {
+        mk(thir::ExprKind::Ref {
+            mutability: Mutability::Not,
+            operand: Box::new(var(v)),
+        })
+    }
+
+    fn binary(lhs: thir::Expr, rhs: thir::Expr) -> thir::Expr {
+        mk(thir::ExprKind::Binary {
+            op: glyim_core::primitives::BinOp::Add,
+            lhs: Box::new(lhs),
+            rhs: Box::new(rhs),
+        })
+    }
+
+    fn unary(operand: thir::Expr) -> thir::Expr {
+        mk(thir::ExprKind::Unary {
+            op: glyim_core::primitives::UnOp::Neg,
+            operand: Box::new(operand),
+        })
+    }
+
+    fn call(func: thir::Expr, args: Vec<thir::Expr>) -> thir::Expr {
+        mk(thir::ExprKind::Call {
+            func: Box::new(func),
+            args,
+        })
+    }
+
+    fn dynamic_call(receiver: thir::Expr, args: Vec<thir::Expr>) -> thir::Expr {
+        let interner = glyim_core::interner::Interner::default();
+        mk(thir::ExprKind::DynamicCall {
+            receiver: Box::new(receiver),
+            trait_def_id: glyim_core::def_id::TraitDefId::from_usize(0),
+            method_name: interner.intern("m"),
+            args,
+            self_ty: None,
+            dyn_method: None,
+        })
+    }
+
+    #[test]
+    fn expr_reads_local_covers_every_expression_shape() {
+        let target = thir::LocalVarId::from_usize(0);
+
+        assert!(expr_reads_local(&var(0), target));
+        assert!(!expr_reads_local(&var(1), target));
+
+        // Explicit leaves.
+        assert!(!expr_reads_local(&leaf(), target));
+        assert!(!expr_reads_local(
+            &mk(thir::ExprKind::Literal(thir::Literal::Bool(true))),
+            target
+        ));
+
+        // Shared reborrow reads through to its operand; mutable reborrow does not.
+        assert!(expr_reads_local(&ref_shared(0), target));
+        assert!(!expr_reads_local(&ref_shared(1), target));
+        assert!(!expr_reads_local(&ref_mut(0), target));
+
+        // Binary reads either side.
+        assert!(expr_reads_local(&binary(var(0), leaf()), target));
+        assert!(expr_reads_local(&binary(leaf(), var(0)), target));
+        assert!(!expr_reads_local(&binary(var(1), leaf()), target));
+
+        // Unary reads through its operand.
+        assert!(expr_reads_local(&unary(var(0)), target));
+        assert!(!expr_reads_local(&unary(var(1)), target));
+
+        // Call reads func or any argument.
+        assert!(expr_reads_local(&call(var(0), vec![]), target));
+        assert!(expr_reads_local(
+            &call(leaf(), vec![leaf(), var(0)]),
+            target
+        ));
+        assert!(!expr_reads_local(&call(leaf(), vec![var(1)]), target));
+
+        // DynamicCall reads receiver or any argument.
+        assert!(expr_reads_local(&dynamic_call(var(0), vec![]), target));
+        assert!(expr_reads_local(
+            &dynamic_call(leaf(), vec![var(0)]),
+            target
+        ));
+        assert!(!expr_reads_local(
+            &dynamic_call(leaf(), vec![var(1)]),
+            target
+        ));
+
+        // Over-approximation fallback: unknown shapes report a read.
+        assert!(expr_reads_local(
+            &mk(thir::ExprKind::Tuple(vec![var(1)])),
+            target
+        ));
+
+        // A mutable reborrow sibling never triggers two-phase flags.
+        let args = vec![ref_mut(0), ref_mut(0)];
+        assert_eq!(compute_two_phase_flags(&args), vec![false, false]);
+        // A shared reborrow sibling does.
+        let args = vec![ref_mut(0), ref_shared(0)];
+        assert_eq!(compute_two_phase_flags(&args), vec![true, false]);
+    }
 }
 
 // ---------------------------------------------------------------------------

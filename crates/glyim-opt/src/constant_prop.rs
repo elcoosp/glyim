@@ -699,3 +699,712 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod mutation_tests {
+    use super::*;
+    use glyim_core::primitives::{BinOp, FloatTy, UintTy, UnOp};
+    use glyim_test::with_fresh_ty_ctx;
+
+    fn c_int(v: i128, ty: Ty) -> MirConst {
+        MirConst {
+            kind: MirConstKind::Int(v),
+            ty,
+            span: Span::DUMMY,
+        }
+    }
+
+    fn c_uint(v: u128, ty: Ty) -> MirConst {
+        MirConst {
+            kind: MirConstKind::Uint(v),
+            ty,
+            span: Span::DUMMY,
+        }
+    }
+
+    fn c_float(v: f64, ty: Ty) -> MirConst {
+        MirConst {
+            kind: MirConstKind::FloatBits(v.to_bits()),
+            ty,
+            span: Span::DUMMY,
+        }
+    }
+
+    fn c_bool(v: bool, ty: Ty) -> MirConst {
+        MirConst {
+            kind: MirConstKind::Bool(v),
+            ty,
+            span: Span::DUMMY,
+        }
+    }
+
+    fn c_char(v: char, ty: Ty) -> MirConst {
+        MirConst {
+            kind: MirConstKind::Char(v),
+            ty,
+            span: Span::DUMMY,
+        }
+    }
+
+    fn c_unit(ty: Ty) -> MirConst {
+        MirConst {
+            kind: MirConstKind::Unit,
+            ty,
+            span: Span::DUMMY,
+        }
+    }
+
+    fn c_agg(elems: Vec<MirConst>, ty: Ty) -> MirConst {
+        MirConst {
+            kind: MirConstKind::Aggregate(elems),
+            ty,
+            span: Span::DUMMY,
+        }
+    }
+
+    fn eval(ctx: &TyCtx, rv: &Rvalue, ty: Ty) -> Option<MirConst> {
+        evaluate_rvalue_to_const(rv, &FxHashMap::default(), ctx, ty)
+    }
+
+    fn eval_with(ctx: &TyCtx, rv: &Rvalue, locals: &BlockMap, ty: Ty) -> Option<MirConst> {
+        evaluate_rvalue_to_const(rv, locals, ctx, ty)
+    }
+
+    fn binop(op: BinOp, l: Operand, r: Operand) -> Rvalue {
+        Rvalue::BinaryOp(op, [l, r])
+    }
+
+    fn unop(op: UnOp, o: Operand) -> Rvalue {
+        Rvalue::UnaryOp(op, o)
+    }
+
+    fn int_of(c: &MirConst) -> i128 {
+        match c.kind {
+            MirConstKind::Int(v) => v,
+            ref other => panic!("expected Int, got {other:?}"),
+        }
+    }
+
+    fn uint_of(c: &MirConst) -> u128 {
+        match c.kind {
+            MirConstKind::Uint(v) => v,
+            ref other => panic!("expected Uint, got {other:?}"),
+        }
+    }
+
+    fn bool_of(c: &MirConst) -> bool {
+        match c.kind {
+            MirConstKind::Bool(v) => v,
+            ref other => panic!("expected Bool, got {other:?}"),
+        }
+    }
+
+    fn float_of(c: &MirConst) -> f64 {
+        match c.kind {
+            MirConstKind::FloatBits(bits) => f64::from_bits(bits),
+            ref other => panic!("expected FloatBits, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn const_eq_true_for_every_kind() {
+        let (_ctx, (int_ty, uint_ty, float_ty, char_ty)) = with_fresh_ty_ctx(|c| {
+            (
+                c.mk_ty(glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32)),
+                c.mk_ty(glyim_type::TyKind::Uint(UintTy::U32)),
+                c.mk_ty(glyim_type::TyKind::Float(FloatTy::F64)),
+                c.mk_ty(glyim_type::TyKind::Char),
+            )
+        });
+        let bool_ty = _ctx.bool_ty();
+        let unit_ty = _ctx.unit_ty();
+        let equal_pairs = [
+            (c_int(7, int_ty), c_int(7, int_ty)),
+            (c_uint(7, uint_ty), c_uint(7, uint_ty)),
+            (c_bool(true, bool_ty), c_bool(true, bool_ty)),
+            (c_char('x', char_ty), c_char('x', char_ty)),
+            (c_float(1.5, float_ty), c_float(1.5, float_ty)),
+            (c_unit(unit_ty), c_unit(unit_ty)),
+            (
+                c_agg(vec![c_int(1, int_ty)], unit_ty),
+                c_agg(vec![c_int(1, int_ty)], unit_ty),
+            ),
+        ];
+        for (a, b) in &equal_pairs {
+            assert!(const_eq(a, b), "const_eq must be true for equal {a:?}");
+        }
+    }
+
+    #[test]
+    fn const_eq_false_for_every_kind_mismatch() {
+        let (_ctx, (int_ty, uint_ty, float_ty, char_ty)) = with_fresh_ty_ctx(|c| {
+            (
+                c.mk_ty(glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32)),
+                c.mk_ty(glyim_type::TyKind::Uint(UintTy::U32)),
+                c.mk_ty(glyim_type::TyKind::Float(FloatTy::F64)),
+                c.mk_ty(glyim_type::TyKind::Char),
+            )
+        });
+        let bool_ty = _ctx.bool_ty();
+        let unit_ty = _ctx.unit_ty();
+        let unequal_pairs = [
+            (c_int(7, int_ty), c_int(8, int_ty)),
+            (c_uint(7, uint_ty), c_uint(8, uint_ty)),
+            (c_bool(true, bool_ty), c_bool(false, bool_ty)),
+            (c_char('x', char_ty), c_char('y', char_ty)),
+            (c_float(1.5, float_ty), c_float(2.5, float_ty)),
+            (
+                c_agg(vec![c_int(1, int_ty)], unit_ty),
+                c_agg(vec![c_int(2, int_ty)], unit_ty),
+            ),
+            (
+                c_agg(vec![c_int(1, int_ty)], unit_ty),
+                c_agg(vec![c_int(1, int_ty), c_int(1, int_ty)], unit_ty),
+            ),
+            // Same kind, different type.
+            (c_int(7, int_ty), c_int(7, unit_ty)),
+            // Different kind, same type.
+            (c_int(0, int_ty), c_uint(0, int_ty)),
+        ];
+        for (a, b) in &unequal_pairs {
+            assert!(!const_eq(a, b), "const_eq must be false for {a:?} vs {b:?}");
+        }
+    }
+
+    #[test]
+    fn maps_equal_all_shapes() {
+        let (_ctx, int_ty) = with_fresh_ty_ctx(|c| {
+            c.mk_ty(glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32))
+        });
+        let k0 = LocalIdx::from_usize(0);
+        let k1 = LocalIdx::from_usize(1);
+        let mut a: BlockMap = FxHashMap::default();
+        let mut b: BlockMap = FxHashMap::default();
+        assert!(maps_equal(&a, &b));
+        a.insert(k0, Some(c_int(1, int_ty)));
+        assert!(!maps_equal(&a, &b));
+        b.insert(k0, Some(c_int(1, int_ty)));
+        assert!(maps_equal(&a, &b));
+        b.insert(k0, Some(c_int(2, int_ty)));
+        assert!(!maps_equal(&a, &b));
+        b.insert(k0, None);
+        assert!(!maps_equal(&a, &b));
+        a.insert(k0, None);
+        assert!(maps_equal(&a, &b));
+        // Extra key only in b.
+        b.insert(k1, None);
+        assert!(!maps_equal(&a, &b));
+        a.insert(k1, None);
+        assert!(maps_equal(&a, &b));
+    }
+
+    #[test]
+    fn merge_maps_unions_and_kills_conflicts() {
+        let (_ctx, int_ty) = with_fresh_ty_ctx(|c| {
+            c.mk_ty(glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32))
+        });
+        let k0 = LocalIdx::from_usize(0);
+        let k1 = LocalIdx::from_usize(1);
+        let k2 = LocalIdx::from_usize(2);
+        let mut into: BlockMap = FxHashMap::default();
+        into.insert(k0, Some(c_int(1, int_ty)));
+        into.insert(k2, None);
+        let mut other: BlockMap = FxHashMap::default();
+        other.insert(k0, Some(c_int(1, int_ty)));
+        other.insert(k1, Some(c_int(5, int_ty)));
+        other.insert(k2, None);
+        let merged = merge_maps(into, &other);
+        assert!(const_eq(
+            merged.get(&k0).unwrap().as_ref().unwrap(),
+            &c_int(1, int_ty)
+        ));
+        assert!(const_eq(
+            merged.get(&k1).unwrap().as_ref().unwrap(),
+            &c_int(5, int_ty)
+        ));
+        assert!(merged.get(&k2).unwrap().is_none());
+
+        let mut into2: BlockMap = FxHashMap::default();
+        into2.insert(k0, Some(c_int(1, int_ty)));
+        let mut other2: BlockMap = FxHashMap::default();
+        other2.insert(k0, Some(c_int(2, int_ty)));
+        let merged2 = merge_maps(into2, &other2);
+        assert!(
+            merged2.get(&k0).unwrap().is_none(),
+            "conflicting constants become wild"
+        );
+
+        // Some vs None makes the result wild.
+        let mut into3: BlockMap = FxHashMap::default();
+        into3.insert(k0, None);
+        let mut other3: BlockMap = FxHashMap::default();
+        other3.insert(k0, Some(c_int(3, int_ty)));
+        let merged3 = merge_maps(into3, &other3);
+        assert!(merged3.get(&k0).unwrap().is_none());
+    }
+
+    #[test]
+    fn operand_to_const_reads_constants_and_locals() {
+        let (ctx, int_ty) = with_fresh_ty_ctx(|c| {
+            c.mk_ty(glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32))
+        });
+        let _ = &ctx;
+        let k0 = LocalIdx::from_usize(0);
+        let k1 = LocalIdx::from_usize(1);
+        let mut locals: BlockMap = FxHashMap::default();
+        locals.insert(k0, Some(c_int(9, int_ty)));
+        locals.insert(k1, None);
+
+        assert!(matches!(
+            operand_to_const(&Operand::Constant(c_int(3, int_ty)), &locals)
+                .unwrap()
+                .kind,
+            MirConstKind::Int(3)
+        ));
+        assert!(matches!(
+            operand_to_const(&Operand::Copy(Place::new(k0)), &locals)
+                .unwrap()
+                .kind,
+            MirConstKind::Int(9)
+        ));
+        assert!(matches!(
+            operand_to_const(&Operand::Move(Place::new(k0)), &locals)
+                .unwrap()
+                .kind,
+            MirConstKind::Int(9)
+        ));
+        assert!(operand_to_const(&Operand::Copy(Place::new(k1)), &locals).is_none());
+        assert!(
+            operand_to_const(&Operand::Copy(Place::new(LocalIdx::from_usize(2))), &locals)
+                .is_none()
+        );
+        let projected = Place {
+            local: k0,
+            projection: vec![ProjectionElem::Field(glyim_type::FieldIdx::from_usize(0))]
+                .into_boxed_slice(),
+        };
+        assert!(operand_to_const(&Operand::Copy(projected), &locals).is_none());
+    }
+
+    #[test]
+    fn int_binops_fold_each_operation() {
+        let (ctx, int_ty) = with_fresh_ty_ctx(|c| {
+            c.mk_ty(glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32))
+        });
+        let l = Operand::Constant(c_int(7, int_ty));
+        let r = Operand::Constant(c_int(2, int_ty));
+        for (op, want) in [
+            (BinOp::Add, 9),
+            (BinOp::Sub, 5),
+            (BinOp::Mul, 14),
+            (BinOp::Div, 3),
+            (BinOp::Rem, 1),
+        ] {
+            let got = eval(&ctx, &binop(op, l.clone(), r.clone()), int_ty)
+                .unwrap_or_else(|| panic!("{op:?} must fold"));
+            assert_eq!(int_of(&got), want, "{op:?}");
+        }
+        // Non-arithmetic ops are declined.
+        for op in [BinOp::And, BinOp::Or, BinOp::BitXor] {
+            assert!(eval(&ctx, &binop(op, l.clone(), r.clone()), int_ty).is_none());
+        }
+        // Overflow declines rather than wrapping.
+        let max = Operand::Constant(c_int(i128::MAX, int_ty));
+        let one = Operand::Constant(c_int(1, int_ty));
+        assert!(eval(&ctx, &binop(BinOp::Add, max.clone(), one.clone()), int_ty).is_none());
+        let min = Operand::Constant(c_int(i128::MIN, int_ty));
+        assert!(eval(&ctx, &binop(BinOp::Sub, min.clone(), one.clone()), int_ty).is_none());
+        assert!(
+            eval(
+                &ctx,
+                &binop(BinOp::Mul, max, Operand::Constant(c_int(2, int_ty))),
+                int_ty
+            )
+            .is_none()
+        );
+        assert!(
+            eval(
+                &ctx,
+                &binop(BinOp::Div, min, Operand::Constant(c_int(-1, int_ty))),
+                int_ty
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn uint_binops_fold_each_operation() {
+        let (ctx, uint_ty) = with_fresh_ty_ctx(|c| c.mk_ty(glyim_type::TyKind::Uint(UintTy::U32)));
+        let l = Operand::Constant(c_uint(7, uint_ty));
+        let r = Operand::Constant(c_uint(2, uint_ty));
+        for (op, want) in [
+            (BinOp::Add, 9),
+            (BinOp::Sub, 5),
+            (BinOp::Mul, 14),
+            (BinOp::Div, 3),
+            (BinOp::Rem, 1),
+        ] {
+            let got = eval(&ctx, &binop(op, l.clone(), r.clone()), uint_ty)
+                .unwrap_or_else(|| panic!("{op:?} must fold"));
+            assert_eq!(uint_of(&got), want, "{op:?}");
+        }
+        assert!(eval(&ctx, &binop(BinOp::And, l.clone(), r.clone()), uint_ty).is_none());
+        let max = Operand::Constant(c_uint(u128::MAX, uint_ty));
+        let one = Operand::Constant(c_uint(1, uint_ty));
+        assert!(eval(&ctx, &binop(BinOp::Add, max, one.clone()), uint_ty).is_none());
+        assert!(
+            eval(
+                &ctx,
+                &binop(BinOp::Sub, Operand::Constant(c_uint(0, uint_ty)), one),
+                uint_ty
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn bool_binops_fold_each_operation() {
+        let (ctx, bool_ty) = with_fresh_ty_ctx(|c| c.bool_ty());
+        let cases: [(bool, bool, BinOp, bool); 10] = [
+            (true, true, BinOp::And, true),
+            (true, false, BinOp::And, false),
+            (false, false, BinOp::Or, false),
+            (true, false, BinOp::Or, true),
+            (true, true, BinOp::Eq, true),
+            (true, false, BinOp::Eq, false),
+            (true, true, BinOp::Ne, false),
+            (true, false, BinOp::Ne, true),
+            (false, false, BinOp::Eq, true),
+            (true, true, BinOp::Or, true),
+        ];
+        for (lv, rv, op, want) in cases {
+            let l = Operand::Constant(c_bool(lv, bool_ty));
+            let r = Operand::Constant(c_bool(rv, bool_ty));
+            let got =
+                eval(&ctx, &binop(op, l, r), bool_ty).unwrap_or_else(|| panic!("{op:?} must fold"));
+            assert_eq!(bool_of(&got), want, "{op:?} on {lv}, {rv}");
+        }
+        let t = Operand::Constant(c_bool(true, bool_ty));
+        assert!(eval(&ctx, &binop(BinOp::Add, t.clone(), t), bool_ty).is_none());
+    }
+
+    #[test]
+    fn float_binops_fold_each_operation() {
+        let (ctx, float_ty) =
+            with_fresh_ty_ctx(|c| c.mk_ty(glyim_type::TyKind::Float(FloatTy::F64)));
+        let l = Operand::Constant(c_float(7.0, float_ty));
+        let r = Operand::Constant(c_float(2.0, float_ty));
+        let expected: [(BinOp, f64); 5] = [
+            (BinOp::Add, 9.0),
+            (BinOp::Sub, 5.0),
+            (BinOp::Mul, 14.0),
+            (BinOp::Div, 3.5),
+            (BinOp::Lt, 0.0),
+        ];
+        for (op, want) in expected {
+            let got = eval(&ctx, &binop(op, l.clone(), r.clone()), float_ty)
+                .unwrap_or_else(|| panic!("{op:?} must fold"));
+            assert_eq!(float_of(&got), want, "{op:?}");
+        }
+        // Comparison pairs in both directions kill every comparator mutation.
+        let pairs = [(3.0_f64, 3.0_f64), (2.0_f64, 5.0_f64), (5.0_f64, 2.0_f64)];
+        for (a, b) in pairs {
+            let oa = Operand::Constant(c_float(a, float_ty));
+            let ob = Operand::Constant(c_float(b, float_ty));
+            let eq = eval(&ctx, &binop(BinOp::Eq, oa.clone(), ob.clone()), float_ty).unwrap();
+            assert_eq!(float_of(&eq), if a == b { 1.0 } else { 0.0 });
+            let ne = eval(&ctx, &binop(BinOp::Ne, oa.clone(), ob.clone()), float_ty).unwrap();
+            assert_eq!(float_of(&ne), if a == b { 0.0 } else { 1.0 });
+            let lt = eval(&ctx, &binop(BinOp::Lt, oa.clone(), ob.clone()), float_ty).unwrap();
+            assert_eq!(float_of(&lt), if a < b { 1.0 } else { 0.0 });
+            let gt = eval(&ctx, &binop(BinOp::Gt, oa.clone(), ob.clone()), float_ty).unwrap();
+            assert_eq!(float_of(&gt), if a > b { 1.0 } else { 0.0 });
+            let le = eval(&ctx, &binop(BinOp::LtEq, oa.clone(), ob.clone()), float_ty).unwrap();
+            assert_eq!(float_of(&le), if a <= b { 1.0 } else { 0.0 });
+            let ge = eval(&ctx, &binop(BinOp::GtEq, oa, ob), float_ty).unwrap();
+            assert_eq!(float_of(&ge), if a >= b { 1.0 } else { 0.0 });
+        }
+        // Division by zero folds to 0.0 (documented semantics), non-zero divides.
+        let zero = Operand::Constant(c_float(0.0, float_ty));
+        let div_zero = eval(&ctx, &binop(BinOp::Div, l.clone(), zero), float_ty).unwrap();
+        assert_eq!(float_of(&div_zero), 0.0);
+        // Unsupported op on floats declines.
+        assert!(eval(&ctx, &binop(BinOp::And, l, r), float_ty).is_none());
+    }
+
+    #[test]
+    fn unary_ops_fold_each_type() {
+        let (ctx, (int_ty, uint_ty, float_ty)) = with_fresh_ty_ctx(|c| {
+            (
+                c.mk_ty(glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32)),
+                c.mk_ty(glyim_type::TyKind::Uint(UintTy::U32)),
+                c.mk_ty(glyim_type::TyKind::Float(FloatTy::F64)),
+            )
+        });
+        let bool_ty = ctx.bool_ty();
+
+        let neg_int = eval(
+            &ctx,
+            &unop(UnOp::Neg, Operand::Constant(c_int(5, int_ty))),
+            int_ty,
+        )
+        .unwrap();
+        assert_eq!(int_of(&neg_int), -5);
+        let not_int = eval(
+            &ctx,
+            &unop(UnOp::Not, Operand::Constant(c_int(5, int_ty))),
+            int_ty,
+        )
+        .unwrap();
+        assert_eq!(int_of(&not_int), !5i128);
+
+        let not_uint = eval(
+            &ctx,
+            &unop(UnOp::Not, Operand::Constant(c_uint(5, uint_ty))),
+            uint_ty,
+        )
+        .unwrap();
+        assert_eq!(uint_of(&not_uint), !5u128);
+        assert!(
+            eval(
+                &ctx,
+                &unop(UnOp::Neg, Operand::Constant(c_uint(5, uint_ty))),
+                uint_ty
+            )
+            .is_none()
+        );
+
+        let not_true = eval(
+            &ctx,
+            &unop(UnOp::Not, Operand::Constant(c_bool(true, bool_ty))),
+            bool_ty,
+        )
+        .unwrap();
+        assert!(!bool_of(&not_true));
+        let not_false = eval(
+            &ctx,
+            &unop(UnOp::Not, Operand::Constant(c_bool(false, bool_ty))),
+            bool_ty,
+        )
+        .unwrap();
+        assert!(bool_of(&not_false));
+        assert!(
+            eval(
+                &ctx,
+                &unop(UnOp::Neg, Operand::Constant(c_bool(true, bool_ty))),
+                bool_ty
+            )
+            .is_none()
+        );
+
+        let neg_float = eval(
+            &ctx,
+            &unop(UnOp::Neg, Operand::Constant(c_float(2.5, float_ty))),
+            float_ty,
+        )
+        .unwrap();
+        assert_eq!(float_of(&neg_float), -2.5);
+        assert!(
+            eval(
+                &ctx,
+                &unop(UnOp::Not, Operand::Constant(c_float(2.5, float_ty))),
+                float_ty
+            )
+            .is_none()
+        );
+
+        // Unsupported operand kind (unit) declines.
+        let unit_ty = ctx.unit_ty();
+        assert!(
+            eval(
+                &ctx,
+                &unop(UnOp::Not, Operand::Constant(c_unit(unit_ty))),
+                unit_ty
+            )
+            .is_none()
+        );
+        // Deref is not folded for integers.
+        assert!(
+            eval(
+                &ctx,
+                &unop(UnOp::Deref, Operand::Constant(c_int(5, int_ty))),
+                int_ty
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn aggregate_and_other_rvalues() {
+        let (ctx, int_ty) = with_fresh_ty_ctx(|c| {
+            c.mk_ty(glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32))
+        });
+        let unit_ty = ctx.unit_ty();
+        let c1 = Operand::Constant(c_int(1, int_ty));
+        let c2 = Operand::Constant(c_int(2, int_ty));
+
+        let tuple = Rvalue::Aggregate(AggregateKind::Tuple, vec![c1.clone(), c2.clone()]);
+        let got = eval(&ctx, &tuple, int_ty).expect("tuple of constants folds");
+        match &got.kind {
+            MirConstKind::Aggregate(elems) => {
+                assert_eq!(elems.len(), 2);
+                assert_eq!(int_of(&elems[0]), 1);
+                assert_eq!(int_of(&elems[1]), 2);
+            }
+            other => panic!("expected Aggregate, got {other:?}"),
+        }
+
+        let arr = Rvalue::Aggregate(AggregateKind::Array(int_ty), vec![c1.clone(), c2.clone()]);
+        assert!(matches!(
+            eval(&ctx, &arr, int_ty).unwrap().kind,
+            MirConstKind::Aggregate(_)
+        ));
+
+        let empty = Rvalue::Aggregate(AggregateKind::Tuple, vec![]);
+        assert!(matches!(
+            eval(&ctx, &empty, unit_ty).unwrap().kind,
+            MirConstKind::Unit
+        ));
+
+        // Use / Repeat / Ref / Cast / Discriminant / Len.
+        assert_eq!(
+            int_of(&eval(&ctx, &Rvalue::Use(c1.clone()), int_ty).unwrap()),
+            1
+        );
+        let repeat = Rvalue::Repeat(c2.clone(), c_int(3, int_ty));
+        assert_eq!(int_of(&eval(&ctx, &repeat, int_ty).unwrap()), 2);
+        let place = Place::new(LocalIdx::from_usize(0));
+        assert!(
+            eval(
+                &ctx,
+                &Rvalue::Ref(place.clone(), BorrowKind::Shared),
+                int_ty
+            )
+            .is_none()
+        );
+        let cast = Rvalue::Cast(CastKind::IntToInt, c1.clone(), int_ty);
+        assert!(eval(&ctx, &cast, int_ty).is_none());
+        assert!(eval(&ctx, &Rvalue::Discriminant(place.clone()), int_ty).is_none());
+        assert!(eval(&ctx, &Rvalue::Len(place), int_ty).is_none());
+    }
+
+    #[test]
+    fn evaluate_uses_local_constants_and_skips_projected() {
+        let (ctx, int_ty) = with_fresh_ty_ctx(|c| {
+            c.mk_ty(glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32))
+        });
+        let k0 = LocalIdx::from_usize(0);
+        let mut locals: BlockMap = FxHashMap::default();
+        locals.insert(k0, Some(c_int(11, int_ty)));
+        let rv = Rvalue::Use(Operand::Copy(Place::new(k0)));
+        let got = eval_with(&ctx, &rv, &locals, int_ty).unwrap();
+        assert_eq!(int_of(&got), 11);
+        let rv_bin = Rvalue::BinaryOp(
+            BinOp::Add,
+            [
+                Operand::Copy(Place::new(k0)),
+                Operand::Constant(c_int(1, int_ty)),
+            ],
+        );
+        let got = eval_with(&ctx, &rv_bin, &locals, int_ty).unwrap();
+        assert_eq!(int_of(&got), 12);
+        // A local pinned to wild blocks the fold.
+        locals.insert(k0, None);
+        assert!(eval_with(&ctx, &rv, &locals, int_ty).is_none());
+        assert!(eval_with(&ctx, &rv_bin, &locals, int_ty).is_none());
+    }
+
+    #[test]
+    fn replace_operand_and_rvalue_report_changes() {
+        let (ctx, int_ty) = with_fresh_ty_ctx(|c| {
+            c.mk_ty(glyim_type::TyKind::Int(glyim_core::primitives::IntTy::I32))
+        });
+        let _ = &ctx;
+        let k0 = LocalIdx::from_usize(0);
+        let mut locals: BlockMap = FxHashMap::default();
+        locals.insert(k0, Some(c_int(4, int_ty)));
+        locals.insert(LocalIdx::from_usize(1), None);
+
+        let mut op = Operand::Copy(Place::new(k0));
+        assert!(replace_operand(&mut op, &locals));
+        assert!(matches!(
+            op,
+            Operand::Constant(MirConst {
+                kind: MirConstKind::Int(4),
+                ..
+            })
+        ));
+
+        let mut wild_op = Operand::Copy(Place::new(LocalIdx::from_usize(1)));
+        assert!(!replace_operand(&mut wild_op, &locals));
+
+        let mut const_op = Operand::Constant(c_int(1, int_ty));
+        assert!(!replace_operand(&mut const_op, &locals));
+
+        let projected = Operand::Copy(Place {
+            local: k0,
+            projection: vec![ProjectionElem::Field(glyim_type::FieldIdx::from_usize(0))]
+                .into_boxed_slice(),
+        });
+        let mut projected_op = projected;
+        assert!(!replace_operand(&mut projected_op, &locals));
+
+        // Each Rvalue shape reports whether it rewrote anything.
+        let mut rvs = vec![
+            (Rvalue::Use(Operand::Copy(Place::new(k0))), true),
+            (
+                Rvalue::BinaryOp(
+                    BinOp::Add,
+                    [
+                        Operand::Copy(Place::new(k0)),
+                        Operand::Constant(c_int(1, int_ty)),
+                    ],
+                ),
+                true,
+            ),
+            (
+                Rvalue::BinaryOp(
+                    BinOp::Add,
+                    [
+                        Operand::Constant(c_int(1, int_ty)),
+                        Operand::Constant(c_int(2, int_ty)),
+                    ],
+                ),
+                false,
+            ),
+            (
+                Rvalue::UnaryOp(UnOp::Neg, Operand::Copy(Place::new(k0))),
+                true,
+            ),
+            (Rvalue::Ref(Place::new(k0), BorrowKind::Shared), false),
+            (
+                Rvalue::Aggregate(
+                    AggregateKind::Tuple,
+                    vec![Operand::Constant(c_int(1, int_ty))],
+                ),
+                false,
+            ),
+            (
+                Rvalue::Aggregate(AggregateKind::Tuple, vec![Operand::Copy(Place::new(k0))]),
+                true,
+            ),
+            (Rvalue::Discriminant(Place::new(k0)), false),
+            (Rvalue::Len(Place::new(k0)), false),
+            (
+                Rvalue::Cast(CastKind::IntToInt, Operand::Copy(Place::new(k0)), int_ty),
+                true,
+            ),
+            (
+                Rvalue::Repeat(Operand::Copy(Place::new(k0)), c_int(1, int_ty)),
+                true,
+            ),
+        ];
+        for (rv, changed) in &mut rvs {
+            assert_eq!(
+                replace_in_rvalue(rv, &locals),
+                *changed,
+                "unexpected change result for {rv:?}"
+            );
+        }
+    }
+}
