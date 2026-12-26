@@ -12,6 +12,7 @@ mod keywords;
 mod lexer_tests;
 mod macro_repetition;
 mod meta_fragment;
+mod mutation_strength;
 mod operators;
 mod parser_tests;
 mod parser_tests_advanced;
