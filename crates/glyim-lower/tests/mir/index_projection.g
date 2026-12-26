@@ -1,4 +1,4 @@
-// ignore - requires full typeck/frontend (S03)
+//@ ignore
 //@ feature: COMPILER-FRONT-HIR, TOOL-TEST-COMPILE-PASS
 //@ backends: gam
 fn main() -> i32 {
