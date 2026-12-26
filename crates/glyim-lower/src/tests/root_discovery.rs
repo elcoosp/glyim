@@ -303,3 +303,95 @@ fn t09_unknown_attribute_not_detected() {
     assert!(items.is_empty());
     assert!(!diags.is_empty());
 }
+
+fn build_prefixed_attr_syntax() -> (SyntaxNode, Span) {
+    use glyim_syntax::GlyimLang;
+    let mut builder = GreenNodeBuilder::new();
+    let source_file = GlyimLang::kind_to_raw(SyntaxKind::SourceFile);
+    builder.start_node(source_file);
+    builder.token(GlyimLang::kind_to_raw(SyntaxKind::KwFn), "fn");
+    builder.token(GlyimLang::kind_to_raw(SyntaxKind::Ident), "pre");
+    builder.token(GlyimLang::kind_to_raw(SyntaxKind::LParen), "(");
+    builder.token(GlyimLang::kind_to_raw(SyntaxKind::RParen), ")");
+    builder.token(GlyimLang::kind_to_raw(SyntaxKind::Hash), "#");
+    builder.token(GlyimLang::kind_to_raw(SyntaxKind::LBracket), "[");
+    builder.token(GlyimLang::kind_to_raw(SyntaxKind::Ident), "start");
+    builder.token(GlyimLang::kind_to_raw(SyntaxKind::RBracket), "]");
+    builder.finish_node();
+    let root = SyntaxNode::new_root(builder.finish());
+    let first = root.first_token().unwrap();
+    let last = root.last_token().unwrap();
+    let start: u32 = first.text_range().start().into();
+    let end: u32 = last.text_range().end().into();
+    let span = Span::range(
+        FileId::BOGUS,
+        ByteIdx::from_usize(start as usize),
+        ByteIdx::from_usize(end as usize),
+        SyntaxContext::ROOT,
+    );
+    (root, span)
+}
+
+#[test]
+fn t10_attribute_after_leading_tokens_is_detected() {
+    let mut interner = Interner::default();
+    let (root, span) = build_prefixed_attr_syntax();
+    let item = Item {
+        id: ItemId::from_usize(0),
+        name: make_name(&mut interner, "f"),
+        kind: ItemKind::Fn(FnItem {
+            params: vec![],
+            return_ty: None,
+            body: None,
+            is_unsafe: false,
+            is_async: false,
+            is_const: false,
+            generic_params: vec![],
+            where_clauses: vec![],
+            abi: None,
+            attrs: Vec::new(),
+        }),
+        visibility: Visibility::Public,
+        span,
+    };
+    let hir = make_hir(vec![item]);
+    let mut ctx = make_ctx(interner);
+    let (items, _diags) = discover_mono_roots(&root, &hir, None, &mut ctx);
+    assert_eq!(items.len(), 1, "attribute at token index 4 must be found");
+}
+
+#[test]
+fn t11_attribute_outside_item_span_is_not_detected() {
+    let mut interner = Interner::default();
+    let (root, _span) = build_attr_syntax("start");
+    let item = Item {
+        id: ItemId::from_usize(0),
+        name: make_name(&mut interner, "f"),
+        kind: ItemKind::Fn(FnItem {
+            params: vec![],
+            return_ty: None,
+            body: None,
+            is_unsafe: false,
+            is_async: false,
+            is_const: false,
+            generic_params: vec![],
+            where_clauses: vec![],
+            abi: None,
+            attrs: Vec::new(),
+        }),
+        visibility: Visibility::Public,
+        span: Span::range(
+            FileId::BOGUS,
+            ByteIdx::from_usize(1000),
+            ByteIdx::from_usize(1005),
+            SyntaxContext::ROOT,
+        ),
+    };
+    let hir = make_hir(vec![item]);
+    let mut ctx = make_ctx(interner);
+    let (items, _diags) = discover_mono_roots(&root, &hir, None, &mut ctx);
+    assert!(
+        items.is_empty(),
+        "an attribute whose span is disjoint from the item must not match"
+    );
+}

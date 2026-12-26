@@ -1,5 +1,7 @@
 use glyim_core::arena::IndexVec;
-use glyim_core::def_id::{ConstDefId, CrateId, DefId, FnDefId, LocalDefId, StaticDefId};
+use glyim_core::def_id::{
+    ConstDefId, CrateId, DefId, FnDefId, LocalDefId, StaticDefId, TraitDefId,
+};
 use glyim_core::interner::Name;
 use glyim_core::primitives::{Abi, IntTy, Mutability, Safety, UintTy};
 use glyim_core::{AdtId, ClosureId, OpaqueTyId};
@@ -1631,4 +1633,147 @@ fn param_used_in_closure_type() {
 
     let used = analyze_used_params(&body, &ctx, substs);
     assert!(used[0], "T is used inside a closure type");
+}
+
+// ============================================================
+// compute_poly_item over every DropGlue type variant
+// ============================================================
+
+fn poly_drop_glue_for(ty: Ty, ctx: &mut TyCtxMut, body: &Body) -> MonoItem {
+    compute_poly_item(ctx, &MonoItem::DropGlue { ty }, body)
+}
+
+fn has_single_unit_arg(ctx: &TyCtx, ty: Ty) -> bool {
+    match ctx.ty_kind(ty) {
+        TyKind::Adt(_, s)
+        | TyKind::Tuple(s)
+        | TyKind::Closure(_, s)
+        | TyKind::Opaque(_, s)
+        | TyKind::FnDef(_, s) => {
+            let args = ctx.substitution_args(*s);
+            args.len() == 1 && matches!(args[0], GenericArg::Ty(t) if t == Ty::UNIT)
+        }
+        _ => false,
+    }
+}
+
+fn build_unused_param_fixture() -> (TyCtxMut, Ty, Substitution, Body) {
+    let mut ctx = test_ty_ctx();
+    let i32_ty = ctx.mk_ty(TyKind::Int(IntTy::I32));
+    let name_t = intern_name(&mut ctx, "T");
+    let param_t = ctx.mk_ty(TyKind::Param(ParamTy {
+        index: 0,
+        name: name_t,
+    }));
+    let substs = ctx.intern_substitution(vec![GenericArg::Ty(param_t)]);
+    let body = build_body(vec![i32_ty, i32_ty], 1);
+    (ctx, param_t, substs, body)
+}
+
+#[test]
+fn drop_glue_adt_arm_polymorphizes_subst() {
+    let (mut ctx, _p, substs, body) = build_unused_param_fixture();
+    let ty = ctx.mk_ty(TyKind::Adt(AdtId::from_usize(5001), substs));
+    let item = poly_drop_glue_for(ty, &mut ctx, &body);
+    let frozen = ctx.freeze();
+    match item {
+        MonoItem::DropGlue { ty } => assert!(has_single_unit_arg(&frozen, ty)),
+        _ => panic!("expected DropGlue"),
+    }
+}
+
+#[test]
+fn drop_glue_tuple_arm_polymorphizes_subst() {
+    let (mut ctx, _p, substs, body) = build_unused_param_fixture();
+    let ty = ctx.mk_ty(TyKind::Tuple(substs));
+    let item = poly_drop_glue_for(ty, &mut ctx, &body);
+    let frozen = ctx.freeze();
+    match item {
+        MonoItem::DropGlue { ty } => assert!(has_single_unit_arg(&frozen, ty)),
+        _ => panic!("expected DropGlue"),
+    }
+}
+
+#[test]
+fn drop_glue_closure_arm_polymorphizes_subst() {
+    let (mut ctx, _p, substs, body) = build_unused_param_fixture();
+    let ty = ctx.mk_ty(TyKind::Closure(ClosureId::from_usize(1), substs));
+    let item = poly_drop_glue_for(ty, &mut ctx, &body);
+    let frozen = ctx.freeze();
+    match item {
+        MonoItem::DropGlue { ty } => assert!(has_single_unit_arg(&frozen, ty)),
+        _ => panic!("expected DropGlue"),
+    }
+}
+
+#[test]
+fn drop_glue_fn_def_arm_polymorphizes_subst() {
+    let (mut ctx, _p, substs, body) = build_unused_param_fixture();
+    let ty = ctx.mk_ty(TyKind::FnDef(FnDefId::from_usize(9), substs));
+    let item = poly_drop_glue_for(ty, &mut ctx, &body);
+    let frozen = ctx.freeze();
+    match item {
+        MonoItem::DropGlue { ty } => assert!(has_single_unit_arg(&frozen, ty)),
+        _ => panic!("expected DropGlue"),
+    }
+}
+
+#[test]
+fn drop_glue_opaque_arm_polymorphizes_subst() {
+    let (mut ctx, _p, substs, body) = build_unused_param_fixture();
+    let ty = ctx.mk_ty(TyKind::Opaque(OpaqueTyId::from_usize(1), substs));
+    let item = poly_drop_glue_for(ty, &mut ctx, &body);
+    let frozen = ctx.freeze();
+    match item {
+        MonoItem::DropGlue { ty } => assert!(has_single_unit_arg(&frozen, ty)),
+        _ => panic!("expected DropGlue"),
+    }
+}
+
+#[test]
+fn mark_used_params_projection_marks_trait_ref_param() {
+    let mut ctx = test_ty_ctx();
+    let name_t = intern_name(&mut ctx, "T");
+    let param_t = ctx.mk_ty(TyKind::Param(ParamTy {
+        index: 0,
+        name: name_t,
+    }));
+    let substs = ctx.intern_substitution(vec![GenericArg::Ty(param_t)]);
+    let proj = glyim_type::ProjectionTy {
+        trait_ref: TraitRef {
+            def_id: TraitDefId::from_usize(1),
+            substs,
+        },
+        item_name: intern_name(&mut ctx, "Output"),
+    };
+    let proj_ty = ctx.mk_ty(TyKind::Projection(proj));
+    let body = build_body_with_local_of_type(proj_ty);
+    let used = analyze_used_params(&body, &ctx, substs);
+    assert!(
+        used[0],
+        "projection trait-ref substitution must mark the param"
+    );
+}
+
+#[test]
+fn mark_used_params_dynamic_predicate_marks_param() {
+    let mut ctx = test_ty_ctx();
+    let name_t = intern_name(&mut ctx, "T");
+    let param_t = ctx.mk_ty(TyKind::Param(ParamTy {
+        index: 0,
+        name: name_t,
+    }));
+    let substs = ctx.intern_substitution(vec![GenericArg::Ty(param_t)]);
+    let pred = Predicate::Trait(TraitPredicate {
+        trait_ref: TraitRef {
+            def_id: TraitDefId::from_usize(1),
+            substs,
+        },
+        polarity: ImplPolarity::Positive,
+    });
+    let binder = Binder::bind(vec![pred].into_boxed_slice(), vec![].into_boxed_slice());
+    let dyn_ty = ctx.mk_ty(TyKind::Dynamic(binder, Region::Erased));
+    let body = build_body_with_local_of_type(dyn_ty);
+    let used = analyze_used_params(&body, &ctx, substs);
+    assert!(used[0], "T inside a dyn trait predicate must be used");
 }

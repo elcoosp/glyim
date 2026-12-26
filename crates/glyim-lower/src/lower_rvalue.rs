@@ -5415,3 +5415,50 @@ mod t121_two_phase_tests {
 }
 
 // ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod contains_param_tests {
+    use super::*;
+    use glyim_type::{GenericArg, InferVar, ParamTy, Region, TyVar};
+
+    #[test]
+    fn contains_param_covers_every_ty_shape() {
+        let mut ctx_mut = glyim_test::test_ty_ctx();
+        let name = ctx_mut.resolver().intern("T");
+        let param = ctx_mut.mk_ty(TyKind::Param(ParamTy { index: 0, name }));
+        let infer = ctx_mut.mk_ty(TyKind::Infer(InferVar::Ty(TyVar::from_usize(0))));
+        let i32_ty = ctx_mut.mk_ty(TyKind::Int(glyim_core::primitives::IntTy::I32));
+        let ref_param = ctx_mut.mk_ref(Region::Erased, param, Mutability::Not);
+        let ref_i32 = ctx_mut.mk_ref(Region::Erased, i32_ty, Mutability::Not);
+        let raw_param = ctx_mut.mk_ty(TyKind::RawPtr(param, Mutability::Not));
+        let slice_param = ctx_mut.mk_ty(TyKind::Slice(param));
+        let slice_i32 = ctx_mut.mk_ty(TyKind::Slice(i32_ty));
+        let len_const = glyim_type::Const {
+            kind: glyim_type::ConstKind::Int(3),
+            ty: Ty::USIZE,
+        };
+        let arr_param = ctx_mut.mk_ty(TyKind::Array(param, len_const));
+        let sub_param = ctx_mut.intern_substitution(vec![GenericArg::Ty(param)]);
+        let sub_i32 = ctx_mut.intern_substitution(vec![GenericArg::Ty(i32_ty)]);
+        let tuple_param = ctx_mut.mk_ty(TyKind::Tuple(sub_param));
+        let tuple_i32 = ctx_mut.mk_ty(TyKind::Tuple(sub_i32));
+        let adt_param = ctx_mut.mk_ty(TyKind::Adt(
+            glyim_core::def_id::AdtId::from_usize(5001),
+            sub_param,
+        ));
+        let ctx = ctx_mut.freeze();
+
+        assert!(contains_param(&ctx, param));
+        assert!(contains_param(&ctx, infer));
+        assert!(!contains_param(&ctx, i32_ty));
+        assert!(contains_param(&ctx, ref_param));
+        assert!(!contains_param(&ctx, ref_i32));
+        assert!(contains_param(&ctx, raw_param));
+        assert!(contains_param(&ctx, slice_param));
+        assert!(!contains_param(&ctx, slice_i32));
+        assert!(contains_param(&ctx, arr_param));
+        assert!(contains_param(&ctx, tuple_param));
+        assert!(!contains_param(&ctx, tuple_i32));
+        assert!(contains_param(&ctx, adt_param));
+    }
+}
