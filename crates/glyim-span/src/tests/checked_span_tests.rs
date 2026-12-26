@@ -116,7 +116,7 @@ mod proptests {
     use proptest::prelude::*;
 
     proptest! {
-        /// Plan M3.2 DoD "Span invariants proptested": for every
+        /// Plan `M3.2` `DoD` "Span invariants proptested": for every
         /// representable `(lo, len)`, the constructed span round-trips
         /// (`hi == lo + len`, `byte_range()` covers exactly the length) and
         /// never reads as backwards.

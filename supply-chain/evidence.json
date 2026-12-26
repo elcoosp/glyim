@@ -12,7 +12,7 @@
     "components": 393,
     "format": "CycloneDX",
     "path": "supply-chain/sbom.cdx.json",
-    "sha256": "6aac3f3bff31492170f274d525a1a2d46b9c161ee66219111381287d612c0a78",
+    "sha256": "9a7006faf4f68eaf972ae275aec949c145f94a4f188a0cadb98a586d12dc7006",
     "spec_version": "1.5"
   },
   "schema": "glyim.supply-chain/1"

@@ -3,8 +3,8 @@
     {
       "name": "supply-chain/sbom.cdx.json",
       "scheme": "ed25519",
-      "sha256": "6aac3f3bff31492170f274d525a1a2d46b9c161ee66219111381287d612c0a78",
-      "signature": "238fa268c9811e84f1db597a6b0e544af667c1a1eea0af4002769a6b688e24cadeb8315549fd9f485d7a3ae572be3d09c1e84bd80e4227878fa501b4e6a4630f",
+      "sha256": "9a7006faf4f68eaf972ae275aec949c145f94a4f188a0cadb98a586d12dc7006",
+      "signature": "431328f867547858ea619e19b1bfff88aa37dbbf3ba419f5076aa5b9cf778020c9f182ab6036b0003093fbe746571843956b21b62d4262190450e03982b06c04",
       "verified": true
     }
   ],
