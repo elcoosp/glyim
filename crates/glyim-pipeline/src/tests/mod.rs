@@ -4,6 +4,7 @@ mod diag_accumulator_tests;
 mod drop_glue_tests;
 mod incr_oracle_tests;
 mod incr_verify_tests;
+mod incr_wiring_tests;
 mod mir_parity_tests;
 mod pass_manager_tests;
 mod phase_prof_tests;

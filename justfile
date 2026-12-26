@@ -182,8 +182,9 @@ differential:
 # with glyim-smith, compare interpreter vs LLVM at -O0/-O2, append the
 # `glyim.differential-evidence/1` records with `generated_programs` counts.
 generated-differential programs="1000":
-    cargo build -p glyim-runtime
-    cargo run -p glyim-test --features real-llvm --bin glyim-generated-differential -- \
+    cargo build --release -p glyim-runtime
+    GLYIM_RUNTIME_LIB="$PWD/target/release/libglyim_runtime.a" \
+        cargo run -p glyim-test --features real-llvm --bin glyim-generated-differential -- \
         --programs {{programs}} --opt-levels 0,2 \
         --evidence ledger/evidence/differential.jsonl
 

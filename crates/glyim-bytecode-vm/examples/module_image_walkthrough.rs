@@ -74,7 +74,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Err(ImageError::UnsupportedVersion { found, supported }) => {
             println!("corrupt image rejected: version {found} (supported {supported})");
         }
-        other => panic!("expected UnsupportedVersion, got {other:?}"),
+        other => return Err(format!("expected UnsupportedVersion, got {other:?}").into()),
     }
 
     // The version-2 string pool: string constants travel under

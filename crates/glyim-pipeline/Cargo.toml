@@ -89,3 +89,8 @@ path = "benches/incr_oracle.rs"
 name = "query_engine_spike"
 harness = false
 path = "benches/query_engine_spike.rs"
+
+[[bench]]
+name = "incr_wiring"
+harness = false
+path = "benches/incr_wiring.rs"

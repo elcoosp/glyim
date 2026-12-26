@@ -6,3 +6,5 @@
 {"schema":"glyim.differential-evidence/1","corpus":"run-pass","opt_level":2,"compared":376,"disagreements":0,"interp_only":1,"skipped":97,"generated_programs":0,"finished_at":"2026-12-25"}
 {"schema":"glyim.differential-evidence/1","corpus":"run-pass","opt_level":0,"compared":1000,"disagreements":0,"interp_only":0,"skipped":0,"generated_programs":1000,"finished_at":"2026-12-25"}
 {"schema":"glyim.differential-evidence/1","corpus":"run-pass","opt_level":2,"compared":1000,"disagreements":0,"interp_only":0,"skipped":0,"generated_programs":1000,"finished_at":"2026-12-25"}
+{"schema":"glyim.differential-evidence/1","corpus":"run-pass","opt_level":0,"compared":5000,"disagreements":0,"interp_only":0,"skipped":0,"generated_programs":5000,"finished_at":"2026-12-25"}
+{"schema":"glyim.differential-evidence/1","corpus":"run-pass","opt_level":2,"compared":5000,"disagreements":0,"interp_only":0,"skipped":0,"generated_programs":5000,"finished_at":"2026-12-25"}
