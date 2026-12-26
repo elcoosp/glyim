@@ -156,10 +156,9 @@ pub fn render_module_diff(old: &Module, new: &Module) -> String {
 /// target for the per-index `writeln!`s — the lines render in index order
 /// and are only appended to the output when the section is non-empty).
 fn fn_lines_marker(lines: &mut Vec<String>) -> &mut String {
+    let index = lines.len();
     lines.push(String::new());
-    lines
-        .last_mut()
-        .expect("just pushed, so the list is non-empty")
+    &mut lines[index]
 }
 
 /// The same accumulator for the strings section (kept as a named twin so

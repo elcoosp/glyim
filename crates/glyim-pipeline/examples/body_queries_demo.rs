@@ -54,8 +54,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // `item_tree_fingerprint` is body-agnostic, so the query cache-hits and
     // returns the SAME Arc — the compute closure (which would panic) never runs.
     let v2: Arc<str> = Arc::from("fn foo() -> i32 { 1 }\nfn bar() -> i32 { 999 }\n");
-    db.vfs().set_file_content(file, v2)?;
-    let arc2 = db.def_map_query(file, || panic!("body-only edit must cache-hit"));
+    db.vfs().set_file_content(file, v2.clone())?;
+    let mut recomputed = false;
+    let arc2 = db.def_map_query(file, || {
+        recomputed = true;
+        build_def_map(&db, &v2, file)
+    });
+    if recomputed {
+        return Err("body-only edit must cache-hit".into());
+    }
     let fp2 = QueryContext::item_tree_fingerprint(&db, file);
     println!(
         "after body-only edit: cache hit (Arc::ptr_eq = {}, fingerprint unchanged = {})",

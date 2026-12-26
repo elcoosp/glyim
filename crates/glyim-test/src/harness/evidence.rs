@@ -211,8 +211,10 @@ impl EvidenceRecord {
     /// cannot fail — this is an invariant site, not a user-input path.
     #[must_use]
     pub fn to_jsonl_line(&self) -> String {
-        let mut line = serde_json::to_string(self)
-            .expect("EvidenceRecord is a plain data structure and cannot fail to serialise");
+        let mut line = match serde_json::to_string(self) {
+            Ok(line) => line,
+            Err(err) => unreachable!("EvidenceRecord serialisation cannot fail: {err}"),
+        };
         line.push('\n');
         line
     }

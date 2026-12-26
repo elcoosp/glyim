@@ -414,8 +414,7 @@ pub fn format_inventory_ignore_text(outcome: &InventoryIgnoreOutcome) -> String 
 /// Renders the `glyim.ledger-inventory-ignore/1` JSON contract.
 #[must_use]
 pub fn format_inventory_ignore_json(outcome: &InventoryIgnoreOutcome) -> String {
-    let mut text = serde_json::to_string_pretty(outcome)
-        .expect("the glyim.ledger-inventory-ignore/1 document is a serialisation-only struct");
+    let mut text = crate::render::serialize_document(outcome);
     text.push('\n');
     text
 }
@@ -539,8 +538,7 @@ pub fn format_inventory_unignore_text(outcome: &InventoryUnignoreOutcome) -> Str
 /// Renders the `glyim.ledger-inventory-unignore/1` JSON contract.
 #[must_use]
 pub fn format_inventory_unignore_json(outcome: &InventoryUnignoreOutcome) -> String {
-    let mut text = serde_json::to_string_pretty(outcome)
-        .expect("the glyim.ledger-inventory-unignore/1 document is a serialisation-only struct");
+    let mut text = crate::render::serialize_document(outcome);
     text.push('\n');
     text
 }

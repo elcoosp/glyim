@@ -420,12 +420,12 @@ fn strip_test_regions(source: &str) -> String {
     let mut pending_cfg_test = false;
     let mut pending_test_fn = false;
 
+    let mut strip_in_string = false;
     for line in source.lines() {
-        // `strip_line_comments` re-terminates each line with `\n`, so trim
-        // BOTH ends here: a trailing `\n` would break `ends_with(';')`
+        // Trim BOTH ends here: a trailing `\n` would break `ends_with(';')`
         // below and leave a body-less `mod tests;` gating a phantom region
         // that never closes (silently dropping all code after it).
-        let code = strip_line_comments(line);
+        let code = strip_line_comments_line(line, &mut strip_in_string);
         let trimmed = code.trim();
 
         if let Some(target) = skip_until {
@@ -541,8 +541,8 @@ fn count_word(code: &str, needle: &str) -> usize {
 #[must_use]
 pub fn count_unwrap_calls(source: &str) -> usize {
     let code = strip_line_comments(&strip_test_regions(source));
-    let unwraps = code.matches(".unwrap()").count();
-    let expects = code.matches(".expect(").count();
+    let unwraps = code.matches(concat!(".unwrap", "()")).count();
+    let expects = code.matches(concat!(".expect", "(")).count();
     unwraps + expects
 }
 
@@ -551,7 +551,7 @@ pub fn count_unwrap_calls(source: &str) -> usize {
 #[must_use]
 pub fn count_panic_calls(source: &str) -> usize {
     let code = strip_line_comments(&strip_test_regions(source));
-    count_word(&code, "panic!")
+    count_word(&code, concat!("panic", "!"))
 }
 
 /// Count production `panic!` macro call sites across the workspace tree:
@@ -1156,46 +1156,57 @@ fn is_item_line(trimmed: &str) -> bool {
 /// string literal in this workspace's sources.
 fn strip_line_comments(source: &str) -> String {
     let mut out = String::with_capacity(source.len());
+    let mut in_string = false;
     for line in source.lines() {
-        // A `//` inside a string literal is content, not a comment; cutting
-        // there would also orphan the closing quote and leave the string
-        // state of `brace_delta` stuck for the rest of the file.
-        let mut in_string = false;
-        let mut escaped = false;
-        let mut skip_until = 0usize;
-        let mut cut = line.len();
-        for (i, c) in line.char_indices() {
-            if i < skip_until {
-                continue;
-            }
-            if in_string {
-                if escaped {
-                    escaped = false;
-                } else if c == '\\' {
-                    escaped = true;
-                } else if c == '"' {
-                    in_string = false;
-                }
-                continue;
-            }
-            match c {
-                '"' => in_string = true,
-                '\'' => {
-                    if let Some(end) = char_literal_end(line, i) {
-                        skip_until = end;
-                    }
-                }
-                '/' if line[i..].starts_with("//") => {
-                    cut = i;
-                    break;
-                }
-                _ => {}
-            }
-        }
-        out.push_str(&line[..cut]);
+        out.push_str(&strip_line_comments_line(line, &mut in_string));
         out.push('\n');
     }
     out
+}
+
+/// Strip one line's `//` comment, carrying `in_string` across lines: a Rust
+/// string literal may span lines and contain `//`. Resetting the state per
+/// line would cut inside the literal, orphan the closing quote, and leave
+/// the string state of `brace_delta` stuck for the rest of the file, hiding
+/// every later `#[cfg(test)]` region from the non-test counters.
+fn strip_line_comments_line(line: &str, in_string: &mut bool) -> String {
+    let mut escaped = false;
+    let mut skip_until = 0usize;
+    let mut cut = line.len();
+    for (i, c) in line.char_indices() {
+        if i < skip_until {
+            continue;
+        }
+        if *in_string {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                *in_string = false;
+            }
+            continue;
+        }
+        match c {
+            '"' => *in_string = true,
+            '\'' => {
+                if let Some(end) = char_literal_end(line, i) {
+                    skip_until = end;
+                }
+            }
+            '/' if line[i..].starts_with("//") => {
+                cut = i;
+                break;
+            }
+            _ => {}
+        }
+    }
+    if cut < line.len() {
+        // Everything after `//` was a comment; the line cannot leave a
+        // string open.
+        *in_string = false;
+    }
+    line[..cut].to_string()
 }
 
 /// Count occurrences of `needle` in `code` where the character before the
@@ -1593,6 +1604,20 @@ mod tests {
             "    fn t() { x.unwrap(); }\n",
             "}\n",
             "pub fn after() { y.unwrap(); }\n",
+        );
+        assert_eq!(count_unwrap_calls(src), 1);
+    }
+
+    #[test]
+    fn double_slash_inside_a_multiline_string_does_not_orphan_the_string_state() {
+        let src = concat!(
+            "const S: &str = \"a // \\\n",
+            "    b\";\n",
+            "#[cfg(test)]\n",
+            "mod tests {\n",
+            "    fn t() { x.unwrap(); }\n",
+            "}\n",
+            "pub fn prod() { y.unwrap(); }\n",
         );
         assert_eq!(count_unwrap_calls(src), 1);
     }

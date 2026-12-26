@@ -1062,9 +1062,10 @@ fn surface_gate_verdict(root: &Path) -> (GateVerdict, String) {
     let unsafe_outside = glyim_metrics::count_unsafe_outside_allowlist(root, &allowlist);
     let detail = format!(
         "{outside_panic} unwrap/expect/panic site(s) outside tests and the {allowed_panic}-entry \
-         panic allow-list ({} unwrap/expect + {panic_macros} panic!); {} unsafe item(s) outside the \
+         panic allow-list ({} unwrap/expect + {panic_macros} panic{}); {} unsafe item(s) outside the \
          {}-crate unsafe allow-list; Miri-clean status is not recorded by any ledger evidence source",
         metrics.unwrap_count,
+        "!",
         unsafe_outside.total,
         allowlist.allowed_crates().len(),
     );

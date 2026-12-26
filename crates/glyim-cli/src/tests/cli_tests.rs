@@ -288,7 +288,7 @@ fn test_emit_asm_round_trip() {
         assert!(ok.success(), "llvm-mc must assemble the emitted asm");
         obj
     } else {
-        asm_path.to_path_buf()
+        asm_path.clone()
     };
     let cc = std::process::Command::new("cc")
         .arg(&harness)

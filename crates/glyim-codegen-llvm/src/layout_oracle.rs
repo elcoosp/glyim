@@ -408,14 +408,20 @@ fn make_union_ty(ctx: &mut TyCtxMut, adt_id: AdtId, field_tys: Vec<Ty>) -> Ty {
 /// (canonical `glyim-layout` and the production LLVM lowering via LLVM's
 /// own `TargetData`). The comparison itself is [`Measurement::disagreements`].
 ///
-/// Panics only if `target`'s LLVM backend cannot be created — a broken
-/// installation, never a layout question.
-pub fn measure_corpus(ctx: &TyCtx, target: &TargetInfo, corpus: &[(&str, Ty)]) -> Vec<Measurement> {
+/// # Errors
+///
+/// Returns an error when `target`'s LLVM backend or target machine cannot be
+/// created — a broken LLVM installation, never a layout question.
+pub fn measure_corpus(
+    ctx: &TyCtx,
+    target: &TargetInfo,
+    corpus: &[(&str, Ty)],
+) -> Result<Vec<Measurement>, String> {
     initialize_target_arch(target);
     let context = Context::create();
     let triple = inkwell::targets::TargetTriple::create(&target.triple);
     let target_machine = Target::from_triple(&triple)
-        .expect("the target's LLVM backend must be initialized before the oracle runs")
+        .map_err(|err| format!("LLVM backend for {} unavailable: {err}", target.triple))?
         .create_target_machine(
             &triple,
             "generic",
@@ -424,7 +430,7 @@ pub fn measure_corpus(ctx: &TyCtx, target: &TargetInfo, corpus: &[(&str, Ty)]) -
             inkwell::targets::RelocMode::Default,
             inkwell::targets::CodeModel::Default,
         )
-        .expect("the target's LLVM target machine must build before the oracle runs");
+        .ok_or_else(|| format!("LLVM target machine for {} did not build", target.triple))?;
     let target_data: TargetData = target_machine.get_target_data();
 
     let computer = SimpleLayoutComputer::new(ctx, target.clone());
@@ -447,25 +453,37 @@ pub fn measure_corpus(ctx: &TyCtx, target: &TargetInfo, corpus: &[(&str, Ty)]) -
             llvm,
         });
     }
-    measurements
+    Ok(measurements)
 }
 
 /// Run the oracle on `target` and return every disagreement (empty ==
 /// parity, the plan M4.9 `DoD`).
+///
+/// # Errors
+///
+/// Propagates [`measure_corpus`]'s LLVM-backend construction failure.
 pub fn collect_layout_disagreements_for(
     ctx: &TyCtx,
     target: &TargetInfo,
     corpus: &[(&str, Ty)],
-) -> Vec<Disagreement> {
-    measure_corpus(ctx, target, corpus)
+) -> Result<Vec<Disagreement>, String> {
+    Ok(measure_corpus(ctx, target, corpus)?
         .iter()
         .flat_map(Measurement::disagreements)
-        .collect()
+        .collect())
 }
 
 /// Convenience wrapper for the Tier-1 `x86_64` System-V target every
 /// backend test and the differential suite use.
-pub fn collect_layout_disagreements(ctx: &TyCtx, corpus: &[(&str, Ty)]) -> Vec<Disagreement> {
+///
+/// # Errors
+///
+/// Propagates [`collect_layout_disagreements_for`]'s LLVM-backend
+/// construction failure.
+pub fn collect_layout_disagreements(
+    ctx: &TyCtx,
+    corpus: &[(&str, Ty)],
+) -> Result<Vec<Disagreement>, String> {
     collect_layout_disagreements_for(ctx, &TargetInfo::x86_64(), corpus)
 }
 
