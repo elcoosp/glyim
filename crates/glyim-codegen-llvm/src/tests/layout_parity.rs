@@ -56,7 +56,7 @@ fn format_disagreements(disagreements: &[Disagreement]) -> String {
 #[test]
 fn m04_09_zero_layout_disagreements_vs_llvm_datalayout() {
     let (ctx, corpus) = with_fresh_ty_ctx(parity_corpus);
-    let disagreements = collect_layout_disagreements(&ctx, &corpus);
+    let disagreements = collect_layout_disagreements(&ctx, &corpus).expect("layout oracle runs");
     assert!(
         disagreements.is_empty(),
         "plan M4.9 DoD violated — layout disagreements = {} (allowed: 0 or witnessed):\n{}",
@@ -84,7 +84,7 @@ fn m04_09_scalar_parity() {
             })
             .collect::<Vec<_>>()
     });
-    let disagreements = collect_layout_disagreements(&ctx, &corpus);
+    let disagreements = collect_layout_disagreements(&ctx, &corpus).expect("layout oracle runs");
     assert!(
         disagreements.is_empty(),
         "scalar shapes disagree:\n{}",
@@ -107,7 +107,7 @@ fn m04_09_structural_aggregate_parity() {
             })
             .collect::<Vec<_>>()
     });
-    let disagreements = collect_layout_disagreements(&ctx, &corpus);
+    let disagreements = collect_layout_disagreements(&ctx, &corpus).expect("layout oracle runs");
     assert!(
         disagreements.is_empty(),
         "structural aggregates disagree:\n{}",
@@ -127,7 +127,7 @@ fn m04_09_enum_parity_including_niche_shapes() {
             .filter(|(label, _)| label.starts_with("enum_"))
             .collect::<Vec<_>>()
     });
-    let disagreements = collect_layout_disagreements(&ctx, &corpus);
+    let disagreements = collect_layout_disagreements(&ctx, &corpus).expect("layout oracle runs");
     assert!(
         disagreements.is_empty(),
         "enum shapes disagree (niche encodings included):\n{}",
@@ -149,7 +149,7 @@ fn m04_09_pointer_and_fat_pointer_parity() {
             })
             .collect::<Vec<_>>()
     });
-    let disagreements = collect_layout_disagreements(&ctx, &corpus);
+    let disagreements = collect_layout_disagreements(&ctx, &corpus).expect("layout oracle runs");
     assert!(
         disagreements.is_empty(),
         "pointer/fat-pointer shapes disagree:\n{}",
@@ -176,7 +176,8 @@ fn m04_09_corpus_pins_anchors_and_unique_labels() {
             .iter()
             .find(|item| item.0 == anchor)
             .unwrap_or_else(|| panic!("anchor {anchor} missing from the corpus"));
-        let ds = collect_layout_disagreements(&ctx, std::slice::from_ref(pair));
+        let ds = collect_layout_disagreements(&ctx, std::slice::from_ref(pair))
+            .expect("layout oracle runs");
         assert!(
             ds.is_empty(),
             "anchor {anchor} disagrees:\n{}",
@@ -245,7 +246,8 @@ fn m04_09_aarch64_scalar_parity() {
     }
     // The full oracle face is parameterized per target; exercise it too so
     // the aarch64 run reports the same structured disagreements.
-    let disagreements = collect_layout_disagreements_for(&ctx, &target, &corpus);
+    let disagreements =
+        collect_layout_disagreements_for(&ctx, &target, &corpus).expect("layout oracle runs");
     assert!(
         disagreements.is_empty(),
         "aarch64 full-oracle run disagrees:\n{}",

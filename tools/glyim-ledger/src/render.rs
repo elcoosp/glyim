@@ -290,10 +290,31 @@ impl KnownGapsRenderer for JsonGapRenderer {
                 })
                 .collect(),
         };
-        let mut text = serde_json::to_string_pretty(&document)
-            .expect("the glyim.known-gaps/1 document is a serialisation-only struct");
+        let mut text = serialize_document(&document);
         text.push('\n');
         text
+    }
+}
+
+/// Serialise a serialisation-only document to pretty JSON.
+///
+/// Every document type in this crate holds only strings, integers, booleans,
+/// and sequences/options of them, so `serde_json` cannot fail on it. The
+/// invariant lives here once so each render site reads as a plain call
+/// rather than repeating an `expect` with the same rationale.
+pub(crate) fn serialize_document<T: serde::Serialize>(document: &T) -> String {
+    match serde_json::to_string_pretty(document) {
+        Ok(text) => text,
+        Err(err) => unreachable!("serialisation of a plain data document cannot fail: {err}"),
+    }
+}
+
+/// The compact single-line sibling of [`serialize_document`] (the
+/// `glyim.evidence/1` record line).
+pub(crate) fn serialize_compact<T: serde::Serialize>(document: &T) -> String {
+    match serde_json::to_string(document) {
+        Ok(text) => text,
+        Err(err) => unreachable!("serialisation of a plain data document cannot fail: {err}"),
     }
 }
 

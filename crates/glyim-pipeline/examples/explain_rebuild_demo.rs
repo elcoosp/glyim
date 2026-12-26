@@ -65,7 +65,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Second query, unchanged source: the body-agnostic fingerprint is
     // unchanged → backdate → compute skipped → recorded `backdated`.
     db.clear_rebuild_trace();
-    let arc2 = db.def_map_query(file, || panic!("backdate must not recompute"));
+    let mut recomputed = false;
+    let arc2 = db.def_map_query(file, || {
+        recomputed = true;
+        build_def_map(&db, &src, file)
+    });
+    if recomputed {
+        return Err("backdate must not recompute".into());
+    }
     println!(
         "after unchanged re-compile: cache hit (Arc::ptr_eq = {})",
         Arc::ptr_eq(&arc1, &arc2),

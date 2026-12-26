@@ -659,3 +659,179 @@ fn projections_overlap(a: &ProjectionElem, b: &ProjectionElem) -> bool {
         _ => true, // mixed/unknown at the same depth: conservatively overlap
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glyim_core::arena::IndexVec;
+    use glyim_core::def_id::{CrateId, DefId, LocalDefId};
+    use glyim_mir::VariantIdx;
+    use glyim_mir::{
+        BasicBlockData, BasicBlockIdx, LocalIdx, SourceInfo, Terminator, TerminatorKind,
+    };
+    use glyim_span::Span;
+    use glyim_type::FieldIdx;
+
+    fn place_with(local: usize, projs: &[ProjectionElem]) -> Place {
+        Place {
+            local: LocalIdx::from_usize(local),
+            projection: projs.to_vec().into_boxed_slice(),
+        }
+    }
+
+    fn ci(offset: u64, from_end: bool) -> ProjectionElem {
+        ProjectionElem::ConstantIndex {
+            offset,
+            min_length: 0,
+            from_end,
+        }
+    }
+
+    fn sub(from: u64, to: u64, from_end: bool) -> ProjectionElem {
+        ProjectionElem::Subslice { from, to, from_end }
+    }
+
+    #[test]
+    fn projections_overlap_table_is_exact() {
+        use ProjectionElem as P;
+        let f0 = P::Field(FieldIdx::from_usize(0));
+        let f1 = P::Field(FieldIdx::from_usize(1));
+        let idx = P::Index(LocalIdx::from_usize(0));
+        let idx2 = P::Index(LocalIdx::from_usize(1));
+
+        assert!(projections_overlap(&P::Deref, &P::Deref));
+        assert!(projections_overlap(&f0, &f0));
+        assert!(!projections_overlap(&f0, &f1));
+        assert!(projections_overlap(
+            &P::Downcast(VariantIdx::from_usize(0)),
+            &P::Downcast(VariantIdx::from_usize(0))
+        ));
+        assert!(!projections_overlap(
+            &P::Downcast(VariantIdx::from_usize(0)),
+            &P::Downcast(VariantIdx::from_usize(1))
+        ));
+        assert!(projections_overlap(&idx, &idx2));
+        assert!(projections_overlap(&ci(1, false), &ci(1, false)));
+        assert!(!projections_overlap(&ci(1, false), &ci(2, false)));
+        assert!(projections_overlap(&ci(1, true), &ci(2, true)));
+        assert!(projections_overlap(&ci(1, true), &ci(2, false)));
+        assert!(!projections_overlap(&f0, &idx));
+        assert!(!projections_overlap(&idx, &f0));
+        assert!(projections_overlap(&P::Deref, &f0));
+    }
+
+    #[test]
+    fn subslice_overlap_boundaries() {
+        assert!(projections_overlap(&sub(0, 3, false), &sub(2, 5, false)));
+        assert!(!projections_overlap(&sub(0, 2, false), &sub(2, 4, false)));
+        assert!(!projections_overlap(&sub(2, 4, false), &sub(0, 2, false)));
+    }
+
+    #[test]
+    fn subslice_vs_constant_index_boundaries() {
+        let s = sub(2, 4, false);
+        assert!(projections_overlap(&s, &ci(2, false)));
+        assert!(!projections_overlap(&s, &ci(4, false)));
+        assert!(!projections_overlap(&s, &ci(1, false)));
+        assert!(!projections_overlap(&s, &ci(5, false)));
+        assert!(projections_overlap(&ci(3, false), &s));
+    }
+
+    #[test]
+    fn places_overlap_prefix_and_local_rules() {
+        let root_a = place_with(0, &[]);
+        let root_b = place_with(1, &[]);
+        let field0 = place_with(0, &[ProjectionElem::Field(FieldIdx::from_usize(0))]);
+        let field1 = place_with(0, &[ProjectionElem::Field(FieldIdx::from_usize(1))]);
+        assert!(!places_overlap(&root_a, &root_b));
+        assert!(places_overlap(&root_a, &field0));
+        assert!(places_overlap(&field0, &root_a));
+        assert!(!places_overlap(&field0, &field1));
+    }
+
+    #[test]
+    fn accesses_through_loan_only_counts_the_deref_of_the_loan_local() {
+        let loan = LoanFact {
+            dest: 3,
+            borrowed_place: place_with(1, &[]),
+            kind: BorrowKind::Shared,
+            two_phase: false,
+            created_block: 0,
+            created_stmt: 0,
+        };
+        let deref = place_with(3, &[ProjectionElem::Deref]);
+        let deref_field = place_with(
+            3,
+            &[
+                ProjectionElem::Deref,
+                ProjectionElem::Field(FieldIdx::from_usize(0)),
+            ],
+        );
+        let plain = place_with(3, &[]);
+        let other = place_with(2, &[ProjectionElem::Deref]);
+        assert!(accesses_through_loan(&deref, &loan));
+        assert!(accesses_through_loan(&deref_field, &loan));
+        assert!(!accesses_through_loan(&plain, &loan));
+        assert!(!accesses_through_loan(&other, &loan));
+    }
+
+    #[test]
+    fn terminator_writes_cover_call_destination_and_drop_place() {
+        let dest = place_with(1, &[]);
+        let dropped = place_with(2, &[]);
+        let call = TerminatorKind::Call {
+            func: Operand::Copy(place_with(0, &[])),
+            args: vec![],
+            destination: dest.clone(),
+            target: Some(BasicBlockIdx::from_usize(1)),
+        };
+        assert_eq!(terminator_writes(&call), vec![dest]);
+        let drop = TerminatorKind::Drop {
+            place: dropped.clone(),
+            target: BasicBlockIdx::from_usize(1),
+        };
+        assert_eq!(terminator_writes(&drop), vec![dropped]);
+        assert!(terminator_writes(&TerminatorKind::Return).is_empty());
+    }
+
+    fn terminator(kind: TerminatorKind) -> Terminator {
+        Terminator {
+            kind,
+            source_info: SourceInfo::new(Span::DUMMY),
+        }
+    }
+
+    fn body_with(terminators: Vec<Terminator>) -> Body {
+        let def_id = DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0));
+        let mut body = Body::dummy(def_id);
+        let blocks: Vec<BasicBlockData> = terminators
+            .into_iter()
+            .map(|t| {
+                let mut b = BasicBlockData::new(t);
+                b.statements = Vec::new();
+                b
+            })
+            .collect();
+        body.basic_blocks = IndexVec::from_vec(blocks);
+        body
+    }
+
+    #[test]
+    fn predecessors_and_successors_follow_the_cfg() {
+        let body = body_with(vec![
+            terminator(TerminatorKind::Goto {
+                target: BasicBlockIdx::from_usize(1),
+            }),
+            terminator(TerminatorKind::Goto {
+                target: BasicBlockIdx::from_usize(2),
+            }),
+            terminator(TerminatorKind::Return),
+        ]);
+        assert_eq!(successors(0, &body), vec![1]);
+        assert_eq!(successors(1, &body), vec![2]);
+        assert!(successors(2, &body).is_empty());
+        assert!(predecessors(0, &body).is_empty());
+        assert_eq!(predecessors(1, &body), vec![0]);
+        assert_eq!(predecessors(2, &body), vec![1]);
+    }
+}

@@ -76,14 +76,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // --- Cache-hit replay path (the M6.5 hot path) ---
     let start = Instant::now();
+    let mut recomputed = 0usize;
     for _ in 0..ITERS {
         let (arc, diags) = db
-            .mir_build_query_with_diags(owner, &ty_ctx, || panic!("hit must not recompute"))
+            .mir_build_query_with_diags(owner, &ty_ctx, || {
+                recomputed += 1;
+                Ok((dummy_body(owner), emitted_diags()))
+            })
             .map_err(|diags| format!("hit failed: {diags:?}"))?;
         black_box(arc);
         black_box(diags);
     }
     let hit_elapsed = start.elapsed();
+    assert_eq!(recomputed, 0, "hit path must not recompute");
     assert!(
         db.query_cache_diagnostics(QueryKind::MirBuild, id)
             .is_some(),

@@ -24,13 +24,13 @@ use glyim_codegen_llvm::layout_oracle::{
 
 const ITERATIONS: u32 = 64;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (ctx, corpus) = with_fresh_ty_ctx(parity_corpus);
     println!("corpus types: {}", corpus.len());
 
     // Warm-up pass (also proves the corpus is disagreement-free before
     // timing it — a corpus that disagrees would make the bench lie).
-    let warm = collect_layout_disagreements(&ctx, black_box(&corpus));
+    let warm = collect_layout_disagreements(&ctx, black_box(&corpus))?;
     assert!(
         warm.is_empty(),
         "the benched corpus must be in parity before timing; got {warm:?}"
@@ -40,7 +40,7 @@ fn main() {
     let mut acc = 0u64;
     for _ in 0..ITERATIONS {
         let disagreements: Vec<Disagreement> =
-            collect_layout_disagreements(&ctx, black_box(&corpus));
+            collect_layout_disagreements(&ctx, black_box(&corpus))?;
         acc = acc.wrapping_add(disagreements.len() as u64);
     }
     let elapsed = start.elapsed();
@@ -52,4 +52,5 @@ fn main() {
     );
     let per_type_ns = elapsed.as_nanos() / u128::from(ITERATIONS * corpus.len() as u32);
     println!("per-type oracle cost: ~{per_type_ns} ns");
+    Ok(())
 }

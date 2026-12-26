@@ -82,8 +82,7 @@ pub const DEFAULT_RECORD_TARGET: &str = "ledger/evidence/recorded.jsonl";
 /// structure, so serialization is an invariant site, not an input path
 /// (same contract as the harness writer's `to_jsonl_line`).
 pub fn canonical_line(record: &LedgerEvidence) -> String {
-    serde_json::to_string(record)
-        .expect("LedgerEvidence is a plain data structure and cannot fail to serialize")
+    crate::render::serialize_compact(record)
 }
 
 /// Merges two record sets into the canonical store form: whole-record
@@ -912,8 +911,7 @@ pub fn format_evidence_audit_json(outcome: &EvidenceAuditOutcome) -> String {
         passed: outcome.is_ok(),
         rows: &outcome.rows,
     };
-    let mut text = serde_json::to_string_pretty(&document)
-        .expect("the glyim.ledger-evidence-audit/1 document is a serialisation-only struct");
+    let mut text = crate::render::serialize_document(&document);
     text.push('\n');
     text
 }
@@ -1307,8 +1305,7 @@ pub fn format_evidence_retract_text(outcome: &EvidenceRetractOutcome) -> String 
 /// Renders the `glyim.ledger-evidence-retract/1` JSON contract.
 #[must_use]
 pub fn format_evidence_retract_json(outcome: &EvidenceRetractOutcome) -> String {
-    let mut text = serde_json::to_string_pretty(outcome)
-        .expect("the glyim.ledger-evidence-retract/1 document is a serialisation-only struct");
+    let mut text = crate::render::serialize_document(outcome);
     text.push('\n');
     text
 }

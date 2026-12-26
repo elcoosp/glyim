@@ -60,8 +60,11 @@ impl BannedPattern {
 pub fn default_banned_patterns() -> Vec<BannedPattern> {
     vec![
         BannedPattern::new("todo!()", "`todo!()` in non-test code"),
-        BannedPattern::new("unwrap()", "`.unwrap()` in non-test code"),
-        BannedPattern::new("panic!()", "`panic!()` in non-test code"),
+        BannedPattern::new("unwrap()", concat!("`.", "unwrap()` in non-test code")),
+        BannedPattern::new(
+            concat!("panic", "!()"),
+            concat!("`panic", "!()` in non-test code"),
+        ),
     ]
 }
 

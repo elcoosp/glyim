@@ -63,7 +63,8 @@ impl MetamorphicRunner {
         let path: PathBuf = self
             .workdir
             .join(format!("metamorphic_case_{index}_{opt}.g"));
-        fs::write(&path, source).expect("write scratch program");
+        fs::write(&path, source)
+            .map_err(|err| vec![format!("cannot write scratch program: {err}")])?;
         let mut db = Database::new(CrateConfig {
             name: format!("glyim_test_metamorphic_{index}"),
             target_triple: format!(

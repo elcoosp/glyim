@@ -452,8 +452,7 @@ pub fn format_gaps_witness_text(outcome: &GapsWitnessOutcome) -> String {
 /// Renders the `glyim.ledger-gaps-witness/1` JSON contract.
 #[must_use]
 pub fn format_gaps_witness_json(outcome: &GapsWitnessOutcome) -> String {
-    let mut text = serde_json::to_string_pretty(outcome)
-        .expect("the glyim.ledger-gaps-witness/1 document is a serialisation-only struct");
+    let mut text = crate::render::serialize_document(outcome);
     text.push('\n');
     text
 }
@@ -757,8 +756,7 @@ pub fn format_gaps_retire_text(outcome: &GapsRetireOutcome) -> String {
 /// Renders the `glyim.ledger-gaps-retire/1` JSON contract.
 #[must_use]
 pub fn format_gaps_retire_json(outcome: &GapsRetireOutcome) -> String {
-    let mut text = serde_json::to_string_pretty(outcome)
-        .expect("the glyim.ledger-gaps-retire/1 document is a serialisation-only struct");
+    let mut text = crate::render::serialize_document(outcome);
     text.push('\n');
     text
 }
@@ -1258,8 +1256,7 @@ pub fn format_gaps_open_text(outcome: &GapsOpenOutcome) -> String {
 /// Renders the `glyim.ledger-gaps-open/1` JSON contract.
 #[must_use]
 pub fn format_gaps_open_json(outcome: &GapsOpenOutcome) -> String {
-    let mut text = serde_json::to_string_pretty(outcome)
-        .expect("the glyim.ledger-gaps-open/1 document is a serialisation-only struct");
+    let mut text = crate::render::serialize_document(outcome);
     text.push('\n');
     text
 }
@@ -1545,8 +1542,7 @@ pub fn format_gaps_audit_json(outcome: &GapAuditOutcome) -> String {
         passed: outcome.is_ok(),
         rows: &outcome.rows,
     };
-    let mut text = serde_json::to_string_pretty(&document)
-        .expect("the glyim.ledger-gaps-audit/1 document is a serialisation-only struct");
+    let mut text = crate::render::serialize_document(&document);
     text.push('\n');
     text
 }
@@ -1879,8 +1875,7 @@ pub fn format_gaps_unwitness_text(outcome: &GapsUnwitnessOutcome) -> String {
 /// Renders the `glyim.ledger-gaps-unwitness/1` JSON contract.
 #[must_use]
 pub fn format_gaps_unwitness_json(outcome: &GapsUnwitnessOutcome) -> String {
-    let mut text = serde_json::to_string_pretty(outcome)
-        .expect("the glyim.ledger-gaps-unwitness/1 document is a serialisation-only struct");
+    let mut text = crate::render::serialize_document(outcome);
     text.push('\n');
     text
 }

@@ -341,8 +341,7 @@ impl WaiversRenderer for JsonWaiversRenderer {
             passed: outcome.is_ok(),
             rows: outcome.rows.clone(),
         };
-        let mut text = serde_json::to_string_pretty(&document)
-            .expect("the glyim.ledger-waivers/1 document is a serialisation-only struct");
+        let mut text = crate::render::serialize_document(&document);
         text.push('\n');
         text
     }
@@ -651,8 +650,7 @@ pub fn format_waivers_grant_text(outcome: &WaiversGrantOutcome) -> String {
 /// Renders the `glyim.ledger-waivers-grant/1` JSON contract.
 #[must_use]
 pub fn format_waivers_grant_json(outcome: &WaiversGrantOutcome) -> String {
-    let mut text = serde_json::to_string_pretty(outcome)
-        .expect("the glyim.ledger-waivers-grant/1 document is a serialisation-only struct");
+    let mut text = crate::render::serialize_document(outcome);
     text.push('\n');
     text
 }
@@ -882,8 +880,7 @@ pub fn format_waivers_revoke_text(outcome: &WaiversRevokeOutcome) -> String {
 /// Renders the `glyim.ledger-waivers-revoke/1` JSON contract.
 #[must_use]
 pub fn format_waivers_revoke_json(outcome: &WaiversRevokeOutcome) -> String {
-    let mut text = serde_json::to_string_pretty(outcome)
-        .expect("the glyim.ledger-waivers-revoke/1 document is a serialisation-only struct");
+    let mut text = crate::render::serialize_document(outcome);
     text.push('\n');
     text
 }
@@ -1155,8 +1152,7 @@ pub fn format_waivers_extend_text(outcome: &WaiversExtendOutcome) -> String {
 /// Renders the `glyim.ledger-waivers-extend/1` JSON contract.
 #[must_use]
 pub fn format_waivers_extend_json(outcome: &WaiversExtendOutcome) -> String {
-    let mut text = serde_json::to_string_pretty(outcome)
-        .expect("the glyim.ledger-waivers-extend/1 document is a serialisation-only struct");
+    let mut text = crate::render::serialize_document(outcome);
     text.push('\n');
     text
 }
@@ -1399,8 +1395,7 @@ pub fn format_waivers_prune_text(outcome: &WaiversPruneOutcome) -> String {
 /// Renders the `glyim.ledger-waivers-prune/1` JSON contract.
 #[must_use]
 pub fn format_waivers_prune_json(outcome: &WaiversPruneOutcome) -> String {
-    let mut text = serde_json::to_string_pretty(outcome)
-        .expect("the glyim.ledger-waivers-prune/1 document is a serialisation-only struct");
+    let mut text = crate::render::serialize_document(outcome);
     text.push('\n');
     text
 }

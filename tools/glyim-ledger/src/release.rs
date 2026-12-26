@@ -421,8 +421,7 @@ impl ReleaseCheckRenderer for JsonReleaseCheckRenderer {
             error_diagnostics: outcome.error_diagnostics,
             ok: outcome.is_ok(),
         };
-        let mut text = serde_json::to_string_pretty(&document)
-            .expect("the glyim.ledger-release-check/1 document is a serialisation-only struct");
+        let mut text = crate::render::serialize_document(&document);
         text.push('\n');
         text
     }

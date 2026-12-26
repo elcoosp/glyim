@@ -17,10 +17,10 @@ use glyim_codegen_llvm::layout_oracle::{measure_corpus, parity_corpus};
 use glyim_core::primitives::TargetInfo;
 use glyim_test::with_fresh_ty_ctx;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let target = TargetInfo::x86_64();
     let (ctx, corpus) = with_fresh_ty_ctx(parity_corpus);
-    let measurements = measure_corpus(&ctx, &target, &corpus);
+    let measurements = measure_corpus(&ctx, &target, &corpus)?;
 
     println!(
         "CO-9a layout parity over {} corpus types (target {})",
@@ -59,4 +59,5 @@ fn main() {
         }
         std::process::exit(1);
     }
+    Ok(())
 }
