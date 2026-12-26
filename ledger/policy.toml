@@ -69,7 +69,15 @@ rules = [
 ]
 
 [levels.L3]
-rules = [{ mode = "run-pass", outcome = "passed", backend = "gam", count = 1 }]
+rules = [
+    { mode = "run-pass", outcome = "passed", backend = "gam", count = 1 },
+    # Bytecode-backend features (declared `backends = ["bytecode"]`) have no
+    # generic L3 rung: the GAM rule is gated away for them and the ladder
+    # would stop at L2. The bytecode VM executing an emitted module is
+    # their honest run-pass rung (the same scoped-rung mechanism
+    # TOOL-TEST-RUN-FAIL uses at L1/L2).
+    { mode = "run-pass", outcome = "passed", backend = "bytecode", count = 1, features = ["CODEGEN-BC-EMIT", "CODEGEN-BC-VM"] },
+]
 
 [levels.L4]
 rules = [{ mode = "run-pass", outcome = "passed", backend = "llvm", count = 1 }]

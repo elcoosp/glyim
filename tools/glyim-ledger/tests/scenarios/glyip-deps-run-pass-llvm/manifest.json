@@ -1,0 +1,12 @@
+{
+  "name": "glyip-deps-run-pass-llvm",
+  "kind": "cargo-test",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-GLYIP-DEP-PATH",
+    "TOOL-GLYIP-DEP-SEMVER",
+    "TOOL-GLYIP-LOCKFILE",
+    "TOOL-GLYIP-MANIFEST"
+  ],
+  "fixture": "crates/glyip/src/tests/dep_native.rs"
+}

@@ -441,6 +441,24 @@ const LSP_END_TO_END_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     min_passed: 5,
 }];
 
+/// Native LLVM run-pass evidence for the LSP tooling features: the router
+/// capability sweep plus a fixture the harness compiles, links and runs
+/// through the real LLVM backend (`glyim-test/real-llvm` +
+/// `GLYIM_TEST_REAL_LLVM=1`). The diagnostic, log-file and related-document
+/// tests close the three LSP features the sweep does not route.
+const LSP_NATIVE_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyim-lsp",
+    test_target: None,
+    filters: &[
+        "capability_sweep_answers_through_the_router",
+        "native_llvm_run_through_the_harness",
+        "diagnostics_are_emitted_on_change",
+        "file_log_writes_bytes_through_the_make_writer_seam",
+        "pull_diagnostics_fans_out_related_documents_over_the_dependency_graph",
+    ],
+    min_passed: 5,
+}];
+
 /// Capability ↔ handler conformance pins across the LSP feature set.
 const LSP_CONFORMANCE_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
     package: "glyim-lsp",
@@ -1448,6 +1466,19 @@ const GLYIP_RUN_RUN_PASS_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocatio
     min_passed: 1,
 }];
 
+/// LLVM run-pass evidence for the dependency/manifest surface: a project
+/// declaring a path dependency (with a semver constraint) resolves it into
+/// `Glyip.lock`, builds natively and executes the produced binary.
+const GLYIP_DEPS_RUN_PASS_LLVM_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
+    package: "glyip",
+    test_target: None,
+    filters: &[
+        "path_dependency_project_builds_and_runs_natively",
+        "semver_constrained_path_dependency_resolves_and_runs",
+    ],
+    min_passed: 2,
+}];
+
 /// LLVM run-pass evidence for the run-fail fixture mode: every run-fail
 /// fixture compiles through the real LLVM backend, links natively, runs
 /// and exits with its declared non-zero code.
@@ -1867,7 +1898,7 @@ const TEST_COMPILE_FAIL_INVOCATIONS: &[CargoInvocation] = &[CargoInvocation {
 }];
 
 /// The committed scenario catalogue (descriptor order = record order).
-static SCENARIOS: [Scenario; 248] = [
+static SCENARIOS: [Scenario; 251] = [
     Scenario {
         name: "gaps-compile-pass",
         kind: ScenarioKind::GapsCheckPass,
@@ -4429,6 +4460,80 @@ static SCENARIOS: [Scenario; 248] = [
         declared_backends: &["gam", "llvm"],
         cargo: Some(TEST_RUN_FAIL_RUN_PASS_LLVM_INVOCATIONS),
     },
+    Scenario {
+        name: "lsp-end-to-end-llvm",
+        kind: ScenarioKind::CargoTestRealLlvm,
+        mode: "run-pass",
+        features: &[
+            "TOOL-LSP-CALL-HIERARCHY",
+            "TOOL-LSP-CODE-ACTIONS",
+            "TOOL-LSP-CODE-LENS",
+            "TOOL-LSP-COLOR",
+            "TOOL-LSP-COMPLETION",
+            "TOOL-LSP-DECLARATION",
+            "TOOL-LSP-DIAG",
+            "TOOL-LSP-DOC-LINK",
+            "TOOL-LSP-EXEC-CMD",
+            "TOOL-LSP-FILE-CREATE-DELETE",
+            "TOOL-LSP-FILE-RENAME",
+            "TOOL-LSP-FOLDING",
+            "TOOL-LSP-FORMAT",
+            "TOOL-LSP-GOTO-DEF",
+            "TOOL-LSP-GOTO-TYPE-DEF",
+            "TOOL-LSP-HIGHLIGHT",
+            "TOOL-LSP-HOVER",
+            "TOOL-LSP-IMPLEMENTATION",
+            "TOOL-LSP-INLAY-HINT",
+            "TOOL-LSP-INLINE-VALUE",
+            "TOOL-LSP-LINKED-EDIT",
+            "TOOL-LSP-LOG-FILE",
+            "TOOL-LSP-MONIKER",
+            "TOOL-LSP-ON-TYPE-FORMAT",
+            "TOOL-LSP-PULL-DIAG",
+            "TOOL-LSP-RANGE-FORMAT",
+            "TOOL-LSP-REFERENCES",
+            "TOOL-LSP-RELATED-DIAG",
+            "TOOL-LSP-RENAME",
+            "TOOL-LSP-SELECTION",
+            "TOOL-LSP-SEMANTIC-TOKENS",
+            "TOOL-LSP-SIGNATURE-HELP",
+            "TOOL-LSP-SYMBOLS",
+            "TOOL-LSP-TYPE-HIERARCHY",
+            "TOOL-LSP-WATCHED-FILES",
+            "TOOL-LSP-WILL-SAVE",
+            "TOOL-LSP-WORKSPACE-DIAG",
+            "TOOL-LSP-WORKSPACE-FOLDERS",
+        ],
+        primary: "crates/glyim-lsp/src/tests/end_to_end_tests.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(LSP_NATIVE_LLVM_INVOCATIONS),
+    },
+    Scenario {
+        name: "bc-emit-run-pass",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &["CODEGEN-BC-EMIT"],
+        primary: "crates/glyim-bytecode-vm/src/lib.rs",
+        backend: Backend::Bytecode,
+        declared_backends: &["bytecode"],
+        cargo: Some(BC_VM_INVOCATIONS),
+    },
+    Scenario {
+        name: "glyip-deps-run-pass-llvm",
+        kind: ScenarioKind::CargoTest,
+        mode: "run-pass",
+        features: &[
+            "TOOL-GLYIP-DEP-PATH",
+            "TOOL-GLYIP-DEP-SEMVER",
+            "TOOL-GLYIP-LOCKFILE",
+            "TOOL-GLYIP-MANIFEST",
+        ],
+        primary: "crates/glyip/src/tests/dep_native.rs",
+        backend: Backend::Llvm,
+        declared_backends: &["gam", "llvm"],
+        cargo: Some(GLYIP_DEPS_RUN_PASS_LLVM_INVOCATIONS),
+    },
 ];
 
 /// Locates the committed scenario directory: under `root` (the production
@@ -5167,6 +5272,9 @@ mod tests {
             "compile-fail",
             "compile-fail",
             "compile-fail",
+            "run-pass",
+            "run-pass",
+            "run-pass",
             "run-pass",
             "run-pass",
             "run-pass",
