@@ -459,8 +459,10 @@ fn mark_used_params_in_terminator(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use glyim_core::def_id::{AdtId, TraitDefId};
     use glyim_core::interner::Interner;
-    use glyim_core::primitives::{IntTy, UintTy};
+    use glyim_core::primitives::{IntTy, Mutability, UintTy};
+    use glyim_mir::{Place, SourceInfo};
     use glyim_type::const_val::{Const, ConstKind, ParamConst};
     use glyim_type::ty_ctx_mut::TyCtxMut;
 
@@ -491,5 +493,117 @@ mod tests {
             used[0],
             "array length const ParamConst(0) must be marked used"
         );
+    }
+
+    #[test]
+    fn mark_used_params_in_predicate_marks_trait_arg() {
+        let mut tcx = TyCtxMut::new(Interner::new());
+        let name = tcx.resolver().intern("T");
+        let p = tcx.mk_ty(TyKind::Param(ParamTy { index: 0, name }));
+        let s = tcx.intern_substitution(vec![GenericArg::Ty(p)]);
+        let pred = Predicate::Trait(TraitPredicate {
+            trait_ref: TraitRef {
+                def_id: TraitDefId::from_usize(1),
+                substs: s,
+            },
+            polarity: ImplPolarity::Positive,
+        });
+        let frozen = tcx.freeze();
+        let mut used = vec![false];
+        mark_used_params_in_predicate(&pred, &frozen, &mut used);
+        assert!(
+            used[0],
+            "trait predicate subst must mark the parameter used"
+        );
+    }
+
+    #[test]
+    fn mark_used_params_in_place_marks_projected_type() {
+        let mut tcx = TyCtxMut::new(Interner::new());
+        let name = tcx.resolver().intern("T");
+        let p = tcx.mk_ty(TyKind::Param(ParamTy { index: 0, name }));
+        let s = tcx.intern_substitution(vec![GenericArg::Ty(p)]);
+        let adt = tcx.mk_ty(TyKind::Adt(AdtId::from_usize(5001), s));
+        let mut decls: IndexVec<LocalIdx, LocalDecl> = IndexVec::new();
+        decls.push(LocalDecl {
+            ty: Ty::UNIT,
+            mutability: Mutability::Not,
+            source_info: SourceInfo::new(glyim_span::Span::DUMMY),
+        });
+        decls.push(LocalDecl {
+            ty: adt,
+            mutability: Mutability::Not,
+            source_info: SourceInfo::new(glyim_span::Span::DUMMY),
+        });
+        let frozen = tcx.freeze();
+        let place = Place::new(LocalIdx::from_usize(1));
+        let mut used = vec![false];
+        mark_used_params_in_place(&place, &decls, &frozen, &mut used);
+        assert!(used[0], "place type must mark the projected parameter used");
+    }
+
+    #[test]
+    fn mark_used_params_in_rvalue_marks_cast_target_type() {
+        let mut tcx = TyCtxMut::new(Interner::new());
+        let name = tcx.resolver().intern("T");
+        let p = tcx.mk_ty(TyKind::Param(ParamTy { index: 0, name }));
+        let frozen = tcx.freeze();
+        let mut decls: IndexVec<LocalIdx, LocalDecl> = IndexVec::new();
+        decls.push(LocalDecl {
+            ty: Ty::UNIT,
+            mutability: Mutability::Not,
+            source_info: SourceInfo::new(glyim_span::Span::DUMMY),
+        });
+        let rv = Rvalue::Cast(
+            glyim_mir::CastKind::IntToInt,
+            Operand::Constant(glyim_mir::MirConst {
+                kind: MirConstKind::Unit,
+                ty: Ty::UNIT,
+                span: glyim_span::Span::DUMMY,
+            }),
+            p,
+        );
+        let mut used = vec![false];
+        mark_used_params_in_rvalue(&rv, &decls, &frozen, &mut used);
+        assert!(used[0], "rvalue cast target must mark the parameter used");
+    }
+
+    #[test]
+    fn mark_used_params_ignores_out_of_range_param_index() {
+        let mut tcx = TyCtxMut::new(Interner::new());
+        let name = tcx.resolver().intern("T");
+        let p1 = tcx.mk_ty(TyKind::Param(ParamTy { index: 1, name }));
+        let frozen = tcx.freeze();
+        let mut used = vec![false];
+        mark_used_params(p1, &frozen, &mut used);
+        assert!(!used[0]);
+    }
+
+    #[test]
+    fn mark_used_params_in_const_ignores_out_of_range_param_index() {
+        let mut tcx = TyCtxMut::new(Interner::new());
+        let i32_ty = tcx.mk_ty(TyKind::Int(IntTy::I32));
+        let name = tcx.resolver().intern("N");
+        let c = Const {
+            kind: ConstKind::Param(ParamConst { index: 1, name }),
+            ty: i32_ty,
+        };
+        let frozen = tcx.freeze();
+        let mut used = vec![false];
+        mark_used_params_in_const(&c, &frozen, &mut used);
+        assert!(!used[0]);
+    }
+
+    #[test]
+    fn polymorphize_substs_short_used_vec_keeps_uncovered_arg() {
+        let mut tcx = TyCtxMut::new(Interner::new());
+        let i32_ty = tcx.mk_ty(TyKind::Int(IntTy::I32));
+        let bool_ty = tcx.bool_ty();
+        let substs = tcx.intern_substitution(vec![GenericArg::Ty(i32_ty), GenericArg::Ty(bool_ty)]);
+        let used = vec![true];
+        let poly = polymorphize_substs(&mut tcx, substs, &used);
+        let args = tcx.substitution_args(poly);
+        assert_eq!(args.len(), 2);
+        assert!(matches!(args[1], GenericArg::Ty(t) if t == bool_ty));
     }
 }

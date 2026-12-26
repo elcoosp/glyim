@@ -317,6 +317,10 @@ impl HttpRegistryClient {
 
 #[cfg(feature = "registry")]
 impl RegistryClient for HttpRegistryClient {
+    fn base_url_display(&self) -> String {
+        self.base_url.clone()
+    }
+
     fn fetch_index(&self, name: &str) -> GlyipResult<IndexEntry> {
         let url = format!("{}/index/{}.json", self.base_url, name);
         debug!("Fetching index for '{}' from {}", name, url);

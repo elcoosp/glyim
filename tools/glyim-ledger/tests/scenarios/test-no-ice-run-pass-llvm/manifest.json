@@ -1,0 +1,9 @@
+{
+  "name": "test-no-ice-run-pass-llvm",
+  "kind": "cargo-test-real-llvm",
+  "mode": "run-pass",
+  "features": [
+    "TOOL-TEST-NO-ICE"
+  ],
+  "fixture": "crates/glyim-test/tests/native_llvm_tooling.rs"
+}

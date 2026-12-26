@@ -882,6 +882,8 @@ name = "glyim-bench"
 version = "0.10.0"
 dependencies = [
  "clap",
+ "glyim-span",
+ "glyim-test",
  "libc",
  "miette",
  "serde",

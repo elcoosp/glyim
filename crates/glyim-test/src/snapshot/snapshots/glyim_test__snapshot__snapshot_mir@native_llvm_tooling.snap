@@ -1,0 +1,18 @@
+---
+source: crates/glyim-test/src/snapshot/mod.rs
+expression: formatted
+---
+fn crate[0]::1():
+  arg_count: 0
+  return_ty: i32
+  locals:
+    $0: i32 (mut)
+    $1: i32 (mut)
+    $2: i32 (imm)
+  bb0:
+    StorageLive($1)
+    $1 = BinaryOp(Add, Const(int(40)), Const(int(2)))
+    StorageLive($2)
+    $2 = Use(Move($1))
+    $0 = Use(Copy($2))
+    -> Return

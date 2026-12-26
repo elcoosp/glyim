@@ -330,3 +330,290 @@ fn subst_args_contain_param(substs: glyim_type::Substitution, ctx: &TyCtx) -> bo
     }
     false
 }
+
+#[cfg(test)]
+mod param_helper_tests {
+    use super::*;
+    use glyim_core::def_id::{AdtId, ClosureId, ConstDefId, FnDefId, OpaqueTyId};
+    use glyim_core::interner::Interner;
+    use glyim_core::primitives::{Abi, IntTy, Mutability, Safety};
+    use glyim_mir::{
+        BasicBlockData, Body, LocalDecl, LocalIdx, MirConst, MirConstKind, Operand, Place, Rvalue,
+        SourceInfo, Terminator, TerminatorKind,
+    };
+    use glyim_span::Span;
+    use glyim_type::ty_ctx_mut::TyCtxMut;
+    use glyim_type::{FnSig, GenericArg, ParamTy, Region, Substitution, Ty, TyKind};
+
+    fn ctx_with_param() -> (TyCtxMut, Ty, Substitution) {
+        let mut m = TyCtxMut::new(Interner::new());
+        let name = m.resolver().intern("T");
+        let param = m.mk_ty(TyKind::Param(ParamTy { index: 0, name }));
+        let substs = m.intern_substitution(vec![GenericArg::Ty(param)]);
+        (m, param, substs)
+    }
+
+    #[test]
+    fn ty_contains_param_covers_every_walked_shape() {
+        let (mut m, param, substs) = ctx_with_param();
+        let i32_ty = m.mk_ty(TyKind::Int(IntTy::I32));
+        let ref_p = m.mk_ref(Region::Erased, param, Mutability::Not);
+        let raw_p = m.mk_ty(TyKind::RawPtr(param, Mutability::Not));
+        let slice_p = m.mk_ty(TyKind::Slice(param));
+        let len_const = glyim_type::Const {
+            kind: glyim_type::ConstKind::Int(3),
+            ty: i32_ty,
+        };
+        let arr_p = m.mk_ty(TyKind::Array(param, len_const));
+        let tuple_p = m.mk_ty(TyKind::Tuple(substs));
+        let adt_p = m.mk_ty(TyKind::Adt(AdtId::from_usize(5001), substs));
+        let closure_p = m.mk_ty(TyKind::Closure(ClosureId::from_usize(1), substs));
+        let opaque_p = m.mk_ty(TyKind::Opaque(OpaqueTyId::from_usize(1), substs));
+        let fndef_p = m.mk_ty(TyKind::FnDef(FnDefId::from_usize(1), substs));
+        let fnptr_p = m.mk_ty(TyKind::FnPtr(FnSig {
+            inputs: substs,
+            output: Ty::UNIT,
+            c_variadic: false,
+            unsafety: Safety::Safe,
+            abi: Abi::Glyim,
+        }));
+        let empty = m.intern_substitution(vec![]);
+        let fnptr_out_p = m.mk_ty(TyKind::FnPtr(FnSig {
+            inputs: empty,
+            output: param,
+            c_variadic: false,
+            unsafety: Safety::Safe,
+            abi: Abi::Glyim,
+        }));
+        let ctx = m.freeze();
+
+        assert!(ty_contains_param(param, &ctx));
+        assert!(ty_contains_param(ref_p, &ctx));
+        assert!(ty_contains_param(raw_p, &ctx));
+        assert!(ty_contains_param(slice_p, &ctx));
+        assert!(ty_contains_param(arr_p, &ctx));
+        assert!(ty_contains_param(tuple_p, &ctx));
+        assert!(ty_contains_param(adt_p, &ctx));
+        assert!(ty_contains_param(closure_p, &ctx));
+        assert!(ty_contains_param(opaque_p, &ctx));
+        assert!(ty_contains_param(fndef_p, &ctx));
+        assert!(ty_contains_param(fnptr_p, &ctx));
+        assert!(ty_contains_param(fnptr_out_p, &ctx));
+        assert!(!ty_contains_param(i32_ty, &ctx));
+    }
+
+    #[test]
+    fn subst_args_contain_param_reports_presence() {
+        let (mut m, _p, substs) = ctx_with_param();
+        let i32_ty = m.mk_ty(TyKind::Int(IntTy::I32));
+        let plain = m.intern_substitution(vec![GenericArg::Ty(i32_ty)]);
+        let ctx = m.freeze();
+        assert!(subst_args_contain_param(substs, &ctx));
+        assert!(!subst_args_contain_param(plain, &ctx));
+    }
+
+    #[test]
+    fn operand_contains_param_walks_constant_ty_and_fn_substs() {
+        let (mut m, param, substs) = ctx_with_param();
+        let i32_ty = m.mk_ty(TyKind::Int(IntTy::I32));
+        let plain = m.intern_substitution(vec![GenericArg::Ty(i32_ty)]);
+        let ctx = m.freeze();
+
+        let by_ty = Operand::Constant(MirConst {
+            kind: MirConstKind::Unit,
+            ty: param,
+            span: Span::DUMMY,
+        });
+        assert!(operand_contains_param(&by_ty, &ctx));
+
+        let by_fn = Operand::Constant(MirConst {
+            kind: MirConstKind::Fn(FnDefId::from_usize(1), substs),
+            ty: Ty::UNIT,
+            span: Span::DUMMY,
+        });
+        assert!(operand_contains_param(&by_fn, &ctx));
+
+        let by_constr = Operand::Constant(MirConst {
+            kind: MirConstKind::ConstRef(ConstDefId::from_usize(1), substs),
+            ty: Ty::UNIT,
+            span: Span::DUMMY,
+        });
+        assert!(operand_contains_param(&by_constr, &ctx));
+
+        let plain_const = Operand::Constant(MirConst {
+            kind: MirConstKind::Fn(FnDefId::from_usize(1), plain),
+            ty: Ty::UNIT,
+            span: Span::DUMMY,
+        });
+        assert!(!operand_contains_param(&plain_const, &ctx));
+        assert!(!operand_contains_param(
+            &Operand::Copy(Place::new(LocalIdx::from_usize(0))),
+            &ctx
+        ));
+    }
+
+    #[test]
+    fn rvalue_contains_param_covers_each_variant() {
+        let (mut m, param, substs) = ctx_with_param();
+        let i32_ty = m.mk_ty(TyKind::Int(IntTy::I32));
+        let unit_const = Operand::Constant(MirConst {
+            kind: MirConstKind::Unit,
+            ty: param,
+            span: Span::DUMMY,
+        });
+        let ctx = m.freeze();
+
+        let cases: Vec<Rvalue> = vec![
+            Rvalue::Use(unit_const.clone()),
+            Rvalue::BinaryOp(
+                glyim_core::primitives::BinOp::Add,
+                [unit_const.clone(), unit_const.clone()],
+            ),
+            Rvalue::UnaryOp(glyim_core::primitives::UnOp::Neg, unit_const.clone()),
+            Rvalue::Aggregate(glyim_mir::AggregateKind::Array(param), vec![]),
+            Rvalue::Aggregate(
+                glyim_mir::AggregateKind::Adt(
+                    AdtId::from_usize(1),
+                    glyim_mir::VariantIdx::from_usize(0),
+                    substs,
+                ),
+                vec![],
+            ),
+            Rvalue::Aggregate(
+                glyim_mir::AggregateKind::Closure(ClosureId::from_usize(1), substs),
+                vec![],
+            ),
+            Rvalue::Aggregate(glyim_mir::AggregateKind::Tuple, vec![unit_const.clone()]),
+            Rvalue::Cast(
+                glyim_mir::CastKind::IntToInt,
+                Operand::Constant(MirConst {
+                    kind: MirConstKind::Unit,
+                    ty: Ty::UNIT,
+                    span: Span::DUMMY,
+                }),
+                param,
+            ),
+            Rvalue::Repeat(
+                unit_const.clone(),
+                MirConst {
+                    kind: MirConstKind::Unit,
+                    ty: i32_ty,
+                    span: Span::DUMMY,
+                },
+            ),
+        ];
+        for (i, rv) in cases.iter().enumerate() {
+            assert!(
+                rvalue_contains_param(rv, &ctx),
+                "case {i} must contain a param"
+            );
+        }
+        assert!(!rvalue_contains_param(
+            &Rvalue::Use(Operand::Copy(Place::new(LocalIdx::from_usize(0)))),
+            &ctx
+        ));
+    }
+
+    #[test]
+    fn body_uses_any_param_detects_a_param_valued_local() {
+        let (m, param, _substs) = ctx_with_param();
+        let ctx = m.freeze();
+        let mut locals = glyim_core::arena::IndexVec::new();
+        locals.push(LocalDecl {
+            ty: Ty::UNIT,
+            mutability: Mutability::Mut,
+            source_info: SourceInfo::new(Span::DUMMY),
+        });
+        locals.push(LocalDecl {
+            ty: param,
+            mutability: Mutability::Not,
+            source_info: SourceInfo::new(Span::DUMMY),
+        });
+        let mut blocks = glyim_core::arena::IndexVec::new();
+        blocks.push(BasicBlockData {
+            statements: vec![],
+            terminator: Terminator {
+                kind: TerminatorKind::Return,
+                source_info: SourceInfo::new(Span::DUMMY),
+            },
+        });
+        let body = Body {
+            owner: glyim_core::def_id::DefId::new(
+                glyim_core::def_id::CrateId::from_usize(0),
+                glyim_core::def_id::LocalDefId::from_usize(0),
+            ),
+            basic_blocks: blocks,
+            locals,
+            arg_count: 0,
+            return_ty: Ty::UNIT,
+            span: Span::DUMMY,
+            var_debug_info: vec![],
+        };
+        assert!(body_uses_any_param(&body, &ctx));
+    }
+
+    #[test]
+    fn check_unresolved_virtual_methods_reports_diagnostic() {
+        let m = TyCtxMut::new(Interner::new());
+        let method = m.resolver().intern("poll");
+        let ctx = m.freeze();
+        let mut locals = glyim_core::arena::IndexVec::new();
+        locals.push(LocalDecl {
+            ty: Ty::UNIT,
+            mutability: Mutability::Mut,
+            source_info: SourceInfo::new(Span::DUMMY),
+        });
+        let mut blocks = glyim_core::arena::IndexVec::new();
+        blocks.push(BasicBlockData {
+            statements: vec![],
+            terminator: Terminator {
+                kind: TerminatorKind::Call {
+                    func: Operand::Constant(MirConst {
+                        kind: MirConstKind::VirtualMethod {
+                            trait_def_id: glyim_core::def_id::TraitDefId::from_usize(1),
+                            method_name: method,
+                            self_ty: None,
+                        },
+                        ty: Ty::UNIT,
+                        span: Span::DUMMY,
+                    }),
+                    args: vec![],
+                    destination: Place::new(LocalIdx::from_usize(0)),
+                    target: Some(glyim_mir::BasicBlockIdx::from_usize(1)),
+                },
+                source_info: SourceInfo::new(Span::DUMMY),
+            },
+        });
+        blocks.push(BasicBlockData {
+            statements: vec![],
+            terminator: Terminator {
+                kind: TerminatorKind::Return,
+                source_info: SourceInfo::new(Span::DUMMY),
+            },
+        });
+        let body = Body {
+            owner: glyim_core::def_id::DefId::new(
+                glyim_core::def_id::CrateId::from_usize(0),
+                glyim_core::def_id::LocalDefId::from_usize(0),
+            ),
+            basic_blocks: blocks,
+            locals,
+            arg_count: 0,
+            return_ty: Ty::UNIT,
+            span: Span::DUMMY,
+            var_debug_info: vec![],
+        };
+        let substs = ctx.intern_substitution(vec![]);
+        let item = MonoItemData {
+            item: MonoItem::Fn {
+                def_id: FnDefId::from_usize(1),
+                substs,
+            },
+            body: std::sync::Arc::new(body),
+            symbol: glyim_type::Symbol::fn_symbol(FnDefId::from_usize(1), substs),
+            source_module: 0,
+        };
+        let diags = check_unresolved_virtual_methods(&[item], &ctx);
+        assert_eq!(diags.len(), 1);
+    }
+}
