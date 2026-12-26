@@ -1,0 +1,2 @@
+{"diagnostic_mismatches":0,"edits":10000,"finished_at":"2026-12-26","object_comparisons":8287,"object_mismatches":0,"schema":"glyim.incremental-soundness/1","seed":285607936,"sequences":10000}
+{"schema":"glyim.incremental-latency/1","crate_loc":51755,"edits":5,"check_us_p95":42588376,"check_us_max":42588376,"build_to_exe_ms":36638,"host":"mac-mini-2.home","finished_at":"2026-12-26"}

@@ -542,6 +542,7 @@ pub fn run_evidence_check(root: &Path) -> CheckReport {
                 .filter(|path| !crate::differential_evidence::is_differential_evidence_file(path)
                         && !crate::translation_validation_evidence::is_translation_validation_evidence_file(path))
                 .filter(|path| !crate::mutation_evidence::is_mutation_evidence_file(path))
+                .filter(|path| !crate::incremental_evidence::is_incremental_evidence_file(path))
                 .collect();
             paths.len()
         }

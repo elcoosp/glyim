@@ -26,6 +26,9 @@
 //!   backend-agreement records in `ledger/evidence/differential.jsonl`),
 //!   `translation-validation` (the optimizer translation-validation
 //!   records in `ledger/evidence/translation-validation.jsonl`),
+//!   `incremental-soundness` (the incremental ≡ clean oracle records in
+//!   `ledger/evidence/incremental.jsonl`), `incremental-latency` (the
+//!   body-only-edit latency records in the same store),
 //!   `platform-matrix` (the committed
 //!   per-target CI platform record, `platform-matrix/evidence.json`),
 //!   or one of the performance measurement sections `determinism` /
@@ -151,6 +154,16 @@ pub enum GateEvidence {
     /// optimizer-validity gate (plan RG-03).
     #[serde(rename = "translation-validation")]
     TranslationValidation,
+    /// The incremental ≡ clean oracle records
+    /// (`ledger/evidence/incremental.jsonl`) — used by the incremental
+    /// soundness gate (plan RG-05).
+    #[serde(rename = "incremental-soundness")]
+    IncrementalSoundness,
+    /// The body-only-edit latency records
+    /// (`ledger/evidence/incremental.jsonl`) — used by the incremental
+    /// latency gate (plan RG-14).
+    #[serde(rename = "incremental-latency")]
+    IncrementalLatency,
     /// The supply-chain evidence document (`supply-chain/evidence.json`,
     /// SBOM digest + cargo-deny/audit results + signed-artifact record) —
     /// used by the supply-chain gate (plan RG-18).
@@ -190,6 +203,8 @@ impl GateEvidence {
             Self::Fuzz => "fuzz",
             Self::Differential => "differential",
             Self::TranslationValidation => "translation-validation",
+            Self::IncrementalSoundness => "incremental-soundness",
+            Self::IncrementalLatency => "incremental-latency",
             Self::SupplyChain => "supply-chain",
             Self::Mutation => "mutation",
             Self::PlatformMatrix => "platform-matrix",
@@ -418,6 +433,8 @@ evidence = "none"
             ),
             (GateEvidence::Mutation, "mutation"),
             (GateEvidence::PlatformMatrix, "platform-matrix"),
+            (GateEvidence::IncrementalSoundness, "incremental-soundness"),
+            (GateEvidence::IncrementalLatency, "incremental-latency"),
         ] {
             assert_eq!(evidence.as_str(), spelling);
         }
@@ -508,6 +525,8 @@ evidence = "none"
             GateEvidence::Fuzz,
             GateEvidence::Differential,
             GateEvidence::TranslationValidation,
+            GateEvidence::IncrementalSoundness,
+            GateEvidence::IncrementalLatency,
             GateEvidence::SupplyChain,
             GateEvidence::Mutation,
         ] {

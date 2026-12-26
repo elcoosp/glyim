@@ -85,6 +85,10 @@ use crate::differential_evidence::{
 use crate::fuzz_campaign::{
     FUZZ_CAMPAIGN_REL_PATH, FuzzCampaignRecord, MAX_FUZZ_CAMPAIGN_AGE_DAYS,
 };
+use crate::incremental_evidence::{
+    INCREMENTAL_EVIDENCE_REL_PATH, IncrementalLatencyRecord, IncrementalSoundnessRecord,
+    MIN_INCREMENTAL_SEQUENCES, load_incremental_evidence,
+};
 use crate::mutation_run::{
     CORE_MUTATION_CRATES, MUTATION_RUN_REL_PATH, MutationRunRecord, load_mutation_runs,
 };
@@ -112,6 +116,11 @@ pub const CODE_DIFFERENTIAL_EVIDENCE_INVALID: &str = "LEDGER-DIFFERENTIAL-EVIDEN
 /// `ledger/evidence/translation-validation.jsonl` record.
 pub const CODE_TRANSLATION_VALIDATION_EVIDENCE_INVALID: &str =
     "LEDGER-TRANSLATION-VALIDATION-EVIDENCE-INVALID";
+
+/// Path of the RG-14 incremental latency calibration document.
+pub const INCREMENTAL_BUDGETS_PATH: &str = "perf/incremental-budgets.toml";
+/// Schema tag of the incremental latency calibration document.
+pub const INCREMENTAL_BUDGETS_SCHEMA: &str = "glyim.incremental-budgets/1";
 
 /// The plan's RG-12 scaling budget (fitted exponent `<= 1.2`).
 pub const MAX_SCALING_EXPONENT: f64 = 1.2;
@@ -315,6 +324,8 @@ fn evaluate_gate(gate: &GateEntry, inputs: &GateInputs<'_>) -> GateVerdictRow {
             inputs.translation_validation_records,
             inputs.translation_validation_errors,
         ),
+        GateEvidence::IncrementalSoundness => incremental_soundness_gate_verdict(inputs.root),
+        GateEvidence::IncrementalLatency => incremental_latency_gate_verdict(inputs.root),
         GateEvidence::Mutation => mutation_gate_verdict(inputs.root),
         GateEvidence::SupplyChain => supply_chain_gate_verdict(inputs.root),
         GateEvidence::PlatformMatrix => platform_matrix_gate_verdict(inputs.root),
@@ -1863,6 +1874,211 @@ fn optimizer_validity_gate_verdict(
              (run-pass + run-fail) and {} generated MIR body/bodies (>= {MIN_GENERATED_MIR_BODIES}), \
              unknown rate within {MAX_TV_UNKNOWN_RATE_PERCENT}%",
             generated.generated_bodies
+        ),
+    )
+}
+
+/// `perf/incremental-budgets.toml` — the calibrated RG-14 thresholds.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IncrementalBudgets {
+    schema: String,
+    min_crate_loc: u64,
+    max_body_edit_check_ms: u64,
+    max_build_to_exe_s: u64,
+}
+
+/// Rule arm for the `incremental-soundness` evidence source (plan RG-05:
+/// "10k random edit sequences: incremental == clean (diagnostics + object
+/// bytes)").
+///
+/// The newest record (by finish date, then sequences, then edits) must cover
+/// at least [`MIN_INCREMENTAL_SEQUENCES`] sequences with zero diagnostic
+/// mismatches and zero object-byte mismatches. An absent store is
+/// `unmeasured`; a malformed record or a short/failing run fails with the
+/// precise counts.
+fn incremental_soundness_gate_verdict(root: &Path) -> (GateVerdict, String) {
+    let load = load_incremental_evidence(root);
+    if !load.errors.is_empty() {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{} invalid incremental evidence record(s) in {INCREMENTAL_EVIDENCE_REL_PATH} \
+                 (first: {})",
+                load.errors.len(),
+                load.errors[0]
+            ),
+        );
+    }
+    if load.soundness.is_empty() {
+        return (
+            GateVerdict::Unmeasured,
+            format!("no incremental-soundness records in {INCREMENTAL_EVIDENCE_REL_PATH}"),
+        );
+    }
+    let key = |record: &IncrementalSoundnessRecord| {
+        (
+            record
+                .finished_date()
+                .map(NaiveDate::to_days)
+                .unwrap_or(i64::MIN),
+            record.sequences,
+            record.edits,
+        )
+    };
+    let newest = load
+        .soundness
+        .iter()
+        .max_by(|a, b| key(a).cmp(&key(b)))
+        .unwrap_or(&load.soundness[0]);
+    if newest.sequences < MIN_INCREMENTAL_SEQUENCES {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{} sequence(s) < {MIN_INCREMENTAL_SEQUENCES} required (finished {})",
+                newest.sequences, newest.finished_at
+            ),
+        );
+    }
+    if newest.diagnostic_mismatches > 0 || newest.object_mismatches > 0 {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{} diagnostic mismatch(es) and {} object-byte mismatch(es) across {} edit(s) \
+                 (finished {})",
+                newest.diagnostic_mismatches,
+                newest.object_mismatches,
+                newest.edits,
+                newest.finished_at
+            ),
+        );
+    }
+    (
+        GateVerdict::Pass,
+        format!(
+            "{} sequence(s), {} edit(s), {} object-byte comparison(s): 0 diagnostic and 0 \
+             object-byte mismatches (seed {})",
+            newest.sequences, newest.edits, newest.object_comparisons, newest.seed
+        ),
+    )
+}
+
+/// Rule arm for the `incremental-latency` evidence source (plan RG-14:
+/// "Body-only edit: check <= cal. ms, debug build-to-exe <= cal. s on 50k-LOC
+/// crate").
+///
+/// Calibration comes from `perf/incremental-budgets.toml` (measured baseline
+/// × 2 headroom, the same contract as the RG-11/RG-13 budgets). The newest
+/// record (by finish date, then edits) must measure the required crate size
+/// and stay within both calibrated bounds. A missing calibration or store is
+/// `unmeasured`; an undersized crate or a miss fails with the measured and
+/// budgeted numbers named.
+fn incremental_latency_gate_verdict(root: &Path) -> (GateVerdict, String) {
+    let budgets_path = root.join(INCREMENTAL_BUDGETS_PATH);
+    let text = match fs::read_to_string(&budgets_path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("no incremental latency calibration at {INCREMENTAL_BUDGETS_PATH}"),
+            );
+        }
+        Err(err) => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("unreadable incremental latency calibration: {err}"),
+            );
+        }
+    };
+    let budgets: IncrementalBudgets = match toml::from_str(&text) {
+        Ok(budgets) => budgets,
+        Err(err) => {
+            return (
+                GateVerdict::Unmeasured,
+                format!("malformed incremental latency calibration: {err}"),
+            );
+        }
+    };
+    if budgets.schema != INCREMENTAL_BUDGETS_SCHEMA {
+        return (
+            GateVerdict::Unmeasured,
+            format!(
+                "{INCREMENTAL_BUDGETS_PATH}: unexpected schema `{}`",
+                budgets.schema
+            ),
+        );
+    }
+    let load = load_incremental_evidence(root);
+    if !load.errors.is_empty() {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{} invalid incremental evidence record(s) in {INCREMENTAL_EVIDENCE_REL_PATH} \
+                 (first: {})",
+                load.errors.len(),
+                load.errors[0]
+            ),
+        );
+    }
+    if load.latency.is_empty() {
+        return (
+            GateVerdict::Unmeasured,
+            format!("no incremental-latency records in {INCREMENTAL_EVIDENCE_REL_PATH}"),
+        );
+    }
+    let key = |record: &IncrementalLatencyRecord| {
+        (
+            record
+                .finished_date()
+                .map(NaiveDate::to_days)
+                .unwrap_or(i64::MIN),
+            record.edits,
+        )
+    };
+    let newest = load
+        .latency
+        .iter()
+        .max_by(|a, b| key(a).cmp(&key(b)))
+        .unwrap_or(&load.latency[0]);
+    if newest.crate_loc < budgets.min_crate_loc {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "measured crate is {} LOC < {} required",
+                newest.crate_loc, budgets.min_crate_loc
+            ),
+        );
+    }
+    let check_ms = newest.check_us_p95.div_ceil(1000);
+    if check_ms > budgets.max_body_edit_check_ms {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "body-only edit check p95 {check_ms} ms > {} ms budget on {} LOC",
+                budgets.max_body_edit_check_ms, newest.crate_loc
+            ),
+        );
+    }
+    if newest.build_to_exe_ms > budgets.max_build_to_exe_s.saturating_mul(1000) {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "debug build-to-exe {} ms > {} s budget on {} LOC",
+                newest.build_to_exe_ms, budgets.max_build_to_exe_s, newest.crate_loc
+            ),
+        );
+    }
+    (
+        GateVerdict::Pass,
+        format!(
+            "{} LOC: body-only edit check p95 {check_ms} ms (<= {} ms), debug build-to-exe {} ms \
+             (<= {} s) over {} edit(s), host {}",
+            newest.crate_loc,
+            budgets.max_body_edit_check_ms,
+            newest.build_to_exe_ms,
+            budgets.max_build_to_exe_s,
+            newest.edits,
+            newest.host
         ),
     )
 }
@@ -4383,6 +4599,121 @@ mod tests {
         assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);
         assert_eq!(rows[0].evidence.as_str(), "supply-chain");
     }
+    // -- RG-05 incremental soundness / RG-14 incremental latency -------------
+
+    fn seed_incremental(root: &Path, records: &[&str]) {
+        let dir = root.join("ledger/evidence");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("incremental.jsonl"), records.join("\n") + "\n").unwrap();
+    }
+
+    fn seed_incremental_budgets(root: &Path, check_ms: u64, build_s: u64) {
+        let dir = root.join("perf");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("incremental-budgets.toml"),
+            format!(
+                "schema = \"glyim.incremental-budgets/1\"\nmin_crate_loc = 50000\n\
+                 max_body_edit_check_ms = {check_ms}\nmax_build_to_exe_s = {build_s}\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    fn soundness_json(
+        sequences: u64,
+        diagnostic_mismatches: u64,
+        object_mismatches: u64,
+    ) -> String {
+        format!(
+            "{{\"schema\":\"glyim.incremental-soundness/1\",\"sequences\":{sequences},\
+             \"edits\":{sequences},\"object_comparisons\":{sequences},\
+             \"diagnostic_mismatches\":{diagnostic_mismatches},\
+             \"object_mismatches\":{object_mismatches},\"seed\":1,\"finished_at\":\"2026-12-26\"}}"
+        )
+    }
+
+    fn latency_json(loc: u64, check_us: u64, build_ms: u64) -> String {
+        format!(
+            "{{\"schema\":\"glyim.incremental-latency/1\",\"crate_loc\":{loc},\"edits\":5,\
+             \"check_us_p95\":{check_us},\"check_us_max\":{check_us},\
+             \"build_to_exe_ms\":{build_ms},\"host\":\"test-host\",\"finished_at\":\"2026-12-26\"}}"
+        )
+    }
+
+    #[test]
+    fn rg05_is_unmeasured_without_soundness_records() {
+        let dir = tempfile::tempdir().unwrap();
+        let (verdict, detail) = incremental_soundness_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(
+            detail.contains("no incremental-soundness records"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg05_fails_below_the_10k_sequence_floor_and_on_mismatches() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_incremental(dir.path(), &[&soundness_json(9_999, 0, 0)]);
+        let (verdict, detail) = incremental_soundness_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("9999 sequence(s)"), "{detail}");
+
+        seed_incremental(dir.path(), &[&soundness_json(10_000, 1, 2)]);
+        let (verdict, detail) = incremental_soundness_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("1 diagnostic mismatch"), "{detail}");
+    }
+
+    #[test]
+    fn rg05_passes_on_a_full_clean_oracle_record() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_incremental(dir.path(), &[&soundness_json(10_000, 0, 0)]);
+        let (verdict, detail) = incremental_soundness_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+        assert!(detail.contains("10000 sequence(s)"), "{detail}");
+    }
+
+    #[test]
+    fn rg14_is_unmeasured_without_calibration_or_records() {
+        let dir = tempfile::tempdir().unwrap();
+        let (verdict, detail) = incremental_latency_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(
+            detail.contains("no incremental latency calibration"),
+            "{detail}"
+        );
+
+        seed_incremental_budgets(dir.path(), 70_000, 70);
+        let (verdict, detail) = incremental_latency_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(
+            detail.contains("no incremental-latency records"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg14_passes_within_calibration_and_fails_over_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_incremental_budgets(dir.path(), 70_000, 70);
+        seed_incremental(dir.path(), &[&latency_json(50_000, 34_000_000, 35_000)]);
+        let (verdict, detail) = incremental_latency_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+        assert!(detail.contains("34000 ms"), "{detail}");
+
+        seed_incremental(dir.path(), &[&latency_json(50_000, 80_000_000, 35_000)]);
+        let (verdict, detail) = incremental_latency_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("check p95 80000 ms"), "{detail}");
+
+        seed_incremental(dir.path(), &[&latency_json(49_999, 1_000, 1_000)]);
+        let (verdict, detail) = incremental_latency_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("49999 LOC"), "{detail}");
+    }
+
     // -- RG-08 test strength (mutation) --------------------------------------
 
     fn seed_mutation_runs(root: &Path, rows: &[(&str, u32, u32, u32, &str)]) {

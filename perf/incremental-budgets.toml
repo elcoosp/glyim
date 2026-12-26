@@ -1,0 +1,17 @@
+# RG-14 incremental latency calibration (`glyim.incremental-budgets/1`).
+#
+# Calibrated from the first measured 51,755-LOC synthetic crate run on
+# mac-mini-2 (arm64, `scripts/incremental-evidence.py`): body-only edit
+# check p95 42,588 ms and cold debug build-to-exe 36.638 s. Both bounds carry
+# the same ×2 headroom as the RG-11/RG-13 perf budgets; tighten them as the
+# query pipeline improves (never loosen).
+#
+# The gate (`ledger gates` RG-14) reads this file and fails when the newest
+# `ledger/evidence/incremental.jsonl` latency record is over a bound or was
+# measured on a crate smaller than `min_crate_loc`.
+
+schema = "glyim.incremental-budgets/1"
+
+min_crate_loc = 50000
+max_body_edit_check_ms = 85177
+max_build_to_exe_s = 74
