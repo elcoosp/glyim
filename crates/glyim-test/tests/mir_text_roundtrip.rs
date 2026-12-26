@@ -46,7 +46,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(oracle_cases()))]
 
     /// Multi-block bodies (plan M4.6 generator): the "random valid MIR"
-    /// leg of the `M5.7` DoD.
+    /// leg of the `M5.7` definition of done.
     #[test]
     fn multi_block_bodies_round_trip(seed in 0u64..4096) {
         let mut ctx = test_ty_ctx();

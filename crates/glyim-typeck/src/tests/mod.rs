@@ -46,5 +46,6 @@ mod generic_in_module_typeck;
 mod len_ambiguity;
 
 mod harness_tests;
+mod mutation_strength;
 mod mutation_suite;
 mod typed_body;
