@@ -167,17 +167,22 @@ def build(evidence: pathlib.Path) -> tuple[dict[str, list[str]], dict[str, set[s
     missing: dict[str, set[str]] = {}
     slices: dict[str, list[str]] = {}
     for key, rungs in (("compile", ("cp", "cf")), ("rg", ("rg",)), ("rl", ("rl",))):
-        required: set[str] = set()
+        chosen: set[str] = set()
+        uncovered_all: set[str] = set()
+        # One cover per rung: a compile-pass fixture cannot satisfy the
+        # compile-fail rung (and the other way round), so the covers are
+        # computed per mode and unioned.
         for cat in rungs:
-            required |= {f for f in core if (f, cat) not in scenario_cover}
-        candidates = {
-            path: by_rung[cat][path]
-            for cat in rungs
-            for path in by_rung[cat]
-            if not blocked(path)
-        }
-        chosen, uncovered = greedy(candidates, required)
-        missing[key] = uncovered
+            required = {f for f in core if (f, cat) not in scenario_cover}
+            candidates = {
+                path: by_rung[cat][path]
+                for path in by_rung[cat]
+                if not blocked(path)
+            }
+            cover, uncovered = greedy(candidates, required)
+            chosen |= cover
+            uncovered_all |= uncovered
+        missing[key] = uncovered_all
         slices[key] = sorted(chosen)
     return slices, missing
 
