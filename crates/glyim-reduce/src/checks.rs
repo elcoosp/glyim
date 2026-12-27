@@ -34,29 +34,26 @@ pub trait ReproCheck {
 /// guard is held for the check's lifetime — dropping it removes the
 /// workspace.
 struct Scratch {
-    _guard: TempDir,
-    workdir: PathBuf,
+    dir: Result<TempDir, String>,
     counter: AtomicUsize,
 }
 
 impl Scratch {
     fn new() -> Self {
-        let dir = TempDir::new().expect("create reducer scratch tempdir");
-        let workdir = dir.path().to_path_buf();
         Self {
-            _guard: dir,
-            workdir,
+            dir: TempDir::new().map_err(|err| format!("create reducer scratch tempdir: {err}")),
             counter: AtomicUsize::new(0),
         }
     }
 
     /// Writes `source` to a fresh scratch file and returns its path plus
     /// the case index (used to keep crate names unique per case).
-    fn write_case(&self, source: &str, tag: &str) -> (usize, PathBuf) {
+    fn write_case(&self, source: &str, tag: &str) -> Result<(usize, PathBuf), String> {
+        let dir = self.dir.as_ref().map_err(Clone::clone)?;
         let index = self.counter.fetch_add(1, Ordering::SeqCst);
-        let path = self.workdir.join(format!("reduce_case_{index}_{tag}.g"));
-        fs::write(&path, source).expect("write reducer scratch program");
-        (index, path)
+        let path = dir.path().join(format!("reduce_case_{index}_{tag}.g"));
+        fs::write(&path, source).map_err(|err| format!("write reducer scratch program: {err}"))?;
+        Ok((index, path))
     }
 }
 
@@ -72,7 +69,7 @@ fn compile_and_run(
     source: &str,
     opt_level: u8,
 ) -> Result<Option<i32>, Vec<String>> {
-    let (index, path) = scratch.write_case(source, "run");
+    let (index, path) = scratch.write_case(source, "run").map_err(|err| vec![err])?;
     let mut db = Database::new(CrateConfig {
         name: format!("glyim_reduce_case_{index}"),
         target_triple: format!(
@@ -180,7 +177,9 @@ impl DiagnosticRepro {
 
 impl ReproCheck for DiagnosticRepro {
     fn still_reproduces(&self, source: &str) -> bool {
-        let (index, path) = self.scratch.write_case(source, "diag");
+        let Ok((index, path)) = self.scratch.write_case(source, "diag") else {
+            return false;
+        };
         let mut db = Database::new(CrateConfig {
             name: format!("glyim_reduce_case_{index}"),
             target_triple: format!(
