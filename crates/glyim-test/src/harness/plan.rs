@@ -61,7 +61,13 @@ impl TestRunner {
     /// build.
     pub fn build(self) -> Result<TestPlan, TestDiscoveryError> {
         let collector = TestCollector::new(&self.root);
-        let tests = collector.collect(self.filter.as_deref(), self.mode_override)?;
+        let mut tests = collector.collect(self.filter.as_deref(), self.mode_override)?;
+        if let Some(slice) = resolve_fixture_slice(std::env::var(FIXTURES_ENV).ok().as_deref()) {
+            tests.retain(|test| {
+                let path = super::evidence::hermetic_fixture_path(&test.path);
+                slice.contains(&path)
+            });
+        }
         Ok(TestPlan {
             tests,
             parallel: self.parallel,
@@ -119,6 +125,34 @@ fn resolve_bless_flag(ci: Option<&str>, bless: Option<&str>) -> bool {
 /// pretending to be one.
 fn resolve_no_skip_flag(no_skip: Option<&str>) -> bool {
     no_skip.is_some()
+}
+
+/// Environment variable naming a fixture-slice manifest (see
+/// [`resolve_fixture_slice`]).
+pub const FIXTURES_ENV: &str = "GLYIM_TEST_FIXTURES";
+
+/// Optional fixture slice: `GLYIM_TEST_FIXTURES` names a manifest file
+/// listing repo-relative fixture paths (one per line, `#` comments and blank
+/// lines ignored). When set, only the listed fixtures are collected, so a
+/// corpus test can run a representative slice of the corpus — the RG-19
+/// platform-matrix jobs use it to bound the corpus to the fixtures that
+/// cover the registry's core features. An unreadable or empty manifest is a
+/// loud configuration error, never a silently empty run.
+fn resolve_fixture_slice(raw: Option<&str>) -> Option<std::collections::BTreeSet<String>> {
+    let path = raw?;
+    let text = std::fs::read_to_string(path)
+        .unwrap_or_else(|err| panic!("{FIXTURES_ENV}={path}: cannot read manifest: {err}"));
+    let slice: std::collections::BTreeSet<String> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(str::to_string)
+        .collect();
+    assert!(
+        !slice.is_empty(),
+        "{FIXTURES_ENV}={path}: manifest lists no fixtures"
+    );
+    Some(slice)
 }
 
 /// `TestPlan`.
@@ -334,5 +368,45 @@ mod resolve_no_skip_flag_tests {
         assert!(resolve_no_skip_flag(Some("true")));
         assert!(resolve_no_skip_flag(Some("0")));
         assert!(resolve_no_skip_flag(Some("")));
+    }
+}
+
+#[cfg(test)]
+mod resolve_fixture_slice_tests {
+    use super::resolve_fixture_slice;
+
+    #[test]
+    fn unset_is_no_slice() {
+        assert!(resolve_fixture_slice(None).is_none());
+    }
+
+    #[test]
+    fn reads_paths_and_ignores_comments_and_blanks() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("fixtures.txt");
+        std::fs::write(
+            &path,
+            "# slice\n\ncrates/glyim-test/tests/run-pass/a.g\n  crates/glyim-test/tests/compile-pass/b.g  \n",
+        )
+        .expect("write manifest");
+        let slice = resolve_fixture_slice(path.to_str()).expect("slice");
+        assert_eq!(slice.len(), 2);
+        assert!(slice.contains("crates/glyim-test/tests/run-pass/a.g"));
+        assert!(slice.contains("crates/glyim-test/tests/compile-pass/b.g"));
+    }
+
+    #[test]
+    #[should_panic(expected = "manifest lists no fixtures")]
+    fn empty_manifest_panics() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("fixtures.txt");
+        std::fs::write(&path, "# only a comment\n").expect("write manifest");
+        let _ = resolve_fixture_slice(path.to_str());
+    }
+
+    #[test]
+    #[should_panic(expected = "cannot read manifest")]
+    fn missing_manifest_panics() {
+        let _ = resolve_fixture_slice(Some("/nonexistent-glyim-fixture-slice.txt"));
     }
 }
