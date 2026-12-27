@@ -3,5 +3,6 @@
 //@ backends: gam
 fn make<T>() -> T { }
 fn main() -> i32 {
-    make() //~ ERROR mismatched types
+    let _x: bool = make::<i32>(); //~ ERROR mismatched types
+    0
 }
