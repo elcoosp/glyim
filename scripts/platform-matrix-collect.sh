@@ -27,6 +27,23 @@ cd "$root"
 
 out="$root/platform-matrix-out"
 mkdir -p "$out"
+
+# Pin the runtime staticlib the harness links every native fixture against:
+# `find_runtime_staticlib` otherwise guesses from the working directory and
+# the test binary's ancestors, which is easy to lose behind a cache restore.
+runtime_lib=""
+for candidate in "$root/target/debug/libglyim_runtime.a" "$root/target/debug/glyim_runtime.lib"; do
+    if [ -f "$candidate" ]; then
+        runtime_lib="$candidate"
+        break
+    fi
+done
+if [ -z "$runtime_lib" ]; then
+    echo "platform-matrix-collect: build the runtime staticlib first (cargo build -p glyim-runtime)" >&2
+    exit 1
+fi
+export GLYIM_RUNTIME_LIB="$runtime_lib"
+
 compile_slice="$root/platform-matrix/fixtures-compile.txt"
 gam_slice="$root/platform-matrix/fixtures-run-gam.txt"
 llvm_slice="$root/platform-matrix/fixtures-run-llvm.txt"
