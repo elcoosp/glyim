@@ -324,24 +324,14 @@ fn execute_test(
     // selection: compile-fail outcomes are decided by pre-codegen
     // diagnostics and run fixtures declare `llvm` when they run native.
     if compile_pass_backend_gate(test.config.mode, &test.config.backends, backend) {
-        let selected = evidence_backend_name(backend);
-        let outcome = if no_skip {
-            TestOutcome::Failed {
-                reason: crate::error::FailureReason::NeedUnsatisfiable {
-                    need: "backends".to_string(),
-                    detail: format!(
-                        "compile-pass fixture declares backends {:?} but the selected backend is {selected}",
-                        test.config.backends
-                    ),
-                },
-            }
-        } else {
-            TestOutcome::Ignored
-        };
+        // The fixture does not claim the selected backend: that is an
+        // out-of-scope configuration, not an unmet need — `no_skip` promotes
+        // unmet needs (`needs-llvm`, `only-target`) to failures, but a
+        // backend the fixture never declared stays Ignored.
         return TestResult {
             test,
             revision,
-            outcome,
+            outcome: TestOutcome::Ignored,
             duration: start.elapsed(),
             diagnostics: Vec::new(),
         };
