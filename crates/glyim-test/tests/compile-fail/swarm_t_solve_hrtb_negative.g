@@ -8,7 +8,7 @@
 //@ expect-error: is not bound by any enclosing `for<...>` binder
 //@ feature: COMPILER-SOLVE-HRTB, TOOL-TEST-COMPILE-FAIL
 //@ backends: gam
-fn bad<F>(f: F) where F: for<'a> Fn(&'a i32) -> &'b i32 {
+fn bad<F>(f: F) where F: for<'a> Fn(&'a i32) -> &'b i32 { //~ ERROR is not bound by any enclosing
     let _ = f;
 }
 fn main() {}

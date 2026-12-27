@@ -11,3 +11,4 @@
 trait Speak { fn speak(&self) -> i32; }
 struct Bird { n: i32 }
 fn main() -> i32 { let d: Box<dyn Speak> = Box::new(Bird { n: 42 }); d.speak() } //~ ERROR mismatched types
+//~| ERROR mismatched types
