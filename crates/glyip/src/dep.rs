@@ -18,6 +18,55 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tracing::{debug, info};
 
+/// Largest registry index response accepted (bytes).
+#[cfg(feature = "registry")]
+const MAX_REGISTRY_INDEX_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Largest `.crate` tarball accepted (compressed bytes).
+#[cfg(feature = "registry")]
+const MAX_CRATE_TARBALL_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Largest decompressed stream accepted while extracting a `.crate` tarball
+/// (bounds a gzip bomb).
+#[cfg(feature = "registry")]
+const MAX_CRATE_UNPACKED_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Reject crate names that could escape a cache directory or URL path when
+/// interpolated into a path (`../x`, `a/b`, absolute paths). A registry
+/// dependency name becomes part of `<cache>/registry/<name>/<name>-<ver>.crate`
+/// and of the fetch URL, so it is untrusted input.
+fn validate_crate_name(name: &str) -> GlyipResult<()> {
+    let valid = !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if valid {
+        Ok(())
+    } else {
+        Err(GlyipError::RegistryError(format!(
+            "invalid crate name '{name}': must be 1..=64 ASCII letters, digits, '-' or '_'"
+        )))
+    }
+}
+
+/// Reject a version string that could traverse out of a cache directory.
+fn validate_version_component(version: &str) -> GlyipResult<()> {
+    let valid = !version.is_empty()
+        && version.len() <= 128
+        && version
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+' | b'_'))
+        && !version.contains("..");
+    if valid {
+        Ok(())
+    } else {
+        Err(GlyipError::RegistryError(format!(
+            "invalid crate version '{version}'"
+        )))
+    }
+}
+
 /// A dependency declared by a published crate version in the index.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct IndexDependency {
@@ -138,6 +187,12 @@ impl CrateIndex {
                         e
                     ))
                 })?;
+                validate_crate_name(&index_entry.name).map_err(|e| {
+                    GlyipError::CacheCorrupted(format!(
+                        "invalid index entry in {}: {e}",
+                        path.display()
+                    ))
+                })?;
                 index.insert(index_entry);
             }
         }
@@ -151,6 +206,7 @@ impl CrateIndex {
     pub fn save_to_dir(&self, dir: &Path) -> GlyipResult<()> {
         fs::create_dir_all(dir)?;
         for (name, entry) in &self.entries {
+            validate_crate_name(name)?;
             let path = dir.join(format!("{name}.json"));
             let content = serde_json::to_string_pretty(entry).map_err(|e| {
                 GlyipError::CacheCorrupted(format!("serialize index entry '{name}': {e}"))
@@ -322,6 +378,7 @@ impl RegistryClient for HttpRegistryClient {
     }
 
     fn fetch_index(&self, name: &str) -> GlyipResult<IndexEntry> {
+        validate_crate_name(name)?;
         let url = format!("{}/index/{}.json", self.base_url, name);
         debug!("Fetching index for '{}' from {}", name, url);
 
@@ -339,8 +396,18 @@ impl RegistryClient for HttpRegistryClient {
             )));
         }
 
-        let entry: IndexEntry = response
-            .json()
+        use std::io::Read as _;
+        let mut body = Vec::new();
+        response
+            .take(MAX_REGISTRY_INDEX_BYTES + 1)
+            .read_to_end(&mut body)
+            .map_err(|e| GlyipError::RegistryError(format!("read index '{name}': {e}")))?;
+        if body.len() as u64 > MAX_REGISTRY_INDEX_BYTES {
+            return Err(GlyipError::RegistryError(format!(
+                "registry index for '{name}' exceeds the {MAX_REGISTRY_INDEX_BYTES}-byte limit"
+            )));
+        }
+        let entry: IndexEntry = serde_json::from_slice(&body)
             .map_err(|e| GlyipError::RegistryError(format!("parse index '{name}': {e}")))?;
 
         info!(
@@ -358,6 +425,8 @@ impl RegistryClient for HttpRegistryClient {
         expected_checksum: Option<&str>,
         dest: &Path,
     ) -> GlyipResult<PathBuf> {
+        validate_crate_name(name)?;
+        validate_version_component(version)?;
         let url = format!(
             "{}/crates/{}/{}-{}.crate",
             self.base_url, name, name, version
@@ -378,9 +447,19 @@ impl RegistryClient for HttpRegistryClient {
             )));
         }
 
-        let bytes = response.bytes().map_err(|e| {
-            GlyipError::RegistryError(format!("read response '{name}' v{version}: {e}"))
-        })?;
+        use std::io::Read as _;
+        let mut bytes = Vec::new();
+        response
+            .take(MAX_CRATE_TARBALL_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| {
+                GlyipError::RegistryError(format!("read response '{name}' v{version}: {e}"))
+            })?;
+        if bytes.len() as u64 > MAX_CRATE_TARBALL_BYTES {
+            return Err(GlyipError::RegistryError(format!(
+                "crate tarball '{name}' v{version} exceeds the {MAX_CRATE_TARBALL_BYTES}-byte limit"
+            )));
+        }
 
         // P0-3 (production-readiness plan §5): verify the sha256 before
         // trusting the tarball. The plan's own test is "tamper a .crate
@@ -396,11 +475,65 @@ impl RegistryClient for HttpRegistryClient {
         let extract_dir = dest.join(format!("{name}-{version}"));
         std::fs::create_dir_all(&extract_dir)?;
 
-        let gz_decoder = flate2::read::GzDecoder::new(&bytes[..]);
-        let mut archive = tar::Archive::new(gz_decoder);
-        archive
-            .unpack(&extract_dir)
+        use std::path::Component;
+        // Decompress under a hard byte cap first (bounds a gzip bomb), then
+        // walk the tar from memory with per-entry path/type checks.
+        let mut unpacked = Vec::new();
+        flate2::read::GzDecoder::new(&bytes[..])
+            .take(MAX_CRATE_UNPACKED_BYTES + 1)
+            .read_to_end(&mut unpacked)
             .map_err(|e| GlyipError::RegistryError(format!("extract '{name}' v{version}: {e}")))?;
+        if unpacked.len() as u64 > MAX_CRATE_UNPACKED_BYTES {
+            return Err(GlyipError::RegistryError(format!(
+                "crate '{name}' v{version} decompresses beyond the {MAX_CRATE_UNPACKED_BYTES}-byte limit"
+            )));
+        }
+        let mut archive = tar::Archive::new(&unpacked[..]);
+        for entry in archive
+            .entries()
+            .map_err(|e| GlyipError::RegistryError(format!("extract '{name}' v{version}: {e}")))?
+        {
+            let mut entry = entry.map_err(|e| {
+                GlyipError::RegistryError(format!("extract '{name}' v{version}: {e}"))
+            })?;
+            let path = entry
+                .path()
+                .map_err(|e| {
+                    GlyipError::RegistryError(format!("extract '{name}' v{version}: {e}"))
+                })?
+                .into_owned();
+            if path.is_absolute()
+                || path.components().any(|c| {
+                    matches!(
+                        c,
+                        Component::ParentDir | Component::RootDir | Component::Prefix(_)
+                    )
+                })
+            {
+                return Err(GlyipError::RegistryError(format!(
+                    "extract '{name}' v{version}: archive path '{}' escapes the extraction directory",
+                    path.display()
+                )));
+            }
+            if !matches!(
+                entry.header().entry_type(),
+                tar::EntryType::Regular | tar::EntryType::Directory
+            ) {
+                return Err(GlyipError::RegistryError(format!(
+                    "extract '{name}' v{version}: archive entry '{}' is not a regular file or directory",
+                    path.display()
+                )));
+            }
+            let unpacked = entry.unpack_in(&extract_dir).map_err(|e| {
+                GlyipError::RegistryError(format!("extract '{name}' v{version}: {e}"))
+            })?;
+            if !unpacked {
+                return Err(GlyipError::RegistryError(format!(
+                    "extract '{name}' v{version}: archive entry '{}' was refused by the extractor",
+                    path.display()
+                )));
+            }
+        }
 
         info!("Downloaded and extracted '{}' v{}", name, version);
         Ok(extract_dir)
@@ -527,6 +660,7 @@ impl DependencyResolver {
         // Process dependencies breadth-first, enqueuing each resolved crate's
         // own (transitive) dependencies.
         while let Some((name, version_req, path, base)) = visit_stack.pop_front() {
+            validate_crate_name(&name)?;
             // P2-F1: the visited set must distinguish *path* deps with the
             // same crate name. Before this, `foo = { path = "a" }` and
             // `bar = { path = "b" }` where `a/Glyip.toml` and `b/Glyip.toml`
@@ -979,6 +1113,8 @@ impl DependencyResolver {
         if let Some(ref client) = self.registry_client
             && let CrateSource::Registry { checksum, .. } = &locked.source
         {
+            validate_crate_name(&locked.name)?;
+            validate_version_component(&locked.version)?;
             // P0-3: pass the locked checksum through so the client can
             // verify the tarball. Empty string means the index entry had
             // no checksum — treated as None, which `verify_checksum`

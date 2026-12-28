@@ -81,3 +81,34 @@ fn deep_block_nesting_is_bounded_not_a_crash() {
         "deeply nested blocks must emit a depth diagnostic"
     );
 }
+
+#[test]
+fn deep_module_nesting_is_bounded_not_a_crash() {
+    // `mod` bodies call back into `parse_item` outside any block/expression
+    // guard, so the item path needs its own recursion bound.
+    let src = format!("{}{}", "mod a { ".repeat(OVER), "}".repeat(OVER));
+    let result = parse_to_syntax(&src, FileId::BOGUS);
+    assert!(
+        result
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("nested too deeply")),
+        "deeply nested modules must emit a depth diagnostic; got: {:?}",
+        result.diagnostics
+    );
+}
+
+#[test]
+fn deep_use_tree_nesting_is_bounded_not_a_crash() {
+    let opens = "a::{".repeat(OVER);
+    let src = format!("use {opens}b{};", "}".repeat(OVER));
+    let result = parse_to_syntax(&src, FileId::BOGUS);
+    assert!(
+        result
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("nested too deeply")),
+        "deeply nested use trees must emit a depth diagnostic; got: {:?}",
+        result.diagnostics
+    );
+}

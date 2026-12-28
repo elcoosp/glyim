@@ -483,3 +483,51 @@ fn main() {
         "format! call must be expanded away, got: {text}"
     );
 }
+
+/// Include-path policy: an untrusted source may not read files outside the
+/// including file's directory (`../` escapes and absolute paths).
+#[test]
+fn include_paths_are_confined_to_the_source_directory() {
+    use glyim_vfs::Vfs;
+
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let src_dir = tmp.path().join("src");
+    std::fs::create_dir_all(&src_dir).unwrap();
+    std::fs::write(tmp.path().join("secret.txt"), "TOP-SECRET").unwrap();
+    let src_path = src_dir.join("main.gly");
+
+    // Relative escape via `..`.
+    let rel_src = "fn main() { let _ = include_str!(\"../secret.txt\"); }\n";
+    std::fs::write(&src_path, rel_src).unwrap();
+
+    let vfs = Vfs::new();
+    let src_id = vfs.add_file_from_disk(&src_path).unwrap();
+    let root = parse_to_syntax(rel_src, src_id).root;
+    let mut hygiene = HygieneCtx::default();
+    let mut expander = Expander::new(&mut hygiene);
+    expander.set_source_file(src_id);
+    expander.set_vfs(&vfs);
+    let (_, diags) = expander.expand_crate(&root);
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.message.contains("escapes the including file's directory")),
+        "expected include path policy diagnostic, got: {diags:?}"
+    );
+
+    // Absolute path outside the source directory.
+    let abs_src = "fn main() { let _ = include_str!(\"/etc/hosts\"); }\n";
+    std::fs::write(&src_path, abs_src).unwrap();
+    let root = parse_to_syntax(abs_src, src_id).root;
+    let mut hygiene2 = HygieneCtx::default();
+    let mut expander2 = Expander::new(&mut hygiene2);
+    expander2.set_source_file(src_id);
+    expander2.set_vfs(&vfs);
+    let (_, diags2) = expander2.expand_crate(&root);
+    assert!(
+        diags2
+            .iter()
+            .any(|d| d.message.contains("escapes the including file's directory")),
+        "expected absolute include path diagnostic, got: {diags2:?}"
+    );
+}
