@@ -10942,6 +10942,19 @@ fn emit_proc_macro_main_wrapper<'ctx>(
     else {
         return Ok(());
     };
+    // COFF DLLs only expose symbols listed in the export table; without
+    // this directive the PE linker emits no `glyim_proc_macro_main` entry
+    // and the host's `load_cdylib` lookup fails.
+    if module
+        .get_triple()
+        .as_str()
+        .to_string_lossy()
+        .contains("windows")
+    {
+        wrapper
+            .as_global_value()
+            .set_dll_storage_class(inkwell::DLLStorageClass::Export);
+    }
     let callee_params = callee.get_params();
     let wrapper_params = wrapper.get_params();
     let mut args: Vec<BasicMetadataValueEnum<'ctx>> = Vec::with_capacity(wrapper_params.len());

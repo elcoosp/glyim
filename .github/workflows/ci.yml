@@ -369,12 +369,21 @@ jobs:
           # Junction the SDK's x64 import-library directory to a space-free
           # path and add it to the rustflags for the remaining steps.
           $sdkRoot = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\Lib"
-          $sdkLib = Join-Path (Get-ChildItem $sdkRoot -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName "um\x64"
+          $sdkVerDir = (Get-ChildItem $sdkRoot -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName
+          $sdkLib = Join-Path $sdkVerDir "um\x64"
           if (-not (Test-Path (Join-Path $sdkLib "psapi.lib"))) { throw "Windows SDK x64 import libraries not found under $sdkLib" }
           $sdkLink = Join-Path $env:RUNNER_TEMP "winsdk-um"
           if (Test-Path $sdkLink) { Remove-Item $sdkLink -Recurse -Force }
           New-Item -ItemType Junction -Path $sdkLink -Target $sdkLib | Out-Null
           "RUSTFLAGS=-C target-feature=+crt-static -L native=$sdkLink" | Out-File -FilePath $env:GITHUB_ENV -Append
+          # The glyim linker driver shells out to lld-link/link.exe for the
+          # fixtures' executables and proc-macro DLLs; give it the MSVC and
+          # Windows SDK library paths the way a VS developer prompt would.
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          $msvcLib = Join-Path (Get-ChildItem (Join-Path $vsPath "VC\Tools\MSVC") -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName "lib\x64"
+          if (-not (Test-Path (Join-Path $msvcLib "libcmt.lib"))) { throw "MSVC x64 libraries not found under $msvcLib" }
+          "LIB=$msvcLib;$sdkLib;$(Join-Path $sdkVerDir 'ucrt\x64')" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Collect RG-19 platform evidence
         shell: bash
         run: bash scripts/platform-matrix-collect.sh windows-x86_64
