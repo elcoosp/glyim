@@ -125,6 +125,25 @@ fn string_type_maps_to_ptr() {
     );
 }
 
+/// The builtin `String` ADT (1050) is the runtime's 24-byte
+/// `{ptr, cap, len}` header. A zero-field registration laid it out as
+/// zero bytes, so a local was allocated as a 1-byte placeholder and
+/// `glyim_string_push_str` wrote past it (SIGBUS/SIGSEGV).
+#[test]
+fn builtin_string_adt_has_three_word_layout() {
+    let (ctx, string_adt) = with_fresh_ty_ctx(|c| {
+        let subst = c.intern_substitution(vec![]);
+        c.mk_ty(TyKind::Adt(glyim_core::AdtId::from_usize(1050), subst))
+    });
+    let context = Context::create();
+    let target_info = TargetInfo::default();
+    let llvm_ty = crate::types::llvm_type_for_ty(&ctx, &target_info, &context, string_adt).unwrap();
+    let st = llvm_ty.into_struct_type();
+    assert_eq!(st.count_fields(), 1, "opaque String ADT is one array field");
+    let array = st.get_field_type_at_index(0).unwrap().into_array_type();
+    assert_eq!(array.len(), 3, "String header must be ptr/cap/len");
+}
+
 #[test]
 fn ref_type_maps_to_ptr() {
     let (ctx, ref_ty) = with_fresh_ty_ctx(|c| {
