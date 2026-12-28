@@ -2184,13 +2184,40 @@ impl TyCtxMut {
         // generic-arity mismatch triggered "mismatched type argument counts"
         // (1-arg builtin String vs 0-arg user String) during unification.
         // Register it with 0 params so both agree.
+        //
+        // Its registered field list must mirror the real on-stack layout,
+        // exactly like `Vec<T>` above: `{ ptr, cap, len }` = three words.
+        // Codegen reads and writes the header by word offset (the
+        // `glyim_string_push_str` runtime helper writes ptr/cap/len at
+        // bytes 0/8/16, and the `len` builtin reads word 2). An empty field
+        // list gave `String` a zero-byte layout, so without `--with-stdlib`
+        // the LLVM backend allocated a 1-byte placeholder for the local and
+        // `push_str` corrupted the stack (SIGBUS/SIGSEGV).
+        let string_usize_ty = self.mk_ty(TyKind::Uint(UintTy::Usize));
+        let string_buf_ptr_ty = {
+            let u8_ty = self.mk_ty(TyKind::Uint(UintTy::U8));
+            self.mk_ty(TyKind::RawPtr(u8_ty, Mutability::Mut))
+        };
+        let mut string_field_defs = IndexVec::new();
+        string_field_defs.push(FieldDef {
+            name: self.resolver.intern("buf_ptr"),
+            ty: string_buf_ptr_ty,
+        });
+        string_field_defs.push(FieldDef {
+            name: self.resolver.intern("buf_cap"),
+            ty: string_usize_ty,
+        });
+        string_field_defs.push(FieldDef {
+            name: self.resolver.intern("len"),
+            ty: string_usize_ty,
+        });
         let string_def = AdtDef {
             kind: AdtKind::Struct,
-            fields: IndexVec::new(),
+            fields: string_field_defs.clone(),
             variants: vec![VariantDef {
                 name: self.resolver.intern(""),
                 style: crate::adt_def::VariantStyle::Unit,
-                fields: IndexVec::new(),
+                fields: string_field_defs,
             }],
             generic_params: Vec::new(),
         };
