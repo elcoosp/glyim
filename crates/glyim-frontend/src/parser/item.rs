@@ -4,6 +4,23 @@ use rowan::Language; // Required for kind_to_raw
 
 impl Parser<'_> {
     pub(crate) fn parse_item(&mut self) {
+        // Item nesting (`mod a { mod b { ... } }`, nested impls/fns) is a
+        // stack-overflow vector just like expression nesting (FE-6). Bound it
+        // with the same recursion budget; the wrapper keeps the depth counter
+        // balanced across all early returns in `parse_item_inner`.
+        if self.recursion_depth > super::MAX_EXPR_DEPTH {
+            self.error("item nested too deeply");
+            if self.current().is_some() {
+                self.bump();
+            }
+            return;
+        }
+        self.recursion_depth += 1;
+        self.parse_item_inner();
+        self.recursion_depth -= 1;
+    }
+
+    fn parse_item_inner(&mut self) {
         // §3.5.30 attribute resolution, layer 1: parse `#[...]` attributes
         // as `Attribute` sibling nodes before the item they decorate.
         while self.at_attribute() {
@@ -1072,6 +1089,21 @@ impl Parser<'_> {
     }
 
     pub(crate) fn parse_use_tree(&mut self) {
+        // `use a::{b::{c::{...}}}` is recursive through the brace path; bound
+        // it so a hostile import tree cannot overflow the stack.
+        if self.recursion_depth > super::MAX_EXPR_DEPTH {
+            self.error("use tree nested too deeply");
+            if self.current().is_some() {
+                self.bump();
+            }
+            return;
+        }
+        self.recursion_depth += 1;
+        self.parse_use_tree_inner();
+        self.recursion_depth -= 1;
+    }
+
+    fn parse_use_tree_inner(&mut self) {
         self.start_node(SyntaxKind::UseTree);
 
         // Parse the path (could be simple or qualified)

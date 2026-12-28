@@ -410,6 +410,7 @@ dependencies = [
 name = "glyim-fuzz"
 version = "0.0.0"
 dependencies = [
+ "glyim-bytecode-vm",
  "glyim-core",
  "glyim-db",
  "glyim-frontend",

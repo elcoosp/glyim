@@ -555,3 +555,34 @@ fn custom_registry_url_recorded_in_lockfile() {
         other => panic!("expected CrateSource::Registry, got {other:?}"),
     }
 }
+
+#[test]
+fn dependency_name_with_path_separators_is_rejected() {
+    let resolver = DependencyResolver::new_no_index();
+    let config = make_config_with_dep("../escape", "1.0");
+    let dir = TempDir::new().unwrap();
+    let err = resolver.resolve(&config, dir.path()).unwrap_err();
+    let msg = format!("{err}");
+    assert!(
+        msg.contains("invalid crate name"),
+        "expected crate-name validation error, got: {msg}"
+    );
+}
+
+#[test]
+fn index_save_rejects_path_traversal_names() {
+    let mut index = CrateIndex::new();
+    index.insert(IndexEntry {
+        dependencies: FxHashMap::default(),
+        name: "../escape".to_string(),
+        versions: vec!["1.0.0".to_string()],
+        checksums: FxHashMap::default(),
+    });
+    let dir = TempDir::new().unwrap();
+    let err = index.save_to_dir(dir.path()).unwrap_err();
+    let msg = format!("{err}");
+    assert!(
+        msg.contains("invalid crate name"),
+        "expected crate-name validation error, got: {msg}"
+    );
+}
