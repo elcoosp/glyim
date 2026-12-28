@@ -159,3 +159,61 @@ fn expr_ty_returns_resolved_type() {
     );
     assert_ne!(ty, glyim_type::Ty::UNKNOWN);
 }
+
+/// `TypeckResult::body_owner` maps a checked HIR `BodyId` to the local
+/// definition id typeck allocated for its owner.
+#[test]
+fn body_owner_maps_checked_body() {
+    let inter = global_interner();
+    let main_name = inter.intern("main");
+
+    let mut exprs: IndexVec<ExprId, Expr> = IndexVec::new();
+    exprs.push(Expr::Literal(glyim_hir::Literal::Unit));
+    let body = Body {
+        unsafe_blocks: rustc_hash::FxHashSet::default(),
+        owner: LocalDefId::from_usize(0),
+        exprs: exprs.clone(),
+        pats: IndexVec::new(),
+        pat_spans: glyim_core::arena::IndexVec::new(),
+        params: vec![],
+        span: Span::DUMMY,
+        expr_spans: IndexVec::from_vec(vec![Span::DUMMY; exprs.clone().len()]),
+    };
+    let mut bodies: IndexVec<BodyId, Body> = IndexVec::new();
+    let body_id = bodies.push(body);
+    let item = Item {
+        id: ItemId::from_usize(0),
+        name: main_name,
+        kind: ItemKind::Fn(FnItem {
+            params: vec![],
+            return_ty: None,
+            body: Some(body_id),
+            is_unsafe: false,
+            is_async: false,
+            is_const: false,
+            generic_params: vec![],
+            where_clauses: Vec::new(),
+            abi: None,
+            attrs: Vec::new(),
+        }),
+        visibility: Visibility::Public,
+        span: Span::DUMMY,
+    };
+    let mut items: IndexVec<ItemId, Item> = IndexVec::new();
+    items.push(item);
+    let mut body_owners = IndexVec::new();
+    body_owners.push(LocalDefId::from_usize(0));
+    let hir = CrateHir {
+        items,
+        bodies,
+        body_owners,
+        interner: glyim_core::Interner::default(),
+    };
+    let ctx = make_ty_ctx();
+    let def_map = empty_def_map();
+    let mut solver = MockSolver::new().respond_for_any(glyim_solve::SolverResult::Proven);
+    let (_, result) = typeck_crate(ctx, &def_map, &hir, &mut solver);
+    assert_no_errors(&result.diagnostics);
+    assert_eq!(result.body_owner(body_id), Some(LocalDefId::from_usize(0)));
+    assert_eq!(result.body_owner(BodyId::from_usize(99)), None);
+}

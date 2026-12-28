@@ -8318,4 +8318,183 @@ mod mismatch_tests {
         assert!(check(i32_ty, Ty::BOOL));
         assert!(!check(i32_ty, i32_ty));
     }
+
+    #[test]
+    fn strictly_mismatched_unsigned_and_adt_args() {
+        let mut ctx = ctx();
+        let infer = InferenceTable::new();
+        let u32_ty = ctx.mk_ty(TyKind::Uint(UintTy::U32));
+        let u64_ty = ctx.mk_ty(TyKind::Uint(UintTy::U64));
+        let i32_ty = ctx.mk_ty(TyKind::Int(IntTy::I32));
+        let b = Ty::BOOL;
+        let sl_i = ctx.mk_ty(TyKind::Slice(i32_ty));
+        let ar_b = ctx.mk_ty(TyKind::Array(
+            b,
+            Const {
+                kind: ConstKind::Int(2),
+                ty: Ty::USIZE,
+            },
+        ));
+        let sub_i = ctx.intern_substitution(vec![GenericArg::Ty(i32_ty)]);
+        let sub_b = ctx.intern_substitution(vec![GenericArg::Ty(b)]);
+        let adt_i = ctx.mk_adt(AdtId::from_usize(0), sub_i);
+        let adt_b = ctx.mk_adt(AdtId::from_usize(0), sub_b);
+        let other = ctx.mk_adt(AdtId::from_usize(1), sub_i);
+        let check = |a: Ty, b: Ty| FnCtxt::ty_strictly_mismatched(&ctx, &infer, a, b);
+        assert!(!check(u32_ty, u32_ty));
+        assert!(check(u32_ty, u64_ty));
+        assert!(check(u32_ty, i32_ty));
+        assert!(check(adt_i, adt_b));
+        assert!(!check(adt_i, adt_i));
+        assert!(check(adt_i, other));
+        assert!(check(sl_i, ar_b));
+        assert!(!check(sl_i, sl_i));
+    }
+
+    #[test]
+    fn ty_contains_infer_walks_every_compound_shape() {
+        let mut ctx = ctx();
+        let mut infer = InferenceTable::new();
+        let v = infer.new_ty_var(&mut ctx);
+        let inf = ctx.mk_ty(TyKind::Infer(InferVar::Ty(v)));
+        let i = ctx.mk_ty(TyKind::Int(IntTy::I32));
+        let sub_inf = ctx.intern_substitution(vec![GenericArg::Ty(inf)]);
+        let ref_inf = ctx.mk_ref(Region::Static, inf, Mutability::Not);
+        let slice_inf = ctx.mk_ty(TyKind::Slice(inf));
+        let array_inf = ctx.mk_ty(TyKind::Array(
+            inf,
+            Const {
+                kind: ConstKind::Int(1),
+                ty: Ty::USIZE,
+            },
+        ));
+        let tuple_inf = ctx.mk_tuple(sub_inf);
+        let adt_inf = ctx.mk_adt(AdtId::from_usize(0), sub_inf);
+        let raw_inf = ctx.mk_ty(TyKind::RawPtr(inf, Mutability::Not));
+        assert!(FnCtxt::ty_contains_infer(&ctx, inf));
+        assert!(!FnCtxt::ty_contains_infer(&ctx, i));
+        assert!(FnCtxt::ty_contains_infer(&ctx, ref_inf));
+        assert!(FnCtxt::ty_contains_infer(&ctx, raw_inf));
+        assert!(FnCtxt::ty_contains_infer(&ctx, slice_inf));
+        assert!(FnCtxt::ty_contains_infer(&ctx, array_inf));
+        assert!(FnCtxt::ty_contains_infer(&ctx, tuple_inf));
+        assert!(FnCtxt::ty_contains_infer(&ctx, adt_inf));
+    }
+}
+
+#[cfg(test)]
+mod helper_tests {
+    use super::*;
+    use crate::thir;
+    use glyim_core::def_id::AdtId;
+    use glyim_core::primitives::IntTy;
+    use glyim_span::Span;
+    use glyim_type::{GenericArg, InferVar, ParamTy, Region, Ty, TyCtxMut, TyKind};
+    use rustc_hash::{FxHashMap, FxHashSet};
+
+    #[test]
+    fn collect_covered_variants_walks_tuple_patterns() {
+        let inner = thir::Pattern {
+            kind: thir::PatternKind::Struct {
+                adt_id: AdtId::from_usize(0),
+                variant_idx: 2,
+                fields: Vec::new(),
+                rest: false,
+            },
+            ty: Ty::UNIT,
+            span: Span::DUMMY,
+        };
+        let tuple = thir::Pattern {
+            kind: thir::PatternKind::Tuple(vec![inner]),
+            ty: Ty::UNIT,
+            span: Span::DUMMY,
+        };
+        let mut covered = FxHashSet::default();
+        let mut wild = false;
+        collect_covered_variants(&tuple, &mut covered, &mut wild);
+        assert!(covered.contains(&2));
+        assert!(!wild);
+    }
+
+    #[test]
+    fn collect_covered_variants_walks_binding_subpattern() {
+        let inner = thir::Pattern {
+            kind: thir::PatternKind::Struct {
+                adt_id: AdtId::from_usize(0),
+                variant_idx: 1,
+                fields: Vec::new(),
+                rest: false,
+            },
+            ty: Ty::UNIT,
+            span: Span::DUMMY,
+        };
+        let pat = thir::Pattern {
+            kind: thir::PatternKind::Binding {
+                var_id: thir::LocalVarId::from_usize(0),
+                name: glyim_core::interner::Interner::default().intern("x"),
+                mutability: glyim_core::primitives::Mutability::Not,
+                binding_ty: None,
+                subpattern: Some(Box::new(inner)),
+            },
+            ty: Ty::UNIT,
+            span: Span::DUMMY,
+        };
+        let mut covered = FxHashSet::default();
+        let mut wild = false;
+        collect_covered_variants(&pat, &mut covered, &mut wild);
+        assert!(covered.contains(&1));
+        assert!(!wild);
+    }
+
+    #[test]
+    fn align_impl_param_subst_maps_through_refs_and_adts() {
+        let mut ctx = TyCtxMut::new(glyim_core::Interner::default());
+        let name = ctx.resolver().intern("T");
+        let param = ctx.mk_ty(TyKind::Param(ParamTy { index: 0, name }));
+        let i32_ty = ctx.mk_ty(TyKind::Int(IntTy::I32));
+        let ref_param = ctx.mk_ref(
+            Region::Erased,
+            param,
+            glyim_core::primitives::Mutability::Not,
+        );
+        let ref_i32 = ctx.mk_ref(
+            Region::Erased,
+            i32_ty,
+            glyim_core::primitives::Mutability::Not,
+        );
+        let mut subst: FxHashMap<u32, GenericArg> = FxHashMap::default();
+        align_impl_param_subst(&ctx, ref_param, ref_i32, &mut subst);
+        assert!(matches!(subst.get(&0), Some(GenericArg::Ty(t)) if *t == i32_ty));
+
+        let sub_param = ctx.intern_substitution(vec![GenericArg::Ty(param)]);
+        let sub_i32 = ctx.intern_substitution(vec![GenericArg::Ty(i32_ty)]);
+        let adt_param = ctx.mk_adt(AdtId::from_usize(0), sub_param);
+        let adt_i32 = ctx.mk_adt(AdtId::from_usize(0), sub_i32);
+        let mut subst2: FxHashMap<u32, GenericArg> = FxHashMap::default();
+        align_impl_param_subst(&ctx, adt_param, adt_i32, &mut subst2);
+        assert!(matches!(subst2.get(&0), Some(GenericArg::Ty(t)) if *t == i32_ty));
+
+        let nested_param = ctx.mk_adt(AdtId::from_usize(1), sub_param);
+        let nested_i32 = ctx.mk_adt(AdtId::from_usize(1), sub_i32);
+        let boxed_param_sub = ctx.intern_substitution(vec![GenericArg::Ty(nested_param)]);
+        let boxed_param = ctx.mk_adt(AdtId::from_usize(2), boxed_param_sub);
+        let boxed_i32_sub = ctx.intern_substitution(vec![GenericArg::Ty(nested_i32)]);
+        let boxed_i32 = ctx.mk_adt(AdtId::from_usize(2), boxed_i32_sub);
+        let mut subst3: FxHashMap<u32, GenericArg> = FxHashMap::default();
+        align_impl_param_subst(&ctx, boxed_param, boxed_i32, &mut subst3);
+        assert!(matches!(subst3.get(&0), Some(GenericArg::Ty(t)) if *t == i32_ty));
+    }
+
+    #[test]
+    fn align_impl_param_subst_skips_infer_actuals() {
+        let mut ctx = TyCtxMut::new(glyim_core::Interner::default());
+        let name = ctx.resolver().intern("T");
+        let param = ctx.mk_ty(TyKind::Param(ParamTy { index: 0, name }));
+        let mut infer = glyim_solve::InferenceTable::new();
+        let v = infer.new_ty_var(&mut ctx);
+        let inf = ctx.mk_ty(TyKind::Infer(InferVar::Ty(v)));
+        let mut subst: FxHashMap<u32, GenericArg> = FxHashMap::default();
+        align_impl_param_subst(&ctx, param, inf, &mut subst);
+        assert!(subst.is_empty());
+    }
 }

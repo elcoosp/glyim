@@ -1,13 +1,13 @@
 {
   "HashMap_hot_sites": 0,
-  "code_lines": 425524,
+  "code_lines": 427662,
   "documented_items": 4097,
   "from_raw_count": 0,
   "inline_allows": 0,
   "public_IR_fields": 142,
-  "public_items": 4636,
-  "rust_files": 1494,
-  "test_functions": 7690,
+  "public_items": 4640,
+  "rust_files": 1498,
+  "test_functions": 7945,
   "unsafe_count": 204,
   "unwrap_count": 0,
   "workspace_members": 42

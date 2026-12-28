@@ -1,0 +1,4 @@
+# Reuse the compiled `target/` directory across mutant scratch copies so each
+# mutant only rebuilds the affected crates instead of the whole dependency
+# graph. Without this a full typeck mutation sweep takes hours.
+copy_target = true
