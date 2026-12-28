@@ -494,12 +494,12 @@ fn trait_used_as_value_still_errors() {
 
 // ---- GSX dynamic SSR / components ----
 
-const GSX_HELPERS: &str = r#"
+const GSX_HELPERS: &str = r"
 fn __glyim_str_concat(a: String, b: &str) -> String { a }
 fn __glyim_escape_html_text(s: &str) -> String { String::from(s) }
 fn __glyim_escape_html_attr(s: &str) -> String { String::from(s) }
 fn __glyim_escape_html_url(s: &str) -> String { String::from(s) }
-"#;
+";
 
 #[test]
 fn gsx_dynamic_ssr_if_hole_with_helpers() {
