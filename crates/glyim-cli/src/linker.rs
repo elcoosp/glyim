@@ -154,7 +154,10 @@ fn build_msvc_link_args(args: &LinkArgs) -> Vec<String> {
         parts.push(format!("/LIBPATH:{}", path.display()));
     }
     for lib in &args.libs {
-        if lib.ends_with(".lib") {
+        if std::path::Path::new(lib)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("lib"))
+        {
             parts.push(lib.clone());
         } else {
             parts.push(format!("{lib}.lib"));
