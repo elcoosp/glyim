@@ -1,0 +1,823 @@
+{
+  "hardware": {
+    "uname": "Darwin Mac-mini-2.local 25.6.0 Darwin Kernel Version 25.6.0: Fri Jul 31 19:11:03 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T8132 arm64",
+    "cpu": "Apple M4",
+    "os": "26.6.2",
+    "memory_bytes": "34359738368",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "glyim": "glyim 0.10.0",
+    "llvm": "23.1.8",
+    "python": "3.9.6",
+    "load_average_start": [
+      56.7099609375,
+      59.89111328125,
+      60.962890625
+    ],
+    "load_average_end": [
+      49.8173828125,
+      57.37158203125,
+      59.91796875
+    ]
+  },
+  "settings": {
+    "cold_runs": 3,
+    "warm_runs": 3,
+    "runtime_runs": 9,
+    "glyim_bin": "/Users/adm/.capy/worktrees/jam_01MAYYTVB99VAVTD98E2ZMRE9F/glyim/target/release/glyim-cli",
+    "rustc_bin": "rustc"
+  },
+  "cases": [
+    {
+      "name": "hello",
+      "compilers": {
+        "glyim": {
+          "source": "perf/competitor/cases/hello.g",
+          "compile_cold_best_s": 0.5585630829999999,
+          "compile_cold_all_s": [
+            0.5585630829999999,
+            0.5715147079999998,
+            0.5668639580000001
+          ],
+          "compile_cold_cpu_best_s": 0.13174999999999998,
+          "compile_warm_best_s": 0.23641383299999985,
+          "compile_warm_all_s": [
+            0.23641383299999985,
+            0.260227333,
+            0.2370880419999999
+          ],
+          "compile_warm_cpu_best_s": 0.10146,
+          "runtime_best_s": 0.004167457999999957,
+          "runtime_all_s": [
+            0.2820766670000001,
+            0.00718266699999992,
+            0.006920250000000294,
+            0.008357124999999854,
+            0.004167457999999957,
+            0.005094750000000037,
+            0.0066287919999998834,
+            0.005301959000000078,
+            0.004356374999999968
+          ],
+          "runtime_cpu_best_s": 0.0024969999999999715,
+          "runtime_cpu_all_s": [
+            0.004452000000000067,
+            0.0040359999999999285,
+            0.0029819999999999847,
+            0.004396999999999984,
+            0.0026040000000000507,
+            0.0035049999999999804,
+            0.004188000000000025,
+            0.0033070000000000044,
+            0.0024969999999999715
+          ],
+          "binary_bytes": 1774312,
+          "compiler_peak_rss_kb": 48368,
+          "exit_code": 0
+        },
+        "rustc": {
+          "source": "perf/competitor/cases/hello.rs",
+          "compile_cold_best_s": 0.20219725000000022,
+          "compile_cold_all_s": [
+            0.24024649999999959,
+            0.20219725000000022,
+            0.23410058300000003
+          ],
+          "compile_cold_cpu_best_s": 0.124199,
+          "compile_warm_best_s": 0.22207824999999914,
+          "compile_warm_all_s": [
+            0.23308070799999925,
+            0.22207824999999914,
+            0.2405735
+          ],
+          "compile_warm_cpu_best_s": 0.11970099999999995,
+          "runtime_best_s": 0.005353750000000268,
+          "runtime_all_s": [
+            0.2887421659999996,
+            0.006753166999999394,
+            0.007120708999999614,
+            0.00747991599999942,
+            0.007687665999999815,
+            0.005353750000000268,
+            0.008898375000000236,
+            0.006309167000000393,
+            0.005853832999999753
+          ],
+          "runtime_cpu_best_s": 0.0018439999999999568,
+          "runtime_cpu_all_s": [
+            0.0023449999999999305,
+            0.0025290000000000035,
+            0.0029880000000001017,
+            0.0035279999999999756,
+            0.0018439999999999568,
+            0.002593999999999985,
+            0.00367099999999998,
+            0.002130999999999994,
+            0.0022259999999999502
+          ],
+          "binary_bytes": 471720,
+          "compiler_peak_rss_kb": 84576,
+          "exit_code": 0
+        }
+      },
+      "exit_code": 0
+    },
+    {
+      "name": "loop_sum",
+      "compilers": {
+        "glyim": {
+          "source": "perf/competitor/cases/loop_sum.g",
+          "compile_cold_best_s": 0.27626741700000057,
+          "compile_cold_all_s": [
+            0.28297704199999973,
+            0.27626741700000057,
+            0.41645537499999996
+          ],
+          "compile_cold_cpu_best_s": 0.11565499999999995,
+          "compile_warm_best_s": 0.23603537500000016,
+          "compile_warm_all_s": [
+            0.2667610419999997,
+            0.34669920799999954,
+            0.23603537500000016
+          ],
+          "compile_warm_cpu_best_s": 0.10796399999999995,
+          "runtime_best_s": 0.02349558399999907,
+          "runtime_all_s": [
+            1.7059661669999997,
+            0.026445958000000047,
+            0.07341733400000017,
+            0.028816707999999025,
+            0.06952333299999935,
+            0.1303159160000007,
+            0.05492899999999956,
+            0.035042291999999975,
+            0.02349558399999907
+          ],
+          "runtime_cpu_best_s": 0.018750000000000044,
+          "runtime_cpu_all_s": [
+            0.024461999999999984,
+            0.022140999999999966,
+            0.024833000000000105,
+            0.021533999999999942,
+            0.021857000000000015,
+            0.023274000000000017,
+            0.021701999999999888,
+            0.02582200000000001,
+            0.018750000000000044
+          ],
+          "binary_bytes": 16912,
+          "compiler_peak_rss_kb": 47168,
+          "exit_code": 78
+        },
+        "rustc": {
+          "source": "perf/competitor/cases/loop_sum.rs",
+          "compile_cold_best_s": 0.23537958300000028,
+          "compile_cold_all_s": [
+            0.23537958300000028,
+            0.40895379100000007,
+            0.6622833339999996
+          ],
+          "compile_cold_cpu_best_s": 0.14948700000000015,
+          "compile_warm_best_s": 0.2766044160000014,
+          "compile_warm_all_s": [
+            0.324766125,
+            0.2766044160000014,
+            0.3100313329999995
+          ],
+          "compile_warm_cpu_best_s": 0.13856800000000002,
+          "runtime_best_s": 0.02050449999999948,
+          "runtime_all_s": [
+            0.2925012079999991,
+            0.1054957089999995,
+            0.02513820799999955,
+            0.024207750000000416,
+            0.024052333000000203,
+            0.022463500000000636,
+            0.02308049999999895,
+            0.02050449999999948,
+            0.02635791700000034
+          ],
+          "runtime_cpu_best_s": 0.016163999999999623,
+          "runtime_cpu_all_s": [
+            0.017219000000000317,
+            0.020946999999999827,
+            0.016163999999999623,
+            0.01771300000000009,
+            0.01752700000000007,
+            0.01747600000000027,
+            0.018122999999999667,
+            0.016722000000000348,
+            0.01703800000000011
+          ],
+          "binary_bytes": 467728,
+          "compiler_peak_rss_kb": 86640,
+          "exit_code": 78
+        }
+      },
+      "exit_code": 78
+    },
+    {
+      "name": "fib",
+      "compilers": {
+        "glyim": {
+          "source": "perf/competitor/cases/fib.g",
+          "compile_cold_best_s": 0.3262572499999994,
+          "compile_cold_all_s": [
+            0.4977794590000002,
+            0.35518316699999986,
+            0.3262572499999994
+          ],
+          "compile_cold_cpu_best_s": 0.13193999999999995,
+          "compile_warm_best_s": 0.1385086659999999,
+          "compile_warm_all_s": [
+            0.1385086659999999,
+            0.15403075000000044,
+            0.24345666600000015
+          ],
+          "compile_warm_cpu_best_s": 0.1130319999999998,
+          "runtime_best_s": 0.038559500000001634,
+          "runtime_all_s": [
+            0.5316052089999985,
+            0.04959391700000282,
+            0.04909070800000137,
+            0.04217108300000305,
+            0.0520246670000013,
+            0.05227629099999831,
+            0.05377749999999892,
+            0.08021274999999761,
+            0.038559500000001634
+          ],
+          "runtime_cpu_best_s": 0.035045000000000215,
+          "runtime_cpu_all_s": [
+            0.049554999999999794,
+            0.045397000000000354,
+            0.04620699999999989,
+            0.038542000000000076,
+            0.045502000000000375,
+            0.04927199999999976,
+            0.04117899999999963,
+            0.04089300000000007,
+            0.035045000000000215
+          ],
+          "binary_bytes": 1774360,
+          "compiler_peak_rss_kb": 48288,
+          "exit_code": 87
+        },
+        "rustc": {
+          "source": "perf/competitor/cases/fib.rs",
+          "compile_cold_best_s": 0.2853197499999993,
+          "compile_cold_all_s": [
+            0.36349133300000247,
+            0.2853197499999993,
+            0.29870224999999806
+          ],
+          "compile_cold_cpu_best_s": 0.13492499999999996,
+          "compile_warm_best_s": 0.45025024999999985,
+          "compile_warm_all_s": [
+            0.45025024999999985,
+            0.4649964169999983,
+            0.5117247079999991
+          ],
+          "compile_warm_cpu_best_s": 0.1412290000000005,
+          "runtime_best_s": 0.01840887499999866,
+          "runtime_all_s": [
+            0.3377672080000025,
+            0.026508249999999123,
+            0.040619167000002676,
+            0.0465051669999994,
+            0.025592542000001828,
+            0.02307941699999816,
+            0.02325754199999963,
+            0.018553959000001896,
+            0.01840887499999866
+          ],
+          "runtime_cpu_best_s": 0.013915000000000344,
+          "runtime_cpu_all_s": [
+            0.01571899999999893,
+            0.01690600000000053,
+            0.01717000000000013,
+            0.022760000000000336,
+            0.019974999999999632,
+            0.017875000000000085,
+            0.01862299999999939,
+            0.01446100000000028,
+            0.013915000000000344
+          ],
+          "binary_bytes": 467736,
+          "compiler_peak_rss_kb": 86752,
+          "exit_code": 87
+        }
+      },
+      "exit_code": 87
+    },
+    {
+      "name": "sieve",
+      "compilers": {
+        "glyim": {
+          "source": "perf/competitor/cases/sieve.g",
+          "compile_cold_best_s": 13.888375333000003,
+          "compile_cold_all_s": [
+            13.888375333000003,
+            18.387294084000004,
+            15.376546916999999
+          ],
+          "compile_cold_cpu_best_s": 2.1182569999999994,
+          "compile_warm_best_s": 0.14691216699999643,
+          "compile_warm_all_s": [
+            0.19365629099999637,
+            0.14691216699999643,
+            0.15337116700000308
+          ],
+          "compile_warm_cpu_best_s": 0.11023800000000028,
+          "runtime_best_s": 0.0034383329999911894,
+          "runtime_all_s": [
+            0.26927849999999864,
+            0.0077651250000059235,
+            0.004539542000003394,
+            0.0036329169999902433,
+            0.0071166249999947695,
+            0.0036285829999940233,
+            0.004716750000000047,
+            0.0034383329999911894,
+            0.0036587919999959695
+          ],
+          "runtime_cpu_best_s": 0.0015080000000002869,
+          "runtime_cpu_all_s": [
+            0.0018879999999996677,
+            0.0029639999999995226,
+            0.002337999999999507,
+            0.0017420000000005764,
+            0.0024450000000006966,
+            0.0016509999999989589,
+            0.002478999999999676,
+            0.001712000000000824,
+            0.0015080000000002869
+          ],
+          "binary_bytes": 16904,
+          "compiler_peak_rss_kb": 97104,
+          "exit_code": 69
+        },
+        "rustc": {
+          "source": "perf/competitor/cases/sieve.rs",
+          "compile_cold_best_s": 0.21892312500000344,
+          "compile_cold_all_s": [
+            0.228185124999996,
+            0.28994870799999717,
+            0.21892312500000344
+          ],
+          "compile_cold_cpu_best_s": 0.1470589999999996,
+          "compile_warm_best_s": 0.2029461660000038,
+          "compile_warm_all_s": [
+            0.2029461660000038,
+            0.2894611669999989,
+            0.2184236249999998
+          ],
+          "compile_warm_cpu_best_s": 0.13656100000000038,
+          "runtime_best_s": 0.003275500000000875,
+          "runtime_all_s": [
+            0.3145508329999984,
+            0.00656083300000887,
+            0.0043083750000079135,
+            0.003275500000000875,
+            0.006647125000000642,
+            0.006358583000007911,
+            0.005098082999992926,
+            0.007184666999989986,
+            0.006382249999987266
+          ],
+          "runtime_cpu_best_s": 0.0015740000000015186,
+          "runtime_cpu_all_s": [
+            0.003269999999998774,
+            0.0022930000000003226,
+            0.0019890000000000185,
+            0.0015740000000015186,
+            0.003920999999998287,
+            0.003486999999999796,
+            0.002244000000000579,
+            0.0031130000000003655,
+            0.003423000000000176
+          ],
+          "binary_bytes": 467752,
+          "compiler_peak_rss_kb": 89888,
+          "exit_code": 69
+        }
+      },
+      "exit_code": 69
+    },
+    {
+      "name": "mandelbrot",
+      "compilers": {
+        "glyim": {
+          "source": "perf/competitor/cases/mandelbrot.g",
+          "compile_cold_best_s": 0.19429491599998983,
+          "compile_cold_all_s": [
+            0.19429491599998983,
+            0.19964912500000764,
+            0.21090354199999695
+          ],
+          "compile_cold_cpu_best_s": 0.1152419999999994,
+          "compile_warm_best_s": 0.22970395800000176,
+          "compile_warm_all_s": [
+            0.8682798340000062,
+            0.26163408400000776,
+            0.22970395800000176
+          ],
+          "compile_warm_cpu_best_s": 0.10841799999999946,
+          "runtime_best_s": 0.023648792000003027,
+          "runtime_all_s": [
+            0.2952059579999968,
+            0.023648792000003027,
+            0.032895874999994135,
+            0.029665166999990333,
+            0.05300091600000201,
+            0.04238745799999322,
+            0.026576250000005075,
+            0.02973541699999771,
+            0.028145582999997032
+          ],
+          "runtime_cpu_best_s": 0.019975999999998884,
+          "runtime_cpu_all_s": [
+            0.02416400000000074,
+            0.019975999999998884,
+            0.024290000000000145,
+            0.024677000000000504,
+            0.0261540000000009,
+            0.024171999999998306,
+            0.021878000000001396,
+            0.0242899999999997,
+            0.024647999999999115
+          ],
+          "binary_bytes": 16912,
+          "compiler_peak_rss_kb": 46384,
+          "exit_code": 61
+        },
+        "rustc": {
+          "source": "perf/competitor/cases/mandelbrot.rs",
+          "compile_cold_best_s": 0.3749519170000042,
+          "compile_cold_all_s": [
+            0.3749519170000042,
+            0.4201024170000096,
+            0.4224697920000011
+          ],
+          "compile_cold_cpu_best_s": 0.1423280000000009,
+          "compile_warm_best_s": 0.2831712499999952,
+          "compile_warm_all_s": [
+            0.3511679579999907,
+            0.33760762500000396,
+            0.2831712499999952
+          ],
+          "compile_warm_cpu_best_s": 0.13055700000000137,
+          "runtime_best_s": 0.012540458000003696,
+          "runtime_all_s": [
+            0.3023792500000013,
+            0.017862209000000462,
+            0.023191084000004025,
+            0.013004000000009341,
+            0.02203162499999678,
+            0.01300087500000302,
+            0.01813724999999522,
+            0.01708874999999921,
+            0.012540458000003696
+          ],
+          "runtime_cpu_best_s": 0.00899000000000072,
+          "runtime_cpu_all_s": [
+            0.012941999999999787,
+            0.014165999999999457,
+            0.015520999999999674,
+            0.0108460000000008,
+            0.01701599999999992,
+            0.009076999999999558,
+            0.01456500000000105,
+            0.011961999999998696,
+            0.00899000000000072
+          ],
+          "binary_bytes": 467744,
+          "compiler_peak_rss_kb": 87392,
+          "exit_code": 61
+        }
+      },
+      "exit_code": 61
+    },
+    {
+      "name": "trait_dispatch",
+      "compilers": {
+        "glyim": {
+          "source": "perf/competitor/cases/trait_dispatch.g",
+          "compile_cold_best_s": 0.14447266599999864,
+          "compile_cold_all_s": [
+            0.1995623749999993,
+            0.2122830419999957,
+            0.14447266599999864
+          ],
+          "compile_cold_cpu_best_s": 0.11713799999999885,
+          "compile_warm_best_s": 0.1563198749999941,
+          "compile_warm_all_s": [
+            0.19325191699999777,
+            0.18763929200000007,
+            0.1563198749999941
+          ],
+          "compile_warm_cpu_best_s": 0.11868500000000015,
+          "runtime_best_s": 0.023275291999993897,
+          "runtime_all_s": [
+            0.3160245830000008,
+            0.024014666999988776,
+            0.023275291999993897,
+            0.02541658300000904,
+            0.02466429199999709,
+            0.052340082999990045,
+            0.026157416999993188,
+            0.03222345900000789,
+            0.03035979199999872
+          ],
+          "runtime_cpu_best_s": 0.0195059999999998,
+          "runtime_cpu_all_s": [
+            0.021048000000001288,
+            0.021363999999999272,
+            0.0195059999999998,
+            0.020660999999999596,
+            0.020365999999999218,
+            0.02280500000000174,
+            0.02057800000000043,
+            0.023706999999999034,
+            0.025250999999999912
+          ],
+          "binary_bytes": 1774376,
+          "compiler_peak_rss_kb": 48656,
+          "exit_code": 97
+        },
+        "rustc": {
+          "source": "perf/competitor/cases/trait_dispatch.rs",
+          "compile_cold_best_s": 0.22400224999999807,
+          "compile_cold_all_s": [
+            0.22400224999999807,
+            0.28113562500000455,
+            0.2341847910000041
+          ],
+          "compile_cold_cpu_best_s": 0.13759800000000055,
+          "compile_warm_best_s": 0.2124975830000011,
+          "compile_warm_all_s": [
+            0.2124975830000011,
+            0.34305824999999857,
+            0.2587676249999902
+          ],
+          "compile_warm_cpu_best_s": 0.13050099999999798,
+          "runtime_best_s": 0.019262666000003037,
+          "runtime_all_s": [
+            0.29396554199999514,
+            0.019534041000000002,
+            0.020767250000005788,
+            0.02309979100000703,
+            0.027219582999990166,
+            0.02475833299999408,
+            0.02742262499999981,
+            0.019262666000003037,
+            0.024761874999995825
+          ],
+          "runtime_cpu_best_s": 0.014446999999998766,
+          "runtime_cpu_all_s": [
+            0.017758000000000607,
+            0.01670200000000044,
+            0.016365000000000407,
+            0.016580999999999513,
+            0.01813100000000034,
+            0.018018999999998897,
+            0.017289000000001664,
+            0.014446999999998766,
+            0.017696000000000822
+          ],
+          "binary_bytes": 467768,
+          "compiler_peak_rss_kb": 91776,
+          "exit_code": 97
+        }
+      },
+      "exit_code": 97
+    },
+    {
+      "name": "generic",
+      "compilers": {
+        "glyim": {
+          "source": "perf/competitor/cases/generic.g",
+          "compile_cold_best_s": 0.18918745900001,
+          "compile_cold_all_s": [
+            0.2672996250000068,
+            0.21406758300000206,
+            0.18918745900001
+          ],
+          "compile_cold_cpu_best_s": 0.11748799999999981,
+          "compile_warm_best_s": 0.17761975000000518,
+          "compile_warm_all_s": [
+            0.17761975000000518,
+            0.33190950000000896,
+            0.2183532920000033
+          ],
+          "compile_warm_cpu_best_s": 0.11714099999999927,
+          "runtime_best_s": 0.02160704199999941,
+          "runtime_all_s": [
+            0.48391225000000304,
+            0.031052125000002206,
+            0.08644654100000082,
+            0.026277790999998274,
+            0.02968700000000979,
+            0.025979582999994477,
+            0.030719000000004826,
+            0.023807041000011964,
+            0.02160704199999941
+          ],
+          "runtime_cpu_best_s": 0.017980999999999803,
+          "runtime_cpu_all_s": [
+            0.023648999999997145,
+            0.02474299999999996,
+            0.024437000000000708,
+            0.02058600000000066,
+            0.022850000000000037,
+            0.02014800000000161,
+            0.02113399999999732,
+            0.018465000000002618,
+            0.017980999999999803
+          ],
+          "binary_bytes": 1774368,
+          "compiler_peak_rss_kb": 48512,
+          "exit_code": 78
+        },
+        "rustc": {
+          "source": "perf/competitor/cases/generic.rs",
+          "compile_cold_best_s": 0.19976349999998888,
+          "compile_cold_all_s": [
+            0.2207103749999959,
+            0.24022404100000472,
+            0.19976349999998888
+          ],
+          "compile_cold_cpu_best_s": 0.1329969999999978,
+          "compile_warm_best_s": 0.1817250840000071,
+          "compile_warm_all_s": [
+            0.2108328340000014,
+            0.18591879100000597,
+            0.1817250840000071
+          ],
+          "compile_warm_cpu_best_s": 0.1321360000000027,
+          "runtime_best_s": 0.020941833999998494,
+          "runtime_all_s": [
+            0.5529318749999987,
+            0.020941833999998494,
+            0.023483624999997232,
+            0.043622667000008164,
+            0.0404793330000075,
+            0.026102292000004468,
+            0.02111279099999308,
+            0.028444292000003202,
+            0.02597183400000347
+          ],
+          "runtime_cpu_best_s": 0.01669300000000007,
+          "runtime_cpu_all_s": [
+            0.01840399999999942,
+            0.017389999999999795,
+            0.019018999999997455,
+            0.02006700000000272,
+            0.02000900000000083,
+            0.01965299999999992,
+            0.01669300000000007,
+            0.019544999999998147,
+            0.018284000000002187
+          ],
+          "binary_bytes": 467728,
+          "compiler_peak_rss_kb": 87440,
+          "exit_code": 78
+        }
+      },
+      "exit_code": 78
+    },
+    {
+      "name": "string_build",
+      "compilers": {
+        "glyim": {
+          "source": "perf/competitor/cases/string_build.g",
+          "compile_cold_best_s": 2.0676200829999942,
+          "compile_cold_all_s": [
+            2.0676200829999942,
+            2.5995695419999976,
+            2.2560328750000025
+          ],
+          "compile_cold_cpu_best_s": 0.34492800000000123,
+          "compile_warm_best_s": 0.14969999999999573,
+          "compile_warm_all_s": [
+            0.1578502090000029,
+            0.14969999999999573,
+            0.16512037500000076
+          ],
+          "compile_warm_cpu_best_s": 0.1103220000000027,
+          "runtime_best_s": 0.0030155829999927164,
+          "runtime_all_s": [
+            0.2739287079999997,
+            0.0047706250000061345,
+            0.0038347920000063596,
+            0.0049579999999878055,
+            0.004295124999998734,
+            0.006378709000003369,
+            0.004370666999989226,
+            0.0030155829999927164,
+            0.0072276249999987385
+          ],
+          "runtime_cpu_best_s": 0.0015589999999985338,
+          "runtime_cpu_all_s": [
+            0.002589999999999648,
+            0.002242999999999995,
+            0.0016590000000009653,
+            0.002173999999998344,
+            0.0015589999999985338,
+            0.0029530000000006495,
+            0.0017820000000012826,
+            0.0016569999999980212,
+            0.0027610000000013457
+          ],
+          "binary_bytes": 16912,
+          "compiler_peak_rss_kb": 58064,
+          "exit_code": 79
+        },
+        "rustc": {
+          "source": "perf/competitor/cases/string_build.rs",
+          "compile_cold_best_s": 0.2531815420000072,
+          "compile_cold_all_s": [
+            0.26867287500000714,
+            0.2617344579999923,
+            0.2531815420000072
+          ],
+          "compile_cold_cpu_best_s": 0.13474500000000234,
+          "compile_warm_best_s": 0.23113133300000754,
+          "compile_warm_all_s": [
+            0.23113133300000754,
+            0.26577241699999377,
+            0.36388183299999355
+          ],
+          "compile_warm_cpu_best_s": 0.14481000000000055,
+          "runtime_best_s": 0.005293041000001608,
+          "runtime_all_s": [
+            0.2876344999999958,
+            0.008049124999999435,
+            0.005293041000001608,
+            0.00812637500000335,
+            0.008689166999999998,
+            0.007270958000006544,
+            0.0069047920000002705,
+            0.006691791000008607,
+            0.007305250000001706
+          ],
+          "runtime_cpu_best_s": 0.002150000000002983,
+          "runtime_cpu_all_s": [
+            0.002260000000000595,
+            0.0033199999999986574,
+            0.002150000000002983,
+            0.0029629999999984946,
+            0.0031620000000005533,
+            0.003358999999999668,
+            0.0034719999999985873,
+            0.0024169999999994474,
+            0.0021880000000029654
+          ],
+          "binary_bytes": 467744,
+          "compiler_peak_rss_kb": 89104,
+          "exit_code": 79
+        }
+      },
+      "exit_code": 79
+    }
+  ],
+  "where_we_lose": [
+    "Runtime, `hello`: glyim 2.5 ms CPU vs rustc 1.8 ms CPU (1.35x slower) (4.2 ms wall / 5.4 ms wall).",
+    "Cold compile, `hello`: glyim 131.7 ms CPU vs rustc 124.2 ms CPU (1.06x slower) (558.6 ms wall / 202.2 ms wall).",
+    "Binary size, `hello`: glyim 1732.7 KiB vs rustc 460.7 KiB (3.76x larger).",
+    "Runtime, `loop_sum`: glyim 18.8 ms CPU vs rustc 16.2 ms CPU (1.16x slower) (23.5 ms wall / 20.5 ms wall).",
+    "Runtime, `fib`: glyim 35.0 ms CPU vs rustc 13.9 ms CPU (2.52x slower) (38.6 ms wall / 18.4 ms wall).",
+    "Binary size, `fib`: glyim 1732.8 KiB vs rustc 456.8 KiB (3.79x larger).",
+    "Cold compile, `sieve`: glyim 2118.3 ms CPU vs rustc 147.1 ms CPU (14.40x slower) (13888.4 ms wall / 218.9 ms wall).",
+    "Runtime, `mandelbrot`: glyim 20.0 ms CPU vs rustc 9.0 ms CPU (2.22x slower) (23.6 ms wall / 12.5 ms wall).",
+    "Runtime, `trait_dispatch`: glyim 19.5 ms CPU vs rustc 14.4 ms CPU (1.35x slower) (23.3 ms wall / 19.3 ms wall).",
+    "Binary size, `trait_dispatch`: glyim 1732.8 KiB vs rustc 456.8 KiB (3.79x larger).",
+    "Runtime, `generic`: glyim 18.0 ms CPU vs rustc 16.7 ms CPU (1.08x slower) (21.6 ms wall / 20.9 ms wall).",
+    "Binary size, `generic`: glyim 1732.8 KiB vs rustc 456.8 KiB (3.79x larger).",
+    "Cold compile, `string_build`: glyim 344.9 ms CPU vs rustc 134.7 ms CPU (2.56x slower) (2067.6 ms wall / 253.2 ms wall)."
+  ],
+  "not_benchmarked": [
+    "`String::push_str` (LLVM executable): a program looping `let mut s = String::new(); s.push_str(\"abcdefghij\");` 100 times compiles but crashes with SIGSEGV/SIGBUS at runtime on glyim 0.10.0 (`glyim str.g --emit exec -O2 -o s && ./s`).",
+    "Generic function with a trait bound (`fn run<C: Compute>(c: C, n: i32)`) compiles but segfaults at runtime on glyim 0.10.0; the non-generic trait dispatch case is benchmarked instead.",
+    "`glyim --with-stdlib` hello world: compiles in ~86 s wall (vs rustc ~0.2 s) on this machine and logs `Place::ty(): Deref on non-pointer type`; not included in the table because the per-run time dominates the harness.",
+    "`sieve` at n=10000 or n=20000: glyim compile did not finish within 60 s (120 s) while rustc finished in < 1 s; the n=5000 version is benchmarked."
+  ],
+  "where_we_win": [
+    "Warm compile, `hello`: glyim 101.5 ms CPU vs rustc 119.7 ms CPU (0.85x faster) (236.4 ms wall / 222.1 ms wall).",
+    "Cold compile, `loop_sum`: glyim 115.7 ms CPU vs rustc 149.5 ms CPU (0.77x faster) (276.3 ms wall / 235.4 ms wall).",
+    "Warm compile, `loop_sum`: glyim 108.0 ms CPU vs rustc 138.6 ms CPU (0.78x faster) (236.0 ms wall / 276.6 ms wall).",
+    "Binary size, `loop_sum`: glyim 16.5 KiB vs rustc 456.8 KiB (0.04x smaller).",
+    "Warm compile, `fib`: glyim 113.0 ms CPU vs rustc 141.2 ms CPU (0.80x faster) (138.5 ms wall / 450.3 ms wall).",
+    "Warm compile, `sieve`: glyim 110.2 ms CPU vs rustc 136.6 ms CPU (0.81x faster) (146.9 ms wall / 202.9 ms wall).",
+    "Binary size, `sieve`: glyim 16.5 KiB vs rustc 456.8 KiB (0.04x smaller).",
+    "Cold compile, `mandelbrot`: glyim 115.2 ms CPU vs rustc 142.3 ms CPU (0.81x faster) (194.3 ms wall / 375.0 ms wall).",
+    "Warm compile, `mandelbrot`: glyim 108.4 ms CPU vs rustc 130.6 ms CPU (0.83x faster) (229.7 ms wall / 283.2 ms wall).",
+    "Binary size, `mandelbrot`: glyim 16.5 KiB vs rustc 456.8 KiB (0.04x smaller).",
+    "Cold compile, `trait_dispatch`: glyim 117.1 ms CPU vs rustc 137.6 ms CPU (0.85x faster) (144.5 ms wall / 224.0 ms wall).",
+    "Warm compile, `trait_dispatch`: glyim 118.7 ms CPU vs rustc 130.5 ms CPU (0.91x faster) (156.3 ms wall / 212.5 ms wall).",
+    "Cold compile, `generic`: glyim 117.5 ms CPU vs rustc 133.0 ms CPU (0.88x faster) (189.2 ms wall / 199.8 ms wall).",
+    "Warm compile, `generic`: glyim 117.1 ms CPU vs rustc 132.1 ms CPU (0.89x faster) (177.6 ms wall / 181.7 ms wall).",
+    "Runtime, `string_build`: glyim 1.6 ms CPU vs rustc 2.2 ms CPU (0.73x faster) (3.0 ms wall / 5.3 ms wall).",
+    "Warm compile, `string_build`: glyim 110.3 ms CPU vs rustc 144.8 ms CPU (0.76x faster) (149.7 ms wall / 231.1 ms wall).",
+    "Binary size, `string_build`: glyim 16.5 KiB vs rustc 456.8 KiB (0.04x smaller)."
+  ]
+}

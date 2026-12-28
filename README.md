@@ -90,7 +90,7 @@ async fn fetch_twice() -> i32 {
 
 ### Prerequisites
 
-- **Rust** — latest stable, 2024 edition (Rust 1.95+ recommended; MSRV pinned in `Cargo.toml`)
+- **Rust** — stable, 2024 edition (MSRV 1.95, enforced by the CI `msrv` job; latest stable recommended)
 - **LLVM 23** — a hard workspace dependency (no feature flag)
 - **`watchexec`** — optional, for the `justfile` recipes
 
@@ -114,6 +114,9 @@ The compiler driver is at `target/release/glyim-cli`. Symlink or rename to `glyi
 ### Quick Start
 
 ```bash
+# Build the runtime static library that `glyip` links against
+cargo build -p glyim-runtime
+
 # Scaffold a new project
 cargo run -p glyip -- new hello
 cd hello
@@ -123,7 +126,7 @@ cargo run -p glyip -- build
 cargo run -p glyip -- run
 ```
 
-That's the whole loop: scaffold, build, run. The project template is a working "hello, world" in Glyim.
+That's the whole loop: scaffold, build, run. The project template is a minimal `fn main() {}` in Glyim.
 
 ---
 
@@ -315,7 +318,7 @@ my_crate = { git = "https://github.com/example/my_crate", tag = "v0.3.0" }
 
 ### Library Usage
 
-Thirty of the workspace's forty-one members ship runnable examples demonstrating their public APIs (142 example programs across `crates/*/examples/` and `tools/*/examples/`):
+Thirty of the workspace's forty-one members ship runnable examples demonstrating their public APIs (143 example programs across `crates/*/examples/` and `tools/*/examples/`):
 
 ```bash
 cargo run -p glyim-pipeline --example hello_pipeline
@@ -377,11 +380,15 @@ cargo run -p glyim-metrics -- . --write metrics/baseline.json
 
 ```bash
 cargo test                                     # full suite
-cargo test -p glyim-test -- --filter parser    # filter by path substring
+cargo test -p glyim-test -- parser             # filter by path substring
 GLYIM_TEST_SHOW_OUTPUT=1 cargo test -p glyim-test  # verbose
 ```
 
 CI runs the same suite through `cargo-nextest`. Five test modes: `compile-pass`, `compile-fail`, `ui`, `run-pass`, `run-fail` — selected by inline header or directory name.
+
+### Competitor benchmark
+
+`just competitor-bench` compiles the matched glyim/rustc pairs in `perf/competitor/cases` through both compilers and regenerates `perf/competitor/results.md` with the exact commands, hardware, raw numbers, and where glyim loses.
 
 ### Library examples
 

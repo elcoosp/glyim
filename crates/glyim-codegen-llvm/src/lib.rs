@@ -67,11 +67,22 @@ impl Default for LlvmBackend {
     }
 }
 
+/// Register the LLVM backends glyim emits for. `initialize_all` would pull
+/// every backend the LLVM build was configured with into the link, including
+/// ones the Windows release archive omits; inkwell builds the per-target
+/// initializers behind its `target-*` features, so register exactly the two
+/// triples glyim targets.
+pub(crate) fn initialize_targets() {
+    let config = InitializationConfig::default();
+    Target::initialize_x86(&config);
+    Target::initialize_aarch64(&config);
+}
+
 impl LlvmBackend {
     /// new.
     #[must_use]
     pub fn new() -> Self {
-        Target::initialize_all(&InitializationConfig::default());
+        initialize_targets();
         let target_info = TargetInfo::default();
         let default_ctx = glyim_type::TyCtxMut::new(glyim_core::Interner::default()).freeze();
         Self {
@@ -95,7 +106,7 @@ impl LlvmBackend {
 
     /// `with_db`.
     pub fn with_db(db: &glyim_db::Database) -> Self {
-        Target::initialize_all(&InitializationConfig::default());
+        initialize_targets();
         // Read the triple from the DB's crate config, not a hardcoded
         // default. Otherwise every `with_db`-constructed backend emits
         // artifacts for Linux regardless of `--target`.

@@ -7,7 +7,7 @@ build, test, and submit changes.
 
 | Tool | Version | Notes |
 |---|---|---|
-| Rust toolchain | ≥ 1.95 (see `rust-version` in `Cargo.toml`; the `msrv` CI job enforces it) | `rustup toolchain install stable` |
+| Rust toolchain | ≥ 1.95 (the `msrv` CI job enforces it; latest stable recommended) | `rustup toolchain install stable` |
 | LLVM | 23 | Required by `glyim-codegen-llvm` (`inkwell`) |
 | `cargo-nextest` | any recent | `cargo install cargo-nextest --locked` |
 
