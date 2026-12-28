@@ -1993,3 +1993,121 @@ mod literal_range_tests {
         assert_eq!(count(direct), 0);
     }
 }
+
+#[cfg(test)]
+mod registry_zonk_tests {
+    use super::*;
+    use glyim_core::def_id::{AdtId, ClosureId, FnDefId, OpaqueTyId};
+    use glyim_core::primitives::{Abi, Mutability, Safety};
+    use glyim_solve::InferenceTable;
+    use glyim_type::{Const, ConstKind, FnSig, GenericArg, InferVar, Ty, TyCtxMut, TyKind};
+
+    fn ctx_with_infer() -> (TyCtxMut, InferenceTable, Ty) {
+        let mut ctx = TyCtxMut::new(glyim_core::Interner::default());
+        let mut infer = InferenceTable::new();
+        let v = infer.new_int_var(&mut ctx);
+        let inf = ctx.mk_ty(TyKind::Infer(InferVar::Int(v)));
+        (ctx, infer, inf)
+    }
+
+    #[test]
+    fn zonk_fn_sigs_folds_infer_vars() {
+        let mut ctx = TyCtxMut::new(glyim_core::Interner::default());
+        let mut infer = InferenceTable::new();
+        let v = infer.new_int_var(&mut ctx);
+        let inf = ctx.mk_ty(TyKind::Infer(InferVar::Int(v)));
+        let inputs = ctx.intern_substitution(vec![GenericArg::Ty(inf)]);
+        let out_v = infer.new_int_var(&mut ctx);
+        let out = ctx.mk_ty(TyKind::Infer(InferVar::Int(out_v)));
+        ctx.register_fn_sig(
+            FnDefId::from_usize(0),
+            FnSig {
+                inputs,
+                output: out,
+                c_variadic: false,
+                unsafety: Safety::Safe,
+                abi: Abi::Glyim,
+            },
+        );
+        super::zonk_fn_sigs(&infer, &mut ctx);
+        let view = ctx.freeze();
+        let sig = view.fn_sig(FnDefId::from_usize(0)).unwrap();
+        assert!(!has_infer_int_or_float(&view, sig.output));
+        for arg in view.substitution_args(sig.inputs) {
+            if let GenericArg::Ty(t) = arg {
+                assert!(!has_infer_int_or_float(&view, *t));
+            }
+        }
+    }
+
+    #[test]
+    fn zonk_closure_sigs_folds_infer_vars() {
+        let mut ctx = TyCtxMut::new(glyim_core::Interner::default());
+        let mut infer = InferenceTable::new();
+        let v = infer.new_int_var(&mut ctx);
+        let inf = ctx.mk_ty(TyKind::Infer(InferVar::Int(v)));
+        let inputs = ctx.intern_substitution(vec![GenericArg::Ty(inf)]);
+        let out_v = infer.new_int_var(&mut ctx);
+        let out = ctx.mk_ty(TyKind::Infer(InferVar::Int(out_v)));
+        ctx.register_closure_sig(
+            ClosureId::from_usize(0),
+            FnSig {
+                inputs,
+                output: out,
+                c_variadic: false,
+                unsafety: Safety::Safe,
+                abi: Abi::Glyim,
+            },
+        );
+        super::zonk_closure_sigs(&infer, &mut ctx);
+        let view = ctx.freeze();
+        let sig = view.closure_sig(ClosureId::from_usize(0)).unwrap();
+        assert!(!has_infer_int_or_float(&view, sig.output));
+        for arg in view.substitution_args(sig.inputs) {
+            if let GenericArg::Ty(t) = arg {
+                assert!(!has_infer_int_or_float(&view, *t));
+            }
+        }
+    }
+
+    #[test]
+    fn walk_ty_visits_every_compound_shape() {
+        let (mut ctx, _infer, inf) = ctx_with_infer();
+        let i = ctx.mk_ty(TyKind::Int(glyim_core::primitives::IntTy::I32));
+        let sub = ctx.intern_substitution(vec![GenericArg::Ty(inf)]);
+        let ref_ty = ctx.mk_ref(glyim_type::Region::Erased, inf, Mutability::Not);
+        let raw_ty = ctx.mk_ty(TyKind::RawPtr(inf, Mutability::Not));
+        let slice_ty = ctx.mk_ty(TyKind::Slice(inf));
+        let array_ty = ctx.mk_ty(TyKind::Array(
+            inf,
+            Const {
+                kind: ConstKind::Int(1),
+                ty: Ty::USIZE,
+            },
+        ));
+        let adt_ty = ctx.mk_adt(AdtId::from_usize(0), sub);
+        let fn_def_ty = ctx.mk_ty(TyKind::FnDef(FnDefId::from_usize(0), sub));
+        let closure_ty = ctx.mk_ty(TyKind::Closure(ClosureId::from_usize(0), sub));
+        let opaque_ty = ctx.mk_ty(TyKind::Opaque(OpaqueTyId::from_usize(0), sub));
+        let tuple_ty = ctx.mk_tuple(sub);
+        let fn_ptr_sig = FnSig {
+            inputs: sub,
+            output: i,
+            c_variadic: false,
+            unsafety: Safety::Safe,
+            abi: Abi::Glyim,
+        };
+        let fn_ptr_ty = ctx.mk_ty(TyKind::FnPtr(fn_ptr_sig));
+        let view = ctx.freeze();
+        for ty in [
+            inf, ref_ty, raw_ty, slice_ty, array_ty, adt_ty, fn_def_ty, closure_ty, opaque_ty,
+            tuple_ty, fn_ptr_ty,
+        ] {
+            assert!(
+                has_infer_int_or_float(&view, ty),
+                "infer var should be found through {ty:?}"
+            );
+        }
+        assert!(!has_infer_int_or_float(&view, i));
+    }
+}

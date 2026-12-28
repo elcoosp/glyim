@@ -49,4 +49,8 @@ mod harness_tests;
 mod mutation_strength;
 mod mutation_suite;
 mod rg08_strength2;
+mod rg08_strength3;
+mod rg08_strength3_diags;
+mod rg08_strength3_methods;
+mod rg08_strength3_patterns;
 mod typed_body;
