@@ -44,20 +44,43 @@ fn typeck_debug(out: &CompileOutput) -> String {
 
 // ---- string concatenation arms ----
 
-#[test]
-fn string_adt_plus_str_literal_is_string() {
-    ok("fn main() { let s: String = String::from(\"a\") + \"b\"; }");
+const CONCAT_HELPER: &str = "fn __glyim_str_concat(a: String, b: &str) -> String { a }";
+
+fn concat_src(body: &str) -> String {
+    format!("{CONCAT_HELPER} fn main() {{ {body} }}")
 }
 
 #[test]
-fn str_literal_plus_string_adt_is_string() {
-    ok("fn main() { let b = String::from(\"b\"); let s: String = \"a\" + b; }");
+fn string_adt_plus_str_literal_uses_concat_helper() {
+    let out = compile(&concat_src(
+        "let s: String = String::from(\"a\") + \"b\"; let _ = s;",
+    ));
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(!typeck_debug(&out).contains("op: Add"));
+}
+
+#[test]
+fn str_literal_plus_string_adt_uses_concat_helper() {
+    let out = compile(&concat_src(
+        "let b = String::from(\"b\"); let s: String = \"a\" + b; let _ = s;",
+    ));
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(!typeck_debug(&out).contains("op: Add"));
+}
+
+#[test]
+fn str_plus_str_uses_concat_helper() {
+    let out = compile(&concat_src(
+        "let a: &str = \"a\"; let b: &str = \"b\"; let s: String = a + b; let _ = s;",
+    ));
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(!typeck_debug(&out).contains("op: Add"));
 }
 
 #[test]
 fn string_plus_int_errors() {
     bad(
-        "fn main() { let s = String::from(\"a\") + 1; }",
+        &concat_src("let s = String::from(\"a\") + 1; let _ = s;"),
         "mismatched types",
     );
 }
@@ -337,7 +360,7 @@ fn closure_expected_output_ok() {
 
 #[test]
 fn closure_capture_by_ref_mut_for_assignment() {
-    let out = compile("fn main() { let mut c = 0; let mut f = || { c = c + 1; }; f(); }");
+    let out = compile("fn main() { let mut c = 0; let f = || { c = 1; }; f(); }");
     assert!(out.diagnostics.is_empty());
     assert!(typeck_debug(&out).contains("kind: ByRef(Mut)"));
 }
@@ -642,4 +665,103 @@ fn variant_pattern_on_error_scrutinee_does_not_report_variant_error() {
 #[test]
 fn or_pattern_nested_bindings_consistent() {
     ok("fn main() { match (1, 2) { (a, _) | (_, a) => { let _ = a; } } }");
+}
+
+#[test]
+fn match_missing_variant_shapes_are_distinct() {
+    let out = compile(
+        "enum E { A, B(i32), C { x: i32 } } fn main() { let e = E::A; match e { E::A => {} } }",
+    );
+    assert_diag_contains(&out.diagnostics, "missing variants `B`, `C`");
+    let structured = format!("{:?}", out.diagnostics[0].structured);
+    assert!(structured.contains("Tuple(1)"), "{structured}");
+    assert!(structured.contains("x"), "{structured}");
+}
+
+#[test]
+fn single_segment_call_named_like_trait_is_not_trait_call() {
+    ok("trait T { fn f(&self); } fn T() -> i32 { 1 } fn main() { let _: i32 = T(); }");
+}
+
+#[test]
+fn dyn_method_wrong_arg_errors() {
+    bad(
+        "trait T { fn f(&self, x: i32) -> i32; } struct S; impl T for S { fn f(&self, x: i32) -> i32 { x } } fn main() { let s = S; let d: &dyn T = &s; let _ = d.f(true); }",
+        "mismatched types",
+    );
+}
+
+#[test]
+fn value_receiver_for_ref_self_method_autorefs() {
+    let out = compile(
+        "struct S; impl S { fn f(&self) -> i32 { 1 } } fn call(s: S) -> i32 { s.f() } fn main() {}",
+    );
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(
+        typeck_debug(&out).contains("kind: Ref {"),
+        "expected an autoref wrapper in THIR"
+    );
+}
+
+#[test]
+fn shared_ref_receiver_is_passed_through() {
+    let out = compile(
+        "struct S; impl S { fn f(&self) -> i32 { 1 } } fn call(s: &S) -> i32 { s.f() } fn main() {}",
+    );
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(!typeck_debug(&out).contains("kind: Ref {"));
+}
+
+#[test]
+fn mut_ref_receiver_is_coerced_to_shared_ref_passthrough() {
+    let out = compile(
+        "struct S; impl S { fn f(&self) -> i32 { 1 } } fn call(s: &mut S) -> i32 { s.f() } fn main() {}",
+    );
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(!typeck_debug(&out).contains("kind: Ref {"));
+}
+
+#[test]
+fn generic_bound_field_receiver_autorefs() {
+    let out = compile(
+        "trait T { fn f(&mut self); } struct F; impl T for F { fn f(&mut self) {} } struct W<X> { f: X } fn call<X: T>(w: &mut W<X>) { w.f.f(); } fn main() {}",
+    );
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(
+        typeck_debug(&out).contains("kind: Ref {"),
+        "expected a mut autoref for a trait-bound field receiver"
+    );
+}
+
+#[test]
+fn method_closure_arg_gets_expected_param_type() {
+    ok(
+        "struct S; impl S { fn run(&self, f: fn(i32) -> i32) -> i32 { f(1) } } fn main() { let s = S; let _: i32 = s.run(|x| { let _: i32 = x; x }); }",
+    );
+}
+
+#[test]
+fn array_equality_ok() {
+    ok("fn main() { let a = [1, 2]; let b = [3, 4]; let _ = a == b; }");
+}
+
+#[test]
+fn slice_ref_equality_slice_rejected() {
+    bad(
+        "fn f(s: &[i32]) { let _ = s == s; } fn main() {}",
+        "comparison operator not defined for `&[i32]`",
+    );
+}
+
+#[test]
+fn tuple_equality_ok() {
+    ok("fn main() { let a = (1, 2); let b = (1, 2); let _ = a == b; }");
+}
+
+#[test]
+fn method_closure_arg_wrong_return_errors() {
+    bad(
+        "struct S; impl S { fn run(&self, f: fn(i32) -> i32) -> i32 { f(1) } } fn main() { let s = S; let _ = s.run(|x| true); }",
+        "mismatched types",
+    );
 }
