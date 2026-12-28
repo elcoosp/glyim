@@ -18,3 +18,4 @@
 {"schema":"glyim.mutation-run/1","run":"2026-12-26-rg08-part2b","crate":"glyim-typeck","mutants":1278,"caught":636,"missed":642,"timeout":0,"unviable":183,"finished_at":"2026-12-26"}
 {"schema":"glyim.mutation-run/1","run":"2026-12-27-rg08-part3","crate":"glyim-typeck","mutants":1277,"caught":695,"missed":574,"timeout":8,"unviable":184,"finished_at":"2026-12-27"}
 {"schema":"glyim.mutation-run/1","run":"2026-12-28-rg08-part3b","crate":"glyim-typeck","mutants":1277,"caught":743,"missed":534,"timeout":0,"unviable":184,"finished_at":"2026-12-28"}
+{"schema":"glyim.mutation-run/1","run":"2026-12-28-rg08-part4","crate":"glyim-typeck","mutants":1278,"caught":790,"missed":488,"timeout":0,"unviable":183,"finished_at":"2026-12-28"}
