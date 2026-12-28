@@ -190,6 +190,20 @@ generated-differential programs="1000":
 
 # ---- perf (M2 exit gate: corpora + budgets + matrix, plan §6 M2) ----
 
+# Honest glyim-vs-rustc competitor benchmark (perf/competitor/results.md).
+# Rebuilds the release driver + runtime staticlib, then compiles every matched
+# program pair in perf/competitor/cases through both compilers and regenerates
+# the committed report.
+competitor-bench: require-llvm
+    #!/usr/bin/env bash
+    set -euo pipefail
+    root="$(git rev-parse --show-toplevel)"
+    cd "$root"
+    cargo build --release -p glyim-cli -p glyim-runtime
+    python3 perf/competitor/bench.py \
+        --json perf/competitor/results.json \
+        --markdown perf/competitor/results.md
+
 # M2.3/M2.5/M2.6 exit gate: verify the committed corpora bytes, measure every
 # committed corpus program end-to-end (`glyim --emit=run`, the in-process MIR
 # interpreter path, 10 iterations per program), enforce the committed
