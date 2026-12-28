@@ -79,7 +79,12 @@ impl LinkerInvoker for MsvcLinker {
                 "libcmt.lib"
             } else {
                 "msvcrt.lib"
-            });
+            })
+            // Import libraries the Rust std runtime staticlib pulls in. A
+            // `rustc`-driven link adds these automatically; a direct
+            // lld-link/link.exe invocation must name them.
+            .arg("userenv.lib")
+            .arg("ntdll.lib");
 
         for flag in flags {
             cmd.arg(flag);
