@@ -49,50 +49,51 @@ static REGISTRY: OnceLock<Vec<ErrorCodeEntry>> = OnceLock::new();
 /// lookup. The `Vec` is held in a [`OnceLock`], so the returned slice and the
 /// `&str`s borrowed from it are `&'static`.
 fn registry() -> &'static [ErrorCodeEntry] {
-    REGISTRY.get_or_init(|| parse_registry(CODES_TOML))
+    REGISTRY
+        .get_or_init(|| parse_registry(CODES_TOML).unwrap_or_else(|message| panic!("{message}")))
 }
 
 /// Parse the registry TOML into a sorted `Vec<ErrorCodeEntry>`.
 ///
-/// Panics on a malformed `codes.toml` (a developer error in a file shipped
-/// with the compiler, caught the first time any diagnostic is constructed in
-/// CI). Each panic message names the offending field so the fix is obvious.
-fn parse_registry(text: &str) -> Vec<ErrorCodeEntry> {
-    let root: toml::Value = toml::from_str(text).expect("errors/codes.toml must parse");
+/// Returns an error naming the offending field on malformed `codes.toml` (a
+/// developer error in a file shipped with the compiler, caught the first time
+/// any diagnostic is constructed in CI). The compiled-in [`registry`] turns
+/// that error into its single invariant panic at the parse boundary.
+fn parse_registry(text: &str) -> Result<Vec<ErrorCodeEntry>, String> {
+    let root: toml::Value =
+        toml::from_str(text).map_err(|err| format!("errors/codes.toml must parse: {err}"))?;
     let codes = root
         .get("code")
         .and_then(toml::Value::as_array)
-        .expect("errors/codes.toml must contain a [[code]] table array");
-    let mut entries: Vec<ErrorCodeEntry> = codes
-        .iter()
-        .map(|entry| {
-            let category = entry
-                .get("category")
-                .and_then(toml::Value::as_str)
-                .expect("each [[code]] entry needs a string `category`");
-            let number = entry
-                .get("number")
-                .and_then(toml::Value::as_integer)
-                .expect("each [[code]] entry needs an integer `number`");
-            let title = entry
-                .get("title")
-                .and_then(toml::Value::as_str)
-                .expect("each [[code]] entry needs a string `title`");
-            let explanation = entry
-                .get("explanation")
-                .and_then(toml::Value::as_str)
-                .expect("each [[code]] entry needs a string `explanation`");
-            let category = ErrorCategory::from_str(category)
-                .unwrap_or_else(|| panic!("errors/codes.toml: unknown category `{category}`"));
-            let number = u16::try_from(number)
-                .unwrap_or_else(|_| panic!("errors/codes.toml: number {number} out of u16 range"));
-            ErrorCodeEntry {
-                code: ErrorCode { category, number },
-                title: title.to_owned(),
-                explanation: explanation.to_owned(),
-            }
-        })
-        .collect();
+        .ok_or_else(|| "errors/codes.toml must contain a [[code]] table array".to_string())?;
+    let mut entries: Vec<ErrorCodeEntry> = Vec::with_capacity(codes.len());
+    for entry in codes {
+        let category = entry
+            .get("category")
+            .and_then(toml::Value::as_str)
+            .ok_or_else(|| "each [[code]] entry needs a string `category`".to_string())?;
+        let number = entry
+            .get("number")
+            .and_then(toml::Value::as_integer)
+            .ok_or_else(|| "each [[code]] entry needs an integer `number`".to_string())?;
+        let title = entry
+            .get("title")
+            .and_then(toml::Value::as_str)
+            .ok_or_else(|| "each [[code]] entry needs a string `title`".to_string())?;
+        let explanation = entry
+            .get("explanation")
+            .and_then(toml::Value::as_str)
+            .ok_or_else(|| "each [[code]] entry needs a string `explanation`".to_string())?;
+        let category = ErrorCategory::from_str(category)
+            .ok_or_else(|| format!("errors/codes.toml: unknown category `{category}`"))?;
+        let number = u16::try_from(number)
+            .map_err(|_| format!("errors/codes.toml: number {number} out of u16 range"))?;
+        entries.push(ErrorCodeEntry {
+            code: ErrorCode { category, number },
+            title: title.to_owned(),
+            explanation: explanation.to_owned(),
+        });
+    }
     // Determinism (plan §3.5): keep the table sorted by (category, number).
     entries.sort_by(|a, b| {
         (a.code.category as u8)
@@ -102,17 +103,17 @@ fn parse_registry(text: &str) -> Vec<ErrorCodeEntry> {
     let mut deduped: Vec<ErrorCodeEntry> = Vec::with_capacity(entries.len());
     for entry in entries {
         if let Some(prev) = deduped.last() {
-            assert!(
-                !((prev.code.category == entry.code.category)
-                    && prev.code.number == entry.code.number),
-                "errors/codes.toml: duplicate code {}{:04}",
-                prev.code.category.as_letter(),
-                prev.code.number,
-            );
+            if prev.code.category == entry.code.category && prev.code.number == entry.code.number {
+                return Err(format!(
+                    "errors/codes.toml: duplicate code {}{:04}",
+                    prev.code.category.as_letter(),
+                    prev.code.number,
+                ));
+            }
         }
         deduped.push(entry);
     }
-    deduped
+    Ok(deduped)
 }
 
 /// Look up a registered entry by `(category, number)`.

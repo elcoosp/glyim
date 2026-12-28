@@ -130,7 +130,7 @@ def build_document(
     for target, ci_job, _floor in REQUIREMENTS:
         meta = runs.get(target)
         path = evidence.get(target)
-        if meta is None or not path.is_file():
+        if meta is None or path is None or not path.is_file():
             missing.append(target)
             continue
         core_features, core_min_level = core_levels(path)

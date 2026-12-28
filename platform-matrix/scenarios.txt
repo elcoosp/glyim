@@ -1,0 +1,28 @@
+# Ledger scenarios (`glyim-ledger run`) the RG-19 platform-matrix jobs run on
+# each target, in addition to the fixture slice in `fixtures.txt`.
+#
+# These scenarios cover the core features for which the committed `.g` corpus
+# has no fixture delivering the missing readiness rung (compile-pass,
+# compile-fail, gam run-pass or llvm run-pass). Without them the core minimum
+# computed from the target's evidence stays below the tier floor even though
+# the corpus slice passed.
+#
+# Named after `SCENARIOS` entries in `tools/glyim-ledger/src/run.rs`; the
+# collector passes them through `GLYIM_LEDGER_RUN_FILTER`.
+opt-dce
+opt-cfg-simplify
+opt-drop-elab
+opt-slice-degugar
+opt-unreachable-elim
+bck-two-phase
+front-hir
+front-cst-roundtrip
+solve-hrtb
+solve-occurs
+proc-macro-abi
+proc-macro-loader
+proc-macro-expansion
+proc-macro-abi-run
+proc-macro-loader-run
+proc-macro-decl-run-gam
+proc-macro-llvm-run
