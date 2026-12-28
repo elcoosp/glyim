@@ -50,6 +50,19 @@ use crate::evidence::{FileFixtureFingerprint, FixtureFingerprint};
 /// emitted records themselves carry `glyim.evidence/1`.
 pub const RUN_SCHEMA: &str = "glyim.ledger-run/1";
 
+/// Environment variable naming a comma-separated list of scenario names to
+/// run (all scenarios when unset). The RG-19 platform-matrix CI jobs set it
+/// to the scenarios whose features the fixture slice does not cover.
+pub const RUN_FILTER_ENV: &str = "GLYIM_LEDGER_RUN_FILTER";
+
+/// Whether `name` is selected by a [`RUN_FILTER_ENV`] value.
+fn scenario_selected(name: &str, filter: &str) -> bool {
+    filter
+        .split(',')
+        .map(str::trim)
+        .any(|selected| selected == name)
+}
+
 /// Result of a full `ledger run` pass.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunOutcome {
@@ -87,8 +100,14 @@ pub fn run_scenarios(root: &Path, out: Option<&Path>) -> Result<RunOutcome, Ledg
                 .display()
         ),
     })?;
+    let filter = std::env::var(RUN_FILTER_ENV).ok();
     let mut records = Vec::with_capacity(SCENARIOS.len());
     for scenario in &SCENARIOS {
+        if let Some(filter) = filter.as_deref()
+            && !scenario_selected(scenario.name, filter)
+        {
+            continue;
+        }
         let record = execute_scenario(&base, root, scenario).map_err(|detail| {
             LedgerCliError::RunScenario {
                 scenario: scenario.name.to_string(),
@@ -96,6 +115,15 @@ pub fn run_scenarios(root: &Path, out: Option<&Path>) -> Result<RunOutcome, Ledg
             }
         })?;
         records.push(record);
+    }
+    if records.is_empty() {
+        return Err(LedgerCliError::RunScenario {
+            scenario: "<scenarios>".to_string(),
+            detail: format!(
+                "{RUN_FILTER_ENV}={:?} selected no scenario",
+                filter.unwrap_or_default()
+            ),
+        });
     }
     let body = format_run_jsonl(&records);
     let bytes = body.len() as u64;
@@ -5745,5 +5773,21 @@ mod tests {
             "{err:?}"
         );
         assert!(crate::usage().contains("glyim-ledger run [ROOT] [--out PATH]"));
+    }
+}
+
+#[cfg(test)]
+mod scenario_selected_tests {
+    use super::scenario_selected;
+
+    #[test]
+    fn selects_named_scenarios_from_the_list() {
+        assert!(scenario_selected("opt-dce", "opt-dce"));
+        assert!(scenario_selected("opt-dce", "opt-dce, proc-macro-abi"));
+        assert!(!scenario_selected(
+            "opt-cfg-simplify",
+            "opt-dce,proc-macro-abi"
+        ));
+        assert!(!scenario_selected("opt-dce", ""));
     }
 }
