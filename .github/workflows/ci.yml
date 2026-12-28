@@ -341,6 +341,17 @@ jobs:
           $zstd_lib = Get-ChildItem -Recurse -Path "$zstd/build" -Filter "zstd_static.lib" | Select-Object -First 1
           if (-not $zstd_lib) { throw "zstd_static.lib was not built" }
           Copy-Item $zstd_lib.FullName "$prefix\lib\zstd_static.lib" -Force
+          # LLVM's compression layer also needs zlib; the archive's
+          # llvm-config names it `zs.lib` (another build-machine import).
+          # Build a static zlib and expose it under the plain name the shim
+          # appends to --system-libs.
+          $zlib = Join-Path $env:RUNNER_TEMP "zlib"
+          git clone --depth 1 --branch v1.3.1 https://github.com/madler/zlib $zlib
+          cmake -S $zlib -B "$zlib/build" -DZLIB_BUILD_EXAMPLES=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$zlib/build" --config Release
+          $zlib_lib = Get-ChildItem -Recurse -Path "$zlib/build" -Filter "zlibstatic.lib" | Select-Object -First 1
+          if (-not $zlib_lib) { throw "zlibstatic.lib was not built" }
+          Copy-Item $zlib_lib.FullName "$prefix\lib\zlib.lib" -Force
           # The archive's llvm-config also emits mangled system-lib names
           # (`zs.lib`, `xml2s.lib`); route --system-libs through the shim.
           Rename-Item "$prefix\bin\llvm-config.exe" "llvm-config-real.exe"
