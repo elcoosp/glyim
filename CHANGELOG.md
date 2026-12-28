@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Honest competitor benchmarks**: `perf/competitor/` holds matched glyim and
+  rustc programs (`hello`, loop sum, fibonacci, sieve, mandelbrot, trait
+  dispatch, generics, byte-buffer string building), a reproducible harness
+  (`just competitor-bench`) measuring cold/warm compile wall time, binary
+  runtime, binary size and compiler peak RSS, and a committed `results.md`
+  that includes the cases where glyim loses.
 - **M4.11 reference oracles remainder (plan §6 M4.11 — "Reference
   oracles prototypes: Datalog borrowck core, naive unifier,
   brute-force layout (CO-10)"; DoD "differential tests run in nightly
