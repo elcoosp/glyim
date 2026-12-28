@@ -603,3 +603,39 @@ fn main() {
 fn count_occurrences(haystack: &str, needle: &str) -> usize {
     haystack.matches(needle).count()
 }
+
+/// A macro that doubles its own invocation count grows exponentially. The
+/// recursion-depth limit alone bounds height, not breadth, so the expander
+/// must stop on a total-expansion budget instead of exhausting memory.
+#[test]
+fn exponential_macro_expansion_hits_budget() {
+    let src = r"
+macro_rules! dup {
+    () => { dup!() dup!() };
+}
+fn main() {
+    dup!();
+}
+";
+    let root = parse_source(src);
+    let mut hygiene = HygieneCtx::new();
+    let mut expander = Expander::new(&mut hygiene);
+    let (_expanded, diags) = expander.expand_crate(&root);
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.message.contains("macro expansion budget exceeded")),
+        "expected an expansion budget diagnostic, got: {diags:?}"
+    );
+}
+
+/// A malformed (unterminated) string token can be shorter than two quotes.
+/// Expanding it through a builtin must not slice out of bounds.
+#[test]
+fn unterminated_string_literal_does_not_panic_expansion() {
+    let src = "fn main() { let _ = concat!(\"";
+    let root = parse_to_syntax(src, FileId::BOGUS).root;
+    let mut hygiene = HygieneCtx::new();
+    let mut expander = Expander::new(&mut hygiene);
+    let _ = expander.expand_crate(&root);
+}

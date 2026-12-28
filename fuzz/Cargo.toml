@@ -25,6 +25,10 @@ path = "../crates/glyim-pipeline"
 [dependencies.glyim-db]
 path = "../crates/glyim-db"
 
+# The bytecode module-image decoder (`glyim.module-image/1`, untrusted bytes).
+[dependencies.glyim-bytecode-vm]
+path = "../crates/glyim-bytecode-vm"
+
 # M4.6 structured targets: the smith generator (profile/seed programs), the
 # M4.6 MIR property driver (generator + optimizer + interpreter chain), and
 # the type/mir/core faces the MIR driver needs.
@@ -77,6 +81,13 @@ bench = false
 [[bin]]
 name = "fuzz_compile_smith"
 path = "fuzz_targets/fuzz_compile_smith.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_image"
+path = "fuzz_targets/fuzz_image.rs"
 test = false
 doc = false
 bench = false
