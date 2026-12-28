@@ -312,6 +312,12 @@ jobs:
     name: Platform matrix evidence (windows-x86_64)
     runs-on: windows-latest
     timeout-minutes: 180
+    env:
+      # LLVM's Windows release archive is built against the static CRT and
+      # ships rpmalloc overriding malloc/free; Rust's default dynamic CRT
+      # (`ucrt.lib`) then collides at link time (LNK2005 in rpmalloc.c.obj).
+      # Match LLVM's runtime so the static libraries link cleanly.
+      RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -341,12 +347,43 @@ jobs:
           $zstd_lib = Get-ChildItem -Recurse -Path "$zstd/build" -Filter "zstd_static.lib" | Select-Object -First 1
           if (-not $zstd_lib) { throw "zstd_static.lib was not built" }
           Copy-Item $zstd_lib.FullName "$prefix\lib\zstd_static.lib" -Force
+          # LLVM's compression layer also needs zlib; the archive's
+          # llvm-config names it `zs.lib` (another build-machine import).
+          # Build a static zlib and expose it under the plain name the shim
+          # appends to --system-libs.
+          $zlib = Join-Path $env:RUNNER_TEMP "zlib"
+          git clone --depth 1 --branch v1.3.1 https://github.com/madler/zlib $zlib
+          cmake -S $zlib -B "$zlib/build" -DZLIB_BUILD_EXAMPLES=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$zlib/build" --config Release
+          $zlib_lib = Get-ChildItem -Recurse -Path "$zlib/build" -Filter "zlibstatic.lib" | Select-Object -First 1
+          if (-not $zlib_lib) { throw "zlibstatic.lib was not built" }
+          Copy-Item $zlib_lib.FullName "$prefix\lib\zlib.lib" -Force
           # The archive's llvm-config also emits mangled system-lib names
           # (`zs.lib`, `xml2s.lib`); route --system-libs through the shim.
           Rename-Item "$prefix\bin\llvm-config.exe" "llvm-config-real.exe"
           rustc -O scripts/windows-llvm-config-wrapper.rs -o "$prefix\bin\llvm-config.exe"
           & "$prefix\bin\llvm-config.exe" --link-static --system-libs
           "LLVM_SYS_231_PREFIX=$prefix" | Out-File -FilePath $env:GITHUB_ENV -Append
+          # With crt-static, llvm-sys asks rustc for the Windows SDK system
+          # libraries as `static=` links, which only search `-L` paths.
+          # Junction the SDK's x64 import-library directory to a space-free
+          # path and add it to the rustflags for the remaining steps.
+          $sdkRoot = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\Lib"
+          $sdkVerDir = (Get-ChildItem $sdkRoot -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName
+          $sdkLib = Join-Path $sdkVerDir "um\x64"
+          if (-not (Test-Path (Join-Path $sdkLib "psapi.lib"))) { throw "Windows SDK x64 import libraries not found under $sdkLib" }
+          $sdkLink = Join-Path $env:RUNNER_TEMP "winsdk-um"
+          if (Test-Path $sdkLink) { Remove-Item $sdkLink -Recurse -Force }
+          New-Item -ItemType Junction -Path $sdkLink -Target $sdkLib | Out-Null
+          "RUSTFLAGS=-C target-feature=+crt-static -L native=$sdkLink" | Out-File -FilePath $env:GITHUB_ENV -Append
+          # The glyim linker driver shells out to lld-link/link.exe for the
+          # fixtures' executables and proc-macro DLLs; give it the MSVC and
+          # Windows SDK library paths the way a VS developer prompt would.
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          $msvcLib = Join-Path (Get-ChildItem (Join-Path $vsPath "VC\Tools\MSVC") -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName "lib\x64"
+          if (-not (Test-Path (Join-Path $msvcLib "libcmt.lib"))) { throw "MSVC x64 libraries not found under $msvcLib" }
+          "LIB=$msvcLib;$sdkLib;$(Join-Path $sdkVerDir 'ucrt\x64')" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Collect RG-19 platform evidence
         shell: bash
         run: bash scripts/platform-matrix-collect.sh windows-x86_64

@@ -383,6 +383,10 @@ GLYIM_TEST_SHOW_OUTPUT=1 cargo test -p glyim-test  # verbose
 
 CI runs the same suite through `cargo-nextest`. Five test modes: `compile-pass`, `compile-fail`, `ui`, `run-pass`, `run-fail` — selected by inline header or directory name.
 
+### Competitor benchmark
+
+`just competitor-bench` compiles the matched glyim/rustc pairs in `perf/competitor/cases` through both compilers and regenerates `perf/competitor/results.md` with the exact commands, hardware, raw numbers, and where glyim loses.
+
 ### Library examples
 
 ```bash

@@ -22,12 +22,7 @@ pub struct LinkArgs {
 /// Trait abstracting the system linker, allowing for different implementations
 /// for MSVC, Unix/GCC, and LLD.
 trait LinkerInvoker {
-    fn link(
-        &self,
-        obj_path: &Path,
-        output_path: &Path,
-        link_flags: Option<&str>,
-    ) -> Result<(), String>;
+    fn link(&self, obj_path: &Path, output_path: &Path, flags: &[String]) -> Result<(), String>;
 }
 
 struct UnixLinker {
@@ -35,21 +30,14 @@ struct UnixLinker {
 }
 
 impl LinkerInvoker for UnixLinker {
-    fn link(
-        &self,
-        obj_path: &Path,
-        output_path: &Path,
-        link_flags: Option<&str>,
-    ) -> Result<(), String> {
+    fn link(&self, obj_path: &Path, output_path: &Path, flags: &[String]) -> Result<(), String> {
         let mut cmd = Command::new(&self.linker);
         cmd.arg(obj_path.as_os_str())
             .arg("-o")
             .arg(output_path.as_os_str());
 
-        if let Some(flags) = link_flags {
-            for flag in flags.split_whitespace() {
-                cmd.arg(flag);
-            }
+        for flag in flags {
+            cmd.arg(flag);
         }
 
         let output = cmd
@@ -77,23 +65,29 @@ struct MsvcLinker {
 }
 
 impl LinkerInvoker for MsvcLinker {
-    fn link(
-        &self,
-        obj_path: &Path,
-        output_path: &Path,
-        link_flags: Option<&str>,
-    ) -> Result<(), String> {
+    fn link(&self, obj_path: &Path, output_path: &Path, flags: &[String]) -> Result<(), String> {
         let mut cmd = Command::new(&self.linker);
+        // `/OUT:` and its path must be a single argv entry — passing them
+        // separately makes lld-link treat the output path as an input file.
         cmd.arg(obj_path.as_os_str())
-            .arg("/OUT:")
-            .arg(output_path.as_os_str())
+            .arg(format!("/OUT:{}", output_path.display()))
             .arg("/SUBSYSTEM:CONSOLE") // Default to console subsystem
-            .arg("msvcrt.lib"); // Default C runtime
+            // The CRT must match how the runtime staticlib was compiled:
+            // `crt-static` builds link the static CRT (`libcmt.lib`), the
+            // default dynamic-CRT builds link the import library.
+            .arg(if cfg!(target_feature = "crt-static") {
+                "libcmt.lib"
+            } else {
+                "msvcrt.lib"
+            })
+            // Import libraries the Rust std runtime staticlib pulls in. A
+            // `rustc`-driven link adds these automatically; a direct
+            // lld-link/link.exe invocation must name them.
+            .arg("userenv.lib")
+            .arg("ntdll.lib");
 
-        if let Some(flags) = link_flags {
-            for flag in flags.split_whitespace() {
-                cmd.arg(flag);
-            }
+        for flag in flags {
+            cmd.arg(flag);
         }
 
         let status = cmd
@@ -147,6 +141,38 @@ fn build_link_flags(args: &LinkArgs) -> Option<String> {
     } else {
         Some(parts.join(" "))
     }
+}
+
+/// Assemble the argv for MSVC-style linkers (`link.exe`, `lld-link.exe`).
+/// The Unix `-L`/`-l` spellings (and the `-m <emulation>` cross flags) are
+/// meaningless to them: MSVC needs `/LIBPATH:<dir>`, `<name>.lib`, `/DLL`,
+/// and every path as its own argv entry (never re-split, since Windows paths
+/// contain spaces).
+fn build_msvc_link_args(args: &LinkArgs) -> Vec<String> {
+    let mut parts: Vec<String> = Vec::new();
+    for path in &args.search_paths {
+        parts.push(format!("/LIBPATH:{}", path.display()));
+    }
+    for lib in &args.libs {
+        if std::path::Path::new(lib)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("lib"))
+        {
+            parts.push(lib.clone());
+        } else {
+            parts.push(format!("{lib}.lib"));
+        }
+    }
+    for obj in &args.objects {
+        parts.push(obj.display().to_string());
+    }
+    for flag in &args.user_flags {
+        match flag.as_str() {
+            "-shared" => parts.push("/DLL".to_string()),
+            other => parts.push(other.strip_prefix("-Wl,").unwrap_or(other).to_string()),
+        }
+    }
+    parts
 }
 
 /// `invoke_linker`.
@@ -351,7 +377,8 @@ pub fn link_with_args(
     // unmapped target is a hard error rather than silently passing host flags
     // to a cross target.
     let mut cross_flags: Vec<String> = Vec::new();
-    if let Some(triple) = target_triple
+    if !cfg!(target_os = "windows")
+        && let Some(triple) = target_triple
         && !triple.is_empty()
     {
         cross_flags = linker_flags_for_target(triple, final_linker_name.as_str())?;
@@ -396,17 +423,20 @@ pub fn link_with_args(
     };
 
     // Combine cross-compilation flags (if any) with the structured args, then
-    // user flags. `-L`/`-l`/objects come first (inside `build_link_flags`),
-    // cross flags next, so user flags remain last/overridable.
-    let structured_flags = build_link_flags(args);
-    let combined_flags = match (cross_flags.is_empty(), structured_flags) {
-        (true, None) => None,
-        (true, Some(s)) => Some(s),
-        (false, None) => Some(cross_flags.join(" ")),
-        (false, Some(s)) => Some(format!("{} {}", cross_flags.join(" "), s)),
+    // user flags. Unix linkers get the `-L`/`-l` spellings; MSVC linkers get
+    // the `/LIBPATH:`/`<name>.lib` equivalents assembled as separate argv
+    // entries.
+    let combined_flags: Vec<String> = if cfg!(target_os = "windows") {
+        build_msvc_link_args(args)
+    } else {
+        let mut flags = cross_flags;
+        if let Some(s) = build_link_flags(args) {
+            flags.extend(s.split_whitespace().map(str::to_string));
+        }
+        flags
     };
 
-    let result = linker_invoker.link(obj_path, output_path, combined_flags.as_deref());
+    let result = linker_invoker.link(obj_path, output_path, &combined_flags);
     if result.is_ok() {
         ensure_executable(output_path);
     }
@@ -903,6 +933,23 @@ mod tests {
         // nothing to pass through.
         let args = LinkArgs::default();
         assert!(build_link_flags(&args).is_none());
+    }
+
+    #[test]
+    fn test_msvc_link_args_spell_flags_the_linker_understands() {
+        let args = LinkArgs {
+            search_paths: vec![std::path::PathBuf::from("C:/Program Files/lib")],
+            libs: vec!["kernel32".to_string(), "foo.lib".to_string()],
+            objects: vec![std::path::PathBuf::from("C:/build/main.o")],
+            user_flags: vec!["-shared".to_string(), "/LIBPATH:C:/extra".to_string()],
+        };
+        let parts = build_msvc_link_args(&args);
+        assert_eq!(parts[0], "/LIBPATH:C:/Program Files/lib");
+        assert_eq!(parts[1], "kernel32.lib");
+        assert_eq!(parts[2], "foo.lib");
+        assert_eq!(parts[3], "C:/build/main.o");
+        assert!(parts.contains(&"/DLL".to_string()));
+        assert!(parts.contains(&"/LIBPATH:C:/extra".to_string()));
     }
 
     #[test]

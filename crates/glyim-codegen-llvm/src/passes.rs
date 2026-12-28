@@ -324,9 +324,7 @@ mod tests {
     static INIT: Once = Once::new();
 
     fn init_targets() {
-        INIT.call_once(|| {
-            Target::initialize_all(&inkwell::targets::InitializationConfig::default());
-        });
+        INIT.call_once(crate::initialize_targets);
     }
     fn create_test_module(ctx: &Context) -> (Module<'_>, TargetMachine) {
         init_targets();

@@ -9,8 +9,8 @@
 //
 // Every invocation other than `--system-libs` is forwarded verbatim; a
 // `--system-libs` answer keeps only the plain Windows SDK library names and
-// adds the local `zstd_static.lib` (which sits in the `--libdir` search
-// path llvm-sys already adds).
+// adds the locally built `zlib.lib` and `zstd_static.lib` (which sit in the
+// `--libdir` search path llvm-sys already adds).
 //
 // Build (in the job): `rustc -O scripts/windows-llvm-config-wrapper.rs -o
 // <llvm-prefix>\bin\llvm-config.exe`.
@@ -30,6 +30,7 @@ fn filter_system_libs(stdout: &str) -> String {
             is_plain_win_sdk && lower != "zs.lib" && lower != "xml2s.lib"
         })
         .collect();
+    names.push("zlib.lib");
     names.push("zstd_static.lib");
     names.join(" ")
 }
