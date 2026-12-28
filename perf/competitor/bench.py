@@ -412,12 +412,6 @@ def render_markdown(report):
         "`String::push_str` compiles on glyim but the resulting LLVM binary "
         "crashes at runtime on this machine; see the section above."
     )
-    lines.append(
-        "- `sieve` uses n=5000 on both sides. At n=10000 (and 20000) the glyim "
-        "compile did not finish within 60 s (120 s for n=20000), while rustc "
-        "compiled it in well under a second; a 5000-element sieve is the largest "
-        "size measured here."
-    )
     lines.append("")
     return "\n".join(lines) + "\n"
 
@@ -521,8 +515,6 @@ def main():
         "`glyim --with-stdlib` hello world: compiles in ~86 s wall (vs rustc ~0.2 s) "
         "on this machine and logs `Place::ty(): Deref on non-pointer type`; not "
         "included in the table because the per-run time dominates the harness.",
-        "`sieve` at n=10000 or n=20000: glyim compile did not finish within 60 s "
-        "(120 s) while rustc finished in < 1 s; the n=5000 version is benchmarked.",
     ]
 
     if args.json:

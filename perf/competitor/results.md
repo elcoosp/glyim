@@ -31,8 +31,8 @@ Compile commands per case: `glyim <case>.g --emit exec -O2 -o <out>` and `rustc 
 - rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
 - glyim: glyim 0.10.0
 - LLVM: 23.1.8
-- Load average at start: 56.71, 59.89, 60.96
-- Load average at end: 49.82, 57.37, 59.92
+- Load average at start: 14.13, 11.84, 17.29
+- Load average at end: 27.66, 15.60, 18.44
 
 The machine is shared with other agents; wall-clock numbers carry that noise. Treat best-of-N as a lower bound on each compiler's cost.
 
@@ -40,84 +40,83 @@ The machine is shared with other agents; wall-clock numbers carry that noise. Tr
 
 | Case | Compiler | Compile cold ms (cpu) | Compile warm ms (cpu) | Runtime ms (cpu) | Binary KiB | Compiler peak RSS MiB |
 |---|---|---:|---:|---:|---:|---:|
-| hello | glyim | 558.6 (131.7) | 236.4 (101.5) | 4.2 (2.5) | 1732.7 | 47.2 |
-| hello | rustc | 202.2 (124.2) | 222.1 (119.7) | 5.4 (1.8) | 460.7 | 82.6 |
-| loop_sum | glyim | 276.3 (115.7) | 236.0 (108.0) | 23.5 (18.8) | 16.5 | 46.1 |
-| loop_sum | rustc | 235.4 (149.5) | 276.6 (138.6) | 20.5 (16.2) | 456.8 | 84.6 |
-| fib | glyim | 326.3 (131.9) | 138.5 (113.0) | 38.6 (35.0) | 1732.8 | 47.2 |
-| fib | rustc | 285.3 (134.9) | 450.3 (141.2) | 18.4 (13.9) | 456.8 | 84.7 |
-| sieve | glyim | 13888.4 (2118.3) | 146.9 (110.2) | 3.4 (1.5) | 16.5 | 94.8 |
-| sieve | rustc | 218.9 (147.1) | 202.9 (136.6) | 3.3 (1.6) | 456.8 | 87.8 |
-| mandelbrot | glyim | 194.3 (115.2) | 229.7 (108.4) | 23.6 (20.0) | 16.5 | 45.3 |
-| mandelbrot | rustc | 375.0 (142.3) | 283.2 (130.6) | 12.5 (9.0) | 456.8 | 85.3 |
-| trait_dispatch | glyim | 144.5 (117.1) | 156.3 (118.7) | 23.3 (19.5) | 1732.8 | 47.5 |
-| trait_dispatch | rustc | 224.0 (137.6) | 212.5 (130.5) | 19.3 (14.4) | 456.8 | 89.6 |
-| generic | glyim | 189.2 (117.5) | 177.6 (117.1) | 21.6 (18.0) | 1732.8 | 47.4 |
-| generic | rustc | 199.8 (133.0) | 181.7 (132.1) | 20.9 (16.7) | 456.8 | 85.4 |
-| string_build | glyim | 2067.6 (344.9) | 149.7 (110.3) | 3.0 (1.6) | 16.5 | 56.7 |
-| string_build | rustc | 253.2 (134.7) | 231.1 (144.8) | 5.3 (2.2) | 456.8 | 87.0 |
+| hello | glyim | 191.3 (132.3) | 138.4 (115.7) | 3.4 (2.4) | 1732.7 | 47.2 |
+| hello | rustc | 262.8 (142.3) | 226.6 (129.8) | 4.3 (1.7) | 460.7 | 82.6 |
+| loop_sum | glyim | 166.9 (123.2) | 148.3 (114.8) | 22.4 (19.2) | 16.5 | 46.0 |
+| loop_sum | rustc | 211.6 (134.7) | 287.2 (146.0) | 19.0 (15.5) | 456.8 | 84.6 |
+| fib | glyim | 180.8 (122.7) | 166.0 (143.4) | 37.7 (31.3) | 1732.8 | 47.4 |
+| fib | rustc | 271.7 (156.6) | 231.7 (122.2) | 19.4 (13.8) | 456.8 | 84.8 |
+| sieve | glyim | 199.5 (134.5) | 110.8 (111.8) | 4.0 (2.0) | 32.7 | 52.1 |
+| sieve | rustc | 263.8 (152.0) | 259.8 (149.3) | 2.8 (1.7) | 456.8 | 87.8 |
+| mandelbrot | glyim | 138.5 (114.0) | 138.2 (105.0) | 20.2 (17.4) | 16.5 | 45.6 |
+| mandelbrot | rustc | 254.7 (121.3) | 249.3 (135.2) | 13.5 (8.6) | 456.8 | 85.4 |
+| trait_dispatch | glyim | 172.2 (123.5) | 160.4 (111.5) | 24.7 (17.4) | 1732.8 | 47.2 |
+| trait_dispatch | rustc | 204.5 (141.6) | 173.2 (126.1) | 17.7 (15.4) | 456.8 | 89.6 |
+| generic | glyim | 144.2 (131.9) | 123.1 (109.3) | 21.8 (17.4) | 1732.8 | 47.7 |
+| generic | rustc | 196.7 (124.1) | 164.8 (117.9) | 17.9 (14.9) | 456.8 | 85.4 |
+| string_build | glyim | 132.8 (123.0) | 114.0 (100.5) | 2.2 (1.4) | 32.7 | 49.8 |
+| string_build | rustc | 181.7 (125.5) | 179.3 (114.0) | 2.7 (1.7) | 456.8 | 87.0 |
 
 ### Ratios (glyim / rustc; < 1 means glyim is faster/smaller)
 
 | Case | Compile cold | Compile warm | Runtime wall | Runtime CPU | Binary size |
 |---|---:|---:|---:|---:|---:|
-| hello | 2.76x | 1.06x | 0.78x | 1.35x | 3.76x |
-| loop_sum | 1.17x | 0.85x | 1.15x | 1.16x | 0.04x |
-| fib | 1.14x | 0.31x | 2.09x | 2.52x | 3.79x |
-| sieve | 63.44x | 0.72x | 1.05x | 0.96x | 0.04x |
-| mandelbrot | 0.52x | 0.81x | 1.89x | 2.22x | 0.04x |
-| trait_dispatch | 0.64x | 0.74x | 1.21x | 1.35x | 3.79x |
-| generic | 0.95x | 0.98x | 1.03x | 1.08x | 3.79x |
-| string_build | 8.17x | 0.65x | 0.57x | 0.73x | 0.04x |
+| hello | 0.73x | 0.61x | 0.79x | 1.40x | 3.76x |
+| loop_sum | 0.79x | 0.52x | 1.18x | 1.24x | 0.04x |
+| fib | 0.67x | 0.72x | 1.95x | 2.26x | 3.79x |
+| sieve | 0.76x | 0.43x | 1.43x | 1.17x | 0.07x |
+| mandelbrot | 0.54x | 0.55x | 1.49x | 2.01x | 0.04x |
+| trait_dispatch | 0.84x | 0.93x | 1.40x | 1.13x | 3.79x |
+| generic | 0.73x | 0.75x | 1.22x | 1.17x | 3.79x |
+| string_build | 0.73x | 0.64x | 0.80x | 0.84x | 0.07x |
 
-Runtime wins by CPU time on this run: glyim 2 / 8, rustc 6 / 8, ties 0.
+Runtime wins by CPU time on this run: glyim 1 / 8, rustc 7 / 8, ties 0.
 
 ## Where we lose
 
-- Runtime, `hello`: glyim 2.5 ms CPU vs rustc 1.8 ms CPU (1.35x slower) (4.2 ms wall / 5.4 ms wall).
-- Cold compile, `hello`: glyim 131.7 ms CPU vs rustc 124.2 ms CPU (1.06x slower) (558.6 ms wall / 202.2 ms wall).
+- Runtime, `hello`: glyim 2.4 ms CPU vs rustc 1.7 ms CPU (1.40x slower) (3.4 ms wall / 4.3 ms wall).
 - Binary size, `hello`: glyim 1732.7 KiB vs rustc 460.7 KiB (3.76x larger).
-- Runtime, `loop_sum`: glyim 18.8 ms CPU vs rustc 16.2 ms CPU (1.16x slower) (23.5 ms wall / 20.5 ms wall).
-- Runtime, `fib`: glyim 35.0 ms CPU vs rustc 13.9 ms CPU (2.52x slower) (38.6 ms wall / 18.4 ms wall).
+- Runtime, `loop_sum`: glyim 19.2 ms CPU vs rustc 15.5 ms CPU (1.24x slower) (22.4 ms wall / 19.0 ms wall).
+- Runtime, `fib`: glyim 31.3 ms CPU vs rustc 13.8 ms CPU (2.26x slower) (37.7 ms wall / 19.4 ms wall).
+- Warm compile, `fib`: glyim 143.4 ms CPU vs rustc 122.2 ms CPU (1.17x slower) (166.0 ms wall / 231.7 ms wall).
 - Binary size, `fib`: glyim 1732.8 KiB vs rustc 456.8 KiB (3.79x larger).
-- Cold compile, `sieve`: glyim 2118.3 ms CPU vs rustc 147.1 ms CPU (14.40x slower) (13888.4 ms wall / 218.9 ms wall).
-- Runtime, `mandelbrot`: glyim 20.0 ms CPU vs rustc 9.0 ms CPU (2.22x slower) (23.6 ms wall / 12.5 ms wall).
-- Runtime, `trait_dispatch`: glyim 19.5 ms CPU vs rustc 14.4 ms CPU (1.35x slower) (23.3 ms wall / 19.3 ms wall).
+- Runtime, `sieve`: glyim 2.0 ms CPU vs rustc 1.7 ms CPU (1.17x slower) (4.0 ms wall / 2.8 ms wall).
+- Runtime, `mandelbrot`: glyim 17.4 ms CPU vs rustc 8.6 ms CPU (2.01x slower) (20.2 ms wall / 13.5 ms wall).
+- Runtime, `trait_dispatch`: glyim 17.4 ms CPU vs rustc 15.4 ms CPU (1.13x slower) (24.7 ms wall / 17.7 ms wall).
 - Binary size, `trait_dispatch`: glyim 1732.8 KiB vs rustc 456.8 KiB (3.79x larger).
-- Runtime, `generic`: glyim 18.0 ms CPU vs rustc 16.7 ms CPU (1.08x slower) (21.6 ms wall / 20.9 ms wall).
+- Runtime, `generic`: glyim 17.4 ms CPU vs rustc 14.9 ms CPU (1.17x slower) (21.8 ms wall / 17.9 ms wall).
+- Cold compile, `generic`: glyim 131.9 ms CPU vs rustc 124.1 ms CPU (1.06x slower) (144.2 ms wall / 196.7 ms wall).
 - Binary size, `generic`: glyim 1732.8 KiB vs rustc 456.8 KiB (3.79x larger).
-- Cold compile, `string_build`: glyim 344.9 ms CPU vs rustc 134.7 ms CPU (2.56x slower) (2067.6 ms wall / 253.2 ms wall).
 
 ## Where we win
 
-- Warm compile, `hello`: glyim 101.5 ms CPU vs rustc 119.7 ms CPU (0.85x faster) (236.4 ms wall / 222.1 ms wall).
-- Cold compile, `loop_sum`: glyim 115.7 ms CPU vs rustc 149.5 ms CPU (0.77x faster) (276.3 ms wall / 235.4 ms wall).
-- Warm compile, `loop_sum`: glyim 108.0 ms CPU vs rustc 138.6 ms CPU (0.78x faster) (236.0 ms wall / 276.6 ms wall).
+- Cold compile, `hello`: glyim 132.3 ms CPU vs rustc 142.3 ms CPU (0.93x faster) (191.3 ms wall / 262.8 ms wall).
+- Warm compile, `hello`: glyim 115.7 ms CPU vs rustc 129.8 ms CPU (0.89x faster) (138.4 ms wall / 226.6 ms wall).
+- Cold compile, `loop_sum`: glyim 123.2 ms CPU vs rustc 134.7 ms CPU (0.91x faster) (166.9 ms wall / 211.6 ms wall).
+- Warm compile, `loop_sum`: glyim 114.8 ms CPU vs rustc 146.0 ms CPU (0.79x faster) (148.3 ms wall / 287.2 ms wall).
 - Binary size, `loop_sum`: glyim 16.5 KiB vs rustc 456.8 KiB (0.04x smaller).
-- Warm compile, `fib`: glyim 113.0 ms CPU vs rustc 141.2 ms CPU (0.80x faster) (138.5 ms wall / 450.3 ms wall).
-- Warm compile, `sieve`: glyim 110.2 ms CPU vs rustc 136.6 ms CPU (0.81x faster) (146.9 ms wall / 202.9 ms wall).
-- Binary size, `sieve`: glyim 16.5 KiB vs rustc 456.8 KiB (0.04x smaller).
-- Cold compile, `mandelbrot`: glyim 115.2 ms CPU vs rustc 142.3 ms CPU (0.81x faster) (194.3 ms wall / 375.0 ms wall).
-- Warm compile, `mandelbrot`: glyim 108.4 ms CPU vs rustc 130.6 ms CPU (0.83x faster) (229.7 ms wall / 283.2 ms wall).
+- Cold compile, `fib`: glyim 122.7 ms CPU vs rustc 156.6 ms CPU (0.78x faster) (180.8 ms wall / 271.7 ms wall).
+- Cold compile, `sieve`: glyim 134.5 ms CPU vs rustc 152.0 ms CPU (0.88x faster) (199.5 ms wall / 263.8 ms wall).
+- Warm compile, `sieve`: glyim 111.8 ms CPU vs rustc 149.3 ms CPU (0.75x faster) (110.8 ms wall / 259.8 ms wall).
+- Binary size, `sieve`: glyim 32.7 KiB vs rustc 456.8 KiB (0.07x smaller).
+- Cold compile, `mandelbrot`: glyim 114.0 ms CPU vs rustc 121.3 ms CPU (0.94x faster) (138.5 ms wall / 254.7 ms wall).
+- Warm compile, `mandelbrot`: glyim 105.0 ms CPU vs rustc 135.2 ms CPU (0.78x faster) (138.2 ms wall / 249.3 ms wall).
 - Binary size, `mandelbrot`: glyim 16.5 KiB vs rustc 456.8 KiB (0.04x smaller).
-- Cold compile, `trait_dispatch`: glyim 117.1 ms CPU vs rustc 137.6 ms CPU (0.85x faster) (144.5 ms wall / 224.0 ms wall).
-- Warm compile, `trait_dispatch`: glyim 118.7 ms CPU vs rustc 130.5 ms CPU (0.91x faster) (156.3 ms wall / 212.5 ms wall).
-- Cold compile, `generic`: glyim 117.5 ms CPU vs rustc 133.0 ms CPU (0.88x faster) (189.2 ms wall / 199.8 ms wall).
-- Warm compile, `generic`: glyim 117.1 ms CPU vs rustc 132.1 ms CPU (0.89x faster) (177.6 ms wall / 181.7 ms wall).
-- Runtime, `string_build`: glyim 1.6 ms CPU vs rustc 2.2 ms CPU (0.73x faster) (3.0 ms wall / 5.3 ms wall).
-- Warm compile, `string_build`: glyim 110.3 ms CPU vs rustc 144.8 ms CPU (0.76x faster) (149.7 ms wall / 231.1 ms wall).
-- Binary size, `string_build`: glyim 16.5 KiB vs rustc 456.8 KiB (0.04x smaller).
+- Cold compile, `trait_dispatch`: glyim 123.5 ms CPU vs rustc 141.6 ms CPU (0.87x faster) (172.2 ms wall / 204.5 ms wall).
+- Warm compile, `trait_dispatch`: glyim 111.5 ms CPU vs rustc 126.1 ms CPU (0.88x faster) (160.4 ms wall / 173.2 ms wall).
+- Warm compile, `generic`: glyim 109.3 ms CPU vs rustc 117.9 ms CPU (0.93x faster) (123.1 ms wall / 164.8 ms wall).
+- Runtime, `string_build`: glyim 1.4 ms CPU vs rustc 1.7 ms CPU (0.84x faster) (2.2 ms wall / 2.7 ms wall).
+- Warm compile, `string_build`: glyim 100.5 ms CPU vs rustc 114.0 ms CPU (0.88x faster) (114.0 ms wall / 179.3 ms wall).
+- Binary size, `string_build`: glyim 32.7 KiB vs rustc 456.8 KiB (0.07x smaller).
 
 ## Cases observed but not benchmarked
 
 - `String::push_str` (LLVM executable): a program looping `let mut s = String::new(); s.push_str("abcdefghij");` 100 times compiles but crashes with SIGSEGV/SIGBUS at runtime on glyim 0.10.0 (`glyim str.g --emit exec -O2 -o s && ./s`).
 - Generic function with a trait bound (`fn run<C: Compute>(c: C, n: i32)`) compiles but segfaults at runtime on glyim 0.10.0; the non-generic trait dispatch case is benchmarked instead.
 - `glyim --with-stdlib` hello world: compiles in ~86 s wall (vs rustc ~0.2 s) on this machine and logs `Place::ty(): Deref on non-pointer type`; not included in the table because the per-run time dominates the harness.
-- `sieve` at n=10000 or n=20000: glyim compile did not finish within 60 s (120 s) while rustc finished in < 1 s; the n=5000 version is benchmarked.
 
 ## Notes
 
 - `hello` uses the runtime FFI hook `glyim_stdout_write` on the glyim side and `println!` on the rustc side. Using `glyim --with-stdlib` with `println` is much slower to compile (measured ~86 s on this machine for the same hello program) because the whole stdlib is re-typechecked on every invocation.
 - `string_build` uses a fixed 4096-byte `[u8; N]` buffer on both sides. `String::push_str` compiles on glyim but the resulting LLVM binary crashes at runtime on this machine; see the section above.
-- `sieve` uses n=5000 on both sides. At n=10000 (and 20000) the glyim compile did not finish within 60 s (120 s for n=20000), while rustc compiled it in well under a second; a 5000-element sieve is the largest size measured here.
 

@@ -64,6 +64,63 @@ pub(crate) fn signed_min_const(
     int_ty.const_int_arbitrary_precision(&words)
 }
 
+/// Build a constant LLVM array from constant element values.
+///
+/// Chaining `build_insert_value` emits one LLVM IR instruction per element;
+/// a large array literal such as `[1u8; 5000]` therefore becomes thousands of
+/// nested `insertvalue` nodes that LLVM's DAG combiner folds quadratically. A
+/// single `const_array` keeps the IR linear in the element count.
+fn const_array_from_values<'ctx>(
+    elem_ty: inkwell::types::BasicTypeEnum<'ctx>,
+    vals: &[BasicValueEnum<'ctx>],
+) -> Option<inkwell::values::ArrayValue<'ctx>> {
+    use inkwell::types::BasicTypeEnum;
+    use inkwell::values::BasicValueEnum as V;
+    let all_const = vals.iter().all(|v| match v {
+        V::ArrayValue(v) => v.is_const(),
+        V::IntValue(v) => v.is_const(),
+        V::FloatValue(v) => v.is_const(),
+        V::PointerValue(v) => v.is_const(),
+        V::StructValue(v) => v.is_const(),
+        V::VectorValue(v) => v.is_const(),
+        V::ScalableVectorValue(v) => v.is_const(),
+    });
+    if !all_const {
+        return None;
+    }
+    let array = match elem_ty {
+        BasicTypeEnum::IntType(it) => {
+            it.const_array(&vals.iter().map(|v| v.into_int_value()).collect::<Vec<_>>())
+        }
+        BasicTypeEnum::FloatType(ft) => ft.const_array(
+            &vals
+                .iter()
+                .map(|v| v.into_float_value())
+                .collect::<Vec<_>>(),
+        ),
+        BasicTypeEnum::PointerType(pt) => pt.const_array(
+            &vals
+                .iter()
+                .map(|v| v.into_pointer_value())
+                .collect::<Vec<_>>(),
+        ),
+        BasicTypeEnum::StructType(st) => st.const_array(
+            &vals
+                .iter()
+                .map(|v| v.into_struct_value())
+                .collect::<Vec<_>>(),
+        ),
+        BasicTypeEnum::ArrayType(at) => at.const_array(
+            &vals
+                .iter()
+                .map(|v| v.into_array_value())
+                .collect::<Vec<_>>(),
+        ),
+        _ => return None,
+    };
+    Some(array)
+}
+
 struct LoweringCtx<'ctx, 'a> {
     context: &'ctx Context,
     builder: Builder<'ctx>,
@@ -702,6 +759,18 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 // callers never observe an error.
                 let llvm_ty = self.llvm_type_for_ty(c.ty)?;
                 let zero = llvm_ty.const_zero();
+                let elem_vals: Vec<BasicValueEnum<'ctx>> = elems
+                    .iter()
+                    .map(|e| {
+                        self.lower_const(e)
+                            .unwrap_or_else(|_| zero.as_basic_value_enum())
+                    })
+                    .collect();
+                if let inkwell::types::BasicTypeEnum::ArrayType(at) = llvm_ty
+                    && let Some(arr) = const_array_from_values(at.get_element_type(), &elem_vals)
+                {
+                    return Ok(arr.as_basic_value_enum());
+                }
                 let agg: inkwell::values::AggregateValueEnum = match llvm_ty {
                     inkwell::types::BasicTypeEnum::StructType(st) => st.const_zero().into(),
                     inkwell::types::BasicTypeEnum::ArrayType(at) => at.const_zero().into(),
@@ -709,10 +778,7 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     _ => return Ok(zero.as_basic_value_enum()),
                 };
                 let mut cur = agg;
-                for (i, e) in elems.iter().enumerate() {
-                    let val = self
-                        .lower_const(e)
-                        .unwrap_or_else(|_| zero.as_basic_value_enum());
+                for (i, val) in elem_vals.into_iter().enumerate() {
                     cur = self
                         .builder
                         .build_insert_value(cur, val, i as u32, "agg_elem")
@@ -1797,6 +1863,37 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 let expected_ty = self.place_ty(place);
                 let val = self.lower_rvalue(rvalue, expected_ty)?;
                 let ptr = self.place_ptr(place)?;
+                if val.is_const()
+                    && let inkwell::types::BasicTypeEnum::ArrayType(at) = val.get_type()
+                    && at.len() > 64
+                    && let Ok(layout) =
+                        FullLayoutComputer::new(self.ty_ctx, self.target_info.clone())
+                            .layout_of(expected_ty)
+                {
+                    let mut n = 0u32;
+                    let global_name = loop {
+                        let name = format!("__glyim_array_const_{n}");
+                        if self.module.get_global(&name).is_none() {
+                            break name;
+                        }
+                        n += 1;
+                    };
+                    let global = self.module.add_global(
+                        val.get_type(),
+                        Some(AddressSpace::default()),
+                        &global_name,
+                    );
+                    global.set_initializer(&val);
+                    global.set_constant(true);
+                    global.set_linkage(inkwell::module::Linkage::Private);
+                    let size = self
+                        .llvm_int_type(64)
+                        .const_int(layout.size.as_u64(), false);
+                    self.builder
+                        .build_memcpy(ptr, 1, global.as_pointer_value(), 1, size)
+                        .map_err(|e| llvm_error("const array memcpy failed", e))?;
+                    return Ok(());
+                }
                 self.builder
                     .build_store(ptr, val)
                     .map_err(|e| llvm_error("store failed", e))?;
@@ -2027,9 +2124,8 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                     AggregateKind::Array(elem_ty) => {
                         let llvm_elem_ty = self.llvm_type_for_ty(*elem_ty)?;
                         let array_ty = llvm_elem_ty.array_type(vals.len() as u32);
-                        let mut agg: inkwell::values::AggregateValueEnum<'ctx> =
-                            array_ty.const_zero().into();
-                        for (i, val) in vals.into_iter().enumerate() {
+                        let mut normalized = Vec::with_capacity(vals.len());
+                        for val in vals {
                             let val = if val.get_type() == llvm_elem_ty {
                                 val
                             } else {
@@ -2037,6 +2133,14 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                                     .build_bit_cast(val, llvm_elem_ty, "array_elem_cast")
                                     .map_err(|e| llvm_error("bitcast failed", e))?
                             };
+                            normalized.push(val);
+                        }
+                        if let Some(arr) = const_array_from_values(llvm_elem_ty, &normalized) {
+                            return Ok(arr.as_basic_value_enum());
+                        }
+                        let mut agg: inkwell::values::AggregateValueEnum<'ctx> =
+                            array_ty.const_zero().into();
+                        for (i, val) in normalized.into_iter().enumerate() {
                             agg = self
                                 .builder
                                 .build_insert_value(agg, val, i as u32, "array_insert")
@@ -2172,6 +2276,10 @@ impl<'ctx> LoweringCtx<'ctx, '_> {
                 };
                 let elem_ty = val.get_type();
                 let array_ty = elem_ty.array_type(count);
+                let repeated = vec![val; count as usize];
+                if let Some(arr) = const_array_from_values(elem_ty, &repeated) {
+                    return Ok(arr.as_basic_value_enum());
+                }
                 let mut agg: inkwell::values::AggregateValueEnum<'ctx> =
                     array_ty.const_zero().into();
                 for i in 0..count {
