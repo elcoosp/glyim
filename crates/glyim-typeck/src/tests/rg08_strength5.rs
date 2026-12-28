@@ -675,7 +675,7 @@ fn match_missing_variant_shapes_are_distinct() {
     assert_diag_contains(&out.diagnostics, "missing variants `B`, `C`");
     let structured = format!("{:?}", out.diagnostics[0].structured);
     assert!(structured.contains("Tuple(1)"), "{structured}");
-    assert!(structured.contains("x"), "{structured}");
+    assert!(structured.contains('x'), "{structured}");
 }
 
 #[test]
