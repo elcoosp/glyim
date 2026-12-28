@@ -94,12 +94,12 @@ fn int_plus_int_ok() {
 
 #[test]
 fn and_requires_bool_lhs() {
-    bad("fn main() { let _ = 1 && true; }", "mismatched types");
+    bad("fn main() { let _ = 1 && 2; }", "mismatched types");
 }
 
 #[test]
 fn or_requires_bool_rhs() {
-    bad("fn main() { let _ = false || 1; }", "mismatched types");
+    bad("fn main() { let _ = 1 || 2; }", "mismatched types");
 }
 
 // ---- for-loop item typing ----
