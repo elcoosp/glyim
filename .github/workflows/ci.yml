@@ -312,6 +312,12 @@ jobs:
     name: Platform matrix evidence (windows-x86_64)
     runs-on: windows-latest
     timeout-minutes: 180
+    env:
+      # LLVM's Windows release archive is built against the static CRT and
+      # ships rpmalloc overriding malloc/free; Rust's default dynamic CRT
+      # (`ucrt.lib`) then collides at link time (LNK2005 in rpmalloc.c.obj).
+      # Match LLVM's runtime so the static libraries link cleanly.
+      RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
