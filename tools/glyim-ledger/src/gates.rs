@@ -389,6 +389,16 @@ fn levels_gate_verdict(levels: &[FeatureLevel]) -> (GateVerdict, String) {
             "no readiness entries to evaluate".to_string(),
         );
     }
+    let core_std = levels
+        .iter()
+        .filter(|entry| matches!(entry.tier, Tier::Core | Tier::Std))
+        .count();
+    if core_std == 0 {
+        return (
+            GateVerdict::Unmeasured,
+            "no core or std features in the readiness registry".to_string(),
+        );
+    }
     let below_l4: Vec<&FeatureLevel> = levels
         .iter()
         .filter(|entry| {
@@ -521,6 +531,12 @@ fn determinism_gate_verdict(evidence: Option<&DeterminismEvidence>) -> (GateVerd
             ),
         );
     }
+    if evidence.cases == 0 {
+        return (
+            GateVerdict::Fail,
+            "0 determinism case(s) compared across the covered matrix".to_string(),
+        );
+    }
     if evidence.identical {
         (
             GateVerdict::Pass,
@@ -568,6 +584,17 @@ fn budgets_gate_verdict(evidence: Option<&CompileTimeEvidence>) -> (GateVerdict,
             "no benchmark program measured".to_string(),
         );
     }
+    let zero_mean = evidence
+        .entries
+        .iter()
+        .filter(|entry| entry.instructions_mean == Some(0))
+        .count();
+    if zero_mean > 0 {
+        return (
+            GateVerdict::Unmeasured,
+            format!("{zero_mean} benchmark(s) recorded a zero instruction count"),
+        );
+    }
     let unmeasured = evidence
         .entries
         .iter()
@@ -595,7 +622,7 @@ fn budgets_gate_verdict(evidence: Option<&CompileTimeEvidence>) -> (GateVerdict,
     let unbudgeted = evidence
         .entries
         .iter()
-        .filter(|entry| entry.budget_instructions.is_none())
+        .filter(|entry| entry.budget_instructions.is_none_or(|budget| budget == 0))
         .count();
     if unbudgeted > 0 {
         return (
@@ -647,10 +674,9 @@ fn scaling_gate_verdict(evidence: Option<&ScalingEvidence>) -> (GateVerdict, Str
         .iter()
         .copied()
         .filter(|generator| {
-            !evidence
-                .entries
-                .iter()
-                .any(|entry| entry.generator == *generator && entry.exponent.is_some())
+            !evidence.entries.iter().any(|entry| {
+                entry.generator == *generator && entry.exponent.is_some() && entry.points >= 2
+            })
         })
         .collect();
     if !missing.is_empty() {
@@ -706,6 +732,15 @@ fn memory_gate_verdict(evidence: Option<&MemoryEvidence>) -> (GateVerdict, Strin
             "no corpus program measured".to_string(),
         );
     }
+    if let Some(entry) = evidence.entries.iter().find(|entry| entry.peak_rss_kb == 0) {
+        return (
+            GateVerdict::Unmeasured,
+            format!(
+                "benchmark `{}` recorded a zero peak RSS; measurement did not run",
+                entry.program
+            ),
+        );
+    }
     let peak = evidence
         .entries
         .iter()
@@ -715,7 +750,7 @@ fn memory_gate_verdict(evidence: Option<&MemoryEvidence>) -> (GateVerdict, Strin
     let unbudgeted = evidence
         .entries
         .iter()
-        .filter(|entry| entry.budget_rss_kb.is_none())
+        .filter(|entry| entry.budget_rss_kb.is_none_or(|budget| budget == 0))
         .count();
     if unbudgeted > 0 {
         return (
@@ -791,6 +826,15 @@ fn runtime_gate_verdict(evidence: Option<&RuntimeEvidence>) -> (GateVerdict, Str
             ),
         );
     };
+    if let Some(entry) = evidence.entries.iter().find(|entry| entry.mean_ns == 0) {
+        return (
+            GateVerdict::Unmeasured,
+            format!(
+                "benchmark `{}` recorded a zero generated mean; runtime not measured",
+                entry.program
+            ),
+        );
+    }
     if let Some(entry) = evidence
         .entries
         .iter()
@@ -831,6 +875,12 @@ fn ide_latency_gate_verdict(evidence: Option<&IdeLatencyEvidence>) -> (GateVerdi
             "no IDE latency measurement recorded".to_string(),
         );
     };
+    if evidence.samples == 0 {
+        return (
+            GateVerdict::Fail,
+            "0 latency sample(s) recorded; p95 is unmeasured".to_string(),
+        );
+    }
     let detail = format!(
         "p95 diagnostics {:.1} ms (budget {IDE_DIAGNOSTICS_P95_BUDGET_MS:.0} ms), \
          completion {:.1} ms (budget {IDE_COMPLETION_P95_BUDGET_MS:.0} ms) over {} sample(s)",
@@ -1135,6 +1185,11 @@ fn surface_gate_verdict(root: &Path) -> (GateVerdict, String) {
         (GateVerdict::Fail, detail)
     } else if !missing.is_empty() {
         (GateVerdict::Unmeasured, detail)
+    } else if metrics.rust_files == 0 {
+        (
+            GateVerdict::Unmeasured,
+            format!("{detail}; no Rust source files scanned"),
+        )
     } else {
         (GateVerdict::Pass, detail)
     }
@@ -1659,6 +1714,12 @@ fn no_ice_gate_verdict(
             format!("{scan_summary}; zero ICEs required"),
         );
     }
+    if scanned_programs == 0 {
+        return (
+            GateVerdict::Fail,
+            format!("{scan_summary}; scan covered 0 program(s) — nothing was tested"),
+        );
+    }
     if !fuzz_errors.is_empty() {
         return (
             GateVerdict::Fail,
@@ -1807,14 +1868,25 @@ fn fuzz_gate_verdict(
         .unwrap_or_else(|| NaiveDate::new_unchecked(1970, 1, 1));
     let mut targets = 0usize;
     let mut findings = 0u64;
+    let mut campaign_seconds = 0.0f64;
     for record in campaigns.iter().filter(|r| &r.campaign == campaign) {
         targets += 1;
         findings += u64::from(record.findings);
+        campaign_seconds += record.cpu_seconds;
         if let Some(date) = record.finished_date() {
             if date > finished {
                 finished = date;
             }
         }
+    }
+    if campaign_seconds <= 0.0 {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "newest campaign {campaign} recorded 0.00 CPU-seconds across {targets} target \
+                 record(s) — zero fuzzing is not a clean campaign"
+            ),
+        );
     }
     let age_days = as_of.to_days() - finished.to_days();
     if age_days < 0 {
@@ -1918,6 +1990,16 @@ fn backend_agreement_gate_verdict(
                     ),
                 );
             };
+            if record.compared == 0 {
+                return (
+                    GateVerdict::Fail,
+                    format!(
+                        "{corpus} at -O{opt_level}: 0 programs compared — nothing was tested \
+                         (finished {})",
+                        record.finished_at
+                    ),
+                );
+            }
             if record.disagreements > 0 {
                 return (
                     GateVerdict::Fail,
@@ -2014,6 +2096,15 @@ fn optimizer_validity_gate_verdict(
                 ),
             );
         };
+        if record.bodies == 0 {
+            return (
+                GateVerdict::Fail,
+                format!(
+                    "{corpus}: 0 bodies validated — nothing was tested (finished {})",
+                    record.finished_at
+                ),
+            );
+        }
         if record.violations > 0 {
             return (
                 GateVerdict::Fail,
@@ -2048,6 +2139,16 @@ fn optimizer_validity_gate_verdict(
             ),
         );
     };
+    if generated.bodies == 0 {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{TRANSLATION_VALIDATION_GENERATED_CORPUS}: 0 bodies validated — nothing was \
+                 tested (finished {})",
+                generated.finished_at
+            ),
+        );
+    }
     if generated.violations > 0 {
         return (
             GateVerdict::Fail,
@@ -2260,6 +2361,15 @@ fn incremental_latency_gate_verdict(root: &Path) -> (GateVerdict, String) {
             format!(
                 "measured crate is {} LOC < {} required",
                 newest.crate_loc, budgets.min_crate_loc
+            ),
+        );
+    }
+    if newest.check_us_p95 == 0 {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "body-only edit check p95 is 0 us over {} edit(s) — latency not measured",
+                newest.edits
             ),
         );
     }
@@ -3260,7 +3370,17 @@ mod tests {
             ],
             &[],
         );
-        assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);
+        assert_eq!(
+            rows[0].verdict,
+            GateVerdict::Unmeasured,
+            "{}",
+            rows[0].detail
+        );
+        assert!(
+            rows[0].detail.contains("no core or std features"),
+            "{}",
+            rows[0].detail
+        );
     }
 
     #[test]
@@ -3481,6 +3601,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         seed_unsafe_allowlist(dir.path());
         seed_miri_record(dir.path(), "glyim-runtime", 0);
+        let src = dir.path().join("crates/glyim-fake/src/lib.rs");
+        std::fs::create_dir_all(src.parent().unwrap()).unwrap();
+        std::fs::write(&src, "pub fn f() -> u8 { 1 }\n").unwrap();
         let (verdict, detail) = surface_gate_verdict(dir.path());
         assert_eq!(verdict, GateVerdict::Pass, "{detail}");
 
@@ -3501,6 +3624,16 @@ mod tests {
             "schema = \"glyim.unsafe-allowlist/1\"\n\n[[allow]]\ncrate = \"glyim-runtime\"\nrationale = \"ffi boundary\"\n\n[[allow]]\ncrate = \"glyim-bench\"\nrationale = \"allocator\"\n",
         )
         .unwrap();
+    }
+
+    #[test]
+    fn rg07_is_unmeasured_when_no_rust_sources_are_scanned() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_unsafe_allowlist(dir.path());
+        seed_miri_record(dir.path(), "glyim-runtime", 0);
+        let (verdict, detail) = surface_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(detail.contains("no Rust source files scanned"), "{detail}");
     }
 
     #[test]
@@ -3813,6 +3946,15 @@ mod tests {
     }
 
     #[test]
+    fn rg24_fails_with_zero_cpu_seconds() {
+        let mut record = campaign("fuzz_parse_tokens", "c1", 0, "2026-12-24");
+        record.cpu_seconds = 0.0;
+        let (verdict, detail) = fuzz_gate_verdict(&[record], &[], as_of(2026, 12, 24));
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("0.00 CPU-seconds"), "{detail}");
+    }
+
+    #[test]
     fn rg24_passes_with_a_recent_clean_campaign() {
         let records = [
             campaign("fuzz_parse_tokens", "c1", 0, "2026-12-22"),
@@ -4047,6 +4189,33 @@ mod tests {
     }
 
     #[test]
+    fn rg01_fails_on_a_zero_corpus_scan() {
+        let dir = tempfile::tempdir().unwrap();
+        let evidence = dir.path().join("ledger/evidence");
+        std::fs::create_dir_all(&evidence).unwrap();
+        let record = crate::ice_evidence::IceScanRecord {
+            schema: crate::ice_evidence::ICE_EVIDENCE_SCHEMA.to_string(),
+            scanner: "scripts/ice-scan.py".to_string(),
+            corpus_files: 0,
+            generated_programs: 0,
+            ices: 0,
+            rustc: "rustc 1.95.0".to_string(),
+            host: "test-host".to_string(),
+            finished_at: "2026-12-29".to_string(),
+        };
+        std::fs::write(
+            evidence.join("ice.jsonl"),
+            format!("{}\n", serde_json::to_string(&record).unwrap()),
+        )
+        .unwrap();
+        let campaigns = [fuzz_hours("t", "c1", 1000.0, 0, "2026-12-29")];
+        let (verdict, detail) = no_ice_gate_verdict(dir.path(), &campaigns, &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("invalid ICE scan record"), "{detail}");
+        assert!(detail.contains("corpus_files is 0"), "{detail}");
+    }
+
+    #[test]
     fn rg01_fails_on_a_malformed_ice_evidence_store() {
         let dir = tempfile::tempdir().unwrap();
         let evidence = dir.path().join("ledger/evidence");
@@ -4141,6 +4310,19 @@ mod tests {
             detail.contains("run-fail at -O2: 3 disagreement(s)"),
             "{detail}"
         );
+    }
+
+    #[test]
+    fn rg02_fails_on_a_zero_compared_slice() {
+        let mut records = clean_differential_run(MIN_GENERATED_PROGRAMS, "2026-12-24");
+        records
+            .iter_mut()
+            .find(|r| r.corpus == "run-pass" && r.opt_level == 0)
+            .expect("slice present")
+            .compared = 0;
+        let (verdict, detail) = backend_agreement_gate_verdict(&records, &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("0 programs compared"), "{detail}");
     }
 
     #[test]
@@ -4310,6 +4492,32 @@ mod tests {
         let (verdict, detail) = optimizer_validity_gate_verdict(&records, &[]);
         assert_eq!(verdict, GateVerdict::Fail, "{detail}");
         assert!(detail.contains("unknown rate 1/16 exceeds"), "{detail}");
+    }
+
+    #[test]
+    fn rg03_fails_on_a_zero_body_slice() {
+        let mut records = clean_tv_run(MIN_GENERATED_MIR_BODIES);
+        records
+            .iter_mut()
+            .find(|r| r.corpus == "run-pass")
+            .expect("corpus present")
+            .bodies = 0;
+        let (verdict, detail) = optimizer_validity_gate_verdict(&records, &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("run-pass: 0 bodies validated"), "{detail}");
+
+        let mut records = clean_tv_run(MIN_GENERATED_MIR_BODIES);
+        records
+            .iter_mut()
+            .find(|r| r.corpus == "generated-mir")
+            .expect("corpus present")
+            .bodies = 0;
+        let (verdict, detail) = optimizer_validity_gate_verdict(&records, &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("generated-mir: 0 bodies validated"),
+            "{detail}"
+        );
     }
 
     #[test]
@@ -4551,6 +4759,20 @@ mod tests {
     }
 
     #[test]
+    fn rg04_fails_with_zero_cases() {
+        let mut evidence = determinism_evidence();
+        evidence.cases = 0;
+        let doc = measurements_with(Some(evidence));
+        let row = eval_measurements(GateEvidence::Determinism, &doc);
+        assert_eq!(row.verdict, GateVerdict::Fail, "{}", row.detail);
+        assert!(
+            row.detail.contains("0 determinism case(s)"),
+            "{}",
+            row.detail
+        );
+    }
+
+    #[test]
     fn rg04_without_a_measurement_is_unmeasured() {
         let doc = measurements_with(None);
         let row = eval_measurements(GateEvidence::Determinism, &doc);
@@ -4632,6 +4854,42 @@ mod tests {
     }
 
     #[test]
+    fn rg11_is_unmeasured_on_zero_counts_and_zero_budgets() {
+        let mut doc = measurements_with(None);
+        doc.compile_time = Some(CompileTimeEvidence {
+            source: "perf".to_string(),
+            entries: vec![CompileTimeEntry {
+                program: "./bench".to_string(),
+                instructions_mean: Some(0),
+                budget_instructions: Some(100),
+            }],
+        });
+        let row = eval_measurements(GateEvidence::Budgets, &doc);
+        assert_eq!(row.verdict, GateVerdict::Unmeasured, "{}", row.detail);
+        assert!(
+            row.detail.contains("zero instruction count"),
+            "{}",
+            row.detail
+        );
+
+        doc.compile_time = Some(CompileTimeEvidence {
+            source: "perf".to_string(),
+            entries: vec![CompileTimeEntry {
+                program: "./bench".to_string(),
+                instructions_mean: Some(90),
+                budget_instructions: Some(0),
+            }],
+        });
+        let row = eval_measurements(GateEvidence::Budgets, &doc);
+        assert_eq!(row.verdict, GateVerdict::Unmeasured, "{}", row.detail);
+        assert!(
+            row.detail.contains("no committed instruction budget"),
+            "{}",
+            row.detail
+        );
+    }
+
+    #[test]
     fn rg11_is_unmeasured_for_an_unknown_instruction_source() {
         let mut doc = measurements_with(None);
         doc.compile_time = Some(CompileTimeEvidence {
@@ -4695,6 +4953,24 @@ mod tests {
     }
 
     #[test]
+    fn rg12_is_unmeasured_when_a_generator_has_zero_points() {
+        let mut doc = measurements_with(None);
+        let mut entries: Vec<ScalingEntry> = SCALING_GENERATORS
+            .iter()
+            .map(|generator| ScalingEntry {
+                generator: (*generator).to_string(),
+                exponent: Some(1.05),
+                points: 4,
+            })
+            .collect();
+        entries[0].points = 0;
+        doc.scaling = Some(ScalingEvidence { entries });
+        let row = eval_measurements(GateEvidence::Scaling, &doc);
+        assert_eq!(row.verdict, GateVerdict::Unmeasured, "{}", row.detail);
+        assert!(row.detail.contains("wide"), "{}", row.detail);
+    }
+
+    #[test]
     fn rg13_stays_unmeasured_without_an_rss_budget() {
         let mut doc = measurements_with(None);
         doc.memory = Some(MemoryEvidence {
@@ -4707,6 +4983,31 @@ mod tests {
         let row = eval_measurements(GateEvidence::Memory, &doc);
         assert_eq!(row.verdict, GateVerdict::Unmeasured);
         assert!(row.detail.contains("20000 KiB"), "{}", row.detail);
+    }
+
+    #[test]
+    fn rg13_is_unmeasured_with_a_zero_peak_rss_or_zero_budget() {
+        let mut doc = measurements_with(None);
+        doc.memory = Some(MemoryEvidence {
+            entries: vec![MemoryEntry {
+                program: "wide-0-32".to_string(),
+                peak_rss_kb: 0,
+                budget_rss_kb: Some(30_000),
+            }],
+        });
+        let row = eval_measurements(GateEvidence::Memory, &doc);
+        assert_eq!(row.verdict, GateVerdict::Unmeasured, "{}", row.detail);
+        assert!(row.detail.contains("zero peak RSS"), "{}", row.detail);
+
+        doc.memory = Some(MemoryEvidence {
+            entries: vec![MemoryEntry {
+                program: "wide-0-32".to_string(),
+                peak_rss_kb: 20_000,
+                budget_rss_kb: Some(0),
+            }],
+        });
+        let row = eval_measurements(GateEvidence::Memory, &doc);
+        assert_eq!(row.verdict, GateVerdict::Unmeasured, "{}", row.detail);
     }
 
     #[test]
@@ -4813,6 +5114,36 @@ mod tests {
         let row = eval_measurements(GateEvidence::Runtime, &doc);
         assert_eq!(row.verdict, GateVerdict::Unmeasured);
         assert!(row.detail.contains("zero reference"), "{}", row.detail);
+    }
+
+    #[test]
+    fn rg15_is_unmeasured_with_a_zero_generated_mean() {
+        let mut doc = measurements_with(None);
+        doc.runtime = Some(RuntimeEvidence {
+            reference: "cc -O2".to_string(),
+            max_geo_mean_ratio: Some(2.0),
+            entries: vec![RuntimeEntry {
+                program: "a".to_string(),
+                mean_ns: 0,
+                reference_mean_ns: 10,
+            }],
+        });
+        let row = eval_measurements(GateEvidence::Runtime, &doc);
+        assert_eq!(row.verdict, GateVerdict::Unmeasured, "{}", row.detail);
+        assert!(row.detail.contains("zero generated mean"), "{}", row.detail);
+    }
+
+    #[test]
+    fn rg16_fails_with_zero_samples() {
+        let mut doc = measurements_with(None);
+        doc.ide_latency = Some(IdeLatencyEvidence {
+            samples: 0,
+            diagnostics_p95_ms: 10.0,
+            completion_p95_ms: 5.0,
+        });
+        let row = eval_measurements(GateEvidence::IdeLatency, &doc);
+        assert_eq!(row.verdict, GateVerdict::Fail, "{}", row.detail);
+        assert!(row.detail.contains("0 latency sample(s)"), "{}", row.detail);
     }
 
     #[test]
@@ -5143,6 +5474,16 @@ mod tests {
             detail.contains("no incremental-latency records"),
             "{detail}"
         );
+    }
+
+    #[test]
+    fn rg14_fails_with_zero_check_latency() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_incremental_budgets(dir.path(), 70_000, 70);
+        seed_incremental(dir.path(), &[&latency_json(50_000, 0, 35_000)]);
+        let (verdict, detail) = incremental_latency_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("p95 is 0 us"), "{detail}");
     }
 
     #[test]
