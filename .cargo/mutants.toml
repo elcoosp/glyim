@@ -2,3 +2,11 @@
 # mutant only rebuilds the affected crates instead of the whole dependency
 # graph. Without this a full typeck mutation sweep takes hours.
 copy_target = true
+
+# RG-08 typeck unit tests are library tests; skipping doc-tests keeps each
+# mutant's test phase short and avoids load-induced doc-test timeouts.
+additional_cargo_test_args = ["--lib"]
+
+# The shared Mac is often loaded by other agents; give the test phase more
+# headroom than the default multiplier so real mutants finish.
+timeout_multiplier = 10.0
