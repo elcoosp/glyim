@@ -52,3 +52,4 @@ ship.toml
 /fuzz/corpus/fuzz_parse_tokens/
 /fuzz/corpus/fuzz_mir_passes/
 /fuzz/corpus/fuzz_compile_smith/
+/fuzz/corpus/fuzz_image/
