@@ -659,6 +659,23 @@ pub enum VmError {
         /// The veto's own reason label (host-chosen).
         reason: &'static str,
     },
+    /// An operand-driven allocation asked for more elements than the VM
+    /// builds in one step. `OP_REPEAT`, `OP_AGGREGATE`, and a call's
+    /// argument list take their size from untrusted code bytes or values,
+    /// a call frame's size comes from the function's untrusted local
+    /// count, and the operand stack accumulates tuples across dispatches;
+    /// without these guards a hostile module aborts the host with an
+    /// out-of-memory allocation.
+    AllocationLimitExceeded {
+        /// Which allocation site refused the count (`"repeat count"`,
+        /// `"aggregate arity"`, `"call argument count"`, `"frame local
+        /// slots"`, or `"operand stack elements"`).
+        role: &'static str,
+        /// The element count the operand asked for.
+        requested: u64,
+        /// The largest count the VM accepts ([`MAX_TUPLE_ELEMENTS`]).
+        limit: u64,
+    },
 }
 
 impl std::fmt::Display for VmError {
@@ -701,6 +718,16 @@ impl std::fmt::Display for VmError {
             }
             VmError::ExpectedInt { role, found } => {
                 write!(f, "expected an Int for the {role}, found {found}")
+            }
+            VmError::AllocationLimitExceeded {
+                role,
+                requested,
+                limit,
+            } => {
+                write!(
+                    f,
+                    "{role} {requested} exceeds the {limit}-element allocation limit"
+                )
             }
             VmError::StringIndexOutOfBounds(idx) => {
                 write!(f, "string pool index {idx} out of range")
@@ -904,8 +931,40 @@ fn cast_int_result(v: i128, target: CastTarget) -> Value {
     }
 }
 
+/// How many values a pushed operand counts against the stack budget: a
+/// tuple counts itself plus everything it contains.
+fn value_elements(v: &Value) -> usize {
+    match v {
+        Value::Tuple(elems) => elems
+            .iter()
+            .map(value_elements)
+            .fold(1usize, usize::saturating_add),
+        _ => 1,
+    }
+}
+
 /// Maximum call-stack depth, to guard against infinite recursion.
 const MAX_CALL_DEPTH: usize = 1024;
+
+/// Largest tuple the VM will build from a single untrusted operand: an
+/// `OP_REPEAT` count, an `OP_AGGREGATE` arity, or a call's argument count.
+/// The values are attacker-controlled (a decoded module image carries any
+/// `i64`/`u32`), so an unbounded element loop aborts the host process with
+/// an out-of-memory allocation before a single extra dispatch runs.
+const MAX_TUPLE_ELEMENTS: usize = 1 << 20;
+
+/// Largest number of local/memory slots alive across the whole call stack.
+/// A decoded image can declare up to [`crate::image::MAX_LOCALS_PER_FUNCTION`]
+/// locals per function and the VM maps eight memory slots per local, so a
+/// 1024-deep recursion of one hostile function would otherwise allocate
+/// gigabytes before `MAX_CALL_DEPTH` stops it.
+const MAX_TOTAL_LOCAL_SLOTS: usize = 1 << 22;
+
+/// Maximum number of values the operand stack may hold, counting each
+/// tuple's elements as values too. An `OP_REPEAT` tuple of a million
+/// elements pushed inside a loop stays within the per-step limit and the
+/// fuel budget yet exhausts host memory; this budget bounds it.
+const MAX_STACK_ELEMENTS: usize = 1 << 22;
 
 /// A single call frame: locals, an addressable memory region, the current
 /// function index, program counter, and the caller's resume target (the
@@ -1576,11 +1635,25 @@ impl Vm {
         // never passes args, so the mismatch hid until cross-function
         // `OP_CALL` ran).
         let n_locals = f.n_locals.max(args.len() + 1);
+        let mem_size = n_locals.saturating_mul(8).max(8);
+        let frame_slots = n_locals.saturating_add(mem_size);
+        let live_slots: usize = self
+            .frames
+            .iter()
+            .map(|frame| frame.locals.len().saturating_add(frame.mem.len()))
+            .sum();
+        let requested = live_slots.saturating_add(frame_slots);
+        if requested > MAX_TOTAL_LOCAL_SLOTS {
+            return Err(VmError::AllocationLimitExceeded {
+                role: "frame local slots",
+                requested: requested as u64,
+                limit: MAX_TOTAL_LOCAL_SLOTS as u64,
+            });
+        }
         let mut locals = vec![Value::Int(0); n_locals];
         for (i, a) in args.iter().enumerate() {
             locals[i + 1] = a.clone();
         }
-        let mem_size = (n_locals * 8).max(8);
         self.frames.push(Frame {
             locals,
             mem: vec![Value::Int(0); mem_size],
@@ -1754,7 +1827,7 @@ impl Vm {
             match op {
                 Opcode::LoadConst => {
                     let v = Vm::read_i64(code, &mut self.frames[frame_idx].pc)?;
-                    self.push_operand(Value::Int(v));
+                    self.push_operand(Value::Int(v))?;
                 }
                 Opcode::LoadConstF64 => {
                     let bits = Vm::read_i64(code, &mut self.frames[frame_idx].pc)?;
@@ -1770,7 +1843,7 @@ impl Vm {
                     if let Some(sink) = self.floats.as_mut() {
                         sink.float_const(&crate::floats::FloatConst { func, pc, value });
                     }
-                    self.push_operand(Value::Float(value));
+                    self.push_operand(Value::Float(value))?;
                 }
                 Opcode::LoadConstStr => {
                     let idx = Vm::read_u32(code, &mut self.frames[frame_idx].pc)? as usize;
@@ -1794,15 +1867,15 @@ impl Vm {
                             value: Value::Str(s.clone()),
                         });
                     }
-                    self.push_operand(Value::Str(s));
+                    self.push_operand(Value::Str(s))?;
                 }
                 Opcode::LoadConstI128 => {
                     let v = Vm::read_i128(code, &mut self.frames[frame_idx].pc)?;
-                    self.push_operand(Value::Int128(v));
+                    self.push_operand(Value::Int128(v))?;
                 }
                 Opcode::LoadConstU128 => {
                     let v = Vm::read_u128(code, &mut self.frames[frame_idx].pc)?;
-                    self.push_operand(Value::Uint128(v));
+                    self.push_operand(Value::Uint128(v))?;
                 }
                 Opcode::LoadLocal => {
                     let idx = Vm::read_u32(code, &mut self.frames[frame_idx].pc)? as usize;
@@ -1816,7 +1889,7 @@ impl Vm {
                     if self.reads.is_some() {
                         self.record_read(func, idx, v.clone(), self.frames.len());
                     }
-                    self.push_operand(v);
+                    self.push_operand(v)?;
                 }
                 Opcode::StoreLocal => {
                     let idx = Vm::read_u32(code, &mut self.frames[frame_idx].pc)? as usize;
@@ -1825,7 +1898,7 @@ impl Vm {
                 }
                 Opcode::LoadLocalAddr => {
                     let idx = Vm::read_u32(code, &mut self.frames[frame_idx].pc)? as usize;
-                    self.push_operand(Value::Int(idx as i64));
+                    self.push_operand(Value::Int(idx as i64))?;
                 }
                 Opcode::StoreField => {
                     let addr = self.pop_int("address")? as usize;
@@ -1870,7 +1943,7 @@ impl Vm {
                             value: v.clone(),
                         });
                     }
-                    self.push_operand(v);
+                    self.push_operand(v)?;
                 }
                 Opcode::Add
                 | Opcode::Sub
@@ -1952,7 +2025,7 @@ impl Vm {
                             result: r.clone(),
                         });
                     }
-                    self.push_operand(r);
+                    self.push_operand(r)?;
                 }
                 Opcode::Not | Opcode::Neg => {
                     let a = self.pop()?;
@@ -2024,7 +2097,7 @@ impl Vm {
                             }),
                         }
                     }
-                    self.push_operand(r);
+                    self.push_operand(r)?;
                 }
                 Opcode::Cast => {
                     // Wire format (the emitter's `Rvalue::Cast` arm): the
@@ -2068,7 +2141,7 @@ impl Vm {
                             result: out.clone(),
                         });
                     }
-                    self.push_operand(out);
+                    self.push_operand(out)?;
                 }
                 Opcode::Jump => {
                     let target = Vm::read_u32(code, &mut self.frames[frame_idx].pc)? as usize;
@@ -2166,7 +2239,7 @@ impl Vm {
                             result: len,
                         });
                     }
-                    self.push_operand(Value::Int(len));
+                    self.push_operand(Value::Int(len))?;
                 }
                 Opcode::Discriminant => {
                     let v = self.pop()?;
@@ -2192,10 +2265,17 @@ impl Vm {
                             result: discr,
                         });
                     }
-                    self.push_operand(Value::Int(discr));
+                    self.push_operand(Value::Int(discr))?;
                 }
                 Opcode::Aggregate => {
                     let n = Vm::read_u32(code, &mut self.frames[frame_idx].pc)? as usize;
+                    if n > MAX_TUPLE_ELEMENTS {
+                        return Err(VmError::AllocationLimitExceeded {
+                            role: "aggregate arity",
+                            requested: n as u64,
+                            limit: MAX_TUPLE_ELEMENTS as u64,
+                        });
+                    }
                     let mut elems = Vec::with_capacity(n);
                     for _ in 0..n {
                         elems.push(self.pop()?);
@@ -2215,7 +2295,7 @@ impl Vm {
                             elements: elems.clone(),
                         });
                     }
-                    self.push_operand(Value::Tuple(elems));
+                    self.push_operand(Value::Tuple(elems))?;
                 }
                 Opcode::Drop => {
                     // The discard seam's hook (the `drops` module): the
@@ -2246,8 +2326,16 @@ impl Vm {
                     // `value`, 0 as `count`).
                     let count = self.pop_int("repeat count")?;
                     let value = self.pop()?;
+                    let repetitions = count.max(0) as u64;
+                    if repetitions > MAX_TUPLE_ELEMENTS as u64 {
+                        return Err(VmError::AllocationLimitExceeded {
+                            role: "repeat count",
+                            requested: repetitions,
+                            limit: MAX_TUPLE_ELEMENTS as u64,
+                        });
+                    }
                     let mut elems = Vec::new();
-                    for _ in 0..count.max(0) {
+                    for _ in 0..repetitions {
                         elems.push(value.clone());
                     }
                     // The aggregate seam's replication hook (the
@@ -2268,7 +2356,7 @@ impl Vm {
                             value: value.clone(),
                         });
                     }
-                    self.push_operand(Value::Tuple(elems));
+                    self.push_operand(Value::Tuple(elems))?;
                 }
                 Opcode::Return => {
                     // BC-RETURN-FIX: a unit-returning function pushes nothing,
@@ -2353,6 +2441,13 @@ impl Vm {
                     // dest_local(u32), then target(u32). `pc` already points
                     // past the opcode, so argc is read next.
                     let argc = Vm::read_u32(code, &mut self.frames[frame_idx].pc)? as usize;
+                    if argc > MAX_TUPLE_ELEMENTS {
+                        return Err(VmError::AllocationLimitExceeded {
+                            role: "call argument count",
+                            requested: argc as u64,
+                            limit: MAX_TUPLE_ELEMENTS as u64,
+                        });
+                    }
                     let dest_local = Vm::read_u32(code, &mut self.frames[frame_idx].pc)? as usize;
                     let target = Vm::read_u32(code, &mut self.frames[frame_idx].pc)?;
                     let mut args = Vec::with_capacity(argc);
@@ -2739,7 +2834,20 @@ impl Vm {
     /// `None` check per push when no sink is attached; the event's value
     /// is the sink's copy, not the machine's.
     #[inline]
-    fn push_operand(&mut self, v: Value) {
+    fn push_operand(&mut self, v: Value) -> ExecResult<()> {
+        let live: usize = self
+            .stack
+            .iter()
+            .map(value_elements)
+            .fold(0usize, usize::saturating_add);
+        let requested = live.saturating_add(value_elements(&v));
+        if requested > MAX_STACK_ELEMENTS {
+            return Err(VmError::AllocationLimitExceeded {
+                role: "operand stack elements",
+                requested: requested as u64,
+                limit: MAX_STACK_ELEMENTS as u64,
+            });
+        }
         if let Some(sink) = self.stack_sink.as_mut() {
             sink.operand_pushed(&crate::stack::Pushed {
                 func: self.fault_func,
@@ -2751,6 +2859,7 @@ impl Vm {
             });
         }
         self.stack.push(v);
+        Ok(())
     }
 
     fn read_u8(code: &[u8], pc: &mut usize) -> ExecResult<u8> {
@@ -3766,6 +3875,93 @@ mod float_tests {
         assert_eq!(
             run_chunk(code, 0).unwrap_err(),
             VmError::UnexpectedEndOfCode
+        );
+    }
+
+    #[test]
+    fn hostile_repeat_count_is_refused_before_allocating() {
+        let mut a = Asm::new();
+        a.load_const(7);
+        a.load_const(i64::MAX);
+        a.op(Opcode::Repeat);
+        a.op(Opcode::Return);
+        assert_eq!(
+            run_chunk(a.code, 0).unwrap_err(),
+            VmError::AllocationLimitExceeded {
+                role: "repeat count",
+                requested: i64::MAX as u64,
+                limit: MAX_TUPLE_ELEMENTS as u64,
+            }
+        );
+    }
+
+    #[test]
+    fn hostile_aggregate_arity_is_refused_before_allocating() {
+        let mut a = Asm::new();
+        a.op(Opcode::Aggregate);
+        a.u32(u32::MAX);
+        assert_eq!(
+            run_chunk(a.code, 0).unwrap_err(),
+            VmError::AllocationLimitExceeded {
+                role: "aggregate arity",
+                requested: u64::from(u32::MAX),
+                limit: MAX_TUPLE_ELEMENTS as u64,
+            }
+        );
+    }
+
+    #[test]
+    fn growing_tuple_stack_is_refused_before_allocating() {
+        let mut a = Asm::new();
+        a.load_const(0);
+        a.load_const(524_290);
+        a.op(Opcode::Repeat);
+        a.op(Opcode::Jump);
+        a.u32(0);
+        let module = Module::new(vec![Function::new(a.code, 0, 0)], 0);
+        let mut vm = Vm::new().with_fuel(10_000);
+        assert!(matches!(
+            vm.run_module(&module).unwrap_err(),
+            VmError::AllocationLimitExceeded {
+                role: "operand stack elements",
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn hostile_frame_local_slots_are_refused_before_allocating() {
+        let code = vec![op(Opcode::Return)];
+        let module = Module::new(
+            vec![Function::new(
+                code,
+                crate::image::MAX_LOCALS_PER_FUNCTION,
+                0,
+            )],
+            0,
+        );
+        assert!(matches!(
+            module.run().unwrap_err(),
+            VmError::AllocationLimitExceeded {
+                role: "frame local slots",
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn hostile_call_argument_count_is_refused_before_allocating() {
+        let mut a = Asm::new();
+        a.op(Opcode::Call);
+        a.u32(u32::MAX);
+        a.u32(0);
+        assert_eq!(
+            run_chunk(a.code, 0).unwrap_err(),
+            VmError::AllocationLimitExceeded {
+                role: "call argument count",
+                requested: u64::from(u32::MAX),
+                limit: MAX_TUPLE_ELEMENTS as u64,
+            }
         );
     }
 
