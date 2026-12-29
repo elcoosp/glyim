@@ -2334,6 +2334,22 @@ impl Vm {
                             limit: MAX_TUPLE_ELEMENTS as u64,
                         });
                     }
+                    // A repeated tuple clones its elements into the new one,
+                    // so the memory the loop below would take grows with the
+                    // *product* of the count and the value's own element
+                    // count (which push_operand could only price after the
+                    // clones had already been allocated).
+                    let produced = 1usize.saturating_add(
+                        value_elements(&value).saturating_mul(repetitions as usize),
+                    );
+                    let requested = self.stack_elements().saturating_add(produced);
+                    if requested > MAX_STACK_ELEMENTS {
+                        return Err(VmError::AllocationLimitExceeded {
+                            role: "operand stack elements",
+                            requested: requested as u64,
+                            limit: MAX_STACK_ELEMENTS as u64,
+                        });
+                    }
                     let mut elems = Vec::new();
                     for _ in 0..repetitions {
                         elems.push(value.clone());
@@ -2826,6 +2842,15 @@ impl Vm {
         popped.ok_or(VmError::StackUnderflow)
     }
 
+    /// How many values the operand stack currently holds, counting each
+    /// tuple's elements as values too (the [`MAX_STACK_ELEMENTS`] budget).
+    fn stack_elements(&self) -> usize {
+        self.stack
+            .iter()
+            .map(value_elements)
+            .fold(0usize, usize::saturating_add)
+    }
+
     /// Push one operand onto the machine's operand stack — the stack
     /// seam's push funnel (the `stack` module): every operand push of the
     /// machine goes through here so the seam's stream is total over the
@@ -2835,11 +2860,7 @@ impl Vm {
     /// is the sink's copy, not the machine's.
     #[inline]
     fn push_operand(&mut self, v: Value) -> ExecResult<()> {
-        let live: usize = self
-            .stack
-            .iter()
-            .map(value_elements)
-            .fold(0usize, usize::saturating_add);
+        let live = self.stack_elements();
         let requested = live.saturating_add(value_elements(&v));
         if requested > MAX_STACK_ELEMENTS {
             return Err(VmError::AllocationLimitExceeded {
@@ -3927,6 +3948,31 @@ mod float_tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn repeat_of_tuple_is_refused_before_cloning_its_elements() {
+        // fuzz_image found this: an aggregate tuple repeated many times stays
+        // inside the per-step tuple cap but the tuples clone into each other,
+        // so the element product exhausts host memory before push_operand can
+        // reject the result.
+        let mut a = Asm::new();
+        for _ in 0..100 {
+            a.load_const(1);
+        }
+        a.op(Opcode::Aggregate);
+        a.u32(100);
+        a.load_const(1_000_000);
+        a.op(Opcode::Repeat);
+        a.op(Opcode::Return);
+        assert_eq!(
+            run_chunk(a.code, 0).unwrap_err(),
+            VmError::AllocationLimitExceeded {
+                role: "operand stack elements",
+                requested: 101_000_001,
+                limit: MAX_STACK_ELEMENTS as u64,
+            }
+        );
     }
 
     #[test]
