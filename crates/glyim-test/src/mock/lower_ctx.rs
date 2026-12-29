@@ -34,7 +34,7 @@ pub struct MockLowerCtx<'a> {
     /// in a real compile — a plausible-looking but wrong test.
     ///
     /// Post-fix contract: `fn_sig` returns `Some` only for ids explicitly
-    /// registered here, and `panic!`s otherwise. A test that needs a
+    /// registered here, and `None` otherwise. A test that needs a
     /// signature must be explicit about which one it needs.
     registered_fn_sigs: FxHashMap<FnDefId, FnSig>,
     /// Explicitly-registered const values. Same reasoning as
@@ -72,13 +72,13 @@ impl<'a> MockLowerCtx<'a> {
     }
 
     /// Register a `FnDefId -> FnSig` mapping. `fn_sig` returns `Some` for
-    /// this id and panics for any other.
+    /// this id and `None` for any other.
     pub fn add_fn_sig(&mut self, def_id: FnDefId, sig: FnSig) {
         self.registered_fn_sigs.insert(def_id, sig);
     }
 
     /// Register a `ConstDefId -> MirConst` mapping. `const_value` returns
-    /// `Some` for this id and panics for any other.
+    /// `Some` for this id and `None` for any other.
     pub fn add_const_value(&mut self, def_id: ConstDefId, value: glyim_mir::MirConst) {
         self.registered_const_values.insert(def_id, value);
     }
@@ -156,25 +156,15 @@ impl LowerCtx for MockLowerCtx<'_> {
     }
 
     fn fn_sig(&self, def_id: FnDefId) -> Option<FnSig> {
-        // P2-A2: panic-until-registered. The old implementation returned a
-        // dummy `() -> ()` signature for **any** `FnDefId`, silently
-        // answering "yes, that signature exists" to any caller. A test that
-        // exercised call lowering then ran against an ABI that would never
-        // appear in a real compile. Post-fix: an id must be registered via
-        // `add_fn_sig` first, or this panics with the id, so a test cannot
-        // accidentally drift onto a plausible-but-wrong signature.
-        Some(
-            self.registered_fn_sigs
-                .get(&def_id)
-                .cloned()
-                .unwrap_or_else(|| {
-                    panic!(
-                        "MockLowerCtx::fn_sig({def_id:?}) called with no registered signature. \
-                 Call `add_fn_sig(def_id, sig)` in the test setup first \
-                 (P2-A2: mocks must not answer with dummies)."
-                    )
-                }),
-        )
+        // P2-A2: registered-only. The old implementation returned a dummy
+        // `() -> ()` signature for **any** `FnDefId`, silently answering
+        // "yes, that signature exists" to any caller. A test that exercised
+        // call lowering then ran against an ABI that would never appear in a
+        // real compile. Post-fix: only ids registered via `add_fn_sig`
+        // resolve; an unregistered id returns `None`, the trait's honest
+        // "no signature" answer, so a test cannot drift onto a
+        // plausible-but-wrong signature.
+        self.registered_fn_sigs.get(&def_id).cloned()
     }
 
     fn const_value(
@@ -182,19 +172,8 @@ impl LowerCtx for MockLowerCtx<'_> {
         def_id: ConstDefId,
         _substs: Substitution,
     ) -> Option<glyim_mir::MirConst> {
-        // P2-A2: same panic-until-registered contract as `fn_sig` above.
-        Some(
-            self.registered_const_values
-                .get(&def_id)
-                .cloned()
-                .unwrap_or_else(|| {
-                    panic!(
-                        "MockLowerCtx::const_value({def_id:?}) called with no registered value. \
-                         Call `add_const_value(def_id, value)` in the test setup first \
-                         (P2-A2: mocks must not answer with dummies)."
-                    )
-                }),
-        )
+        // P2-A2: same registered-only contract as `fn_sig` above.
+        self.registered_const_values.get(&def_id).cloned()
     }
 
     fn iterator_next_fn(&self, iter_ty: Ty, elem_ty: Ty) -> Option<IteratorNextInfo> {
@@ -254,7 +233,7 @@ mod tests {
     }
 }
 
-// P2-A2 regression tests: `fn_sig` / `const_value` must panic when the id
+// P2-A2 regression tests: `fn_sig` / `const_value` must return `None` when the id
 // is unregistered, and return the registered value when it is. These are
 // separate `mod` entries so a future test that wants to construct a
 // signature must explicitly register it (the `add_fn_sig` / `add_const_value`
@@ -287,11 +266,10 @@ mod p2_a2_tests {
     }
 
     #[test]
-    #[should_panic(expected = "MockLowerCtx::fn_sig")]
-    fn fn_sig_panics_when_unregistered() {
+    fn fn_sig_returns_none_when_unregistered() {
         let ctx = test_frozen_ty_ctx();
         let mock = MockLowerCtx::new(&ctx);
-        let _ = mock.fn_sig(FnDefId::from_usize(9999));
+        assert!(mock.fn_sig(FnDefId::from_usize(9999)).is_none());
     }
 
     #[test]
@@ -312,13 +290,15 @@ mod p2_a2_tests {
     }
 
     #[test]
-    #[should_panic(expected = "MockLowerCtx::const_value")]
-    fn const_value_panics_when_unregistered() {
+    fn const_value_returns_none_when_unregistered() {
         let ctx = test_frozen_ty_ctx();
         let mock = MockLowerCtx::new(&ctx);
-        let _ = mock.const_value(
-            glyim_core::def_id::ConstDefId::from_usize(7),
-            Substitution::empty(),
+        assert!(
+            mock.const_value(
+                glyim_core::def_id::ConstDefId::from_usize(7),
+                Substitution::empty(),
+            )
+            .is_none()
         );
     }
 }

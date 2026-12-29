@@ -1119,10 +1119,10 @@ impl LayoutComputer for SimpleLayoutComputer<'_> {
         Size::bytes(self.target.pointer_size())
     }
     fn ptr_align(&self) -> Align {
-        // The target's pointer alignment is a construction invariant of
-        // `TargetInfo` (a pointer size is always a power of two); a target
+        // INVARIANT: the target's pointer alignment is a construction
+        // invariant of `TargetInfo` (it is always a power of two); a target
         // that violates it is refused loudly instead of silently
-        // mis-masking every pointer layout.
+        // mis-masking every pointer layout (listed in ledger/panic-allowlist.toml).
         match Align::from_bytes(self.target.pointer_align()) {
             Some(align) => align,
             None => panic!(

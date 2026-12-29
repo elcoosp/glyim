@@ -188,6 +188,6 @@ pub fn install_ice_handler_with(repo_url: &'static str) {
 macro_rules! ice {
     ($bundle:expr, $message:expr $(,)?) => {{
         $crate::ice::set_last_repro_bundle($bundle);
-        panic!("ice: {}", $message);
+        std::panic::panic_any(format!("ice: {}", $message));
     }};
 }

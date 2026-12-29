@@ -20,12 +20,12 @@ pub struct TyAssert<'a, L: TypeLookup> {
 
 impl<'a, L: TypeLookup> TyAssert<'a, L> {
     fn fail(&self, expected: &str) -> ! {
-        panic!(
+        std::panic::panic_any(format!(
             "type assertion failed:\n  expected: {}\n  actual:   {}\n  TyKind:   {:?}",
             expected,
             PrintTy::new(self.ty, self.lookup),
             self.kind
-        );
+        ))
     }
     /// `is_error`.
     #[must_use]
@@ -39,7 +39,7 @@ impl<'a, L: TypeLookup> TyAssert<'a, L> {
     #[must_use]
     pub fn is_not_error(self) -> Self {
         if matches!(self.kind, TyKind::Error(_) | TyKind::Unknown) {
-            panic!("expected non-error");
+            self.fail("non-error");
         }
         self
     }
