@@ -9,9 +9,11 @@
 # after the records are written so the farm never looks clean on a crash.
 #
 # Budgets (override with FUZZ_CAMPAIGN_RUNS):
-#   "<target>:<runs>:<max_len> ..."
-# The default matches the PR `fuzz-smoke` tier; the scheduled farm may
-# widen it.
+#   "<target>:<runs>:<max_len>[:<max_seconds>] ..."
+# The optional max_seconds caps the target with libFuzzer's -max_total_time
+# (a wall-clock budget; -runs stays the deterministic stop condition for the
+# default spec). The default matches the PR `fuzz-smoke` tier; the scheduled
+# farm may widen it.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -87,7 +89,11 @@ PY
 
 OVERALL_FINDINGS=0
 for spec in $RUNS; do
-  IFS=: read -r target runs max_len <<<"$spec"
+  IFS=: read -r target runs max_len max_seconds <<<"$spec"
+  args=("-runs=$runs" "-max_len=$max_len")
+  if [ -n "${max_seconds:-}" ]; then
+    args+=("-max_total_time=$max_seconds")
+  fi
   corpus="$ROOT/fuzz/corpus/$target"
   sha="$(corpus_sha256 "$corpus")"
   artifacts="$ROOT/fuzz/artifacts/$target"
@@ -98,7 +104,7 @@ for spec in $RUNS; do
   log="$(mktemp)"
   start="$(now_seconds)"
   set +e
-  (cd "$ROOT/fuzz" && cargo fuzz run --target "$host_target" -s none "$target" -- "-runs=$runs" "-max_len=$max_len") >"$log" 2>&1
+  (cd "$ROOT/fuzz" && cargo fuzz run --target "$host_target" -s none "$target" -- "${args[@]}") >"$log" 2>&1
   status=$?
   set -e
   end="$(now_seconds)"
