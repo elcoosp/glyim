@@ -426,4 +426,48 @@ mod tests {
         assert_eq!(mods.len(), 1);
         assert!(mods[0].inline_path.is_empty());
     }
+
+    #[test]
+    fn module_cycle_is_reported_not_a_stack_overflow() {
+        let tmp = tempfile::tempdir().expect("test setup");
+        let main = tmp.path().join("main.g");
+        std::fs::write(&main, "mod a;\nfn main() {}\n").expect("test setup");
+        std::fs::write(tmp.path().join("a.g"), "mod b;\n").expect("test setup");
+        std::fs::write(tmp.path().join("b.g"), "mod a;\n").expect("test setup");
+
+        let (out, diags) =
+            flatten_modules("mod a;\nfn main() {}\n", &main, glyim_span::FileId::BOGUS);
+        assert!(
+            diags.iter().any(|d| d.message.contains("forms a cycle")),
+            "expected a cycle diagnostic, got: {:?}",
+            diags.iter().map(|d| &d.message).collect::<Vec<_>>()
+        );
+        // The offending module is left unexpanded instead of recursing.
+        assert!(out.contains("mod a {"));
+    }
+
+    #[test]
+    fn module_loader_does_not_read_parent_directory_files() {
+        let tmp = tempfile::tempdir().expect("test setup");
+        let src_dir = tmp.path().join("src");
+        std::fs::create_dir_all(&src_dir).expect("test setup");
+        std::fs::write(tmp.path().join("secret.g"), "SECRET_CONTENT").expect("test setup");
+        std::fs::write(tmp.path().join("escape.g"), "SECRET_CONTENT").expect("test setup");
+        let main = src_dir.join("main.g");
+
+        let source = "mod ../secret;\nmod escape;\nfn main() {}\n";
+        std::fs::write(&main, source).expect("test setup");
+        let (out, diags) = flatten_modules(source, &main, glyim_span::FileId::BOGUS);
+        assert!(
+            !out.contains("SECRET_CONTENT"),
+            "module loader escaped its directory: {out}"
+        );
+        assert!(
+            diags
+                .iter()
+                .any(|d| d.message.contains("cannot find module file")),
+            "the unreadable module must be diagnosed, got: {:?}",
+            diags.iter().map(|d| &d.message).collect::<Vec<_>>()
+        );
+    }
 }

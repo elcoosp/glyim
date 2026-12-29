@@ -786,6 +786,106 @@ mod image_tests {
     }
 
     #[test]
+    fn decode_rejects_version_zero() {
+        let mut image = encode_module(&blockless_pair_module());
+        image[4] = 0;
+        image[5] = 0;
+        assert_eq!(
+            decode_module(&image).unwrap_err(),
+            ImageError::UnsupportedVersion {
+                found: 0,
+                supported: IMAGE_VERSION
+            }
+        );
+    }
+
+    #[test]
+    fn decode_rejects_invalid_string_pool_utf8() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&IMAGE_MAGIC);
+        bytes.extend_from_slice(&IMAGE_VERSION.to_le_bytes());
+        bytes.extend_from_slice(&u32le(1)); // function count
+        bytes.extend_from_slice(&u32le(0)); // entry
+        bytes.extend_from_slice(&u32le(0)); // n_locals
+        bytes.extend_from_slice(&u32le(0)); // arg_count
+        bytes.extend_from_slice(&u32le(0)); // block count
+        bytes.extend_from_slice(&u32le(0)); // code len
+        bytes.extend_from_slice(&u32le(1)); // string count
+        bytes.extend_from_slice(&u32le(2)); // string len
+        bytes.extend_from_slice(&[0xff, 0xfe]);
+        assert_eq!(
+            decode_module(&bytes).unwrap_err(),
+            ImageError::InvalidString { string: 0 }
+        );
+    }
+
+    #[test]
+    fn decode_rejects_truncated_string_payload() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&IMAGE_MAGIC);
+        bytes.extend_from_slice(&IMAGE_VERSION.to_le_bytes());
+        bytes.extend_from_slice(&u32le(1));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(1)); // string count
+        bytes.extend_from_slice(&u32le(10)); // string len
+        bytes.extend_from_slice(b"ab");
+        assert_eq!(
+            decode_module(&bytes).unwrap_err(),
+            ImageError::Truncated {
+                needed: 10,
+                available: 2
+            }
+        );
+    }
+
+    #[test]
+    fn decode_rejects_oversized_arg_count() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&IMAGE_MAGIC);
+        bytes.extend_from_slice(&IMAGE_VERSION.to_le_bytes());
+        bytes.extend_from_slice(&u32le(1)); // function count
+        bytes.extend_from_slice(&u32le(0)); // entry
+        bytes.extend_from_slice(&u32le(0)); // n_locals
+        bytes.extend_from_slice(&u32le((MAX_LOCALS_PER_FUNCTION + 1) as u32)); // arg_count
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        let err = decode_module(&bytes).expect_err("oversized arg count must be rejected");
+        assert!(
+            matches!(
+                err,
+                ImageError::TooManyLocals {
+                    function: 0,
+                    locals: 0,
+                    arg_count,
+                    limit,
+                } if arg_count == MAX_LOCALS_PER_FUNCTION + 1 && limit == MAX_LOCALS_PER_FUNCTION
+            ),
+            "got {err:?}"
+        );
+    }
+
+    #[test]
+    fn locals_at_the_limit_are_accepted() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&IMAGE_MAGIC);
+        bytes.extend_from_slice(&IMAGE_VERSION.to_le_bytes());
+        bytes.extend_from_slice(&u32le(1));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(MAX_LOCALS_PER_FUNCTION as u32));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0)); // empty string pool
+        let module = decode_module(&bytes).expect("exactly MAX_LOCALS_PER_FUNCTION is allowed");
+        assert_eq!(module.functions[0].n_locals, MAX_LOCALS_PER_FUNCTION);
+    }
+
+    #[test]
     fn image_error_displays_context() {
         let err = ImageError::EntryOutOfBounds {
             entry: 7,
