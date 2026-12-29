@@ -1,0 +1,46 @@
+# CT-8 panic policy — `ledger/panic-allowlist.toml` (plan §5.2 CT-3/CT-8).
+#
+# Every `panic!` outside tests that the RG-07 surface gate permits. Each
+# entry is a genuine construction invariant documented with a matching
+# `// INVARIANT:` comment at the site; everything else in the workspace must
+# propagate a `Result` / diagnostic instead. `tools/glyim-ledger` counts the
+# `[[allow]]` entries and subtracts them from the metrics scanner's panic
+# total (`surface_gate_verdict`): a new un-listed panic fails RG-07, and a
+# stale entry without a site keeps the gate from passing silently.
+
+schema = "glyim.panic-allowlist/1"
+
+[[allow]]
+site = "crates/glyim-core/src/arena.rs:19"
+crate = "glyim-core"
+rationale = """
+`u32_index` narrows an `IndexVec` slot to the `u32` handle width. A length
+past `u32::MAX` is unrepresentable in the handle space and cannot allocate
+on any supported target; the panic is the loud failure for that impossible
+state rather than a silent truncation."""
+
+[[allow]]
+site = "crates/glyim-diag/src/error_registry.rs:57"
+crate = "glyim-diag"
+rationale = """
+The compiled-in `errors/codes.toml` registry is parsed once from an
+`include_str!` literal and validated by the registry tests. A parse failure
+means the shipped table is malformed; failing loudly at the parse boundary
+beats serving an empty or partial diagnostic registry."""
+
+[[allow]]
+site = "crates/glyim-layout/src/lib.rs:1128"
+crate = "glyim-layout"
+rationale = """
+`TargetInfo::pointer_align` is a construction invariant (always a power of
+two). A target violating it is refused loudly instead of silently
+mis-masking every pointer layout."""
+
+[[allow]]
+site = "crates/glyim-pipeline/src/mono_cache.rs:835"
+crate = "glyim-pipeline"
+rationale = """
+Array drop glue reaches the length match with a non-monomorphic
+`ConstKind::Param` only when monomorphization failed to resolve array
+lengths — a compiler bug. Refusing loudly keeps the old silent-`Return`
+fallback (which skipped every element destructor) from returning."""

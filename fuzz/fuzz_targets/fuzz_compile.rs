@@ -32,9 +32,9 @@ fuzz_target!(|data: &[u8]| {
     if result.is_err() {
         // A panic escaped the pipeline: this is exactly the class of bug
         // the no-ice corpus hunts. Let libFuzzer record the crash.
-        panic!(
+        std::panic::panic_any(format!(
             "pipeline panicked on input saved at {}",
             scratch.display()
-        );
+        ));
     }
 });
