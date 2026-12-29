@@ -21,6 +21,13 @@
 //! running the tests and copying the reported actual hashes after
 //! verifying the only rendering change is the cleanup suffix.
 //!
+//! `struct_impl` golden re-baselined 2026-12-29 after `363c69a96` gave the
+//! builtin `String` ADT its three-word `{ ptr, cap, len }` field layout.
+//! Registering those field types shifted every later type-arena index by
+//! one, moving the raw `Ty(_)` / `Substitution(index=…)` numbers in the
+//! `Body` `Debug` rendering. The MIR itself is unchanged (only the arena
+//! indices moved); the semantic body diff is empty.
+//!
 //! Fixtures: `simple_main` (arithmetic `main`, exercises the full
 //! `LexParse` → `DefMap` → `Hir` → `Typeck` → `Lower` → `Mono` → `Emit` chain) and `struct_impl` (a `struct Point` + `impl` block +
 //! method call, exercises `TypeckPhase`'s ADT/impl-header registration and the
@@ -130,6 +137,6 @@ fn mir_parity_struct_impl_matches_monolith_golden() {
     assert_parity(
         "struct_impl",
         "struct Point { x: i32, y: i32 }\nimpl Point {\n    fn new(x: i32, y: i32) -> Point {\n        Point { x, y }\n    }\n}\nfn main() -> i32 {\n    let p = Point::new(1, 2);\n    p.x + p.y\n}\n",
-        "a9a75ac6ca3ed3f1091429724460bdc7",
+        "33e295148fb3a101762434a2442fc42e",
     );
 }

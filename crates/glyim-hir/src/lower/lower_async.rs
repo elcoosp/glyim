@@ -573,7 +573,11 @@ fn desugar_one_async_fn(hir: &mut crate::CrateHir, item_id: ItemId) {
     let poll_return_ty = TypeRef::Path(generic_path(interner, "Poll", vec![output_ty.clone()]));
     let self_mut_param = Param {
         name: interner.intern("self"),
-        ty: None,
+        ty: Some(TypeRef::Ref {
+            inner: Box::new(TypeRef::Path(plain_path(interner, "self"))),
+            mutability: Mutability::Mut,
+            lifetime: None,
+        }),
         span: Span::DUMMY,
     };
     let poll_method = ImplMethod {
@@ -829,7 +833,11 @@ fn build_future_impl(
     let poll_return_ty = TypeRef::Path(generic_path(interner, "Poll", vec![output_ty.clone()]));
     let self_mut_param = Param {
         name: interner.intern("self"),
-        ty: None,
+        ty: Some(TypeRef::Ref {
+            inner: Box::new(TypeRef::Path(plain_path(interner, "self"))),
+            mutability: Mutability::Mut,
+            lifetime: None,
+        }),
         span: Span::DUMMY,
     };
     Item {
