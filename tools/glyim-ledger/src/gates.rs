@@ -89,6 +89,7 @@ use crate::incremental_evidence::{
     INCREMENTAL_EVIDENCE_REL_PATH, IncrementalLatencyRecord, IncrementalSoundnessRecord,
     MIN_INCREMENTAL_SEQUENCES, load_incremental_evidence,
 };
+use crate::miri_evidence::{MIRI_EVIDENCE_REL_PATH, load_miri_evidence};
 use crate::mutation_run::{
     CORE_MUTATION_CRATES, MUTATION_RUN_REL_PATH, MutationRunRecord, load_mutation_runs,
 };
@@ -1044,8 +1045,10 @@ fn panic_allowlist_entries(root: &Path) -> Result<usize, String> {
 ///
 /// The panic count reuses the M0.6 metrics scanner (test regions stripped)
 /// and the unsafe count reuses the CT-8 ratchet against
-/// `ledger/unsafe-allowlist.toml`. Miri-clean status has no ledger evidence
-/// source yet, so a clean surface is reported `unmeasured`, never passed.
+/// `ledger/unsafe-allowlist.toml`. Miri-clean status is read from
+/// `ledger/evidence/miri.jsonl`: every allow-listed crate must have a
+/// newest record with zero UB errors, else the gate is `unmeasured`
+/// (missing crate) or `fail` (UB reported / malformed store).
 fn surface_gate_verdict(root: &Path) -> (GateVerdict, String) {
     let allowlist_path = root.join("ledger").join("unsafe-allowlist.toml");
     let allowlist = match glyim_metrics::UnsafeAllowlist::load(&allowlist_path) {
@@ -1071,19 +1074,58 @@ fn surface_gate_verdict(root: &Path) -> (GateVerdict, String) {
     let panic_sites = metrics.unwrap_count + panic_macros;
     let outside_panic = panic_sites.saturating_sub(allowed_panic);
     let unsafe_outside = glyim_metrics::count_unsafe_outside_allowlist(root, &allowlist);
+    let miri = load_miri_evidence(root);
+    if !miri.errors.is_empty() {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{} invalid Miri evidence record(s) in {MIRI_EVIDENCE_REL_PATH} (first: {})",
+                miri.errors.len(),
+                miri.errors[0]
+            ),
+        );
+    }
+    let allowed_crates = allowlist.allowed_crates();
+    let mut missing: Vec<&str> = Vec::new();
+    let mut ub_crates: Vec<&str> = Vec::new();
+    for crate_name in &allowed_crates {
+        let newest = miri
+            .records
+            .iter()
+            .filter(|record| record.crate_name == *crate_name)
+            .max_by_key(|record| record.finished_date());
+        match newest {
+            None => missing.push(crate_name),
+            Some(record) if record.ub_errors > 0 => ub_crates.push(crate_name),
+            Some(_) => {}
+        }
+    }
+    let miri_status = if !ub_crates.is_empty() {
+        format!("Miri reported UB in {}", ub_crates.join(", "))
+    } else if !missing.is_empty() {
+        format!("no Miri-clean record for {}", missing.join(", "))
+    } else {
+        format!(
+            "{}/{} allow-listed crate(s) Miri-clean",
+            allowed_crates.len(),
+            allowed_crates.len()
+        )
+    };
     let detail = format!(
         "{outside_panic} unwrap/expect/panic site(s) outside tests and the {allowed_panic}-entry \
          panic allow-list ({} unwrap/expect + {panic_macros} panic{}); {} unsafe item(s) outside the \
-         {}-crate unsafe allow-list; Miri-clean status is not recorded by any ledger evidence source",
+         {}-crate unsafe allow-list; {miri_status}",
         metrics.unwrap_count,
         "!",
         unsafe_outside.total,
-        allowlist.allowed_crates().len(),
+        allowed_crates.len(),
     );
-    if outside_panic > 0 || unsafe_outside.total > 0 {
+    if outside_panic > 0 || unsafe_outside.total > 0 || !ub_crates.is_empty() {
         (GateVerdict::Fail, detail)
-    } else {
+    } else if !missing.is_empty() {
         (GateVerdict::Unmeasured, detail)
+    } else {
+        (GateVerdict::Pass, detail)
     }
 }
 
@@ -3208,6 +3250,97 @@ mod tests {
         let (verdict, detail) = surface_gate_verdict(dir.path());
         assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
         assert!(detail.contains("0 unsafe item(s)"), "{detail}");
+    }
+
+    fn seed_miri_record(root: &Path, crate_name: &str, ub_errors: u32) {
+        let evidence = root.join("ledger/evidence");
+        std::fs::create_dir_all(&evidence).unwrap();
+        let record = crate::miri_evidence::MiriEvidenceRecord {
+            schema: crate::miri_evidence::MIRI_EVIDENCE_SCHEMA.to_string(),
+            crate_name: crate_name.to_string(),
+            tests: "tests::alloc::".to_string(),
+            tests_run: 4,
+            ub_errors,
+            toolchain: "nightly-aarch64-apple-darwin".to_string(),
+            rustc: "rustc 1.102.0-nightly".to_string(),
+            miri: "miri 0.1.0".to_string(),
+            host: "test-host".to_string(),
+            finished_at: "2026-12-29".to_string(),
+        };
+        let line = serde_json::to_string(&record).unwrap();
+        let path = evidence.join("miri.jsonl");
+        let mut text = std::fs::read_to_string(&path).unwrap_or_default();
+        text.push_str(&line);
+        text.push('\n');
+        std::fs::write(&path, text).unwrap();
+    }
+
+    #[test]
+    fn rg07_passes_when_every_allowlisted_crate_is_miri_clean() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_unsafe_allowlist(dir.path());
+        let src = dir.path().join("crates/glyim-fake/src/lib.rs");
+        std::fs::create_dir_all(src.parent().unwrap()).unwrap();
+        std::fs::write(&src, "pub fn f() -> u8 { 1 }\n").unwrap();
+        seed_miri_record(dir.path(), "glyim-runtime", 0);
+        let (verdict, detail) = surface_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+        assert!(
+            detail.contains("1/1 allow-listed crate(s) Miri-clean"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg07_fails_when_miri_reports_ub() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_unsafe_allowlist(dir.path());
+        seed_miri_record(dir.path(), "glyim-runtime", 2);
+        let (verdict, detail) = surface_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("Miri reported UB in glyim-runtime"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg07_is_unmeasured_when_an_allowlisted_crate_has_no_miri_record() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_unsafe_allowlist(dir.path());
+        seed_miri_record(dir.path(), "glyim-runtime", 0);
+        let (verdict, detail) = surface_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+
+        seed_unsafe_allowlist_two(dir.path());
+        let (verdict, detail) = surface_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(
+            detail.contains("no Miri-clean record for glyim-bench"),
+            "{detail}"
+        );
+    }
+
+    fn seed_unsafe_allowlist_two(root: &Path) {
+        let ledger = root.join("ledger");
+        std::fs::create_dir_all(&ledger).unwrap();
+        std::fs::write(
+            ledger.join("unsafe-allowlist.toml"),
+            "schema = \"glyim.unsafe-allowlist/1\"\n\n[[allow]]\ncrate = \"glyim-runtime\"\nrationale = \"ffi boundary\"\n\n[[allow]]\ncrate = \"glyim-bench\"\nrationale = \"allocator\"\n",
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn rg07_fails_on_a_malformed_miri_evidence_store() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_unsafe_allowlist(dir.path());
+        let evidence = dir.path().join("ledger/evidence");
+        std::fs::create_dir_all(&evidence).unwrap();
+        std::fs::write(evidence.join("miri.jsonl"), "{\"schema\":\"bad\"}\n").unwrap();
+        let (verdict, detail) = surface_gate_verdict(dir.path());
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("invalid Miri evidence record"), "{detail}");
     }
 
     #[test]
