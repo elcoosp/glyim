@@ -182,6 +182,7 @@ pub mod fuzz_campaign;
 pub mod gaps;
 pub mod gates;
 pub mod handoff;
+pub mod ice_evidence;
 pub mod incremental_evidence;
 pub mod inventory;
 pub mod miri_evidence;
@@ -285,6 +286,11 @@ pub use handoff::{
     HandoffExpiry, HandoffFormat, HandoffItem, HandoffLevels, HandoffOutcome, HandoffRenderer,
     HandoffSource, HandoffState, InMemoryHandoffSource, JsonHandoffRenderer, TextHandoffRenderer,
     format_handoff_json, format_handoff_text, render_handoff, run_handoff, run_handoff_out,
+};
+pub use ice_evidence::{
+    ICE_EVIDENCE_FILE_NAME, ICE_EVIDENCE_REL_PATH, ICE_EVIDENCE_SCHEMA, IceEvidenceLoad,
+    IceScanRecord, ice_evidence_path, is_ice_evidence_file, load_ice_evidence,
+    parse_ice_evidence_line, validate_ice_evidence,
 };
 pub use miri_evidence::{
     MIRI_EVIDENCE_FILE_NAME, MIRI_EVIDENCE_REL_PATH, MIRI_EVIDENCE_SCHEMA, MiriEvidenceLoad,

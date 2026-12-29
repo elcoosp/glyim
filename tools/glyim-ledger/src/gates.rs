@@ -59,6 +59,7 @@
 //! [`ledger_schema::GateEvidence`] variants plus one rule arm in
 //! [`evaluate_gates`], never as verdict fields.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
@@ -85,6 +86,7 @@ use crate::differential_evidence::{
 use crate::fuzz_campaign::{
     FUZZ_CAMPAIGN_REL_PATH, FuzzCampaignRecord, MAX_FUZZ_CAMPAIGN_AGE_DAYS,
 };
+use crate::ice_evidence::{ICE_EVIDENCE_REL_PATH, IceScanRecord, load_ice_evidence};
 use crate::incremental_evidence::{
     INCREMENTAL_EVIDENCE_REL_PATH, IncrementalLatencyRecord, IncrementalSoundnessRecord,
     MIN_INCREMENTAL_SEQUENCES, load_incremental_evidence,
@@ -108,6 +110,12 @@ pub const CODE_MEASUREMENTS_INVALID: &str = "LEDGER-MEASUREMENTS-INVALID";
 
 /// Diagnostic code for a malformed `ledger/evidence/fuzz.jsonl` record.
 pub const CODE_FUZZ_CAMPAIGN_INVALID: &str = "LEDGER-FUZZ-CAMPAIGN-INVALID";
+
+/// Minimum cumulative fuzz CPU-hours required by RG-01.
+pub const MIN_FUZZ_CPU_HOURS: f64 = 1000.0;
+
+/// Trailing fuzz window that must be clean for RG-01.
+pub const CLEAN_FUZZ_TAIL_CPU_HOURS: f64 = 100.0;
 
 /// Diagnostic code for a malformed `ledger/evidence/differential.jsonl`
 /// record.
@@ -317,6 +325,9 @@ fn evaluate_gate(gate: &GateEntry, inputs: &GateInputs<'_>) -> GateVerdictRow {
         GateEvidence::Stability => stability_gate_verdict(inputs.root),
         GateEvidence::Fuzz => {
             fuzz_gate_verdict(inputs.fuzz_campaigns, inputs.fuzz_errors, inputs.as_of)
+        }
+        GateEvidence::NoIce => {
+            no_ice_gate_verdict(inputs.root, inputs.fuzz_campaigns, inputs.fuzz_errors)
         }
         GateEvidence::Differential => {
             backend_agreement_gate_verdict(inputs.differential_records, inputs.differential_errors)
@@ -1580,6 +1591,167 @@ fn stability_gate_verdict(root: &Path) -> (GateVerdict, String) {
     } else {
         (GateVerdict::Fail, detail)
     }
+}
+
+/// Rule arm for the `no-ice` evidence source (plan RG-01: "0 ICEs over the
+/// full fuzz corpus + generated programs; >= 1000 cumulative CPU-hours of
+/// fuzzing, last 100 CPU-hours clean").
+///
+/// The newest `glyim.ice-scan/1` record in `ledger/evidence/ice.jsonl`
+/// must report zero ICEs and cover at least every file currently in
+/// `fuzz/corpus/`. The cumulative fuzz CPU-hours and the cleanliness of the
+/// trailing 100 CPU-hours are read from the same campaign records the RG-24
+/// gate consumes (`ledger/evidence/fuzz.jsonl`).
+fn no_ice_gate_verdict(
+    root: &Path,
+    campaigns: &[FuzzCampaignRecord],
+    fuzz_errors: &[String],
+) -> (GateVerdict, String) {
+    let scan = load_ice_evidence(root);
+    if !scan.errors.is_empty() {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{} invalid ICE scan record(s) in {ICE_EVIDENCE_REL_PATH} (first: {})",
+                scan.errors.len(),
+                scan.errors[0]
+            ),
+        );
+    }
+    if scan.records.is_empty() {
+        return (
+            GateVerdict::Unmeasured,
+            format!("no ICE scan records in {ICE_EVIDENCE_REL_PATH}"),
+        );
+    }
+    let scan_key = |record: &IceScanRecord| {
+        record
+            .finished_date()
+            .map(NaiveDate::to_days)
+            .unwrap_or(i64::MIN)
+    };
+    let Some(newest) = scan.records.iter().max_by_key(|record| scan_key(record)) else {
+        return (
+            GateVerdict::Unmeasured,
+            format!("no ICE scan records in {ICE_EVIDENCE_REL_PATH}"),
+        );
+    };
+    let scanned_corpus = u64::from(newest.corpus_files);
+    let scanned_generated = u64::from(newest.generated_programs);
+    let scanned_programs = scanned_corpus + scanned_generated;
+    let scan_summary = format!(
+        "newest ICE scan ({}): {} ICE(s) over {scanned_programs} program(s) \
+         ({scanned_corpus} corpus file(s) + {scanned_generated} generated)",
+        newest.finished_at, newest.ices
+    );
+    let corpus_on_disk = count_files_under(&root.join("fuzz").join("corpus"));
+    if scanned_corpus < corpus_on_disk as u64 {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{scan_summary}; scan covered {scanned_corpus} of {corpus_on_disk} fuzz corpus file(s) — rescan required"
+            ),
+        );
+    }
+    if newest.ices > 0 {
+        return (
+            GateVerdict::Fail,
+            format!("{scan_summary}; zero ICEs required"),
+        );
+    }
+    if !fuzz_errors.is_empty() {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{scan_summary}; {} invalid fuzz campaign record(s) in {FUZZ_CAMPAIGN_REL_PATH} (first: {})",
+                fuzz_errors.len(),
+                fuzz_errors[0]
+            ),
+        );
+    }
+    if campaigns.is_empty() {
+        return (
+            GateVerdict::Fail,
+            format!(
+                "{scan_summary}; no fuzz campaign records in {FUZZ_CAMPAIGN_REL_PATH}; \
+                 cumulative fuzz 0.00 CPU-hours of {MIN_FUZZ_CPU_HOURS:.0} required"
+            ),
+        );
+    }
+    let cumulative_seconds: f64 = campaigns.iter().map(|record| record.cpu_seconds).sum();
+    let cumulative_hours = cumulative_seconds / 3600.0;
+    let mut ordered: Vec<&FuzzCampaignRecord> = campaigns.iter().collect();
+    ordered.sort_by_key(|record| {
+        (
+            Reverse(
+                record
+                    .finished_date()
+                    .map(NaiveDate::to_days)
+                    .unwrap_or(i64::MIN),
+            ),
+            Reverse(record.campaign.clone()),
+            Reverse(record.target.clone()),
+        )
+    });
+    let mut tail_seconds = 0.0;
+    let mut tail_findings = 0u64;
+    for record in ordered {
+        if tail_seconds >= CLEAN_FUZZ_TAIL_CPU_HOURS * 3600.0 {
+            break;
+        }
+        tail_seconds += record.cpu_seconds;
+        tail_findings += u64::from(record.findings);
+    }
+    let tail_covered = tail_seconds >= CLEAN_FUZZ_TAIL_CPU_HOURS * 3600.0;
+    let mut failures: Vec<String> = Vec::new();
+    if cumulative_hours < MIN_FUZZ_CPU_HOURS {
+        failures.push(format!(
+            "cumulative fuzz {cumulative_hours:.2} CPU-hours of {MIN_FUZZ_CPU_HOURS:.0} required"
+        ));
+    }
+    if !tail_covered {
+        failures.push(format!(
+            "last {CLEAN_FUZZ_TAIL_CPU_HOURS:.0} CPU-hours not covered (only {cumulative_hours:.2} recorded, {tail_findings} finding(s))"
+        ));
+    } else if tail_findings > 0 {
+        failures.push(format!(
+            "last {CLEAN_FUZZ_TAIL_CPU_HOURS:.0} CPU-hours recorded {tail_findings} finding(s)"
+        ));
+    }
+    if failures.is_empty() {
+        (
+            GateVerdict::Pass,
+            format!(
+                "{scan_summary}; cumulative fuzz {cumulative_hours:.2} CPU-hours >= {MIN_FUZZ_CPU_HOURS:.0}; \
+                 last {CLEAN_FUZZ_TAIL_CPU_HOURS:.0} CPU-hours clean"
+            ),
+        )
+    } else {
+        (
+            GateVerdict::Fail,
+            format!("{scan_summary}; {}", failures.join("; ")),
+        )
+    }
+}
+
+/// Number of regular files under `dir` (used to bound how much of
+/// `fuzz/corpus/` an ICE scan must have covered). Missing directories count
+/// as zero.
+fn count_files_under(dir: &Path) -> usize {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|entry| {
+            let path = entry.path();
+            if path.is_dir() {
+                count_files_under(&path)
+            } else {
+                1
+            }
+        })
+        .sum()
 }
 
 /// Rule arm for the `fuzz` evidence source (plan RG-24: "Fuzz farm running
@@ -3737,6 +3909,152 @@ mod tests {
             },
         );
         assert_eq!(rows[0].verdict, GateVerdict::Pass, "{}", rows[0].detail);
+    }
+
+    // -- RG-01 no ICE ------------------------------------------------------
+
+    fn seed_ice_record(root: &Path, ices: u32, corpus_files: u32) {
+        let evidence = root.join("ledger/evidence");
+        std::fs::create_dir_all(&evidence).unwrap();
+        let record = crate::ice_evidence::IceScanRecord {
+            schema: crate::ice_evidence::ICE_EVIDENCE_SCHEMA.to_string(),
+            scanner: "scripts/ice-scan.py".to_string(),
+            corpus_files,
+            generated_programs: 240,
+            ices,
+            rustc: "rustc 1.95.0".to_string(),
+            host: "test-host".to_string(),
+            finished_at: "2026-12-29".to_string(),
+        };
+        let path = evidence.join("ice.jsonl");
+        let mut text = std::fs::read_to_string(&path).unwrap_or_default();
+        text.push_str(&serde_json::to_string(&record).unwrap());
+        text.push('\n');
+        std::fs::write(&path, text).unwrap();
+    }
+
+    fn seed_corpus_file(root: &Path, name: &str) {
+        let dir = root.join("fuzz/corpus/fuzz_parse");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(name), "fn main() -> i32 { 0 }\n").unwrap();
+    }
+
+    fn fuzz_hours(
+        target: &str,
+        campaign: &str,
+        cpu_hours: f64,
+        findings: u32,
+        finished_at: &str,
+    ) -> FuzzCampaignRecord {
+        FuzzCampaignRecord {
+            schema: crate::fuzz_campaign::FUZZ_CAMPAIGN_SCHEMA.to_string(),
+            campaign: campaign.to_string(),
+            target: target.to_string(),
+            corpus_sha256: "0".repeat(64),
+            cpu_seconds: cpu_hours * 3600.0,
+            findings,
+            finished_at: finished_at.to_string(),
+        }
+    }
+
+    #[test]
+    fn rg01_is_unmeasured_without_ice_scan_records() {
+        let dir = tempfile::tempdir().unwrap();
+        let (verdict, detail) = no_ice_gate_verdict(dir.path(), &[], &[]);
+        assert_eq!(verdict, GateVerdict::Unmeasured, "{detail}");
+        assert!(detail.contains("no ICE scan records"), "{detail}");
+    }
+
+    #[test]
+    fn rg01_fails_with_the_real_fuzz_cpu_hour_shortfall() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_corpus_file(dir.path(), "empty_main.g");
+        seed_ice_record(dir.path(), 0, 1);
+        let campaigns = [fuzz_hours("t", "c1", 7.0, 0, "2026-12-29")];
+        let (verdict, detail) = no_ice_gate_verdict(dir.path(), &campaigns, &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("0 ICE(s) over 241 program(s)"), "{detail}");
+        assert!(
+            detail.contains("cumulative fuzz 7.00 CPU-hours of 1000 required"),
+            "{detail}"
+        );
+        assert!(
+            detail.contains("last 100 CPU-hours not covered"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg01_fails_when_the_newest_scan_records_an_ice() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_corpus_file(dir.path(), "empty_main.g");
+        seed_ice_record(dir.path(), 0, 1);
+        seed_ice_record(dir.path(), 2, 1);
+        let (verdict, detail) = no_ice_gate_verdict(dir.path(), &[], &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("2 ICE(s)"), "{detail}");
+        assert!(detail.contains("zero ICEs required"), "{detail}");
+    }
+
+    #[test]
+    fn rg01_passes_with_a_clean_scan_and_enough_clean_fuzz_hours() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_corpus_file(dir.path(), "empty_main.g");
+        seed_ice_record(dir.path(), 0, 1);
+        let campaigns = [
+            fuzz_hours("t", "old", 900.0, 0, "2026-12-28"),
+            fuzz_hours("t", "new", 200.0, 0, "2026-12-29"),
+        ];
+        let (verdict, detail) = no_ice_gate_verdict(dir.path(), &campaigns, &[]);
+        assert_eq!(verdict, GateVerdict::Pass, "{detail}");
+        assert!(
+            detail.contains("cumulative fuzz 1100.00 CPU-hours >= 1000"),
+            "{detail}"
+        );
+        assert!(detail.contains("last 100 CPU-hours clean"), "{detail}");
+    }
+
+    #[test]
+    fn rg01_fails_when_the_last_hundred_cpu_hours_recorded_findings() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_corpus_file(dir.path(), "empty_main.g");
+        seed_ice_record(dir.path(), 0, 1);
+        let campaigns = [
+            fuzz_hours("t", "old", 1000.0, 0, "2026-12-28"),
+            fuzz_hours("t", "new", 150.0, 1, "2026-12-29"),
+        ];
+        let (verdict, detail) = no_ice_gate_verdict(dir.path(), &campaigns, &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("last 100 CPU-hours recorded 1 finding(s)"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg01_fails_when_the_scan_lags_the_fuzz_corpus() {
+        let dir = tempfile::tempdir().unwrap();
+        seed_corpus_file(dir.path(), "a.g");
+        seed_corpus_file(dir.path(), "b.g");
+        seed_ice_record(dir.path(), 0, 1);
+        let campaigns = [fuzz_hours("t", "c1", 1000.0, 0, "2026-12-29")];
+        let (verdict, detail) = no_ice_gate_verdict(dir.path(), &campaigns, &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(
+            detail.contains("scan covered 1 of 2 fuzz corpus file(s)"),
+            "{detail}"
+        );
+    }
+
+    #[test]
+    fn rg01_fails_on_a_malformed_ice_evidence_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let evidence = dir.path().join("ledger/evidence");
+        std::fs::create_dir_all(&evidence).unwrap();
+        std::fs::write(evidence.join("ice.jsonl"), "{\"schema\":\"bad\"}\n").unwrap();
+        let (verdict, detail) = no_ice_gate_verdict(dir.path(), &[], &[]);
+        assert_eq!(verdict, GateVerdict::Fail, "{detail}");
+        assert!(detail.contains("invalid ICE scan record"), "{detail}");
     }
 
     // -- RG-02 backend agreement ------------------------------------------
