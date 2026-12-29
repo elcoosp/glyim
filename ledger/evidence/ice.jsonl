@@ -1,0 +1,2 @@
+{"schema":"glyim.ice-scan/1","scanner":"scripts/ice-scan.py","corpus_files":65,"generated_programs":240,"ices":0,"rustc":"rustc 1.100.1 (20ddd0171 2026-11-25)","host":"Mac-mini-2.local","finished_at":"2026-12-29"}
+{"schema":"glyim.ice-scan/1","scanner":"scripts/ice-scan.py","corpus_files":358,"generated_programs":240,"ices":0,"rustc":"rustc 1.100.1 (20ddd0171 2026-11-25)","host":"Mac-mini-2.local","finished_at":"2026-12-29"}

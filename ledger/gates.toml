@@ -26,6 +26,8 @@
 # - `stability` — edition policy + stability tags (RG-23);
 # - `fuzz`   — append-only fuzz campaign records in
 #   `ledger/evidence/fuzz.jsonl` (RG-24);
+# - `no-ice` — append-only ICE-scan records in `ledger/evidence/ice.jsonl`
+#   plus the fuzz campaign CPU-hours (RG-01);
 # - `differential` — append-only differential backend-agreement records in
 #   `ledger/evidence/differential.jsonl` (RG-02);
 # - `translation-validation` — append-only optimizer translation-validation
@@ -52,7 +54,7 @@ schema = "glyim.ledger-gates-registry/1"
 id = "RG-01"
 title = "No ICE"
 criterion = "0 ICEs over the full fuzz corpus + generated programs; >= 1000 cumulative CPU-hours of fuzzing, last 100 CPU-hours clean"
-evidence = "none"
+evidence = "no-ice"
 
 [[gate]]
 id = "RG-02"

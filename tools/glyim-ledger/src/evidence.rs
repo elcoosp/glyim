@@ -544,6 +544,7 @@ pub fn run_evidence_check(root: &Path) -> CheckReport {
                 .filter(|path| !crate::mutation_evidence::is_mutation_evidence_file(path))
                 .filter(|path| !crate::incremental_evidence::is_incremental_evidence_file(path))
                 .filter(|path| !crate::miri_evidence::is_miri_evidence_file(path))
+                .filter(|path| !crate::ice_evidence::is_ice_evidence_file(path))
                 .collect();
             paths.len()
         }
