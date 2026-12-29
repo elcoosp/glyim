@@ -75,6 +75,17 @@ pub const IMAGE_VERSION_OLDEST: u16 = 1;
 /// entry index).
 const HEADER_SIZE: usize = 10;
 
+/// Minimum bytes a function record occupies: `n_locals`, `arg_count`,
+/// `block-offset count`, and `code length` (four `u32`s). Used to reject a
+/// hostile function count before allocating for it.
+const MIN_FUNCTION_RECORD_BYTES: usize = 16;
+
+/// Largest `n_locals` / `arg_count` a decoded function may request. The VM
+/// allocates a locals vector from these values, so an untrusted image that
+/// declares `u32::MAX` locals would otherwise abort the host process with
+/// an out-of-memory allocation before executing a single instruction.
+pub const MAX_LOCALS_PER_FUNCTION: usize = 1 << 20;
+
 /// Width in bytes of every fixed-size integer field in the image (`u32`
 /// counts/indices/offsets, `u16` version).
 const U32_BYTES: usize = 4;
@@ -132,6 +143,18 @@ pub enum ImageError {
         /// The pool index whose payload failed to decode.
         string: usize,
     },
+    /// A function record declares more locals or arguments than the VM will
+    /// allocate for a frame ([`MAX_LOCALS_PER_FUNCTION`]).
+    TooManyLocals {
+        /// The function whose record is out of range.
+        function: usize,
+        /// The declared local count.
+        locals: usize,
+        /// The declared argument count.
+        arg_count: usize,
+        /// The permitted maximum.
+        limit: usize,
+    },
 }
 
 impl ImageError {
@@ -167,6 +190,14 @@ impl ImageError {
             ImageError::InvalidString { string } => {
                 format!("string pool entry {string} is not valid UTF-8")
             }
+            ImageError::TooManyLocals {
+                function,
+                locals,
+                arg_count,
+                limit,
+            } => format!(
+                "function {function} declares {locals} locals and {arg_count} arguments; the limit is {limit}"
+            ),
         }
     }
 }
@@ -332,11 +363,22 @@ fn decode_validated(bytes: &[u8]) -> Result<Module, ImageError> {
             function_count,
         });
     }
-
-    let mut functions = Vec::with_capacity(function_count);
+    // Cap the preallocation by the bytes that actually remain: a 10-byte
+    // image claiming u32::MAX functions would otherwise abort the process
+    // inside `with_capacity` before the streaming read reports truncation.
+    let max_functions = (bytes.len() - r.pos) / MIN_FUNCTION_RECORD_BYTES;
+    let mut functions = Vec::with_capacity(function_count.min(max_functions));
     for idx in 0..function_count {
         let n_locals = r.u32()? as usize;
         let arg_count = r.u32()? as usize;
+        if n_locals > MAX_LOCALS_PER_FUNCTION || arg_count > MAX_LOCALS_PER_FUNCTION {
+            return Err(ImageError::TooManyLocals {
+                function: idx,
+                locals: n_locals,
+                arg_count,
+                limit: MAX_LOCALS_PER_FUNCTION,
+            });
+        }
         let block_count = r.u32()? as usize;
         let table_bytes = block_count.saturating_mul(U32_BYTES);
         let table = r.take(table_bytes)?;
@@ -367,7 +409,11 @@ fn decode_validated(bytes: &[u8]) -> Result<Module, ImageError> {
     let mut strings = Vec::new();
     if version >= 2 {
         let string_count = r.u32()? as usize;
-        strings = Vec::with_capacity(string_count);
+        // Each string costs at least a 4-byte length prefix; cap the
+        // preallocation by the remaining bytes for the same reason as the
+        // function table.
+        let max_strings = (bytes.len() - r.pos) / U32_BYTES;
+        strings = Vec::with_capacity(string_count.min(max_strings));
         for idx in 0..string_count {
             let len = r.u32()? as usize;
             let raw = r.take(len)?.to_vec();
@@ -740,6 +786,106 @@ mod image_tests {
     }
 
     #[test]
+    fn decode_rejects_version_zero() {
+        let mut image = encode_module(&blockless_pair_module());
+        image[4] = 0;
+        image[5] = 0;
+        assert_eq!(
+            decode_module(&image).unwrap_err(),
+            ImageError::UnsupportedVersion {
+                found: 0,
+                supported: IMAGE_VERSION
+            }
+        );
+    }
+
+    #[test]
+    fn decode_rejects_invalid_string_pool_utf8() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&IMAGE_MAGIC);
+        bytes.extend_from_slice(&IMAGE_VERSION.to_le_bytes());
+        bytes.extend_from_slice(&u32le(1)); // function count
+        bytes.extend_from_slice(&u32le(0)); // entry
+        bytes.extend_from_slice(&u32le(0)); // n_locals
+        bytes.extend_from_slice(&u32le(0)); // arg_count
+        bytes.extend_from_slice(&u32le(0)); // block count
+        bytes.extend_from_slice(&u32le(0)); // code len
+        bytes.extend_from_slice(&u32le(1)); // string count
+        bytes.extend_from_slice(&u32le(2)); // string len
+        bytes.extend_from_slice(&[0xff, 0xfe]);
+        assert_eq!(
+            decode_module(&bytes).unwrap_err(),
+            ImageError::InvalidString { string: 0 }
+        );
+    }
+
+    #[test]
+    fn decode_rejects_truncated_string_payload() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&IMAGE_MAGIC);
+        bytes.extend_from_slice(&IMAGE_VERSION.to_le_bytes());
+        bytes.extend_from_slice(&u32le(1));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(1)); // string count
+        bytes.extend_from_slice(&u32le(10)); // string len
+        bytes.extend_from_slice(b"ab");
+        assert_eq!(
+            decode_module(&bytes).unwrap_err(),
+            ImageError::Truncated {
+                needed: 10,
+                available: 2
+            }
+        );
+    }
+
+    #[test]
+    fn decode_rejects_oversized_arg_count() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&IMAGE_MAGIC);
+        bytes.extend_from_slice(&IMAGE_VERSION.to_le_bytes());
+        bytes.extend_from_slice(&u32le(1)); // function count
+        bytes.extend_from_slice(&u32le(0)); // entry
+        bytes.extend_from_slice(&u32le(0)); // n_locals
+        bytes.extend_from_slice(&u32le((MAX_LOCALS_PER_FUNCTION + 1) as u32)); // arg_count
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        let err = decode_module(&bytes).expect_err("oversized arg count must be rejected");
+        assert!(
+            matches!(
+                err,
+                ImageError::TooManyLocals {
+                    function: 0,
+                    locals: 0,
+                    arg_count,
+                    limit,
+                } if arg_count == MAX_LOCALS_PER_FUNCTION + 1 && limit == MAX_LOCALS_PER_FUNCTION
+            ),
+            "got {err:?}"
+        );
+    }
+
+    #[test]
+    fn locals_at_the_limit_are_accepted() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&IMAGE_MAGIC);
+        bytes.extend_from_slice(&IMAGE_VERSION.to_le_bytes());
+        bytes.extend_from_slice(&u32le(1));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(MAX_LOCALS_PER_FUNCTION as u32));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0)); // empty string pool
+        let module = decode_module(&bytes).expect("exactly MAX_LOCALS_PER_FUNCTION is allowed");
+        assert_eq!(module.functions[0].n_locals, MAX_LOCALS_PER_FUNCTION);
+    }
+
+    #[test]
     fn image_error_displays_context() {
         let err = ImageError::EntryOutOfBounds {
             entry: 7,
@@ -777,6 +923,69 @@ mod value_asserts {
         assert_ne!(
             Value::Tuple(vec![Value::Int(1)]),
             Value::Tuple(vec![Value::Int(2)])
+        );
+    }
+    #[test]
+    fn hostile_function_count_is_rejected_before_allocation() {
+        let mut image = Vec::new();
+        image.extend_from_slice(&IMAGE_MAGIC);
+        image.extend_from_slice(&IMAGE_VERSION.to_le_bytes());
+        image.extend_from_slice(&u32::MAX.to_le_bytes()); // function count
+        image.extend_from_slice(&0u32.to_le_bytes()); // entry
+        let err = decode_module(&image).expect_err("oversized count must be rejected");
+        assert!(matches!(err, ImageError::Truncated { .. }), "got {err:?}");
+    }
+
+    #[test]
+    fn hostile_string_count_is_rejected_before_allocation() {
+        let mut image = Vec::new();
+        image.extend_from_slice(&IMAGE_MAGIC);
+        image.extend_from_slice(&IMAGE_VERSION.to_le_bytes());
+        image.extend_from_slice(&1u32.to_le_bytes()); // function count
+        image.extend_from_slice(&0u32.to_le_bytes()); // entry
+        image.extend_from_slice(&0u32.to_le_bytes()); // n_locals
+        image.extend_from_slice(&0u32.to_le_bytes()); // arg_count
+        image.extend_from_slice(&0u32.to_le_bytes()); // block count
+        image.extend_from_slice(&0u32.to_le_bytes()); // code len
+        image.extend_from_slice(&u32::MAX.to_le_bytes()); // string count
+        let err = decode_module(&image).expect_err("oversized string count must be rejected");
+        assert!(matches!(err, ImageError::Truncated { .. }), "got {err:?}");
+    }
+
+    #[test]
+    fn truncated_cast_image_runs_as_a_typed_error() {
+        // The fuzz_image crash: a function whose code is a lone `Cast`
+        // opcode with no kind/target immediate. The decoder accepts the
+        // container; running it must be an explicit error, never a panic.
+        let bytes = [
+            0x47, 0x4c, 0x42, 0x43, 0x02, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x01, 0x2c, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00,
+            0x00, 0x00, 0x1c, 0x00, 0x00, 0x00, 0x00,
+        ];
+        let module = decode_module(&bytes).expect("image decodes");
+        let mut vm = crate::Vm::new().with_fuel(10_000);
+        assert_eq!(
+            vm.run_module(&module).unwrap_err(),
+            crate::VmError::UnexpectedEndOfCode
+        );
+    }
+
+    #[test]
+    fn hostile_local_count_is_rejected() {
+        let mut image = Vec::new();
+        image.extend_from_slice(&IMAGE_MAGIC);
+        image.extend_from_slice(&IMAGE_VERSION.to_le_bytes());
+        image.extend_from_slice(&1u32.to_le_bytes()); // function count
+        image.extend_from_slice(&0u32.to_le_bytes()); // entry
+        image.extend_from_slice(&u32::MAX.to_le_bytes()); // n_locals
+        image.extend_from_slice(&0u32.to_le_bytes()); // arg_count
+        image.extend_from_slice(&0u32.to_le_bytes()); // block count
+        image.extend_from_slice(&0u32.to_le_bytes()); // code len
+        image.extend_from_slice(&0u32.to_le_bytes()); // string count
+        let err = decode_module(&image).expect_err("oversized local count must be rejected");
+        assert!(
+            matches!(err, ImageError::TooManyLocals { .. }),
+            "got {err:?}"
         );
     }
 }

@@ -146,7 +146,7 @@ fn builtin_file_expand_api() {
         result.diagnostics
     );
 
-    let expanded_text = result.expanded.unwrap().text().to_string();
+    let expanded_text = result.expanded.expect("test setup").text().to_string();
     assert!(
         expanded_text.contains('7'),
         "Expected file!() expansion to reference file 7, got: {expanded_text}"
@@ -187,7 +187,7 @@ fn builtin_line_expand_api() {
         result.diagnostics
     );
 
-    let expanded_text = result.expanded.unwrap().text().to_string();
+    let expanded_text = result.expanded.expect("test setup").text().to_string();
     assert!(
         expanded_text.chars().any(|c: char| c.is_ascii_digit()),
         "Expected line!() expansion to contain a number, got: {expanded_text}"
@@ -233,7 +233,7 @@ fn builtin_env_expand_api() {
         result.diagnostics
     );
 
-    let expanded_text = result.expanded.unwrap().text().to_string();
+    let expanded_text = result.expanded.expect("test setup").text().to_string();
     assert!(
         expanded_text.contains("hello-env"),
         "Expected env!() expansion to contain the variable value, got: {expanded_text}"
@@ -248,22 +248,22 @@ fn vfs_backed_line_column_and_include() {
 
     let tmp = tempfile::tempdir().expect("tempdir");
     let src_dir = tmp.path().join("src");
-    std::fs::create_dir_all(&src_dir).unwrap();
+    std::fs::create_dir_all(&src_dir).expect("test setup");
     let src_path = src_dir.join("main.gly");
     // `line!` sits on line 2, column 13 (1-based) of this exact source.
     let src = "fn main() {\n    let _ = line!();\n}\n";
     {
-        let mut f = std::fs::File::create(&src_path).unwrap();
-        f.write_all(src.as_bytes()).unwrap();
+        let mut f = std::fs::File::create(&src_path).expect("test setup");
+        f.write_all(src.as_bytes()).expect("test setup");
     }
     let footer_path = src_dir.join("footer.gly");
     {
-        let mut f = std::fs::File::create(&footer_path).unwrap();
-        f.write_all(b"42").unwrap();
+        let mut f = std::fs::File::create(&footer_path).expect("test setup");
+        f.write_all(b"42").expect("test setup");
     }
 
     let vfs = Vfs::new();
-    let src_id = vfs.add_file_from_disk(&src_path).unwrap();
+    let src_id = vfs.add_file_from_disk(&src_path).expect("test setup");
 
     // line!/column! expansion via expand_crate with the source file set.
     let root = parse_to_syntax(src, src_id).root;
@@ -481,5 +481,87 @@ fn main() {
     assert!(
         !text.contains("{}") || !text.contains("format!"),
         "format! call must be expanded away, got: {text}"
+    );
+}
+
+/// Include-path policy: an untrusted source may not read files outside the
+/// including file's directory (`../` escapes and absolute paths).
+#[test]
+fn include_paths_are_confined_to_the_source_directory() {
+    use glyim_vfs::Vfs;
+
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let src_dir = tmp.path().join("src");
+    std::fs::create_dir_all(&src_dir).expect("test setup");
+    std::fs::write(tmp.path().join("secret.txt"), "TOP-SECRET").expect("test setup");
+    let src_path = src_dir.join("main.gly");
+
+    // Relative escape via `..`.
+    let rel_src = "fn main() { let _ = include_str!(\"../secret.txt\"); }\n";
+    std::fs::write(&src_path, rel_src).expect("test setup");
+
+    let vfs = Vfs::new();
+    let src_id = vfs.add_file_from_disk(&src_path).expect("test setup");
+    let root = parse_to_syntax(rel_src, src_id).root;
+    let mut hygiene = HygieneCtx::default();
+    let mut expander = Expander::new(&mut hygiene);
+    expander.set_source_file(src_id);
+    expander.set_vfs(&vfs);
+    let (_, diags) = expander.expand_crate(&root);
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.message.contains("escapes the including file's directory")),
+        "expected include path policy diagnostic, got: {diags:?}"
+    );
+
+    // Absolute path outside the source directory.
+    let abs_src = "fn main() { let _ = include_str!(\"/etc/hosts\"); }\n";
+    std::fs::write(&src_path, abs_src).expect("test setup");
+    let root = parse_to_syntax(abs_src, src_id).root;
+    let mut hygiene2 = HygieneCtx::default();
+    let mut expander2 = Expander::new(&mut hygiene2);
+    expander2.set_source_file(src_id);
+    expander2.set_vfs(&vfs);
+    let (_, diags2) = expander2.expand_crate(&root);
+    assert!(
+        diags2
+            .iter()
+            .any(|d| d.message.contains("escapes the including file's directory")),
+        "expected absolute include path diagnostic, got: {diags2:?}"
+    );
+}
+
+/// Include size policy: a target larger than 64 MiB is refused before it is
+/// read into the compilation.
+#[test]
+fn include_target_larger_than_64_mib_is_refused() {
+    use glyim_vfs::Vfs;
+
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let src_dir = tmp.path().join("src");
+    std::fs::create_dir_all(&src_dir).expect("test setup");
+    let big = src_dir.join("big.txt");
+    let file = std::fs::File::create(&big).expect("test setup");
+    file.set_len(64 * 1024 * 1024 + 1).expect("test setup");
+    drop(file);
+
+    let src_path = src_dir.join("main.gly");
+    let src = "fn main() { let _ = include_str!(\"big.txt\"); }\n";
+    std::fs::write(&src_path, src).expect("test setup");
+
+    let vfs = Vfs::new();
+    let src_id = vfs.add_file_from_disk(&src_path).expect("test setup");
+    let root = parse_to_syntax(src, src_id).root;
+    let mut hygiene = HygieneCtx::default();
+    let mut expander = Expander::new(&mut hygiene);
+    expander.set_source_file(src_id);
+    expander.set_vfs(&vfs);
+    let (_, diags) = expander.expand_crate(&root);
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.message.contains("include size limit")),
+        "expected include size cap diagnostic, got: {diags:?}"
     );
 }

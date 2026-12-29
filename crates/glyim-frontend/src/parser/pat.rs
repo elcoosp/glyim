@@ -30,6 +30,22 @@ impl Parser<'_> {
     }
 
     pub(crate) fn parse_pat_single(&mut self) {
+        // FE-6: nested patterns are a stack-overflow vector; bound them at
+        // the single-pattern entry point so parenthesized patterns, which
+        // bypass `parse_pat_inner`, are covered too.
+        if self.recursion_depth > super::MAX_EXPR_DEPTH {
+            self.error("pattern nested too deeply");
+            if self.current().is_some() {
+                self.bump();
+            }
+            return;
+        }
+        self.recursion_depth += 1;
+        self.parse_pat_single_inner();
+        self.recursion_depth -= 1;
+    }
+
+    fn parse_pat_single_inner(&mut self) {
         match self.current_kind() {
             SyntaxKind::KwRef => {
                 self.bump(); // ref
@@ -100,17 +116,7 @@ impl Parser<'_> {
     }
 
     pub(crate) fn parse_pat_inner(&mut self) {
-        // FE-6: nested patterns are a stack-overflow vector; bound them.
-        if self.recursion_depth > super::MAX_EXPR_DEPTH {
-            self.error("pattern nested too deeply");
-            if self.current().is_some() {
-                self.bump();
-            }
-            return;
-        }
-        self.recursion_depth += 1;
         self.parse_pat_inner_impl();
-        self.recursion_depth -= 1;
     }
 
     fn parse_pat_inner_impl(&mut self) {

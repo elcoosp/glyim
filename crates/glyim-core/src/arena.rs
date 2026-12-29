@@ -11,6 +11,10 @@ use std::ops::{Index, IndexMut};
 /// succeed on any supported target; the failure is surfaced as a loud
 /// panic instead of a silent truncation.
 fn u32_index(i: usize) -> u32 {
+    // INVARIANT: `IndexVec` grows one entry at a time and a length past
+    // `u32::MAX` violates the handle-space invariant long before allocation
+    // could succeed on any supported target; the panic is the loud failure
+    // surface for that impossible state (listed in ledger/panic-allowlist.toml).
     u32::try_from(i)
         .unwrap_or_else(|_| panic!("IndexVec index {i} exceeds the u32::MAX handle space"))
 }

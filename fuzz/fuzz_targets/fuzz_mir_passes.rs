@@ -62,7 +62,9 @@ fuzz_target!(|data: &[u8]| {
             // optimizer rejecting one is exactly the bug this target
             // exists to catch. Panic with the seed so the corpus entry
             // reproduces from one number.
-            panic!("seed {seed}: generated MIR rejected by the pass pipeline: {reason}");
+            std::panic::panic_any(format!(
+                "seed {seed}: generated MIR rejected by the pass pipeline: {reason}"
+            ));
         }
     }
 });

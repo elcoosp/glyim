@@ -612,7 +612,6 @@ fn test_emit_cdylib_dlopen_round_trip() {
 /// - The output token buffer is allocated with libc `malloc` (resolved from
 ///   the host process at dlopen); the host frees it with `pm_ts_free`, whose
 ///   system-allocator dealloc pairs with `malloc` in-process.
-#[cfg(not(windows))]
 #[test]
 fn test_glyim_emitted_proc_macro_cdylib_loads_and_expands() {
     const DEP_SRC: &str = r#"struct PmStr {

@@ -114,7 +114,14 @@ smallvec = "1.16.5"
 rowan = "0.17.0"
 smol_str = "0.3.7"
 rayon = "1.12.0"
-inkwell = { git = "https://github.com/TheDan64/inkwell", rev = "c9d9734ae17dbaf1d9902dab3b8ee9d2041781ff" }
+# Only the two backends glyim emits for (x86_64, aarch64) are compiled in.
+# The LLVM Windows release archive omits several target libraries (AMDGPU,
+# Hexagon, Lanai, LoongArch, MSP430, Mips, PowerPC, Sparc, SystemZ, XCore),
+# and inkwell's default `target-all` feature references their init symbols
+# from the same codegen unit, so linking any Windows binary that touches
+# inkwell fails. Selecting the target features explicitly keeps the init
+# symbols limited to backends the archive actually ships.
+inkwell = { git = "https://github.com/TheDan64/inkwell", rev = "c9d9734ae17dbaf1d9902dab3b8ee9d2041781ff", default-features = false, features = ["target-x86", "target-aarch64"] }
 clap = { version = "4.6.7", features = ["derive"] }
 insta = "1.49.0"
 miette = "7.6"

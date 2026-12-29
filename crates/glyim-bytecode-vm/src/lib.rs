@@ -2031,10 +2031,8 @@ impl Vm {
                     // cast-kind byte, then the target-type byte. The old
                     // single-byte form made `OP_CAST` a no-op — every float
                     // and narrowing cast silently kept its operand's value.
-                    let kind = code[self.frames[frame_idx].pc];
-                    self.frames[frame_idx].pc += 1;
-                    let target = code[self.frames[frame_idx].pc];
-                    self.frames[frame_idx].pc += 1;
+                    let kind = Vm::read_u8(code, &mut self.frames[frame_idx].pc)?;
+                    let target = Vm::read_u8(code, &mut self.frames[frame_idx].pc)?;
                     if !matches!(kind, 0..=7) {
                         return Err(VmError::UnknownCastKind(kind));
                     }
@@ -2108,8 +2106,7 @@ impl Vm {
                     // The loop-top `pc` is the OP_ASSERT opcode's own byte
                     // offset (the frame's pc has already advanced past it).
                     let site = pc;
-                    let expected = code[self.frames[frame_idx].pc];
-                    self.frames[frame_idx].pc += 1;
+                    let expected = Vm::read_u8(code, &mut self.frames[frame_idx].pc)?;
                     let target = Vm::read_u32(code, &mut self.frames[frame_idx].pc)?;
                     // The assert condition is an Int (the emitter writes the
                     // comparison ops' Int bools) — a Float/Tuple/Str operand
@@ -2754,6 +2751,15 @@ impl Vm {
             });
         }
         self.stack.push(v);
+    }
+
+    fn read_u8(code: &[u8], pc: &mut usize) -> ExecResult<u8> {
+        if *pc >= code.len() {
+            return Err(VmError::UnexpectedEndOfCode);
+        }
+        let byte = code[*pc];
+        *pc += 1;
+        Ok(byte)
     }
 
     fn read_u32(code: &[u8], pc: &mut usize) -> ExecResult<u32> {
@@ -3738,6 +3744,29 @@ mod float_tests {
         a.code.push(CastTarget::F64 as u8);
         a.op(Opcode::Return);
         assert_eq!(run_chunk(a.code, 0).unwrap_err(), VmError::StackUnderflow);
+    }
+
+    #[test]
+    fn truncated_cast_immediates_are_typed_errors() {
+        let code = vec![op(Opcode::Cast)];
+        assert_eq!(
+            run_chunk(code, 0).unwrap_err(),
+            VmError::UnexpectedEndOfCode
+        );
+        let code = vec![op(Opcode::Cast), CAST_INT_TO_FLOAT];
+        assert_eq!(
+            run_chunk(code, 0).unwrap_err(),
+            VmError::UnexpectedEndOfCode
+        );
+    }
+
+    #[test]
+    fn truncated_assert_expected_byte_is_a_typed_error() {
+        let code = vec![op(Opcode::Assert)];
+        assert_eq!(
+            run_chunk(code, 0).unwrap_err(),
+            VmError::UnexpectedEndOfCode
+        );
     }
 
     // --- value semantics ---

@@ -826,12 +826,12 @@ fn generate_array_drop_glue(
         glyim_type::ConstKind::Uint(n) => n,
         glyim_type::ConstKind::Int(n) => n as u128,
         _ => {
-            // Phase 2c (GLYIM_DESTUB_PLAN): reaching here with a non-monomorphic
-            // array length is a genuine compiler bug — monomorphization should
-            // have resolved `ConstKind::Param` into a concrete length. The old
+            // INVARIANT: reaching here with a non-monomorphic array length
+            // is a genuine compiler bug — monomorphization should have
+            // resolved `ConstKind::Param` into a concrete length. The old
             // silent `Return` fallback skipped every element's destructor and
-            // leaked memory without any observable failure. Panic instead so
-            // the regression test catches it immediately.
+            // leaked memory without any observable failure; this panic is
+            // listed in ledger/panic-allowlist.toml.
             panic!(
                 "internal error: array drop glue requested for `[T; {len:?}]` with a \
                  non-monomorphic length after monomorphization — this means \

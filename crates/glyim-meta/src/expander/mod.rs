@@ -20,6 +20,17 @@ use token_tree::{TokenTree, flatten_token_tree};
 
 static RECURSION_LIMIT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
 
+/// Total macro expansions allowed in one crate expansion. The recursion-depth
+/// limit alone bounds *height*, not *breadth*: a macro that expands to two
+/// copies of itself (`dup!() => {...} dup!() dup!()`) grows exponentially and
+/// would exhaust memory long before depth 128. This budget bounds the total
+/// work (the fuzz/DoS guard).
+const MAX_MACRO_EXPANSIONS: usize = 100_000;
+
+/// Largest file an `include!`/`include_str!`/`include_bytes!` may pull into a
+/// compilation (64 MiB). Applies to the target file size before reading.
+const MAX_INCLUDE_BYTES: u64 = 64 * 1024 * 1024;
+
 /// Set the recursion limit for macro expansion.
 /// Get the current recursion limit, or the default 128.
 fn get_recursion_limit() -> u32 {
@@ -90,6 +101,7 @@ pub(crate) fn expand_macro_invocation(
             current_file,
             vfs,
             proc_registry,
+            macro_expansions: 0,
         };
         return expander.expand_builtin(handler, name, args, call_site, depth);
     }
@@ -103,6 +115,7 @@ pub(crate) fn expand_macro_invocation(
         current_file,
         vfs,
         proc_registry,
+        macro_expansions: 0,
     };
     let (green, diags) = expander.expand_macro_call(name, args, call_site, depth);
     expander.diagnostics.extend(diags);
@@ -125,6 +138,9 @@ pub(crate) struct ExpanderImpl<'a> {
     /// `MacroKind::Proc` invocation is found and the registry contains its
     /// name, the expansion is delegated to the registered function (Phase 9.2).
     proc_registry: Option<&'a Registry>,
+    /// Number of macro expansions performed so far (bounded by
+    /// `MAX_MACRO_EXPANSIONS`).
+    macro_expansions: usize,
 }
 
 impl<'a> ExpanderImpl<'a> {
@@ -176,6 +192,7 @@ impl<'a> ExpanderImpl<'a> {
             current_file,
             vfs,
             proc_registry,
+            macro_expansions: 0,
         }
     }
 
@@ -455,6 +472,23 @@ impl<'a> ExpanderImpl<'a> {
                 )],
             );
         }
+        if self.macro_expansions >= MAX_MACRO_EXPANSIONS {
+            let range = node.text_range();
+            let span = glyim_span::Span::range(
+                glyim_span::FileId::from_usize(u32::MAX as usize),
+                glyim_span::ByteIdx::from_usize(u32::from(range.start()) as usize),
+                glyim_span::ByteIdx::from_usize(u32::from(range.end()) as usize),
+                glyim_span::SyntaxContext::ROOT,
+            );
+            return (
+                None,
+                vec![GlyimDiagnostic::type_error(
+                    span,
+                    "macro expansion budget exceeded",
+                )],
+            );
+        }
+        self.macro_expansions += 1;
 
         // Find the macro name (the ident before the ! token)
         let ident_text = Self::find_macro_name(node);
@@ -666,6 +700,60 @@ impl<'a> ExpanderImpl<'a> {
     }
 
     /// Expand a builtin macro.
+    /// Resolve an `include!` family path under the include path policy.
+    ///
+    /// When the caller's source path is known (the compiler pipeline always
+    /// sets the VFS), a relative path is resolved against the including file's
+    /// directory and the canonical target must stay inside that directory;
+    /// absolute paths and `..` escapes are refused. The policy also caps the
+    /// target file size at `MAX_INCLUDE_BYTES` so a hostile include cannot
+    /// exhaust memory. Without a known caller path (library callers /
+    /// `FileId::BOGUS` fixtures) the requested path is returned as-is.
+    fn resolve_include_path(
+        &self,
+        requested: &str,
+        call_site: Span,
+        macro_name: &str,
+    ) -> Result<std::path::PathBuf, String> {
+        use std::path::Path;
+        let path = Path::new(requested);
+        let caller_dir = self
+            .vfs
+            .and_then(|vfs| vfs.file_path(call_site.file()))
+            .and_then(|p| p.parent().map(Path::to_path_buf));
+        let Some(dir) = caller_dir else {
+            return Ok(path.to_path_buf());
+        };
+        let resolved = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            dir.join(path)
+        };
+        let Ok(canon_dir) = std::fs::canonicalize(&dir) else {
+            return Ok(resolved);
+        };
+        // A missing target is left to the caller's read, which produces the
+        // historical read-error diagnostic; policy applies to existing targets.
+        if let Ok(canon_target) = std::fs::canonicalize(&resolved) {
+            if !canon_target.starts_with(&canon_dir) {
+                return Err(format!(
+                    "{macro_name}! path '{requested}' escapes the including file's directory; includes are confined to the source directory"
+                ));
+            }
+            if let Ok(meta) = std::fs::metadata(&canon_target)
+                && meta.len() > MAX_INCLUDE_BYTES
+            {
+                return Err(format!(
+                    "{macro_name}! target '{}' is {} bytes; the include size limit is {MAX_INCLUDE_BYTES} bytes",
+                    canon_target.display(),
+                    meta.len()
+                ));
+            }
+            return Ok(canon_target);
+        }
+        Ok(resolved)
+    }
+
     fn expand_builtin(
         &mut self,
         handler: BuiltinMacro,
@@ -675,7 +763,6 @@ impl<'a> ExpanderImpl<'a> {
         _depth: u32,
     ) -> (Option<GreenNode>, Vec<GlyimDiagnostic>) {
         use std::fs;
-        use std::path::{Path, PathBuf};
         let expanded_trees = match handler {
             BuiltinMacro::File => {
                 // file!() expands to the path of the source file (relative to
@@ -785,20 +872,16 @@ impl<'a> ExpanderImpl<'a> {
                 let args_tt = flatten_token_tree(args_node);
                 match first_string_lit(&args_tt) {
                     Some(path_str) => {
-                        let path = Path::new(path_str);
-                        let resolved = if path.is_absolute() {
-                            path.to_path_buf()
-                        } else if let Some(vfs) = self.vfs {
-                            match vfs.file_path(call_site.file()) {
-                                Some(calling) => calling.parent().map_or_else(
-                                    || PathBuf::from(path_str),
-                                    |dir| dir.join(path_str),
-                                ),
-                                None => PathBuf::from(path_str),
-                            }
-                        } else {
-                            PathBuf::from(path_str)
-                        };
+                        let resolved =
+                            match self.resolve_include_path(path_str, call_site, "include_str") {
+                                Ok(path) => path,
+                                Err(message) => {
+                                    return (
+                                        None,
+                                        vec![GlyimDiagnostic::type_error(call_site, message)],
+                                    );
+                                }
+                            };
                         match fs::read_to_string(&resolved) {
                             Ok(content) => {
                                 let escaped = content.replace('\\', "\\\\").replace('"', "\\\"");
@@ -838,20 +921,16 @@ impl<'a> ExpanderImpl<'a> {
                 let args_tt = flatten_token_tree(args_node);
                 match first_string_lit(&args_tt) {
                     Some(path_str) => {
-                        let path = Path::new(path_str);
-                        let resolved = if path.is_absolute() {
-                            path.to_path_buf()
-                        } else if let Some(vfs) = self.vfs {
-                            match vfs.file_path(call_site.file()) {
-                                Some(calling) => calling.parent().map_or_else(
-                                    || PathBuf::from(path_str),
-                                    |dir| dir.join(path_str),
-                                ),
-                                None => PathBuf::from(path_str),
-                            }
-                        } else {
-                            PathBuf::from(path_str)
-                        };
+                        let resolved =
+                            match self.resolve_include_path(path_str, call_site, "include_bytes") {
+                                Ok(path) => path,
+                                Err(message) => {
+                                    return (
+                                        None,
+                                        vec![GlyimDiagnostic::type_error(call_site, message)],
+                                    );
+                                }
+                            };
                         match fs::read(&resolved) {
                             Ok(bytes) => {
                                 let mut inner = Vec::with_capacity(bytes.len() * 2);
@@ -917,15 +996,11 @@ impl<'a> ExpanderImpl<'a> {
                         )],
                     );
                 };
-                let path = Path::new(path_str);
-                let resolved = if path.is_absolute() {
-                    path.to_path_buf()
-                } else if let Some(vfs) = self.vfs {
-                    vfs.file_path(call_site.file())
-                        .and_then(|calling| calling.parent().map(|dir| dir.join(path_str)))
-                        .unwrap_or_else(|| PathBuf::from(path_str))
-                } else {
-                    PathBuf::from(path_str)
+                let resolved = match self.resolve_include_path(path_str, call_site, "include") {
+                    Ok(path) => path,
+                    Err(message) => {
+                        return (None, vec![GlyimDiagnostic::type_error(call_site, message)]);
+                    }
                 };
                 let content = match fs::read_to_string(&resolved) {
                     Ok(s) => s,
@@ -977,8 +1052,7 @@ impl<'a> ExpanderImpl<'a> {
                             }
                             // For string literals, strip quotes
                             if *kind == SyntaxKind::StringLit {
-                                let s = &text_str[1..text_str.len() - 1];
-                                result.push_str(s);
+                                result.push_str(strip_string_quotes(text_str));
                             } else {
                                 result.push_str(text_str);
                             }
@@ -992,8 +1066,7 @@ impl<'a> ExpanderImpl<'a> {
                                         continue;
                                     }
                                     if *kind == SyntaxKind::StringLit {
-                                        let s = &text_str[1..text_str.len() - 1];
-                                        result.push_str(s);
+                                        result.push_str(strip_string_quotes(text_str));
                                     } else {
                                         result.push_str(text_str);
                                     }
@@ -1007,8 +1080,7 @@ impl<'a> ExpanderImpl<'a> {
                                                 continue;
                                             }
                                             if *kind == SyntaxKind::StringLit {
-                                                let s = &text_str[1..text_str.len() - 1];
-                                                result.push_str(s);
+                                                result.push_str(strip_string_quotes(text_str));
                                             } else {
                                                 result.push_str(text_str);
                                             }
@@ -1052,8 +1124,7 @@ impl<'a> ExpanderImpl<'a> {
                             }
                             // For string literals, strip the surrounding quotes.
                             if *kind == SyntaxKind::StringLit {
-                                let s = &text_str[1..text_str.len().saturating_sub(1)];
-                                result.push_str(s);
+                                result.push_str(strip_string_quotes(text_str));
                             } else {
                                 result.push_str(text_str);
                             }
@@ -1710,6 +1781,15 @@ fn needs_space_before(prev: &str, next: &str) -> bool {
     !(next_closes || prev_opens || prev_hash)
 }
 
+/// Strip the surrounding quotes from a string-literal token's text. Returns
+/// the empty string for a malformed (unterminated) token shorter than the two
+/// delimiters — slicing such a token with `[1..len-1]` panicked.
+fn strip_string_quotes(text: &str) -> &str {
+    text.strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap_or("")
+}
+
 /// Recursively find the first string-literal token in a flattened token tree,
 /// regardless of whether it is wrapped in a delimiter group. Used by `env!` /
 /// `include!` whose argument may arrive as a bare `Token` or wrapped in a
@@ -1718,7 +1798,7 @@ fn first_string_lit(trees: &[TokenTree]) -> Option<&str> {
     for tt in trees {
         match tt {
             TokenTree::Token(SyntaxKind::StringLit, text) => {
-                return Some(&text.as_str()[1..text.len() - 1]);
+                return Some(strip_string_quotes(text.as_str()));
             }
             TokenTree::Group(_, inner, _) => {
                 if let Some(s) = first_string_lit(inner) {

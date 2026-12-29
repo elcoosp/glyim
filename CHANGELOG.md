@@ -8,6 +8,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Security threat model and untrusted-input hardening (M12.5)**:
+  `docs/security/threat-model.md` records assets, trust boundaries,
+  attacker profiles and per-surface limits. Hardening: bounded parser
+  item/use-tree recursion, bounded macro-expansion work, `include!`
+  confined to the source directory (64 MiB cap) with panic-safe quote
+  stripping, bytecode image preallocation caps plus
+  `MAX_LOCALS_PER_FUNCTION`, `glyip` crate-name/version validation and
+  registry/tarball/decompressed-size caps (escaping and link tar entries
+  rejected), and a new `fuzz_image` target.
+- **Windows cross-compilation and per-target platform-matrix evidence
+  (RG-19)**: the platform matrix now collects all four readiness rungs
+  (compile-pass, compile-fail, gam and LLVM run-pass) for Linux x86_64,
+  Linux aarch64, macOS aarch64, and Windows x86_64. The MSVC link path
+  uses `/OUT:`, `/LIBPATH:`, `.lib`, `/DLL` and `libcmt.lib` under
+  `crt-static` with SDK import libs exported through `LIB`, and the
+  proc-macro stub is `dllexport` so the PE DLL exports
+  `glyim_proc_macro_main`.
+- **Differential evidence (RG-02)**: 10,000 more generated programs
+  recorded (5,000 each at `-O0` and `-O2`, zero disagreements), bringing
+  the committed total to 22,000 generated programs.
+- **Fuzz campaign rounds 4–6 recorded**: three further structured
+  campaign batches for the token-parser, MIR-pass and smith-compile
+  targets (zero findings), bringing the committed structured campaign
+  to 6.03 CPU-hours.
+- **Mutation coverage (RG-08) and panic-surface reduction (RG-07)**:
+  the typeck mutation suite's third strength pass covers binary
+  operators, patterns, method calls, diagnostics and zonk paths; the
+  panic-surface pass propagates registry parse errors and reducer
+  scratch failures as `Result`, re-baselining `unwrap_count` 8 → 0.
+- **README quickstart and inventory accuracy**: the quickstart now
+  builds the `glyim-runtime` static library first and describes the
+  minimal `fn main() {}` template accurately; the MSRV and libtest
+  filter commands are corrected, and the example inventory is updated
+  to 143 example programs.
+- **Honest competitor benchmarks**: `perf/competitor/` holds matched glyim and
+  rustc programs (`hello`, loop sum, fibonacci, sieve, mandelbrot, trait
+  dispatch, generics, byte-buffer string building), a reproducible harness
+  (`just competitor-bench`) measuring cold/warm compile wall time, binary
+  runtime, binary size and compiler peak RSS, and a committed `results.md`
+  that includes the cases where glyim loses.
 - **M4.11 reference oracles remainder (plan §6 M4.11 — "Reference
   oracles prototypes: Datalog borrowck core, naive unifier,
   brute-force layout (CO-10)"; DoD "differential tests run in nightly

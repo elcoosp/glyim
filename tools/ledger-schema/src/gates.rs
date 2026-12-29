@@ -22,7 +22,8 @@
 //!   `stdlib` (the stdlib public-surface docs), `tooling` (the tooling
 //!   feature levels), `stability` (the edition policy + stability tags),
 //!   `fuzz` (the append-only fuzz campaign records in
-//!   `ledger/evidence/fuzz.jsonl`), `differential` (the append-only
+//!   `ledger/evidence/fuzz.jsonl`), `no-ice` (the append-only ICE-scan
+//!   records in `ledger/evidence/ice.jsonl`), `differential` (the append-only
 //!   backend-agreement records in `ledger/evidence/differential.jsonl`),
 //!   `translation-validation` (the optimizer translation-validation
 //!   records in `ledger/evidence/translation-validation.jsonl`),
@@ -145,6 +146,11 @@ pub enum GateEvidence {
     /// The append-only fuzz campaign records (`ledger/evidence/fuzz.jsonl`)
     /// — used by the continuous-fuzzing gate (plan RG-24).
     Fuzz,
+    /// The append-only ICE-scan records (`ledger/evidence/ice.jsonl`) plus
+    /// the cumulative fuzz campaign CPU-hours — used by the no-ICE gate
+    /// (plan RG-01).
+    #[serde(rename = "no-ice")]
+    NoIce,
     /// The differential backend-agreement records
     /// (`ledger/evidence/differential.jsonl`) — used by the backend
     /// agreement gate (plan RG-02).
@@ -201,6 +207,7 @@ impl GateEvidence {
             Self::Tooling => "tooling",
             Self::Stability => "stability",
             Self::Fuzz => "fuzz",
+            Self::NoIce => "no-ice",
             Self::Differential => "differential",
             Self::TranslationValidation => "translation-validation",
             Self::IncrementalSoundness => "incremental-soundness",
@@ -426,6 +433,7 @@ evidence = "none"
             (GateEvidence::IdeLatency, "ide-latency"),
             (GateEvidence::Reproducible, "reproducible"),
             (GateEvidence::Fuzz, "fuzz"),
+            (GateEvidence::NoIce, "no-ice"),
             (GateEvidence::Differential, "differential"),
             (
                 GateEvidence::TranslationValidation,
@@ -523,6 +531,7 @@ evidence = "none"
             GateEvidence::Tooling,
             GateEvidence::Stability,
             GateEvidence::Fuzz,
+            GateEvidence::NoIce,
             GateEvidence::Differential,
             GateEvidence::TranslationValidation,
             GateEvidence::IncrementalSoundness,

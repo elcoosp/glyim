@@ -62,7 +62,7 @@ impl TestRunner {
     pub fn build(self) -> Result<TestPlan, TestDiscoveryError> {
         let collector = TestCollector::new(&self.root);
         let mut tests = collector.collect(self.filter.as_deref(), self.mode_override)?;
-        if let Some(slice) = resolve_fixture_slice(std::env::var(FIXTURES_ENV).ok().as_deref()) {
+        if let Some(slice) = resolve_fixture_slice(std::env::var(FIXTURES_ENV).ok().as_deref())? {
             tests.retain(|test| {
                 let path = super::evidence::hermetic_fixture_path(&test.path);
                 slice.contains(&path)
@@ -138,21 +138,31 @@ pub const FIXTURES_ENV: &str = "GLYIM_TEST_FIXTURES";
 /// platform-matrix jobs use it to bound the corpus to the fixtures that
 /// cover the registry's core features. An unreadable or empty manifest is a
 /// loud configuration error, never a silently empty run.
-fn resolve_fixture_slice(raw: Option<&str>) -> Option<std::collections::BTreeSet<String>> {
-    let path = raw?;
-    let text = std::fs::read_to_string(path)
-        .unwrap_or_else(|err| panic!("{FIXTURES_ENV}={path}: cannot read manifest: {err}"));
+fn resolve_fixture_slice(
+    raw: Option<&str>,
+) -> Result<Option<std::collections::BTreeSet<String>>, TestDiscoveryError> {
+    let Some(path) = raw else {
+        return Ok(None);
+    };
+    let manifest = PathBuf::from(path);
+    let text =
+        std::fs::read_to_string(&manifest).map_err(|err| TestDiscoveryError::InvalidConfig {
+            path: manifest.clone(),
+            message: format!("{FIXTURES_ENV}={path}: cannot read manifest: {err}"),
+        })?;
     let slice: std::collections::BTreeSet<String> = text
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(str::to_string)
         .collect();
-    assert!(
-        !slice.is_empty(),
-        "{FIXTURES_ENV}={path}: manifest lists no fixtures"
-    );
-    Some(slice)
+    if slice.is_empty() {
+        return Err(TestDiscoveryError::InvalidConfig {
+            path: manifest,
+            message: format!("{FIXTURES_ENV}={path}: manifest lists no fixtures"),
+        });
+    }
+    Ok(Some(slice))
 }
 
 /// `TestPlan`.
@@ -243,7 +253,8 @@ impl TestPlan {
                 .filter(|r| matches!(r.outcome, super::executor::TestOutcome::Failed { .. }))
                 .map(|r| format!("{} [{}]", r.test.name, r.revision))
                 .collect();
-            panic!(
+            assert!(
+                result.summary.failed == 0,
                 "{} tests FAILED: {}\n\
                  Run with GLYIM_TEST_SHOW_OUTPUT=1 for details.",
                 result.summary.failed,
@@ -272,15 +283,17 @@ pub struct TestSummary {
 /// not persist it must not pass silently: the old `eprintln!` seam was
 /// captured by libtest and invisible, so a relative path resolved
 /// against the package-root test cwd produced no file at all while the
-/// corpus test stayed green (nightly full-suite, 2026-12-11). Panicking
-/// here makes a wrong path a test failure at the phase edge instead.
+/// corpus test stayed green (nightly full-suite, 2026-12-11). The
+/// assertion makes a wrong path a test failure at the phase edge instead.
 fn emit_evidence(path: &str, records: &[super::evidence::EvidenceRecord]) {
-    match super::evidence::write_evidence(std::path::Path::new(path), records) {
-        Ok(bytes) => eprintln!("evidence written to {path} ({bytes} bytes)"),
-        Err(err) => panic!(
-            "failed to write evidence to {path}: {:?}",
-            miette::Report::new(err)
-        ),
+    let written = super::evidence::write_evidence(std::path::Path::new(path), records);
+    assert!(
+        written.is_ok(),
+        "failed to write evidence to {path}: {:?}",
+        written.as_ref().err()
+    );
+    if let Ok(bytes) = written {
+        eprintln!("evidence written to {path} ({bytes} bytes)");
     }
 }
 
@@ -377,7 +390,11 @@ mod resolve_fixture_slice_tests {
 
     #[test]
     fn unset_is_no_slice() {
-        assert!(resolve_fixture_slice(None).is_none());
+        assert!(
+            resolve_fixture_slice(None)
+                .expect("unset manifest")
+                .is_none()
+        );
     }
 
     #[test]
@@ -389,24 +406,30 @@ mod resolve_fixture_slice_tests {
             "# slice\n\ncrates/glyim-test/tests/run-pass/a.g\n  crates/glyim-test/tests/compile-pass/b.g  \n",
         )
         .expect("write manifest");
-        let slice = resolve_fixture_slice(path.to_str()).expect("slice");
+        let slice = resolve_fixture_slice(path.to_str())
+            .expect("slice")
+            .expect("manifest path set");
         assert_eq!(slice.len(), 2);
         assert!(slice.contains("crates/glyim-test/tests/run-pass/a.g"));
         assert!(slice.contains("crates/glyim-test/tests/compile-pass/b.g"));
     }
 
     #[test]
-    #[should_panic(expected = "manifest lists no fixtures")]
-    fn empty_manifest_panics() {
+    fn empty_manifest_errors() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("fixtures.txt");
         std::fs::write(&path, "# only a comment\n").expect("write manifest");
-        let _ = resolve_fixture_slice(path.to_str());
+        let err = resolve_fixture_slice(path.to_str()).expect_err("empty manifest must fail");
+        assert!(
+            err.to_string().contains("manifest lists no fixtures"),
+            "{err}"
+        );
     }
 
     #[test]
-    #[should_panic(expected = "cannot read manifest")]
-    fn missing_manifest_panics() {
-        let _ = resolve_fixture_slice(Some("/nonexistent-glyim-fixture-slice.txt"));
+    fn missing_manifest_errors() {
+        let err = resolve_fixture_slice(Some("/nonexistent-glyim-fixture-slice.txt"))
+            .expect_err("missing manifest must fail");
+        assert!(err.to_string().contains("cannot read manifest"), "{err}");
     }
 }

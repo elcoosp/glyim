@@ -2636,20 +2636,22 @@ impl MirBuilder<'_> {
                 // (`MethodDef.sig.inputs[0]`, populated at registration)
                 // distinguishes the two; unknown traits keep `Copy`.
                 let has_receiver = !matches!(receiver.kind, thir::ExprKind::Err);
-                let self_by_value = has_receiver && {
+                let self_param_ty = if has_receiver {
                     let ty_ctx = self.ctx.ty_ctx();
                     ty_ctx
                         .trait_def(*trait_def_id)
                         .and_then(|def| def.methods.iter().find(|m| m.name == *method_name))
                         .and_then(|m| ty_ctx.substitution_args(m.sig.inputs).first())
-                        .map(|a| match a {
-                            glyim_type::GenericArg::Ty(t) => {
-                                !matches!(ty_ctx.ty_kind(*t), glyim_type::TyKind::Ref(..))
-                            }
-                            _ => false,
+                        .and_then(|a| match a {
+                            glyim_type::GenericArg::Ty(t) => Some(*t),
+                            _ => None,
                         })
-                        .unwrap_or(false)
+                } else {
+                    None
                 };
+                let self_by_value = self_param_ty.is_some_and(|t| {
+                    !matches!(self.ctx.ty_ctx().ty_kind(t), glyim_type::TyKind::Ref(..))
+                });
                 let resolved_self_ty = self_ty.or_else(|| args.first().map(|a| a.ty));
                 // PR1: a true `dyn Trait` call (`dyn_method = Some(i)`)
                 // carries `DynMethod` — the impl is selected from the
@@ -2675,7 +2677,11 @@ impl MirBuilder<'_> {
                 let mut mir_args = Vec::with_capacity(args.len());
                 for (i, arg) in args.iter().enumerate() {
                     if i == 0 && has_receiver && !self_by_value {
-                        mir_args.push(self.lower_expr_to_operand(arg));
+                        // The trait method takes `&self` / `&mut self` but
+                        // typeck leaves a bare local receiver unwrapped; the
+                        // signature-aware operand lowering inserts the
+                        // reborrow (or passes an existing reference through).
+                        mir_args.push(self.call_arg_operand(arg, self_param_ty));
                     } else if let thir::ExprKind::VarRef(var_id) = &arg.kind {
                         mir_args.push(self.varref_operand(*var_id, arg.ty, arg.span));
                     } else {

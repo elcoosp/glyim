@@ -49,6 +49,10 @@ static REGISTRY: OnceLock<Vec<ErrorCodeEntry>> = OnceLock::new();
 /// lookup. The `Vec` is held in a [`OnceLock`], so the returned slice and the
 /// `&str`s borrowed from it are `&'static`.
 fn registry() -> &'static [ErrorCodeEntry] {
+    // INVARIANT: `codes.toml` is compiled into the binary via `include_str!`
+    // and validated by the registry tests; a parse failure means the shipped
+    // table is malformed, so failing loudly beats serving a partial registry
+    // (listed in ledger/panic-allowlist.toml).
     REGISTRY
         .get_or_init(|| parse_registry(CODES_TOML).unwrap_or_else(|message| panic!("{message}")))
 }

@@ -6,9 +6,15 @@ use glyim_type::{Ty, TyCtx};
 /// `assert_layout`.
 pub fn assert_layout(ctx: &TyCtx, ty: Ty, expected_size: u64, expected_align: u64) {
     let computer = SimpleLayoutComputer::new(ctx, TargetInfo::x86_64());
-    let layout = computer
-        .layout_of(ty)
-        .unwrap_or_else(|e| panic!("layout computation failed: {e:?}"));
+    let result = computer.layout_of(ty);
+    assert!(
+        result.is_ok(),
+        "layout computation failed: {:?}",
+        result.as_ref().err()
+    );
+    let Ok(layout) = result else {
+        return;
+    };
     assert_eq!(
         layout.size.as_u64(),
         expected_size,
