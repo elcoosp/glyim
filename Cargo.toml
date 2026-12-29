@@ -121,7 +121,7 @@ rayon = "1.12.0"
 # from the same codegen unit, so linking any Windows binary that touches
 # inkwell fails. Selecting the target features explicitly keeps the init
 # symbols limited to backends the archive actually ships.
-inkwell = { git = "https://github.com/TheDan64/inkwell", rev = "c9d9734ae17dbaf1d9902dab3b8ee9d2041781ff", default-features = false, features = ["target-x86", "target-aarch64"] }
+inkwell = { git = "https://github.com/TheDan64/inkwell", rev = "2113bf8d7e013cbe03105e51dbf0d56d8e2820ab", default-features = false, features = ["target-x86", "target-aarch64"] }
 clap = { version = "4.6.7", features = ["derive"] }
 insta = "1.49.0"
 miette = "7.6"
