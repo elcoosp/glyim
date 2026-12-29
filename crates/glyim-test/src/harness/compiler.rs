@@ -38,6 +38,10 @@ pub struct CompileOutput {
     /// `mir_bodies` — the interpreter runner (used when no native executable
     /// is produced) needs it to know which body to drive.
     pub entry_main: Option<u32>,
+    /// Emitted object file bytes when the compiler was built with
+    /// [`PipelineCompiler::with_object_only`]. `None` for the normal
+    /// compile-and-link path.
+    pub object_bytes: Option<Vec<u8>>,
 }
 
 impl std::fmt::Debug for CompileOutput {
@@ -57,6 +61,7 @@ impl std::fmt::Debug for CompileOutput {
                 &self.executable_cleanup.as_ref().map(|_| "<TempDir>"),
             )
             .field("entry_main", &self.entry_main)
+            .field("object_bytes", &self.object_bytes.as_ref().map(|b| b.len()))
             .finish()
     }
 }
@@ -101,6 +106,7 @@ impl TestCompiler for FrontendOnlyCompiler {
             executable_path: None,
             executable_cleanup: None,
             entry_main: None,
+            object_bytes: None,
         }
     }
 }
@@ -119,6 +125,11 @@ pub struct PipelineCompiler {
     /// loaded cdylib functions during the compile's expansion stage. `None`
     /// disables proc-macro dispatch (declarative + builtin macros still run).
     proc_registry: Option<Arc<glyim_proc_macro::Registry>>,
+    /// When true, stop after emitting the object file and return its bytes in
+    /// `CompileOutput::object_bytes` instead of linking a runnable executable.
+    /// Used by the generated-program differential driver to batch many
+    /// programs into one native binary (avoids per-program linker/exec cost).
+    object_only: bool,
 }
 
 impl PipelineCompiler {
@@ -128,7 +139,17 @@ impl PipelineCompiler {
             backend,
             real_llvm: false,
             proc_registry: None,
+            object_only: false,
         }
+    }
+
+    /// Emit only the object file (no link step) and return its bytes in
+    /// [`CompileOutput::object_bytes`]. The real-LLVM path still drives the
+    /// same pipeline and backend as a normal compile.
+    #[must_use]
+    pub fn with_object_only(mut self) -> Self {
+        self.object_only = true;
+        self
     }
 
     /// Enable the real `LlvmBackend` path: produce a real native object,
@@ -300,6 +321,7 @@ impl TestCompiler for PipelineCompiler {
                 executable_path: None,
                 executable_cleanup: None,
                 entry_main: None,
+                object_bytes: None,
             };
         }
         // Default to the *host* triple (mirrors the executor). The
@@ -342,6 +364,7 @@ impl TestCompiler for PipelineCompiler {
                         executable_path: None,
                         executable_cleanup: None,
                         entry_main: None,
+                        object_bytes: None,
                     };
                 }
             };
@@ -566,28 +589,34 @@ impl TestCompiler for PipelineCompiler {
                 // previously called `invoke_linker` (which doesn't add the
                 // runtime lib) and silently `.ok()`-swallowed the error, so
                 // every stdlib-using fixture appeared as "interp-only".
+                let mut object_bytes: Option<Vec<u8>> = None;
                 let executable_path = {
                     #[cfg(feature = "real-llvm")]
                     {
-                        match glyim_cli::linker::find_runtime_staticlib() {
-                            Some(runtime_lib) => {
-                                let mut link_args = glyim_cli::linker::LinkArgs::default();
-                                link_args.objects.push(runtime_lib);
-                                glyim_cli::linker::link_with_args(
-                                    &output_path,
-                                    &exe_path,
-                                    &link_args,
-                                    None,
-                                    Some(&target_triple),
-                                )
-                                .ok()
-                                .map(|()| exe_path.clone())
-                            }
-                            None => {
-                                // No runtime staticlib → cannot link an executable.
-                                // Leave `executable_path` as `None`; the differential
-                                // test records the fixture as "interp-only".
-                                None
+                        if self.object_only {
+                            object_bytes = std::fs::read(&output_path).ok();
+                            None
+                        } else {
+                            match glyim_cli::linker::find_runtime_staticlib() {
+                                Some(runtime_lib) => {
+                                    let mut link_args = glyim_cli::linker::LinkArgs::default();
+                                    link_args.objects.push(runtime_lib);
+                                    glyim_cli::linker::link_with_args(
+                                        &output_path,
+                                        &exe_path,
+                                        &link_args,
+                                        None,
+                                        Some(&target_triple),
+                                    )
+                                    .ok()
+                                    .map(|()| exe_path.clone())
+                                }
+                                None => {
+                                    // No runtime staticlib → cannot link an executable.
+                                    // Leave `executable_path` as `None`; the differential
+                                    // test records the fixture as "interp-only".
+                                    None
+                                }
                             }
                         }
                     }
@@ -634,6 +663,7 @@ impl TestCompiler for PipelineCompiler {
                     executable_path,
                     executable_cleanup: Some(workdir),
                     entry_main,
+                    object_bytes,
                 }
             }
             Err(mut diags) => {
@@ -658,6 +688,7 @@ impl TestCompiler for PipelineCompiler {
                     // that contract.
                     executable_cleanup: None,
                     entry_main,
+                    object_bytes: None,
                 }
             }
         }

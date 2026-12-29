@@ -426,6 +426,7 @@ fn test_run_pass_strategy_executes_provided_executable() {
         executable_path: Some(Path::new("/bin/echo").to_path_buf()),
         executable_cleanup: None,
         entry_main: None,
+        object_bytes: None,
     };
 
     let outcome = RunPassStrategy {}.evaluate(
@@ -461,6 +462,7 @@ fn test_run_pass_strategy_no_executable_fails() {
         executable_path: None,
         executable_cleanup: None,
         entry_main: None,
+        object_bytes: None,
     };
     let outcome = RunPassStrategy {}.evaluate(
         &output,
