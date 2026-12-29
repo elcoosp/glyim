@@ -112,3 +112,53 @@ fn deep_use_tree_nesting_is_bounded_not_a_crash() {
         result.diagnostics
     );
 }
+
+#[test]
+fn deep_type_nesting_is_bounded_not_a_crash() {
+    let src = format!("fn f() {{ let _: {}i32; }}", "& ".repeat(OVER));
+    let result = parse_to_syntax(&src, FileId::BOGUS);
+    assert!(
+        result
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("type nested too deeply")),
+        "deeply nested reference types must emit a depth diagnostic; got: {:?}",
+        result.diagnostics
+    );
+}
+
+#[test]
+fn deep_pattern_nesting_is_bounded_not_a_crash() {
+    let src = format!(
+        "fn f() {{ let {}x{} = 1; }}",
+        "(".repeat(OVER),
+        ")".repeat(OVER)
+    );
+    let result = parse_to_syntax(&src, FileId::BOGUS);
+    assert!(
+        result
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("pattern nested too deeply")),
+        "deeply nested patterns must emit a depth diagnostic; got: {:?}",
+        result.diagnostics
+    );
+}
+
+#[test]
+fn deep_token_tree_nesting_is_bounded_not_a_crash() {
+    let src = format!(
+        "macro_rules! m {{ () => {{ {}1{} }} }}",
+        "(".repeat(OVER),
+        ")".repeat(OVER)
+    );
+    let result = parse_to_syntax(&src, FileId::BOGUS);
+    assert!(
+        result
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("token tree nested too deeply")),
+        "deeply nested token trees must emit a depth diagnostic; got: {:?}",
+        result.diagnostics
+    );
+}

@@ -40,6 +40,21 @@ fn no_scheme_is_error() {
 }
 
 #[test]
+fn hostile_uris_are_rejected_cleanly() {
+    for uri in [
+        "",
+        "not a uri",
+        "http://example.com/../../etc/passwd",
+        "file://remote-host/etc/passwd",
+    ] {
+        assert!(
+            uri_to_file_path(uri).is_err(),
+            "hostile URI {uri:?} must be rejected, not turned into a path"
+        );
+    }
+}
+
+#[test]
 #[cfg(unix)]
 fn path_to_uri_and_back() {
     let original = PathBuf::from("/tmp/test.g");

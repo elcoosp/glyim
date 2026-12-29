@@ -199,6 +199,7 @@ lives. "None" is stated explicitly where a limit is absent.
 | F8 | Low–Medium | Malformed (unterminated) string tokens could panic macro expansion via `[1..len-1]`. | Unguarded slicing in `concat!`, `concat_idents!`, `first_string_lit`. | `strip_string_quotes` helper; test `unterminated_string_literal_does_not_panic_expansion`. |
 | F9 | Accepted risk | Proc-macro `cdylib`s execute arbitrary native code in-process. | Design: no sandbox. | Policy documented: opt-in via `--proc-macro-deps`; no claim of isolation. |
 | F10 | Low (accepted) | LSP has no application-level frame size cap. | Framing delegated to `async-lsp`. | Documented residual risk; LSP is not a privilege boundary (same user). |
+| F11 | Medium | Deeply parenthesized patterns bypassed the pattern depth guard and could overflow the parser stack. | The guard lived in `parse_pat_inner`, but the `(` arm recursed through `parse_pat` → `parse_pat_single` without entering it. | Depth guard moved to `parse_pat_single`; test `deep_pattern_nesting_is_bounded_not_a_crash`. |
 
 ## 6. Explicitly absent limits / residual risk
 
