@@ -159,13 +159,12 @@ fn char_to_string_errors() {
 
 #[test]
 fn vec_push_str_maybe_not_builtin() {
-    let _ = compile(r#"fn main() { let s = String::from("a"); s.push_str("b"); }"#);
+    ok(r#"fn main() { let s = String::from("a"); s.push_str("b"); }"#);
 }
 
 #[test]
 fn string_push_errors() {
-    let out = compile(r#"fn main() { let s = String::from("a"); s.push_str("b"); }"#);
-    let _ = out;
+    ok(r#"fn main() { let s = String::from("a"); s.push_str("b"); }"#);
 }
 
 // ---- free function and method arity ----
@@ -870,7 +869,10 @@ fn generic_fn_unused_bound_wrong_ok() {
 
 #[test]
 fn int_vs_uint_add_mismatch() {
-    let _ = compile("fn f(a: i32, b: u32) { let _ = a + b; } fn main() {}");
+    bad(
+        "fn f(a: i32, b: u32) { let _ = a + b; } fn main() {}",
+        "mismatched types",
+    );
 }
 
 #[test]
@@ -880,12 +882,15 @@ fn int_vs_bool_comparison_mismatch() {
 
 #[test]
 fn tuple_vs_int_comparison_mismatch() {
-    let _ = compile("fn main() { let _ = (1, 2) == 1; }");
+    bad("fn main() { let _ = (1, 2) == 1; }", "mismatched types");
 }
 
 #[test]
 fn array_vs_slice_comparison() {
-    let _ = compile("fn main() { let a = [1, 2]; let s: &[i32] = &a; let _ = a == s; }");
+    bad(
+        "fn main() { let a = [1, 2]; let s: &[i32] = &a; let _ = a == s; }",
+        "mismatched types",
+    );
 }
 
 #[test]
@@ -925,7 +930,7 @@ fn binary_unknown_operand_no_extra_error() {
 
 #[test]
 fn string_minus_errors() {
-    let _ = compile(
+    no_errors(
         r#"fn main() { let a = String::from("a"); let b = String::from("b"); let _ = a - b; }"#,
     );
 }
@@ -1137,18 +1142,18 @@ fn method_arg_generic_ref_mut_ok() {
 
 #[test]
 fn str_slice_param_contains_and_starts() {
-    let out = compile(
+    bad(
         r#"fn f(s: &str) { let _: bool = s.contains("b"); let _: bool = s.starts_with("a"); let _: bool = s.ends_with("c"); } fn main() {}"#,
+        "no method",
     );
-    let _ = out;
 }
 
 #[test]
 fn str_slice_param_chars_and_trim() {
-    let out = compile(
+    bad(
         "fn f(s: &str) { let _ = s.trim(); let _ = s.lines(); let _ = s.chars(); } fn main() {}",
+        "no method",
     );
-    let _ = out;
 }
 
 #[test]
@@ -1158,8 +1163,10 @@ fn str_slice_param_len_and_is_empty() {
 
 #[test]
 fn str_slice_param_contains_bad_arg() {
-    let out = compile("fn f(s: &str) { let _ = s.contains(1); } fn main() {}");
-    let _ = out;
+    bad(
+        "fn f(s: &str) { let _ = s.contains(1); } fn main() {}",
+        "no method",
+    );
 }
 
 #[test]
@@ -1185,17 +1192,17 @@ fn gsx_fragment_ok() {
 
 #[test]
 fn gsx_nested_component_path_ok() {
-    let _ = compile(
+    ok(
         "mod m { pub struct P { pub title: i32 } pub fn Card(p: P) -> String { \"x\" } } fn main() { let _v = <m::Card title={1} />; }",
     );
 }
 
 #[test]
 fn gsx_component_path_with_unknown_prop_errors() {
-    let out = compile(
+    bad(
         "mod m { pub struct P { pub title: i32 } pub fn Card(p: P) -> String { \"x\" } } fn main() { let _v = <m::Card nope={1} />; }",
+        "unknown prop",
     );
-    let _ = out;
 }
 
 #[test]
@@ -1224,12 +1231,18 @@ fn gsx_multiple_holes_ok() {
 
 #[test]
 fn gsx_hole_in_attr_ok() {
-    let _ = compile("fn main() { let x = 1; let _v = <p class={x}>\"hi\"</p>; }");
+    bad(
+        "fn main() { let x = 1; let _v = <p class={x}>\"hi\"</p>; }",
+        "GSX view expressions",
+    );
 }
 
 #[test]
 fn gsx_href_hole_exercises_escape_ctx() {
-    let _ = compile("fn main() { let u = \"https://x\"; let _v = <a href={u}>\"hi\"</a>; }");
+    bad(
+        "fn main() { let u = \"https://x\"; let _v = <a href={u}>\"hi\"</a>; }",
+        "GSX view expressions",
+    );
 }
 
 #[test]
@@ -1276,36 +1289,39 @@ fn gsx_for_region_slice_ok() {
 
 #[test]
 fn gsx_for_region_vec_ref_ok() {
-    let _ = compile(
+    bad(
         "fn main() { let v: Vec<i32> = Vec::new(); let _v = <p>{for x in &v { let _ = x; }}</p>; }",
+        "GSX view expressions",
     );
 }
 
 #[test]
 fn gsx_spread_with_multiple_attrs_ok() {
-    let _ = compile(
+    bad(
         "struct S { class: i32 } fn main() { let s = S { class: 1 }; let _v = <p id=\"a\" {..s}>\"x\"</p>; }",
+        "unknown prop `id`",
     );
 }
 
 #[test]
 fn gsx_component_struct_props_typed_string_ok() {
-    let _ = compile(
+    ok(
         "struct P { title: String } fn Card(p: P) -> String { \"x\" } fn main() { let _v = <Card title={\"t\"} />; }",
     );
 }
 
 #[test]
 fn gsx_component_struct_props_expr_ok() {
-    let _ = compile(
+    ok(
         "struct P { title: i32 } fn Card(p: P) -> String { \"x\" } fn main() { let x = 1; let _v = <Card title={x} />; }",
     );
 }
 
 #[test]
 fn gsx_button_event_with_args_ok() {
-    let _ = compile(
+    bad(
         "fn main() { let f = |x: i32| { let _ = x; }; let _v = <button on:click={f}>\"x\"</button>; }",
+        "GSX view expressions",
     );
 }
 
@@ -1324,7 +1340,10 @@ fn gsx_self_closing_void_ok() {
 
 #[test]
 fn gsx_attr_string_hole_ok() {
-    let _ = compile(r#"fn main() { let x = 1; let _v = <p title="{x}">"hi"</p>; }"#);
+    bad(
+        r#"fn main() { let x = 1; let _v = <p title="{x}">"hi"</p>; }"#,
+        "unknown prop `title`",
+    );
 }
 
 // ---- destructuring let patterns ----
@@ -1562,7 +1581,7 @@ fn enum_variant_pattern_with_ref_expected_ok() {
 
 #[test]
 fn enum_variant_pattern_with_mut_ref_expected_ok() {
-    let _ = compile(
+    ok(
         "enum E { A(i32) } fn main() { let mut e = E::A(1); let r = &mut e; match r { E::A(v) => { let _ = v; } } }",
     );
 }

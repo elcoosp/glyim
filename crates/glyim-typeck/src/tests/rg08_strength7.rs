@@ -122,14 +122,15 @@ fn string_ref_clone_typed() {
 
 #[test]
 fn str_ref_into_string_typed() {
-    let out = compile(r#"fn main() { let s: &str = "a"; let _: String = s.into(); }"#);
-    let _ = out;
+    ok(r#"fn main() { let s: &str = "a"; let _: String = s.into(); }"#);
 }
 
 #[test]
 fn int_to_string_typed() {
-    let out = compile("fn main() { let x: i32 = 1; let _: String = x.to_string(); }");
-    let _ = out;
+    bad(
+        "fn main() { let x: i32 = 1; let _: String = x.to_string(); }",
+        "no method `to_string`",
+    );
 }
 
 #[test]
@@ -235,18 +236,17 @@ fn method_on_wrapper_with_annotated_array() {
 
 #[test]
 fn generic_impl_ambiguous_concrete_wins_or_errors() {
-    let out = compile(
+    no_errors(
         "struct W<T> { v: T } impl<T> W<T> { fn f(&self) -> i32 { 1 } } impl W<i32> { fn f(&self) -> i32 { 2 } } fn main() { let w: W<i32> = W { v: 1 }; let _: i32 = w.f(); }",
     );
-    let _ = out;
 }
 
 #[test]
 fn method_on_ambiguous_generic_candidates() {
-    let out = compile(
+    bad(
         "struct W<T> { v: T } impl<T> W<T> { fn f(&self) -> i32 { 1 } } impl<T> W<&T> { fn f(&self) -> i32 { 2 } } fn main() { let x = 1; let w = W { v: &x }; let _ = w.f(); }",
+        "ambiguous method",
     );
-    let _ = out;
 }
 
 #[test]
@@ -391,10 +391,10 @@ fn trait_self_return_typed() {
 
 #[test]
 fn self_qualified_assoc_ok() {
-    let out = compile(
+    bad(
         "struct S; impl S { fn make() -> Self { Self } fn pair() -> (Self, Self) { (Self, Self) } } fn main() { let _: S = S::make(); }",
+        "unresolved name `Self`",
     );
-    let _ = out;
 }
 
 #[test]
@@ -427,9 +427,7 @@ fn generic_path_in_free_fn_type() {
 
 #[test]
 fn for_hrtb_fn_type_parses() {
-    let out =
-        compile("fn apply(f: for<'a> fn(&'a i32) -> i32, x: &i32) -> i32 { f(x) } fn main() {}");
-    let _ = out;
+    ok("fn apply(f: for<'a> fn(&'a i32) -> i32, x: &i32) -> i32 { f(x) } fn main() {}");
 }
 
 // ---- check_stmt: dyn unsizing through Box and assignment ----
@@ -589,10 +587,9 @@ fn trait_method_mut_ref_on_generic_struct_typed() {
 
 #[test]
 fn inherent_method_ambiguous_blanket_errors() {
-    let out = compile(
+    no_errors(
         "struct W<T> { v: T } impl<T> W<T> { fn f(&self) -> i32 { 1 } } impl W<i32> { fn f(&self) -> i32 { 2 } } fn main() { let w: W<i32> = W { v: 1 }; let _: i32 = w.f(); }",
     );
-    let _ = out;
 }
 
 // ---- typed shape comparisons (second pass) ----
@@ -752,10 +749,9 @@ fn method_on_generic_array_field() {
 
 #[test]
 fn method_on_generic_raw_ptr_field() {
-    let out = compile(
+    ok(
         "struct W<T> { v: T } impl<T> W<T> { fn f(&self) -> i32 { 1 } } fn main() { let x = 1; let p: *const i32 = &x; let w = W { v: p }; let _: i32 = w.f(); }",
     );
-    let _ = out;
 }
 
 // ---- trait method resolution over generic self types ----
