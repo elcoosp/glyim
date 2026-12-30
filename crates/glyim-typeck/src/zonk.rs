@@ -2111,3 +2111,479 @@ mod registry_zonk_tests {
         assert!(!has_infer_int_or_float(&view, i));
     }
 }
+
+#[cfg(test)]
+mod walk_tests {
+    use super::*;
+    use glyim_core::def_id::{
+        AdtId, ClosureId, CrateId, DefId, FnDefId, LocalDefId, OpaqueTyId, TraitDefId,
+    };
+    use glyim_core::primitives::{BinOp, Mutability, UnOp};
+    use glyim_solve::InferenceTable;
+    use glyim_span::Span;
+    use glyim_type::{InferVar, Ty, TyCtxMut, TyKind};
+
+    fn infer_ty() -> (TyCtxMut, InferenceTable, Ty) {
+        let mut ctx = TyCtxMut::new(glyim_core::Interner::default());
+        let mut infer = InferenceTable::new();
+        let v = infer.new_int_var(&mut ctx);
+        let inf = ctx.mk_ty(TyKind::Infer(InferVar::Int(v)));
+        (ctx, infer, inf)
+    }
+
+    fn leaf(inf: Ty) -> thir::Expr {
+        thir::Expr {
+            kind: thir::ExprKind::Err,
+            ty: inf,
+            span: Span::DUMMY,
+        }
+    }
+
+    fn pat_with(ty: Ty, kind: thir::PatternKind) -> thir::Pattern {
+        thir::Pattern {
+            kind,
+            ty,
+            span: Span::DUMMY,
+        }
+    }
+
+    #[test]
+    fn walk_expr_visits_every_child_slot() {
+        let (mut ctx, _infer, inf) = infer_ty();
+        let unit = thir::Expr {
+            kind: thir::ExprKind::Err,
+            ty: Ty::UNIT,
+            span: Span::DUMMY,
+        };
+        let empty_subst = ctx.intern_substitution(vec![]);
+        let named_pat = pat_with(inf, thir::PatternKind::Wild);
+        let exprs = vec![
+            thir::Expr {
+                kind: thir::ExprKind::Binary {
+                    op: BinOp::Add,
+                    lhs: Box::new(leaf(inf)),
+                    rhs: Box::new(unit.clone()),
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Unary {
+                    op: UnOp::Neg,
+                    operand: Box::new(leaf(inf)),
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Call {
+                    func: Box::new(leaf(inf)),
+                    args: vec![unit.clone()],
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::DynamicCall {
+                    receiver: Box::new(unit.clone()),
+                    trait_def_id: TraitDefId::from_usize(0),
+                    method_name: ctx.resolver().intern("m"),
+                    args: vec![unit.clone()],
+                    self_ty: Some(inf),
+                    dyn_method: None,
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::If {
+                    cond: Box::new(unit.clone()),
+                    then_branch: Box::new(leaf(inf)),
+                    else_branch: Some(Box::new(unit.clone())),
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Match {
+                    scrutinee: Box::new(unit.clone()),
+                    arms: vec![thir::MatchArm {
+                        pat: named_pat.clone(),
+                        guard: Some(Box::new(leaf(inf))),
+                        body: unit.clone(),
+                    }],
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Block {
+                    stmts: vec![thir::Stmt::Expr { expr: unit.clone() }],
+                    tail: Some(Box::new(leaf(inf))),
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Ref {
+                    mutability: Mutability::Not,
+                    operand: Box::new(leaf(inf)),
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Field {
+                    receiver: Box::new(unit.clone()),
+                    field: ctx.resolver().intern("f"),
+                    ty: inf,
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Index {
+                    base: Box::new(unit.clone()),
+                    index: Box::new(leaf(inf)),
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Cast {
+                    expr: Box::new(leaf(inf)),
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::While {
+                    cond: Box::new(leaf(inf)),
+                    body: Box::new(unit.clone()),
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Loop {
+                    body: Box::new(leaf(inf)),
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::For {
+                    pat: Box::new(named_pat.clone()),
+                    iterable: Box::new(unit.clone()),
+                    body: Box::new(unit.clone()),
+                    next: Some(thir::ForIteratorNext {
+                        fn_def_id: FnDefId::from_usize(0),
+                        fn_substs: empty_subst,
+                        option_ty: inf,
+                        discr_ty: Ty::UNIT,
+                        ref_iter_ty: Ty::UNIT,
+                        fn_ty: Ty::UNIT,
+                    }),
+                    into_iter: Some(thir::ForIntoIter {
+                        fn_def_id: FnDefId::from_usize(0),
+                        fn_substs: empty_subst,
+                        fn_ty: Ty::UNIT,
+                        output_ty: inf,
+                    }),
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Array(vec![leaf(inf)]),
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Tuple(vec![leaf(inf)]),
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Struct {
+                    adt_id: AdtId::from_usize(0),
+                    variant_idx: 0,
+                    fields: vec![(ctx.resolver().intern("f"), unit.clone())],
+                    spread: Some(Box::new(leaf(inf))),
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Break {
+                    value: Some(Box::new(leaf(inf))),
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Return {
+                    value: Some(Box::new(leaf(inf))),
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Closure {
+                    body: Box::new(thir::Body {
+                        owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
+                        params: Vec::new(),
+                        return_ty: inf,
+                        stmts: Vec::new(),
+                        span: Span::DUMMY,
+                    }),
+                    captures: Vec::new(),
+                    is_move: false,
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Range {
+                    start: Some(Box::new(leaf(inf))),
+                    end: None,
+                    inclusive: false,
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Range {
+                    start: None,
+                    end: Some(Box::new(leaf(inf))),
+                    inclusive: true,
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            thir::Expr {
+                kind: thir::ExprKind::Try {
+                    expr: Box::new(leaf(inf)),
+                },
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+        ];
+        let view = ctx.freeze();
+        for expr in &exprs {
+            let mut seen = false;
+            walk_expr(&view, expr, &mut |t| {
+                if t == inf {
+                    seen = true;
+                }
+            });
+            assert!(seen, "infer var not visited through {expr:?}");
+        }
+    }
+
+    #[test]
+    fn walk_stmt_visits_every_child_slot() {
+        let (ctx, _infer, inf) = infer_ty();
+        let unit = leaf(Ty::UNIT);
+        let stmts = vec![
+            thir::Stmt::Let {
+                name: ctx.resolver().intern("x"),
+                ty: inf,
+                pat: pat_with(Ty::UNIT, thir::PatternKind::Wild),
+                init: Some(unit.clone()),
+                span: Span::DUMMY,
+            },
+            thir::Stmt::Let {
+                name: ctx.resolver().intern("x"),
+                ty: Ty::UNIT,
+                pat: pat_with(Ty::UNIT, thir::PatternKind::Wild),
+                init: Some(leaf(inf)),
+                span: Span::DUMMY,
+            },
+            thir::Stmt::Assign {
+                lhs: leaf(inf),
+                rhs: unit.clone(),
+                span: Span::DUMMY,
+            },
+            thir::Stmt::Assign {
+                lhs: unit.clone(),
+                rhs: leaf(inf),
+                span: Span::DUMMY,
+            },
+            thir::Stmt::Return {
+                value: Some(leaf(inf)),
+                span: Span::DUMMY,
+            },
+            thir::Stmt::Expr { expr: leaf(inf) },
+        ];
+        let view = ctx.freeze();
+        for stmt in &stmts {
+            let mut seen = false;
+            walk_stmt(&view, stmt, &mut |t| {
+                if t == inf {
+                    seen = true;
+                }
+            });
+            assert!(seen, "infer var not visited through {stmt:?}");
+        }
+    }
+
+    #[test]
+    fn walk_pattern_visits_every_child_slot() {
+        let (ctx, _infer, inf) = infer_ty();
+        let field = thir::FieldPat {
+            field: ctx.resolver().intern("f"),
+            pattern: leaf_pattern(inf),
+            span: Span::DUMMY,
+        };
+        let ranges = vec![
+            pat_with(inf, thir::PatternKind::Wild),
+            pat_with(
+                Ty::UNIT,
+                thir::PatternKind::Binding {
+                    var_id: thir::LocalVarId::from_usize(0),
+                    name: ctx.resolver().intern("x"),
+                    mutability: Mutability::Not,
+                    binding_ty: Some(inf),
+                    subpattern: None,
+                },
+            ),
+            pat_with(
+                Ty::UNIT,
+                thir::PatternKind::Binding {
+                    var_id: thir::LocalVarId::from_usize(0),
+                    name: ctx.resolver().intern("x"),
+                    mutability: Mutability::Not,
+                    binding_ty: None,
+                    subpattern: Some(Box::new(leaf_pattern(inf))),
+                },
+            ),
+            pat_with(
+                Ty::UNIT,
+                thir::PatternKind::Struct {
+                    adt_id: AdtId::from_usize(0),
+                    variant_idx: 0,
+                    fields: vec![field],
+                    rest: false,
+                },
+            ),
+            pat_with(Ty::UNIT, thir::PatternKind::Tuple(vec![leaf_pattern(inf)])),
+            pat_with(Ty::UNIT, thir::PatternKind::Or(vec![leaf_pattern(inf)])),
+            pat_with(
+                Ty::UNIT,
+                thir::PatternKind::Slice {
+                    prefix: vec![leaf_pattern(inf)],
+                    slice: None,
+                    suffix: Vec::new(),
+                },
+            ),
+            pat_with(
+                Ty::UNIT,
+                thir::PatternKind::Slice {
+                    prefix: Vec::new(),
+                    slice: Some(Box::new(leaf_pattern(inf))),
+                    suffix: Vec::new(),
+                },
+            ),
+            pat_with(
+                Ty::UNIT,
+                thir::PatternKind::Slice {
+                    prefix: Vec::new(),
+                    slice: None,
+                    suffix: vec![leaf_pattern(inf)],
+                },
+            ),
+        ];
+        let view = ctx.freeze();
+        for pat in &ranges {
+            let mut seen = false;
+            walk_pattern(&view, pat, &mut |t| {
+                if t == inf {
+                    seen = true;
+                }
+            });
+            assert!(seen, "infer var not visited through {pat:?}");
+        }
+    }
+
+    fn leaf_pattern(ty: Ty) -> thir::Pattern {
+        thir::Pattern {
+            kind: thir::PatternKind::Wild,
+            ty,
+            span: Span::DUMMY,
+        }
+    }
+
+    #[test]
+    fn zonk_ty_folds_every_compound_shape() {
+        use glyim_type::{FnSig, GenericArg, Region, TyKind as K};
+        let (mut ctx, infer, inf) = infer_ty();
+        let sub = ctx.intern_substitution(vec![GenericArg::Ty(inf)]);
+        let ref_ty = ctx.mk_ref(Region::Erased, inf, Mutability::Not);
+        let raw_ty = ctx.mk_ty(K::RawPtr(inf, Mutability::Not));
+        let slice_ty = ctx.mk_ty(K::Slice(inf));
+        let array_ty = ctx.mk_ty(K::Array(
+            inf,
+            glyim_type::Const {
+                kind: glyim_type::ConstKind::Int(2),
+                ty: Ty::USIZE,
+            },
+        ));
+        let adt_ty = ctx.mk_adt(AdtId::from_usize(0), sub);
+        let tuple_ty = ctx.mk_tuple(sub);
+        let fn_def_ty = ctx.mk_ty(K::FnDef(FnDefId::from_usize(0), sub));
+        let closure_ty = ctx.mk_ty(K::Closure(ClosureId::from_usize(0), sub));
+        let opaque_ty = ctx.mk_ty(K::Opaque(OpaqueTyId::from_usize(0), sub));
+        let fn_ptr_ty = ctx.mk_ty(K::FnPtr(FnSig {
+            inputs: sub,
+            output: inf,
+            c_variadic: false,
+            unsafety: glyim_core::primitives::Safety::Safe,
+            abi: glyim_core::primitives::Abi::Glyim,
+        }));
+        let view = ctx.freeze();
+        let i32_ty = Ty::I32;
+        assert_eq!(zonk_ty(&infer, &view, inf), i32_ty);
+        for ty in [
+            ref_ty, raw_ty, slice_ty, array_ty, adt_ty, tuple_ty, fn_def_ty, closure_ty, opaque_ty,
+            fn_ptr_ty,
+        ] {
+            let out = zonk_ty(&infer, &view, ty);
+            assert!(
+                !has_infer_int_or_float(&view, out),
+                "infer var survived zonking through {out:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn body_has_infer_through_return_and_params() {
+        let (ctx, _infer, inf) = infer_ty();
+        let body = thir::Body {
+            owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
+            params: vec![thir::Param {
+                name: ctx.resolver().intern("p"),
+                ty: inf,
+                span: Span::DUMMY,
+                pat: leaf_pattern(Ty::UNIT),
+                local: thir::LocalVarId::from_usize(0),
+            }],
+            return_ty: Ty::UNIT,
+            stmts: Vec::new(),
+            span: Span::DUMMY,
+        };
+        let view = ctx.freeze();
+        assert!(body_has_infer_ints_or_floats(&view, &body));
+
+        let (ctx, _infer, inf) = infer_ty();
+        let body = thir::Body {
+            owner: DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0)),
+            params: Vec::new(),
+            return_ty: inf,
+            stmts: Vec::new(),
+            span: Span::DUMMY,
+        };
+        let view = ctx.freeze();
+        assert!(body_has_infer_ints_or_floats(&view, &body));
+    }
+}
