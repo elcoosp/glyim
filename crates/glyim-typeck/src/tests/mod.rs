@@ -57,4 +57,5 @@ mod rg08_strength4;
 mod rg08_strength5;
 mod rg08_strength6;
 mod rg08_strength7;
+mod rg08_strength8;
 mod typed_body;
