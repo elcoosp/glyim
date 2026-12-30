@@ -55,4 +55,6 @@ mod rg08_strength3_methods;
 mod rg08_strength3_patterns;
 mod rg08_strength4;
 mod rg08_strength5;
+mod rg08_strength6;
+mod rg08_strength7;
 mod typed_body;

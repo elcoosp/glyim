@@ -449,3 +449,175 @@ fn pat(h: &mut StableHasher, p: &thir::Pattern) {
         P::Error => h.write_str("pat-error"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{body_fingerprint, hash_body};
+    use crate::thir::{Body, Expr, ExprKind, Literal, Param, Pattern, PatternKind, Stmt};
+    use glyim_core::StableHasher;
+    use glyim_core::def_id::{CrateId, DefId, LocalDefId};
+    use glyim_core::interner::{Interner, Name};
+    use glyim_core::primitives::{BinOp, Mutability};
+    use glyim_span::Span;
+    use glyim_type::Ty;
+
+    fn owner() -> DefId {
+        DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(0))
+    }
+
+    fn name(interner: &Interner, s: &str) -> Name {
+        interner.intern(s)
+    }
+
+    fn base() -> Body {
+        Body {
+            owner: owner(),
+            params: Vec::new(),
+            return_ty: Ty::UNIT,
+            stmts: Vec::new(),
+            span: Span::DUMMY,
+        }
+    }
+
+    fn lit(n: i128) -> Expr {
+        Expr {
+            kind: ExprKind::Literal(Literal::Int(n, None)),
+            ty: Ty::UNIT,
+            span: Span::DUMMY,
+        }
+    }
+
+    fn binding(interner: &Interner, n: &str) -> Pattern {
+        Pattern {
+            kind: PatternKind::Binding {
+                var_id: crate::thir::LocalVarId::from_usize(0),
+                name: name(interner, n),
+                mutability: Mutability::Not,
+                binding_ty: None,
+                subpattern: None,
+            },
+            ty: Ty::UNIT,
+            span: Span::DUMMY,
+        }
+    }
+
+    #[test]
+    fn identical_modulo_spans_hash_equal() {
+        let a = base();
+        let mut b = base();
+        b.span = Span::DUMMY;
+        assert_eq!(body_fingerprint(&a), body_fingerprint(&b));
+    }
+
+    #[test]
+    fn body_hash_changes_for_return_type_and_owner() {
+        let a = base();
+        let mut b = base();
+        b.return_ty = Ty::BOOL;
+        assert_ne!(body_fingerprint(&a), body_fingerprint(&b));
+        let mut c = base();
+        c.owner = DefId::new(CrateId::from_usize(0), LocalDefId::from_usize(1));
+        assert_ne!(body_fingerprint(&a), body_fingerprint(&c));
+    }
+
+    #[test]
+    fn stmt_and_expr_payloads_change_hash() {
+        let interner = Interner::new();
+        let mut with_let = base();
+        with_let.stmts.push(Stmt::Let {
+            name: name(&interner, "x"),
+            ty: Ty::UNIT,
+            pat: Pattern::wild(Ty::UNIT, Span::DUMMY),
+            init: Some(lit(1)),
+            span: Span::DUMMY,
+        });
+        let mut with_let2 = with_let.clone();
+        if let Stmt::Let { init, .. } = &mut with_let2.stmts[0] {
+            *init = Some(lit(2));
+        }
+        assert_ne!(body_fingerprint(&with_let), body_fingerprint(&with_let2));
+
+        let mut with_assign = base();
+        with_assign.stmts.push(Stmt::Assign {
+            lhs: Expr {
+                kind: ExprKind::VarRef(crate::thir::LocalVarId::from_usize(0)),
+                ty: Ty::UNIT,
+                span: Span::DUMMY,
+            },
+            rhs: lit(1),
+            span: Span::DUMMY,
+        });
+        assert_ne!(body_fingerprint(&with_let), body_fingerprint(&with_assign));
+    }
+
+    #[test]
+    fn expr_kind_and_operator_change_hash() {
+        let add = Expr {
+            kind: ExprKind::Binary {
+                op: BinOp::Add,
+                lhs: Box::new(lit(1)),
+                rhs: Box::new(lit(2)),
+            },
+            ty: Ty::UNIT,
+            span: Span::DUMMY,
+        };
+        let mul = Expr {
+            kind: ExprKind::Binary {
+                op: BinOp::Mul,
+                lhs: Box::new(lit(1)),
+                rhs: Box::new(lit(2)),
+            },
+            ty: Ty::UNIT,
+            span: Span::DUMMY,
+        };
+        let mut a = base();
+        a.stmts.push(Stmt::Expr { expr: add });
+        let mut b = base();
+        b.stmts.push(Stmt::Expr { expr: mul });
+        assert_ne!(body_fingerprint(&a), body_fingerprint(&b));
+    }
+
+    #[test]
+    fn pattern_and_param_change_hash() {
+        let interner = Interner::new();
+        let mut a = base();
+        a.stmts.push(Stmt::Let {
+            name: name(&interner, "x"),
+            ty: Ty::UNIT,
+            pat: binding(&interner, "x"),
+            init: Some(lit(1)),
+            span: Span::DUMMY,
+        });
+        let mut b = a.clone();
+        if let Stmt::Let { name: n, pat, .. } = &mut b.stmts[0] {
+            *n = name(&interner, "y");
+            *pat = binding(&interner, "y");
+        }
+        assert_ne!(body_fingerprint(&a), body_fingerprint(&b));
+
+        let mut p1 = base();
+        p1.params.push(Param {
+            name: name(&interner, "x"),
+            ty: Ty::UNIT,
+            span: Span::DUMMY,
+            pat: binding(&interner, "x"),
+            local: crate::thir::LocalVarId::from_usize(0),
+        });
+        let mut p2 = p1.clone();
+        p2.params[0].name = name(&interner, "y");
+        assert_ne!(body_fingerprint(&p1), body_fingerprint(&p2));
+    }
+
+    #[test]
+    fn hash_body_writes_something() {
+        let b = base();
+        let mut h = StableHasher::new();
+        hash_body(&mut h, &b);
+        let body_hash = h.finish();
+        let empty_hash = StableHasher::new().finish();
+        assert_ne!(body_hash, empty_hash);
+        let mut e = StableHasher::new();
+        e.write_str("body");
+        assert_ne!(body_hash, e.finish());
+    }
+}
