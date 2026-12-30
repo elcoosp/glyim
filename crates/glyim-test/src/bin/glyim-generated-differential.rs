@@ -703,19 +703,31 @@ fn parse_batch_results(output: &str, count: usize) -> Result<Vec<NativeRun>, Str
         .collect()
 }
 
-/// Runs one batch: compile + interpret each program, link the batch once, and
-/// execute every program from the shared executable.
-#[allow(clippy::too_many_arguments)]
-fn run_batch(
-    batch_indices: &[u64],
+/// Inputs shared by every batch of one differential run.
+struct BatchJob<'a> {
+    batch_indices: &'a [u64],
     opt_level: u8,
     seed_start: u64,
-    sizes: &[usize],
-    compiler: &PipelineCompiler,
-    workdir: &Path,
+    sizes: &'a [usize],
+    compiler: &'a PipelineCompiler,
+    workdir: &'a Path,
     batch_number: usize,
-    progress: &AtomicU64,
-) -> Result<BatchSummary, String> {
+    progress: &'a AtomicU64,
+}
+
+/// Runs one batch: compile + interpret each program, link the batch once, and
+/// execute every program from the shared executable.
+fn run_batch(job: BatchJob<'_>) -> Result<BatchSummary, String> {
+    let BatchJob {
+        batch_indices,
+        opt_level,
+        seed_start,
+        sizes,
+        compiler,
+        workdir,
+        batch_number,
+        progress,
+    } = job;
     let mut outcomes: Vec<Outcome> = batch_indices.iter().map(|_| Outcome::new()).collect();
     let mut ready: Vec<(usize, NativeReady)> = Vec::new();
 
@@ -989,16 +1001,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .par_iter()
             .enumerate()
             .map(|(batch_number, batch)| {
-                run_batch(
-                    batch,
+                run_batch(BatchJob {
+                    batch_indices: batch,
                     opt_level,
                     seed_start,
-                    &sizes,
-                    &compiler,
-                    workdir.path(),
+                    sizes: &sizes,
+                    compiler: &compiler,
+                    workdir: workdir.path(),
                     batch_number,
-                    &progress,
-                )
+                    progress: &progress,
+                })
             })
             .collect();
         stop_progress.store(true, Ordering::Relaxed);
