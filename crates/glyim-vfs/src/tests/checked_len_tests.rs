@@ -53,6 +53,23 @@ fn oversize_display_reports_path_and_length() {
 }
 
 #[test]
+fn add_file_from_disk_rejects_invalid_utf8() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("bad.g");
+    std::fs::write(&path, [0xffu8, 0xfe, 0x00]).expect("test setup");
+    let vfs = Vfs::new();
+    let err = vfs
+        .add_file_from_disk(&path)
+        .expect_err("invalid UTF-8 must be a read error, not lossy input");
+    assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+    assert!(
+        vfs.file_content(glyim_span::FileId::from_usize(0))
+            .is_none(),
+        "the refused file must not enter the VFS"
+    );
+}
+
+#[test]
 fn set_file_content_keeps_the_write_path_checked_but_total_for_small_sources() {
     // The LSP change path shares the gate: normal-sized writes still land
     // (through the new `Result` signature), and an oversized write would be

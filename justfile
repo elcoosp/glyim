@@ -183,8 +183,9 @@ differential:
 # `glyim.differential-evidence/1` records with `generated_programs` counts.
 generated-differential programs="1000":
     cargo build --release -p glyim-runtime
+    cargo build --release -p glyim-test --features real-llvm --bin glyim-generated-differential
     GLYIM_RUNTIME_LIB="$PWD/target/release/libglyim_runtime.a" \
-        cargo run -p glyim-test --features real-llvm --bin glyim-generated-differential -- \
+        ./target/release/glyim-generated-differential \
         --programs {{programs}} --opt-levels 0,2 \
         --evidence ledger/evidence/differential.jsonl
 

@@ -396,17 +396,11 @@ impl RegistryClient for HttpRegistryClient {
             )));
         }
 
-        use std::io::Read as _;
-        let mut body = Vec::new();
-        response
-            .take(MAX_REGISTRY_INDEX_BYTES + 1)
-            .read_to_end(&mut body)
-            .map_err(|e| GlyipError::RegistryError(format!("read index '{name}': {e}")))?;
-        if body.len() as u64 > MAX_REGISTRY_INDEX_BYTES {
-            return Err(GlyipError::RegistryError(format!(
-                "registry index for '{name}' exceeds the {MAX_REGISTRY_INDEX_BYTES}-byte limit"
-            )));
-        }
+        let body = read_capped(
+            response,
+            MAX_REGISTRY_INDEX_BYTES,
+            &format!("registry index for '{name}'"),
+        )?;
         let entry: IndexEntry = serde_json::from_slice(&body)
             .map_err(|e| GlyipError::RegistryError(format!("parse index '{name}': {e}")))?;
 
@@ -447,19 +441,11 @@ impl RegistryClient for HttpRegistryClient {
             )));
         }
 
-        use std::io::Read as _;
-        let mut bytes = Vec::new();
-        response
-            .take(MAX_CRATE_TARBALL_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|e| {
-                GlyipError::RegistryError(format!("read response '{name}' v{version}: {e}"))
-            })?;
-        if bytes.len() as u64 > MAX_CRATE_TARBALL_BYTES {
-            return Err(GlyipError::RegistryError(format!(
-                "crate tarball '{name}' v{version} exceeds the {MAX_CRATE_TARBALL_BYTES}-byte limit"
-            )));
-        }
+        let bytes = read_capped(
+            response,
+            MAX_CRATE_TARBALL_BYTES,
+            &format!("crate tarball '{name}' v{version}"),
+        )?;
 
         // P0-3 (production-readiness plan §5): verify the sha256 before
         // trusting the tarball. The plan's own test is "tamper a .crate
@@ -474,70 +460,106 @@ impl RegistryClient for HttpRegistryClient {
         // Extract the gzip + tar archive.
         let extract_dir = dest.join(format!("{name}-{version}"));
         std::fs::create_dir_all(&extract_dir)?;
-
-        use std::path::Component;
-        // Decompress under a hard byte cap first (bounds a gzip bomb), then
-        // walk the tar from memory with per-entry path/type checks.
-        let mut unpacked = Vec::new();
-        flate2::read::GzDecoder::new(&bytes[..])
-            .take(MAX_CRATE_UNPACKED_BYTES + 1)
-            .read_to_end(&mut unpacked)
-            .map_err(|e| GlyipError::RegistryError(format!("extract '{name}' v{version}: {e}")))?;
-        if unpacked.len() as u64 > MAX_CRATE_UNPACKED_BYTES {
-            return Err(GlyipError::RegistryError(format!(
-                "crate '{name}' v{version} decompresses beyond the {MAX_CRATE_UNPACKED_BYTES}-byte limit"
-            )));
-        }
-        let mut archive = tar::Archive::new(&unpacked[..]);
-        for entry in archive
-            .entries()
-            .map_err(|e| GlyipError::RegistryError(format!("extract '{name}' v{version}: {e}")))?
-        {
-            let mut entry = entry.map_err(|e| {
-                GlyipError::RegistryError(format!("extract '{name}' v{version}: {e}"))
-            })?;
-            let path = entry
-                .path()
-                .map_err(|e| {
-                    GlyipError::RegistryError(format!("extract '{name}' v{version}: {e}"))
-                })?
-                .into_owned();
-            if path.is_absolute()
-                || path.components().any(|c| {
-                    matches!(
-                        c,
-                        Component::ParentDir | Component::RootDir | Component::Prefix(_)
-                    )
-                })
-            {
-                return Err(GlyipError::RegistryError(format!(
-                    "extract '{name}' v{version}: archive path '{}' escapes the extraction directory",
-                    path.display()
-                )));
-            }
-            if !matches!(
-                entry.header().entry_type(),
-                tar::EntryType::Regular | tar::EntryType::Directory
-            ) {
-                return Err(GlyipError::RegistryError(format!(
-                    "extract '{name}' v{version}: archive entry '{}' is not a regular file or directory",
-                    path.display()
-                )));
-            }
-            let unpacked = entry.unpack_in(&extract_dir).map_err(|e| {
-                GlyipError::RegistryError(format!("extract '{name}' v{version}: {e}"))
-            })?;
-            if !unpacked {
-                return Err(GlyipError::RegistryError(format!(
-                    "extract '{name}' v{version}: archive entry '{}' was refused by the extractor",
-                    path.display()
-                )));
-            }
-        }
+        extract_crate_archive(
+            name,
+            version,
+            &bytes,
+            &extract_dir,
+            MAX_CRATE_UNPACKED_BYTES,
+        )?;
 
         info!("Downloaded and extracted '{}' v{}", name, version);
         Ok(extract_dir)
     }
+}
+
+/// Read at most `max` bytes from `reader`, refusing an oversized stream
+/// before it can grow without bound.
+#[cfg(feature = "registry")]
+fn read_capped<R: std::io::Read>(reader: R, max: u64, what: &str) -> GlyipResult<Vec<u8>> {
+    use std::io::Read as _;
+    let mut body = Vec::new();
+    reader
+        .take(max.saturating_add(1))
+        .read_to_end(&mut body)
+        .map_err(|e| GlyipError::RegistryError(format!("read {what}: {e}")))?;
+    if body.len() as u64 > max {
+        return Err(GlyipError::RegistryError(format!(
+            "{what} exceeds the {max}-byte limit"
+        )));
+    }
+    Ok(body)
+}
+
+/// Decompress and unpack a `.crate` archive under the decompression bomb cap
+/// and per-entry path/type policy.
+#[cfg(feature = "registry")]
+fn extract_crate_archive(
+    name: &str,
+    version: &str,
+    bytes: &[u8],
+    extract_dir: &Path,
+    max_unpacked: u64,
+) -> GlyipResult<()> {
+    use std::io::Read as _;
+    use std::path::Component;
+
+    // Decompress under a hard byte cap first (bounds a gzip bomb), then
+    // walk the tar from memory with per-entry path/type checks.
+    let mut unpacked = Vec::new();
+    flate2::read::GzDecoder::new(bytes)
+        .take(max_unpacked.saturating_add(1))
+        .read_to_end(&mut unpacked)
+        .map_err(|e| GlyipError::RegistryError(format!("extract '{name}' v{version}: {e}")))?;
+    if unpacked.len() as u64 > max_unpacked {
+        return Err(GlyipError::RegistryError(format!(
+            "crate '{name}' v{version} decompresses beyond the {max_unpacked}-byte limit"
+        )));
+    }
+    let mut archive = tar::Archive::new(&unpacked[..]);
+    for entry in archive
+        .entries()
+        .map_err(|e| GlyipError::RegistryError(format!("extract '{name}' v{version}: {e}")))?
+    {
+        let mut entry = entry
+            .map_err(|e| GlyipError::RegistryError(format!("extract '{name}' v{version}: {e}")))?;
+        let path = entry
+            .path()
+            .map_err(|e| GlyipError::RegistryError(format!("extract '{name}' v{version}: {e}")))?
+            .into_owned();
+        if path.is_absolute()
+            || path.components().any(|c| {
+                matches!(
+                    c,
+                    Component::ParentDir | Component::RootDir | Component::Prefix(_)
+                )
+            })
+        {
+            return Err(GlyipError::RegistryError(format!(
+                "extract '{name}' v{version}: archive path '{}' escapes the extraction directory",
+                path.display()
+            )));
+        }
+        if !matches!(
+            entry.header().entry_type(),
+            tar::EntryType::Regular | tar::EntryType::Directory
+        ) {
+            return Err(GlyipError::RegistryError(format!(
+                "extract '{name}' v{version}: archive entry '{}' is not a regular file or directory",
+                path.display()
+            )));
+        }
+        let unpacked = entry
+            .unpack_in(extract_dir)
+            .map_err(|e| GlyipError::RegistryError(format!("extract '{name}' v{version}: {e}")))?;
+        if !unpacked {
+            return Err(GlyipError::RegistryError(format!(
+                "extract '{name}' v{version}: archive entry '{}' was refused by the extractor",
+                path.display()
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Build the transitive sub-dependency list for a resolved index version.
@@ -1410,7 +1432,7 @@ mod checksum_tests {
     fn valid_checksum_passes() {
         let bytes = b"hello, world";
         let hex = hex_of(bytes);
-        verify_checksum(bytes, Some(&hex), "foo", "1.0.0").unwrap();
+        verify_checksum(bytes, Some(&hex), "foo", "1.0.0").expect("test setup");
     }
 
     #[test]
@@ -1430,5 +1452,164 @@ mod checksum_tests {
         let msg = format!("{err}");
         assert!(msg.contains("no checksum"), "got: {msg}");
         assert!(msg.contains("refusing download"), "got: {msg}");
+    }
+}
+
+#[cfg(test)]
+mod validation_tests {
+    use super::*;
+
+    #[test]
+    fn crate_name_validation_enforces_length_and_charset() {
+        validate_crate_name("good-name_1").expect("test setup");
+        validate_crate_name(&"a".repeat(64)).expect("test setup");
+        for bad in [
+            "",
+            &"a".repeat(65),
+            "../escape",
+            "a/b",
+            "a\\b",
+            "white space",
+            "crate.g",
+        ] {
+            let err = validate_crate_name(bad).unwrap_err();
+            assert!(
+                format!("{err}").contains("invalid crate name"),
+                "expected crate-name rejection for {bad:?}, got: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn version_component_validation_rejects_traversal() {
+        validate_version_component("1.0.0-alpha.1+build.5").expect("test setup");
+        for bad in [
+            "",
+            "../escape",
+            "1.0/escape",
+            "1.0\\escape",
+            "1.0.0 x",
+            "1.0..0",
+            &"1".repeat(129),
+        ] {
+            let err = validate_version_component(bad).unwrap_err();
+            assert!(
+                format!("{err}").contains("invalid crate version"),
+                "expected version rejection for {bad:?}, got: {err}"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+#[cfg(feature = "registry")]
+mod archive_tests {
+    use super::*;
+
+    fn gzip(data: &[u8]) -> Vec<u8> {
+        use std::io::Write as _;
+        let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        enc.write_all(data).expect("test setup");
+        enc.finish().expect("test setup")
+    }
+
+    fn tar_entry(name: &str, data: &[u8], entry_type: tar::EntryType) -> Vec<u8> {
+        let mut builder = tar::Builder::new(Vec::new());
+        let mut header = tar::Header::new_gnu();
+        let name_bytes = name.as_bytes();
+        header.as_gnu_mut().expect("test setup").name[..name_bytes.len()]
+            .copy_from_slice(name_bytes);
+        header.set_size(data.len() as u64);
+        header.set_mode(0o644);
+        header.set_entry_type(entry_type);
+        if entry_type == tar::EntryType::Symlink {
+            header.set_link_name("target.g").expect("test setup");
+        }
+        header.set_cksum();
+        builder.append(&header, data).expect("test setup");
+        builder.into_inner().expect("test setup")
+    }
+
+    fn extract(bytes: &[u8], max_unpacked: u64) -> (GlyipResult<()>, tempfile::TempDir) {
+        let tmp = tempfile::tempdir().expect("test setup");
+        let dest = tmp.path().join("extract");
+        std::fs::create_dir_all(&dest).expect("test setup");
+        let result = extract_crate_archive("evil", "1.0.0", bytes, &dest, max_unpacked);
+        (result, tmp)
+    }
+
+    #[test]
+    fn read_capped_refuses_oversized_stream() {
+        let err = read_capped(&[0u8; 1024][..], 512, "test stream").unwrap_err();
+        assert!(
+            format!("{err}").contains("exceeds the 512-byte limit"),
+            "got: {err}"
+        );
+        let ok = read_capped(&[0u8; 512][..], 512, "test stream").expect("test setup");
+        assert_eq!(ok.len(), 512);
+    }
+
+    #[test]
+    fn tar_parent_traversal_is_rejected() {
+        let archive = gzip(&tar_entry("../escape.g", b"x", tar::EntryType::Regular));
+        let (result, tmp) = extract(&archive, 1024 * 1024);
+        let err = result.unwrap_err();
+        assert!(
+            format!("{err}").contains("escapes the extraction directory"),
+            "got: {err}"
+        );
+        assert!(!tmp.path().join("escape.g").exists());
+    }
+
+    #[test]
+    fn tar_absolute_path_is_rejected() {
+        let archive = gzip(&tar_entry("/etc/passwd", b"x", tar::EntryType::Regular));
+        let (result, _tmp) = extract(&archive, 1024 * 1024);
+        let err = result.unwrap_err();
+        assert!(
+            format!("{err}").contains("escapes the extraction directory"),
+            "got: {err}"
+        );
+    }
+
+    #[test]
+    fn tar_symlink_entry_is_rejected() {
+        let archive = gzip(&tar_entry("link.g", b"", tar::EntryType::Symlink));
+        let (result, _tmp) = extract(&archive, 1024 * 1024);
+        let err = result.unwrap_err();
+        assert!(
+            format!("{err}").contains("not a regular file or directory"),
+            "got: {err}"
+        );
+    }
+
+    #[test]
+    fn gzip_bomb_beyond_decompression_cap_is_rejected() {
+        let archive = gzip(&tar_entry(
+            "big.bin",
+            &vec![0u8; 8192],
+            tar::EntryType::Regular,
+        ));
+        let (result, _tmp) = extract(&archive, 1024);
+        let err = result.unwrap_err();
+        assert!(
+            format!("{err}").contains("decompresses beyond the 1024-byte limit"),
+            "got: {err}"
+        );
+    }
+
+    #[test]
+    fn well_formed_archive_still_extracts() {
+        let archive = gzip(&tar_entry(
+            "pkg/src/lib.g",
+            b"fn main() {}",
+            tar::EntryType::Regular,
+        ));
+        let (result, tmp) = extract(&archive, 1024 * 1024);
+        result.expect("test setup");
+        assert!(
+            tmp.path().join("extract/pkg/src/lib.g").is_file(),
+            "regular nested entry must unpack"
+        );
     }
 }

@@ -786,6 +786,106 @@ mod image_tests {
     }
 
     #[test]
+    fn decode_rejects_version_zero() {
+        let mut image = encode_module(&blockless_pair_module());
+        image[4] = 0;
+        image[5] = 0;
+        assert_eq!(
+            decode_module(&image).unwrap_err(),
+            ImageError::UnsupportedVersion {
+                found: 0,
+                supported: IMAGE_VERSION
+            }
+        );
+    }
+
+    #[test]
+    fn decode_rejects_invalid_string_pool_utf8() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&IMAGE_MAGIC);
+        bytes.extend_from_slice(&IMAGE_VERSION.to_le_bytes());
+        bytes.extend_from_slice(&u32le(1)); // function count
+        bytes.extend_from_slice(&u32le(0)); // entry
+        bytes.extend_from_slice(&u32le(0)); // n_locals
+        bytes.extend_from_slice(&u32le(0)); // arg_count
+        bytes.extend_from_slice(&u32le(0)); // block count
+        bytes.extend_from_slice(&u32le(0)); // code len
+        bytes.extend_from_slice(&u32le(1)); // string count
+        bytes.extend_from_slice(&u32le(2)); // string len
+        bytes.extend_from_slice(&[0xff, 0xfe]);
+        assert_eq!(
+            decode_module(&bytes).unwrap_err(),
+            ImageError::InvalidString { string: 0 }
+        );
+    }
+
+    #[test]
+    fn decode_rejects_truncated_string_payload() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&IMAGE_MAGIC);
+        bytes.extend_from_slice(&IMAGE_VERSION.to_le_bytes());
+        bytes.extend_from_slice(&u32le(1));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(1)); // string count
+        bytes.extend_from_slice(&u32le(10)); // string len
+        bytes.extend_from_slice(b"ab");
+        assert_eq!(
+            decode_module(&bytes).unwrap_err(),
+            ImageError::Truncated {
+                needed: 10,
+                available: 2
+            }
+        );
+    }
+
+    #[test]
+    fn decode_rejects_oversized_arg_count() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&IMAGE_MAGIC);
+        bytes.extend_from_slice(&IMAGE_VERSION.to_le_bytes());
+        bytes.extend_from_slice(&u32le(1)); // function count
+        bytes.extend_from_slice(&u32le(0)); // entry
+        bytes.extend_from_slice(&u32le(0)); // n_locals
+        bytes.extend_from_slice(&u32le((MAX_LOCALS_PER_FUNCTION + 1) as u32)); // arg_count
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        let err = decode_module(&bytes).expect_err("oversized arg count must be rejected");
+        assert!(
+            matches!(
+                err,
+                ImageError::TooManyLocals {
+                    function: 0,
+                    locals: 0,
+                    arg_count,
+                    limit,
+                } if arg_count == MAX_LOCALS_PER_FUNCTION + 1 && limit == MAX_LOCALS_PER_FUNCTION
+            ),
+            "got {err:?}"
+        );
+    }
+
+    #[test]
+    fn locals_at_the_limit_are_accepted() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&IMAGE_MAGIC);
+        bytes.extend_from_slice(&IMAGE_VERSION.to_le_bytes());
+        bytes.extend_from_slice(&u32le(1));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(MAX_LOCALS_PER_FUNCTION as u32));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0));
+        bytes.extend_from_slice(&u32le(0)); // empty string pool
+        let module = decode_module(&bytes).expect("exactly MAX_LOCALS_PER_FUNCTION is allowed");
+        assert_eq!(module.functions[0].n_locals, MAX_LOCALS_PER_FUNCTION);
+    }
+
+    #[test]
     fn image_error_displays_context() {
         let err = ImageError::EntryOutOfBounds {
             entry: 7,
@@ -868,6 +968,76 @@ mod value_asserts {
             vm.run_module(&module).unwrap_err(),
             crate::VmError::UnexpectedEndOfCode
         );
+    }
+
+    #[test]
+    fn hostile_repeat_count_image_is_a_typed_error() {
+        // The fuzz_image OOM artifact: a v1 image whose function pushes a
+        // constant and repeats it `0x3333333333333304` times. Running the
+        // decoded module must refuse the count, never allocate the tuple.
+        let bytes = [
+            0x47, 0x4c, 0x42, 0x43, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x20, 0x00, 0x00, 0x42, 0x4a, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x01, 0x04, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x2d, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x49, 0x00, 0x00, 0x00, 0x1f,
+        ];
+        let module = decode_module(&bytes).expect("image decodes");
+        let mut vm = crate::Vm::new().with_fuel(10_000);
+        assert!(matches!(
+            vm.run_module(&module).unwrap_err(),
+            crate::VmError::AllocationLimitExceeded {
+                role: "repeat count",
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn hostile_frame_slots_image_is_a_typed_error() {
+        // The second fuzz_image OOM artifact: a self-recursive function
+        // declaring 16416 locals, so every pushed frame maps ~136k memory
+        // slots and the recursion exhausts host memory before the depth
+        // guard fires. Running it must refuse the frame instead.
+        let bytes = [
+            0x47, 0x4c, 0x42, 0x43, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x20, 0x40, 0x00, 0x00, 0x42, 0x43, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00,
+            0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x22, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x3e, 0x00, 0x00, 0x01, 0x00, 0x00, 0x1a, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x1f,
+        ];
+        let module = decode_module(&bytes).expect("image decodes");
+        let mut vm = crate::Vm::new().with_fuel(10_000);
+        assert!(matches!(
+            vm.run_module(&module).unwrap_err(),
+            crate::VmError::AllocationLimitExceeded {
+                role: "frame local slots",
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn hostile_repeat_loop_image_is_a_typed_error() {
+        // The third fuzz_image OOM artifact: a loop that pushes a
+        // 524290-element repeat tuple every iteration. The stack budget
+        // must refuse the growth before host memory runs out.
+        let bytes = [
+            0x47, 0x4c, 0x42, 0x43, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x20, 0x00, 0x00, 0x42, 0x4a, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x01, 0x01, 0x02, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x2d, 0x1a, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x49, 0x00, 0x00, 0x40, 0x1f,
+        ];
+        let module = decode_module(&bytes).expect("image decodes");
+        let mut vm = crate::Vm::new().with_fuel(10_000);
+        assert!(matches!(
+            vm.run_module(&module).unwrap_err(),
+            crate::VmError::AllocationLimitExceeded {
+                role: "operand stack elements",
+                ..
+            }
+        ));
     }
 
     #[test]
