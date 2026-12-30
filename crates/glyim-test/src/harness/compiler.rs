@@ -589,7 +589,10 @@ impl TestCompiler for PipelineCompiler {
                 // previously called `invoke_linker` (which doesn't add the
                 // runtime lib) and silently `.ok()`-swallowed the error, so
                 // every stdlib-using fixture appeared as "interp-only".
+                #[cfg(feature = "real-llvm")]
                 let mut object_bytes: Option<Vec<u8>> = None;
+                #[cfg(not(feature = "real-llvm"))]
+                let object_bytes: Option<Vec<u8>> = None;
                 let executable_path = {
                     #[cfg(feature = "real-llvm")]
                     {
