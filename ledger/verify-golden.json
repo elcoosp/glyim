@@ -1,16 +1,16 @@
 {
   "schema": "glyim.ledger-verify-golden/2",
-  "as_of": "2026-12-29",
+  "as_of": "2026-12-30",
   "checks": [
     {
       "name": "compute-text",
-      "bytes": 35627,
-      "sha256": "d567fbe1d10cf7dd6ce1e665b32de05212f02d0802abe1cf45b0132cccacf77b"
+      "bytes": 35737,
+      "sha256": "f199aab89743fdf63e5014d69bfb627a77c64d727b6ea55adb524ae8d7d49b8f"
     },
     {
       "name": "compute-json",
-      "bytes": 73925,
-      "sha256": "4e0d2321a198c93405a2c5c753d9c04a6955672d665a27e541ee0145ecd9a2a5"
+      "bytes": 74035,
+      "sha256": "14443587a07835d97ec8d6136adf66a743bf7f2cb87cc474f5261b809de5d497"
     },
     {
       "name": "compute-snapshot",
@@ -24,13 +24,13 @@
     },
     {
       "name": "gates-text",
-      "bytes": 7012,
-      "sha256": "7635cf34bf45da9d9a51e0557664ba10b25a32423644508f6e66de256f1037c9"
+      "bytes": 7156,
+      "sha256": "cfa74ea04668adce9a0f2c7a2197d6e32b4c96734e6ca2255e2db5ab8d625d5b"
     },
     {
       "name": "gates-json",
-      "bytes": 8978,
-      "sha256": "a3df2018fe310a49783ab0450cef0ee510d1f657dce4c246ec94e1103997643a"
+      "bytes": 9116,
+      "sha256": "c76afaa00477c893e39d15d9eccf4fafab9f864cdb46eb0b607381cc50e9ccca"
     }
   ]
 }
