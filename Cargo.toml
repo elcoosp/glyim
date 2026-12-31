@@ -1,6 +1,6 @@
 [workspace.package]
 edition = "2024"
-version = "0.10.0"
+version = "0.11.0"
 license = "MIT"
 # MSRV 1.100 (bumped 1.95 -> 1.100 with the dependency-update pass: smallvec
 # 2.0, the strictest updated dependency, requires 1.100; the prior 1.95 floor
