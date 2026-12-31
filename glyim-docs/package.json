@@ -24,7 +24,7 @@
     "@astrojs/check": "^0.9.12",
     "@fontsource/space-grotesk": "^5.3.1",
     "playwright": "^1.66.1",
-    "typescript": "^6.0.3"
+    "typescript": "^7.0.0"
   },
   "packageManager": "pnpm@12.31.0"
 }
