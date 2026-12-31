@@ -5,7 +5,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "typecheck": "astro check --minimumFails error",
+    "typecheck": "tsc --noEmit --runExternalCode",
     "lint": "docs-toolkit-lint",
     "qa:components": "docs-toolkit-qa-components",
     "qa": "docs-toolkit-qa-screenshots",
@@ -18,13 +18,14 @@
     "@elcoosp/docs-toolkit": "^1.8.0",
     "@fontsource-variable/space-grotesk": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5.3.1",
-    "astro": "^7.5.5"
+    "astro": "^7.5.7"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@astrojs/ts-content-mapper": "^0.2.1",
     "@fontsource/space-grotesk": "^5.3.1",
     "playwright": "^1.66.1",
-    "typescript": "^6.0.3"
+    "typescript": "^7.1.2"
   },
   "packageManager": "pnpm@12.31.0"
 }
