@@ -63,7 +63,7 @@ serde            = { version = "1.0", features = ["derive"] }
 serde_json       = { workspace = true }
 similar          = "3"
 termcolor        = "1.4"
-walkdir          = "2"
+walkdir          = "3"
 regex            = "1"
 shell-words      = "1.1"
 rand             = "0.10"

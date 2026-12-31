@@ -882,7 +882,7 @@ fn collect_terminator_move_operands(
     }
 }
 
-fn collect_used_places(stmt: &glyim_mir::Statement) -> SmallVec<[UsedPlace<'_>; 4]> {
+fn collect_used_places(stmt: &glyim_mir::Statement) -> SmallVec<UsedPlace<'_>, 4> {
     let mut places = SmallVec::new();
     if let StatementKind::Assign(_, rvalue) = &stmt.kind {
         collect_rvalue_used_places(rvalue, &mut places);
@@ -890,7 +890,7 @@ fn collect_used_places(stmt: &glyim_mir::Statement) -> SmallVec<[UsedPlace<'_>; 
     places
 }
 
-fn collect_rvalue_used_places<'a>(rvalue: &'a Rvalue, places: &mut SmallVec<[UsedPlace<'a>; 4]>) {
+fn collect_rvalue_used_places<'a>(rvalue: &'a Rvalue, places: &mut SmallVec<UsedPlace<'a>, 4>) {
     match rvalue {
         Rvalue::Use(operand) => {
             if let Operand::Copy(place) | Operand::Move(place) = operand {
@@ -1215,7 +1215,7 @@ fn check_uninitialized_reads(
     for (block_idx, block_data) in body.basic_blocks.iter_enumerated() {
         let mut current = init_in[block_idx.to_raw() as usize].clone();
         for stmt in &block_data.statements {
-            let mut reported: SmallVec<[usize; 4]> = SmallVec::new();
+            let mut reported: SmallVec<usize, 4> = SmallVec::new();
             for used in collect_used_places(stmt) {
                 let place = match used {
                     UsedPlace::Operand(p) | UsedPlace::Borrow(p) | UsedPlace::Inspect(p) => p,
@@ -1236,7 +1236,7 @@ fn check_uninitialized_reads(
             }
             apply_init_stmt(stmt, move_paths, &mut current);
         }
-        let mut reported: SmallVec<[usize; 4]> = SmallVec::new();
+        let mut reported: SmallVec<usize, 4> = SmallVec::new();
         for place in terminator_used_places(&block_data.terminator.kind) {
             check_place_initialized(
                 &mut InitCheckCtx {
@@ -1264,7 +1264,7 @@ struct InitCheckCtx<'a> {
     ctx: &'a dyn BorrowckCtx,
     body: &'a Body,
     candidate: &'a [bool],
-    reported: &'a mut SmallVec<[usize; 4]>,
+    reported: &'a mut SmallVec<usize, 4>,
     errors: &'a mut Vec<GlyimDiagnostic>,
 }
 

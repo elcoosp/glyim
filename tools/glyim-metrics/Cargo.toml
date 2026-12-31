@@ -15,7 +15,7 @@ serde_json = "1.0"
 # M3.6 unsafe policy: `ledger/unsafe-allowlist.toml` is parsed with the
 # same `deny_unknown_fields` discipline as the ledger registries (plan
 # §5.2 CT-8); the allow-list gates the CT-8 ratchet in `tests/`.
-toml = "1.2.1"
+toml = "1.2.3"
 
 [lib]
 name = "glyim_metrics"

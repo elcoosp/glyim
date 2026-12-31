@@ -2,12 +2,12 @@
 edition = "2024"
 version = "0.10.0"
 license = "MIT"
-# MSRV 1.95 (bumped 1.85 -> 1.95 with the dependency-update pass: parking_lot
-# 0.13, the strictest updated dependency, requires 1.95, and the 2024-edition
-# let-chains now used in the code stabilized in 1.88). Recorded here and in
-# `rust-toolchain.toml`'s story rather than as `rust-version`, because no
-# member inherits it and an uninherited `rust-version` is dead manifest
-# surface cargo warns about; the `msrv` CI job pins the real floor (1.95.0).
+# MSRV 1.100 (bumped 1.95 -> 1.100 with the dependency-update pass: smallvec
+# 2.0, the strictest updated dependency, requires 1.100; the prior 1.95 floor
+# came from parking_lot 0.13). Recorded here and in `rust-toolchain.toml`'s
+# story rather than as `rust-version`, because no member inherits it and an
+# uninherited `rust-version` is dead manifest surface cargo warns about; the
+# `msrv` CI job pins the real floor (1.100.0).
 # `repository` / `readme` live in the members that publish their own metadata
 # the same way.
 
@@ -105,12 +105,12 @@ lasso = "0.7.3"
 # with the arena (no process-lifetime leak). Replaces the raw-pointer
 # `Box::into_raw` tables and the `unsafe impl Send/Sync` they forced.
 boxcar = "0.2.14"
-tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
 parking_lot = "0.13"
-indexmap = "2.14.2"
-rustc-hash = "2.1.1"
-smallvec = "1.16.5"
+indexmap = "2.15.0"
+rustc-hash = "2.1.5"
+smallvec = "2.0.0"
 rowan = "0.17.0"
 smol_str = "0.3.7"
 rayon = "1.12.0"
@@ -122,7 +122,7 @@ rayon = "1.12.0"
 # inkwell fails. Selecting the target features explicitly keeps the init
 # symbols limited to backends the archive actually ships.
 inkwell = { git = "https://github.com/TheDan64/inkwell", rev = "c9d9734ae17dbaf1d9902dab3b8ee9d2041781ff", default-features = false, features = ["target-x86", "target-aarch64"] }
-clap = { version = "4.6.7", features = ["derive"] }
+clap = { version = "4.6.10", features = ["derive"] }
 insta = "1.49.0"
 miette = "7.6"
 serde = { version = "1.0", features = ["derive"] }
@@ -131,12 +131,12 @@ serde = { version = "1.0", features = ["derive"] }
 # contract in `tools/glyim-bench` tests asserts `back == report` on f64
 # stats; the fast-path float parser drifted on the last ulp).
 serde_json = { version = "1.0", features = ["float_roundtrip"] }
-tokio = "1.54.1"
-bitflags = "2.13.2"
-num_enum = "0.7.6"
-fixedbitset = "0.5.7"
-toml = "1.2.1"
-sha2 = "0.11.1"
+tokio = "1.55.1"
+bitflags = "2.13.3"
+num_enum = "0.7.7"
+fixedbitset = "0.5.9"
+toml = "1.2.3"
+sha2 = "0.11.3"
 # RG-18 signed-artifact verification: Ed25519 verify in the supply-chain
 # gate arm (the signer is `scripts/sign-artifacts.py`).
 ring = "0.17.14"

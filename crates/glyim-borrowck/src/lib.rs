@@ -183,7 +183,7 @@ fn accesses_through_loan(place: &Place, loan: &Loan) -> bool {
 
 /// Helper to collect places read by an rvalue without capturing generic parameters.
 struct PlaceCollector<'a> {
-    places: &'a mut SmallVec<[Place; 4]>,
+    places: &'a mut SmallVec<Place, 4>,
 }
 
 impl ReadVisitor for PlaceCollector<'_> {
@@ -206,7 +206,7 @@ fn check_terminator_conflicts(
     current_stmt_idx: usize,
     errors: &mut Vec<GlyimDiagnostic>,
 ) {
-    let mut read_places: SmallVec<[Place; 4]> = SmallVec::new();
+    let mut read_places: SmallVec<Place, 4> = SmallVec::new();
     {
         let mut collector = PlaceCollector {
             places: &mut read_places,
@@ -253,7 +253,7 @@ fn check_terminator_conflicts(
     // `check_stmt_conflicts` case (b). Previously the terminator check
     // only inspected reads (func/args/discr), so `let r = &x; f(&mut r, x)`
     // and `let r = &x; drop(x)` both slipped through.
-    let mut write_places: SmallVec<[Place; 2]> = SmallVec::new();
+    let mut write_places: SmallVec<Place, 2> = SmallVec::new();
     match &terminator.kind {
         glyim_mir::TerminatorKind::Call { destination, .. } => {
             write_places.push(destination.clone());
@@ -336,7 +336,7 @@ fn check_stmt_conflicts(
                 // (b) writes to a place that is borrowed at all
 
                 // (a) Read conflicts — collect places read by the rvalue
-                let mut read_places: SmallVec<[Place; 4]> = SmallVec::new();
+                let mut read_places: SmallVec<Place, 4> = SmallVec::new();
                 {
                     let mut collector = PlaceCollector {
                         places: &mut read_places,
@@ -426,11 +426,11 @@ fn active_loan_indices(
     block: &glyim_mir::BasicBlockData,
     before_stmt: usize,
     live_locals: impl Iterator<Item = usize>,
-    loans_by_dest: &[SmallVec<[usize; 2]>],
-) -> SmallVec<[usize; 4]> {
-    let mut out: SmallVec<[usize; 4]> = SmallVec::new();
+    loans_by_dest: &[SmallVec<usize, 2>],
+) -> SmallVec<usize, 4> {
+    let mut out: SmallVec<usize, 4> = SmallVec::new();
     let mut seen: rustc_hash::FxHashSet<usize> = rustc_hash::FxHashSet::default();
-    let mut frontier: SmallVec<[usize; 4]> = live_locals.collect();
+    let mut frontier: SmallVec<usize, 4> = live_locals.collect();
     while let Some(local) = frontier.pop() {
         if !seen.insert(local) {
             continue;
@@ -506,7 +506,7 @@ pub fn check_borrows(ctx: &dyn BorrowckCtx, body: &Body) -> BorrowckResult {
 
     // Precompute index: local -> loans that have this local as dest.
     // This avoids re-iterating all loans for every statement.
-    let mut loans_by_dest: Vec<SmallVec<[usize; 2]>> = vec![SmallVec::new(); body.locals.len()];
+    let mut loans_by_dest: Vec<SmallVec<usize, 2>> = vec![SmallVec::new(); body.locals.len()];
     for (i, loan) in loans.iter().enumerate() {
         loans_by_dest[loan.dest_local.to_raw() as usize].push(i);
     }
@@ -525,7 +525,7 @@ pub fn check_borrows(ctx: &dyn BorrowckCtx, body: &Body) -> BorrowckResult {
             // (`$4 = Move($3)` hides the loan behind `$4`).
             let active_indices =
                 active_loan_indices(block_data, stmt_idx, live_locals.ones(), &loans_by_dest);
-            let active_loans: SmallVec<[&Loan; 4]> =
+            let active_loans: SmallVec<&Loan, 4> =
                 active_indices.iter().map(|&i| &loans[i]).collect();
 
             check_stmt_conflicts(
@@ -544,8 +544,7 @@ pub fn check_borrows(ctx: &dyn BorrowckCtx, body: &Body) -> BorrowckResult {
         let live_locals = &stmt_liveness[num_stmts];
         let active_indices =
             active_loan_indices(block_data, num_stmts, live_locals.ones(), &loans_by_dest);
-        let active_loans: SmallVec<[&Loan; 4]> =
-            active_indices.iter().map(|&i| &loans[i]).collect();
+        let active_loans: SmallVec<&Loan, 4> = active_indices.iter().map(|&i| &loans[i]).collect();
         check_terminator_conflicts(
             &activation_cache,
             ctx,

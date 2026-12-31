@@ -7,7 +7,7 @@ build, test, and submit changes.
 
 | Tool | Version | Notes |
 |---|---|---|
-| Rust toolchain | ≥ 1.95 (the `msrv` CI job enforces it; latest stable recommended) | `rustup toolchain install stable` |
+| Rust toolchain | ≥ 1.100 (the `msrv` CI job enforces it; latest stable recommended) | `rustup toolchain install stable` |
 | LLVM | 23 | Required by `glyim-codegen-llvm` (`inkwell`) |
 | `cargo-nextest` | any recent | `cargo install cargo-nextest --locked` |
 
@@ -29,7 +29,7 @@ Add this to your shell profile if you build often.
 
 ### Toolchain note: inference strictness on rustc ≥ 1.99
 
-The `msrv` floor is 1.95, but local `stable` tracks current rustc, which has
+The `msrv` floor is 1.100, but local `stable` tracks current rustc, which has
 gotten stricter about closure-parameter inference: a `map_err(|e| …)` that
 used to infer `e` from the *annotated binding* on the other side of the `?`
 (`let mode: TestMode = value.parse().map_err(|e| …)?;`) now fails with E0282

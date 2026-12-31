@@ -60,7 +60,7 @@ pub struct TypeArena {
     type_flags: boxcar::Vec<TypeFlags>,
     /// Interned substitution argument lists (boxed smallvecs' contents, in
     /// chunk storage that likewise never moves).
-    substitution_data: boxcar::Vec<SmallVec<[GenericArg; 4]>>,
+    substitution_data: boxcar::Vec<SmallVec<GenericArg, 4>>,
     /// Fast structural de-duplication so the same logical type maps to the same
     /// `Ty` handle (the "interning" property) within a compilation.
     /// `RwLock` (§1.1): readers (`TyCtx` queries) take `read()` locks; writers
@@ -72,7 +72,7 @@ pub struct TypeArena {
     /// `data.iter().position(...)` re-scan under the write gate (§1.2) has
     /// been removed — the `FxHashMap` alone is the single source of truth under
     /// the write gate.
-    subst_index: RwLock<FxHashMap<SmallVec<[GenericArg; 4]>, Substitution>>,
+    subst_index: RwLock<FxHashMap<SmallVec<GenericArg, 4>, Substitution>>,
     /// Serializes the multi-table append + index insert of one `alloc`/
     /// `intern` step. Storage pushes are individually atomic (boxcar), but
     /// the *pair* (entry + flag / entry + index) must become visible
@@ -169,7 +169,7 @@ impl TypeArena {
     /// list — so substitution interning is O(1) amortized instead of O(n) per
     /// call → O(n²) across a compilation.
     pub fn intern_substitution(&self, args: Vec<GenericArg>) -> Substitution {
-        let small: SmallVec<[GenericArg; 4]> = args.into_iter().collect();
+        let small: SmallVec<GenericArg, 4> = args.into_iter().collect();
         let len = small.len() as u16;
         // Fast path: already interned. `RwLock::read()` — cheap shared read.
         {

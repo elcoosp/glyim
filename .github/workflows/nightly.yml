@@ -89,7 +89,7 @@ jobs:
             --out target/ledger-evidence/nightly-store.jsonl
           wc -l target/ledger-evidence/nightly-store.jsonl
       - name: Upload evidence artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ledger-evidence-${{ github.run_id }}
           path: target/ledger-evidence/
@@ -247,4 +247,3 @@ jobs:
         run: cargo test -p glyim-test --test exhaustive
       - name: Sweep throughput (nightly budget input)
         run: cargo bench -p glyim-test --bench exhaustive
-

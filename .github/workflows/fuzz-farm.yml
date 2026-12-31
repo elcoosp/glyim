@@ -58,7 +58,7 @@ jobs:
       - name: Ledger gate report (RG-24 reads the campaign records)
         run: cargo run -q -p glyim-ledger -- gates .
       - name: Upload the campaign records
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-campaign-${{ github.run_id }}
           path: ledger/evidence/fuzz.jsonl

@@ -9,7 +9,7 @@
   <p>Most compiler side-projects stop at a parser or a tree-walking interpreter. Glyim implements the full pipeline — lexing, parsing, type inference, trait solving, NLL borrow checking, monomorphization, MIR optimization, and two code generation backends. Every stage is a self-contained crate with a narrow, trait-based public API.</p>
 
   <p>
-    <img src="https://img.shields.io/badge/Rust-1.95%20%7C%202024-000000?style=flat-square&logo=rust" alt="Rust"/>
+    <img src="https://img.shields.io/badge/Rust-1.100%20%7C%202024-000000?style=flat-square&logo=rust" alt="Rust"/>
     <img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="License MIT"/>
     <img src="https://img.shields.io/badge/LLVM-23-262D3A?style=flat-square&logo=llvm" alt="LLVM"/>
     <img src="https://img.shields.io/badge/Crates-41-6F4E37?style=flat-square" alt="Crates"/>
@@ -90,7 +90,7 @@ async fn fetch_twice() -> i32 {
 
 ### Prerequisites
 
-- **Rust** — stable, 2024 edition (MSRV 1.95, enforced by the CI `msrv` job; latest stable recommended)
+- **Rust** — stable, 2024 edition (MSRV 1.100, enforced by the CI `msrv` job; latest stable recommended)
 - **LLVM 23** — a hard workspace dependency (no feature flag)
 - **`watchexec`** — optional, for the `justfile` recipes
 

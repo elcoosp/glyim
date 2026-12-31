@@ -30,7 +30,7 @@ comfy-table = "8"
 time = { version = "0.3", features = ["serde", "formatting"] }
 path-clean = "1"
 dunce = "1"
-walkdir = "2"
+walkdir = "3"
 ignore = "0.4"
 strip-ansi-escapes = "0.2"
 uuid = { version = "1", features = ["v4"] }

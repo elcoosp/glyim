@@ -43,7 +43,7 @@ minimums in `[workspace.dependencies]`.
 | `num_enum` | 0.7.6 | `glyim-syntax` | `SyntaxKind` u16 conversions. |
 | `bitflags` | 2.13 | `glyim-type` | Flag sets (type/attribute flags). |
 | `indexmap` | 2.14 | `glyim-def-map`, `glyim-type` | Order-stable maps for item scopes. |
-| `smallvec` | 1.16 | `glyim-borrowck`, `glyim-core`, `glyim-type` | Stack-allocated small collections in hot IR paths. |
+| `smallvec` | 2.0 | `glyim-borrowck`, `glyim-core`, `glyim-type` | Stack-allocated small collections in hot IR paths. |
 | `fixedbitset` | 0.5.7 | `glyim-borrowck`, `glyim-lower` | Dense bitsets for dataflow/liveness. |
 | `parking_lot` | 0.13 | `glyim-db`, harness | Faster `Mutex`/`RwLock` for interner and caches. |
 | `dashmap` | 6.2.1 | `glyim-lsp` | Concurrent map for LSP state. |
