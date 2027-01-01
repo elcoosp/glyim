@@ -192,11 +192,11 @@ importers:
         specifier: ^1.8.0
         version: 1.8.0(@astrojs/markdown-satteri@0.4.10)(@astrojs/starlight@0.43.4(@astrojs/markdown-remark@7.3.9(supports-color@10.2.2))(astro@7.5.7(@astrojs/markdown-remark@7.3.9(supports-color@10.2.2))(@types/node@26.6.6)(yaml@2.9.1))(supports-color@10.2.2)(typescript@7.1.2))(@expressive-code/core@0.44.4)(@types/node@26.6.6)(astro@7.5.7(@astrojs/markdown-remark@7.3.9(supports-color@10.2.2))(@types/node@26.6.6)(yaml@2.9.1))(csstype@3.2.4)(playwright@1.66.1)(supports-color@10.2.2)
       '@fontsource-variable/space-grotesk':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.2
       '@fontsource/jetbrains-mono':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.2
       astro:
         specifier: ^7.5.7
         version: 7.5.7(@astrojs/markdown-remark@7.3.9(supports-color@10.2.2))(@types/node@26.6.6)(yaml@2.9.1)
@@ -208,8 +208,8 @@ importers:
         specifier: ^0.2.1
         version: 0.2.1
       '@fontsource/space-grotesk':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.2
       playwright:
         specifier: ^1.66.1
         version: 1.66.1
@@ -677,14 +677,14 @@ packages:
   '@expressive-code/plugin-text-markers@0.44.3':
     resolution: {integrity: sha512-4Ae2xRSDV5kdWPsi40xWbOtoihbzM0zLVjQKkDAnD5KzFXl+6/kd+VhuWOlTRVaJ5cqGk++vCbAaf0MR1XbZlw==}
 
-  '@fontsource-variable/space-grotesk@5.3.1':
-    resolution: {integrity: sha512-GhwnT6YFaclGwj/9pICM7l1TIXxlV1SH4m2hc0dFkkrmonervA/Hl88sMblYVYMFxfDVLaUQ7Hr4xw8lqM4+Dg==}
+  '@fontsource-variable/space-grotesk@6.0.2':
+    resolution: {integrity: sha512-B/2qx6F1pzgXU4BMWgTbX/dM9Na5NVTta/TjmTIKgRxkKZ883tGG2FhjIWxUQzii2hbRK8pWeqRAhk0RDEif6w==}
 
-  '@fontsource/jetbrains-mono@5.3.1':
-    resolution: {integrity: sha512-3OfoLKmS/+uhTMWUhJRlrzkw/1L0fFQ76nMa6KEa4XooF2vI1h8kFIf2G7LOt9GMiYnXWHBfFKwDjrpjqy/5bQ==}
+  '@fontsource/jetbrains-mono@6.0.2':
+    resolution: {integrity: sha512-aXZcShfPkEzCVVQ5qytl3U+IpYH70vXWp7Cw9BNW3fjpUG+6euNo+kmub1sE/wBV6iNXe07/1HbqFSXIzJYu2Q==}
 
-  '@fontsource/space-grotesk@5.3.1':
-    resolution: {integrity: sha512-z5zh+8Ik923J2wJy51NxiDVcGEV5PAkYCXKJ4PMle6m6A6p4nIYKdTcN+MWxxRvsQG25/8Cg3FzY7gn0V9Xsnw==}
+  '@fontsource/space-grotesk@6.0.2':
+    resolution: {integrity: sha512-8gK8Ap75z//mHyxKNRoMByYel89sJ421bC9p1PDShgcqIWnrtr3PoSZOVSxVL/2OMxNBskpc5UR4D7EzWCTWgQ==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -4188,11 +4188,11 @@ snapshots:
     dependencies:
       '@expressive-code/core': 0.44.4
 
-  '@fontsource-variable/space-grotesk@5.3.1': {}
+  '@fontsource-variable/space-grotesk@6.0.2': {}
 
-  '@fontsource/jetbrains-mono@5.3.1': {}
+  '@fontsource/jetbrains-mono@6.0.2': {}
 
-  '@fontsource/space-grotesk@5.3.1': {}
+  '@fontsource/space-grotesk@6.0.2': {}
 
   '@img/colour@1.1.0': {}
 
