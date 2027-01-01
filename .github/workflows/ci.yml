@@ -79,7 +79,7 @@ jobs:
   # truthful outcome, so this job does NOT set GLYIM_TEST_NO_SKIP.
   test-linux-aarch64:
     name: Test (ubuntu-24.04-arm)
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 75
     env:
       GLYIM_TEST_REAL_LLVM: "1"
@@ -241,7 +241,7 @@ jobs:
 
   platform-linux-aarch64:
     name: Platform matrix evidence (linux-aarch64)
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
