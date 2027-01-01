@@ -19,7 +19,7 @@ permissions:
 jobs:
   release-pr:
     name: Release PR
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # 60 min: release-pr makes one GitHub API call per commit since the
     # last release tag to enrich changelogs with associated-PR info
     # (~2 commits/s; 3,207 commits since v0.10.0 ≈ 27 min measured on
@@ -50,7 +50,7 @@ jobs:
 
   release:
     name: Release
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: write
