@@ -133,7 +133,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
- "thiserror 2.0.28",
+ "thiserror 2.0.32",
  "tokio",
  "tower-layer",
  "tower-service",
@@ -1298,7 +1298,7 @@ dependencies = [
  "serde_json",
  "strip-ansi-escapes",
  "tempfile",
- "thiserror 2.0.28",
+ "thiserror 2.0.32",
  "time",
  "tokio",
  "tokio-test",
@@ -1856,7 +1856,7 @@ dependencies = [
  "inkwell_internals",
  "libc",
  "llvm-sys",
- "thiserror 2.0.28",
+ "thiserror 2.0.32",
 ]
 
 [[package]]
@@ -1911,7 +1911,7 @@ dependencies = [
  "jni-sys",
  "log",
  "simd_cesu8",
- "thiserror 2.0.28",
+ "thiserror 2.0.32",
  "windows-link 0.100.0",
 ]
 
@@ -2225,7 +2225,7 @@ dependencies = [
  "proc-macro-crate",
  "proc-macro2",
  "quote",
- "syn 3.0.15",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -2400,7 +2400,7 @@ dependencies = [
  "memchr",
  "parking_lot 0.12.5",
  "protobuf",
- "thiserror 2.0.28",
+ "thiserror 2.0.32",
 ]
 
 [[package]]
@@ -2463,7 +2463,7 @@ dependencies = [
  "rustc-hash 2.1.5",
  "rustls",
  "socket2",
- "thiserror 2.0.28",
+ "thiserror 2.0.32",
  "tokio",
  "tracing",
  "web-time",
@@ -2486,7 +2486,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "slab",
- "thiserror 2.0.28",
+ "thiserror 2.0.32",
  "tinyvec",
  "tracing",
  "web-time",
@@ -3250,11 +3250,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.28"
+version = "2.0.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4dc5c747d4823c24c0773989248e657999da4f3e6eba09d54d797c5f3f74dced"
+checksum = "9e8694ddce8283bcba300341399ee0ec1700ca7765170f9b03f85e5ec829a35c"
 dependencies = [
- "thiserror-impl 2.0.28",
+ "thiserror-impl 2.0.32",
 ]
 
 [[package]]
@@ -3270,9 +3270,9 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.28"
+version = "2.0.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "285a655135c72c8fd80c76908cedb9aeff76faef0b3dc113efee16578a50aa0d"
+checksum = "dfb610aeb9fc84e5366be6490386efb0ea1525a3a194ddb143c6b2bfe6478a79"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3611,7 +3611,7 @@ dependencies = [
  "log",
  "rand",
  "sha1",
- "thiserror 2.0.28",
+ "thiserror 2.0.32",
 ]
 
 [[package]]
